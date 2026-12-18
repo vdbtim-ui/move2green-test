@@ -319,8 +319,25 @@ window.M2G_WEB = (() => {
   const assets = {
     upload: async blob => { const id = hex(16), bk = window.M2G_FOTO_BUCKET || 'm2g-fotos'; const { error } = await sb.storage.from(bk).upload(id, blob, { contentType: blob.type || 'application/octet-stream', upsert: false }); if (error) throw new Error(error.message); if (bk === 'm2g-archief') { const { data } = await sb.storage.from(bk).createSignedUrl(id, 21600); return { id, url: (data && data.signedUrl) || ('/_blob/' + id) }; } return { id, url: PUB + id }; }
   };
+
+  /* AI-herkenning (nummerplaat, km-stand, schade, documenten) via de beveiligde edge function m2g-ai.
+     De API-sleutel staat enkel als geheim in Supabase, nooit in deze pagina. */
+  const verklein = async b => { try { if (!b || !/^image\//.test(b.type || 'image/')) return b; const bm = await createImageBitmap(b); const m = 1568, f = Math.min(1, m / Math.max(bm.width, bm.height)); const c = document.createElement('canvas'); c.width = Math.round(bm.width * f); c.height = Math.round(bm.height * f); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(x => r(x || b), 'image/jpeg', 0.85)); } catch (e) { return b; } };
+  const b64 = b => new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.onerror = j; fr.readAsDataURL(b); });
+  const sample = {
+    limits: async () => ({ images: 6 }),
+    json: async (prompt, o = {}) => {
+      const imgs = [];
+      for (const b of (o.images || []).slice(0, 6)) { const k = await verklein(b); imgs.push({ type: k.type === 'application/pdf' ? 'application/pdf' : (k.type && /^image\/(jpeg|png|webp|gif)$/.test(k.type) ? k.type : 'image/jpeg'), data: await b64(k) }); }
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch(SB + '/functions/v1/m2g-ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + (session ? session.access_token : KEY) }, body: JSON.stringify({ prompt, images: imgs, tier: o.modelTier || 'default' }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { if (j.code === 'no_key' && typeof window.toast === 'function') setTimeout(() => window.toast('Automatisch lezen staat nog niet aan: de AI-sleutel moet nog in Supabase gezet worden. Typ het voorlopig zelf in.', 6000), 50); const e = new Error(j.fout || 'herkenning mislukt'); e.code = r.status === 429 ? 'rate_limited' : (j.code || 'upstream_error'); throw e; }
+      return j.json;
+    }
+  };
   window.claude = window.claude || {
-    use: async naam => { await ready; if (naam === 'db') return st.user ? db : null; if (naam === 'user') return st.user ? user : null; if (naam === 'assets') return (window.M2G_FOTO_BUCKET === 'm2g-archief' ? isMw() : st.admin) ? assets : null; return null; }
+    use: async naam => { await ready; if (naam === 'db') return st.user ? db : null; if (naam === 'user') return st.user ? user : null; if (naam === 'sample') return isMw() ? sample : null; if (naam === 'assets') return (window.M2G_FOTO_BUCKET === 'm2g-archief' ? isMw() : st.admin) ? assets : null; return null; }
   };
 
   /* ---------- aanmelden ---------- */
