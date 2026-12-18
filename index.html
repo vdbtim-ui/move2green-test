@@ -23,31 +23,198 @@ button,input,select,textarea{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:8px 12px">Testversie van de Move2Green-website · gegevens uit Supabase</div><script>
-window.claude=window.claude||{use:async()=>null};
-window.M2G_WEB=(()=>{const SB='https://yxqpvbtqcjikaqytugty.supabase.co',KEY='sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj',PUB='https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/';
- const fix=v=>typeof v==='string'?v.split('/_blob/').join(PUB):Array.isArray(v)?v.map(fix):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,fix(x)])):v;
- const rpc=async(fn,body)=>{const r=await fetch(SB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'content-type':'application/json'},body:JSON.stringify(body||{})});const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){j=t}if(!r.ok)throw new Error((j&&j.message)||('fout '+r.status));return j};
- let sessie='';try{sessie=localStorage.getItem('m2g_web_sessie')||''}catch(e){}
- if(!/^[a-z0-9]{8,40}$/.test(sessie)){sessie=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>(b%36).toString(36)).join('');try{localStorage.setItem('m2g_web_sessie',sessie)}catch(e){}}
- const cache=new Map(),wacht=new Map();let tm=null;
- const sleutel=(car,opt)=>JSON.stringify([car.id,car.risico||null,(car.excel||{})['Korte termijn!B18']||null,opt||{}]);
- async function flush(){tm=null;const L=[...wacht.entries()].slice(0,30);for(const [k] of L)wacht.delete(k);if(wacht.size)tm=setTimeout(flush,20);
-  try{const r=await fetch(SB+'/functions/v1/m2g-calc',{method:'POST',headers:{apikey:KEY,'content-type':'application/json'},body:JSON.stringify({items:L.map(([k,v])=>v)})});const j=await r.json();(j.results||[]).forEach((x,i)=>cache.set(L[i][0],x||{fout:1}))}catch(e){for(const [k] of L)cache.set(k,{fout:1})}
-  typeof render==='function'&&render()}
- function calc(car,opt){if(!car||!car.id)return null;const k=sleutel(car,opt);if(cache.has(k)){const v=cache.get(k);return v&&v.fout?null:v}
-  if(!wacht.has(k)){wacht.set(k,{carId:car.id,risico:car.risico,excel:car.excel&&car.excel['Korte termijn!B18']?{'Korte termijn!B18':car.excel['Korte termijn!B18']}:undefined,opt});if(!tm)tm=setTimeout(flush,15)}return null}
- const engine=()=>({global:{},calc,summary:()=>({}),get:()=>null,brands:()=>[],models:()=>[],lijsten:{}});
- const pubP=(c,r)=>c&&c.rk&&c.rk.laag&&r&&r.laag?c.rk.laag*100/r.laag:0;
- async function laad(){try{const D=await rpc('m2g_publiek2');return fix(D)}catch(e){console.error(e);return null}}
- const leeg={docs:[],size:0,empty:true,forEach(){}};
- function db(S){const col=p=>({path:p,doc:id=>doc(p+'/'+(id||Date.now().toString(36))),add:async()=>{},where(){return this},orderBy(){return this},limit(){return this},get:async()=>leeg,onSnapshot:()=>()=>{}});
-  const doc=p=>({id:p.split('/').pop(),path:p,get:async()=>({exists:false,data:()=>undefined}),update:async()=>{},delete:async()=>{},onSnapshot:()=>()=>{},collection:s=>col(p+'/'+s),
-   set:async data=>{const m=p.match(/^dossiers\/([a-z0-9]+)\/aanvragen\/([a-z0-9]+)$/);if(!m)return;const r=await rpc('m2g_aanvraag_web',{p_sessie:m[1],p_id:m[2],p:data});
-    S.mine=[...(S.mine||[]).filter(x=>x.id!==m[2]),{...data,id:m[2],uid:m[1],nummer:r.nummer||data.nummer}]}});
-  return {doc,collection:col}}
- return {engine,pubP,laad,db,sessie};
+<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:8px 12px">Testversie van de Move2Green-website · gegevens uit Supabase</div><script src="supabase.js"></script>
+<script>
+/* Move2Green op Supabase: koppelt het originele platform aan Supabase in plaats van aan Claude.
+   - claude.use('db')     -> documenten in Supabase (m2g.docs), met de toegangsregels per gebruiker
+   - claude.use('user')   -> de ingelogde gebruiker (Supabase Auth)
+   - claude.use('assets') -> foto's opladen naar Supabase Storage (enkel beheerders)
+   Bezoekers zonder account zien de website met gegevens zonder inkoopprijs (m2g_publiek2). */
+window.M2G_WEB = (() => {
+  const SB = 'https://yxqpvbtqcjikaqytugty.supabase.co', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj', PUB = 'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/';
+  const sb = window.supabase.createClient(SB, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  const fix = v => typeof v === 'string' ? v.split('/_blob/').join(PUB) : Array.isArray(v) ? v.map(fix) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fix(x)])) : v;
+  const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw Object.assign(new Error(error.message), { code: error.code }); return data; };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------- wie is aangemeld ---------- */
+  const st = { user: null, admin: false, pub: null };
+  const ready = (async () => {
+    try {
+      const { data } = await sb.auth.getSession();
+      st.user = data && data.session ? data.session.user : null;
+      if (st.user) { try { const ik = await rpc('m2g_ik'); st.admin = !!(ik && ik.beheerder); } catch (e) {} }
+    } catch (e) {}
+    try { st.pub = fix(await rpc('m2g_publiek2')); } catch (e) { st.pub = null; }
+    return st;
+  })();
+  sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
+
+  /* ---------- rekenmotor ---------- */
+  const cache = new Map(), wacht = new Map(); let tm = null;
+  const sleutel = (car, opt) => JSON.stringify([car.id, car.risico || null, (car.excel || {})['Korte termijn!B18'] || null, opt || {}]);
+  async function flush() {
+    tm = null; const L = [...wacht.entries()].slice(0, 30); for (const [k] of L) wacht.delete(k); if (wacht.size) tm = setTimeout(flush, 20);
+    try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); const j = await r.json(); (j.results || []).forEach((x, i) => cache.set(L[i][0], x || { fout: 1 })); }
+    catch (e) { for (const [k] of L) cache.set(k, { fout: 1 }); }
+    typeof render === 'function' && render();
+  }
+  function calcOpServer(car, opt) {
+    if (!car || !car.id) return null; const k = sleutel(car, opt);
+    if (cache.has(k)) { const v = cache.get(k); return v && v.fout ? null : v; }
+    if (!wacht.has(k)) { wacht.set(k, { carId: car.id, risico: car.risico, excel: car.excel && car.excel['Korte termijn!B18'] ? { 'Korte termijn!B18': car.excel['Korte termijn!B18'] } : undefined, opt }); if (!tm) tm = setTimeout(flush, 15); }
+    return null;
+  }
+  const intern = async f => { const { data, error } = await sb.storage.from('m2g-intern').download(f); if (error || !data) throw new Error('niet beschikbaar: ' + f); return await data.text(); };
+  async function engine() {
+    await ready;
+    if (st.admin) {
+      if (!window.HyperFormula) (0, eval)(await intern('hyperformula.js'));
+      if (!window.M2GEngine) (0, eval)(await intern('engine.js'));
+      const wbTxt = await intern('wb.json'), wb = JSON.parse(wbTxt);
+      return { eng: new window.M2GEngine.Engine(wb), wb, wbTxt };
+    }
+    return { eng: { global: {}, calc: calcOpServer, summary: () => ({}), get: () => null, brands: () => [], models: () => [], lijsten: {} } };
+  }
+  /* interne bestanden die het platform zelf opvraagt: alleen voor beheerders */
+  const _fetch = window.fetch.bind(window);
+  window.fetch = async (u, o) => {
+    const s = typeof u === 'string' ? u : (u && u.url) || '';
+    const m = s.match(/^(?:\.\/)?(engine\.js|ijk\.json|wb\.json)(\?.*)?$/);
+    if (m) { await ready; if (!st.admin) return new Response('', { status: 404 }); try { return new Response(await intern(m[1]), { status: 200 }); } catch (e) { return new Response('', { status: 404 }); } }
+    return _fetch(u, o);
+  };
+  const pubP = (c, r) => c && c.rk && c.rk.laag && r && r.laag ? c.rk.laag * 100 / r.laag : 0;
+
+  /* ---------- database ---------- */
+  const isDoc = p => String(p).replace(/^\/+|\/+$/g, '').split('/').length % 2 === 0;
+  const PUBLIEK = new Set(['cars', 'modelfotos', 'dealsWeb']);
+  const pubCol = col => { const P = st.pub || {}; if (col === 'cars') return (P.cars || []).map(c => ({ path: 'cars/' + c.id, data: c })); if (col === 'modelfotos') return Object.entries(P.mf || {}).map(([k, f]) => ({ path: 'modelfotos/' + k, data: { foto: f } })); if (col === 'dealsWeb') return (P.dealsWeb || []).map(d => ({ path: 'dealsWeb/' + d.id, data: d })); return []; };
+  const pubDoc = p => { const P = st.pub || {}; if (p === 'settings/main') return P.main ? { path: p, data: P.main } : null; if (p === 'settings/excel') return { path: p, data: { cells: {}, log: [] } }; const [c, id] = p.split('/'); if (PUBLIEK.has(c)) return pubCol(c).find(r => r.path === p) || null; return null; };
+  const viaPubliek = p => !st.admin && (PUBLIEK.has(p.split('/')[0]) || p === 'settings/main' || p === 'settings/excel');
+  const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  const docSnap = (path, row) => ({ id: path.split('/').pop(), ref: { path }, exists: !!row, data: () => row ? clone(row.data) : undefined });
+  const qSnap = rows => { const docs = rows.map(r => docSnap(r.path, r)); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false } }; };
+  const luisteraars = new Set();
+  const opnieuw = () => { for (const l of luisteraars) l(); };
+  function poll(fire) { let stop = false, laatst = ''; const run = async () => { if (stop) return; await fire(h => { if (h === laatst) return false; laatst = h; return true; }); };
+    run(); const iv = setInterval(run, 15000); luisteraars.add(run); return () => { stop = true; clearInterval(iv); luisteraars.delete(run); }; }
+  const nieuwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  function docRef(path) {
+    path = String(path).replace(/^\/+|\/+$/g, '');
+    const get = async () => { if (viaPubliek(path)) return docSnap(path, pubDoc(path)); const r = await rpc('m2g_get', { p_path: path }); return docSnap(path, r); };
+    return {
+      id: path.split('/').pop(), path,
+      get,
+      set: async data => { await rpc('m2g_put', { p_path: path, p_data: clone(data) || {} }); opnieuw(); },
+      update: async patch => { const ok = await rpc('m2g_patch', { p_path: path, p_patch: clone(patch) || {} }); if (!ok) throw new Error('Document bestaat niet: ' + path); opnieuw(); },
+      delete: async () => { await rpc('m2g_delete', { p_path: path }); opnieuw(); },
+      onSnapshot: (cb, fout) => poll(async veranderd => { try { const s = await get(); if (veranderd(JSON.stringify(s.exists ? s.data() : null))) cb(s); } catch (e) { fout && fout(e); } }),
+      collection: sub => colRef(path + '/' + sub)
+    };
+  }
+  function colRef(path, q) {
+    path = String(path).replace(/^\/+|\/+$/g, ''); q = q || { where: [], order: null, limit: null };
+    const get = async () => {
+      let rows;
+      if (viaPubliek(path)) { rows = pubCol(path); for (const [f, v] of q.where) rows = rows.filter(r => String((r.data || {})[f]) === String(v)); }
+      else rows = await rpc('m2g_list', { p_col: path, p_where: q.where, p_order: q.order ? q.order[0] : null, p_desc: q.order ? q.order[1] === 'desc' : false, p_limit: q.limit });
+      if (q.limit && rows.length > q.limit) rows = rows.slice(0, q.limit);
+      return qSnap(rows || []);
+    };
+    return {
+      path,
+      doc: id => docRef(path + '/' + (id || nieuwId())),
+      add: async data => { const r = docRef(path + '/' + nieuwId()); await r.set(data); return r; },
+      where: (f, op, v) => colRef(path, { ...q, where: [...q.where, [f, v]] }),
+      orderBy: (f, dir) => colRef(path, { ...q, order: [f, dir === 'desc' ? 'desc' : 'asc'] }),
+      limit: n => colRef(path, { ...q, limit: n }),
+      get,
+      onSnapshot: (cb, fout) => poll(async veranderd => { try { const s = await get(); if (veranderd(JSON.stringify(s.docs.map(d => [d.id, d.data()])))) cb(s); } catch (e) { fout && fout(e); } })
+    };
+  }
+  const db = { doc: docRef, collection: colRef };
+
+  /* ---------- gebruiker en bestanden ---------- */
+  const user = {
+    isOwner: async () => st.admin, canEdit: async () => st.admin, id: async () => st.user && st.user.id,
+    me: async () => ({ name: (st.user && st.user.user_metadata && st.user.user_metadata.naam) || (st.user && st.user.email) || '', email: st.user && st.user.email }),
+    can: async () => !!st.user
+  };
+  const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+  const assets = {
+    upload: async blob => { const id = hex(16); const { error } = await sb.storage.from('m2g-fotos').upload(id, blob, { contentType: blob.type || 'application/octet-stream', upsert: false }); if (error) throw new Error(error.message); return { id, url: PUB + id }; }
+  };
+  window.claude = window.claude || {
+    use: async naam => { await ready; if (naam === 'db') return st.user ? db : null; if (naam === 'user') return st.user ? user : null; if (naam === 'assets') return st.admin ? assets : null; return null; }
+  };
+
+  /* ---------- aanmelden ---------- */
+  function dlg(modus, melding) {
+    document.getElementById('m2gLogin')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gLogin'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    const titel = modus === 'nieuw' ? 'Account aanmaken' : modus === 'vergeten' ? 'Wachtwoord vergeten' : 'Aanmelden';
+    d.innerHTML = `<div class="card" style="max-width:440px;width:100%"><h3 style="margin:0 0 6px">${titel}</h3>
+      <p class="note" style="margin:0 0 12px">${modus === 'nieuw' ? 'Met een gratis account volg je je aanvragen en contracten in je klantzone, of je wagens in de dealerzone.' : modus === 'vergeten' ? 'Je krijgt een mail met een link om een nieuw wachtwoord te kiezen.' : 'Meld je aan met je e-mailadres en wachtwoord.'}</p>
+      <form id="m2gLf" novalidate>
+      ${modus === 'nieuw' ? '<div class="fld"><label for="m2gLn">Naam</label><input id="m2gLn" autocomplete="name"></div>' : ''}
+      <div class="fld"><label for="m2gLe">E-mail</label><input id="m2gLe" type="email" autocomplete="email" required></div>
+      ${modus !== 'vergeten' ? `<div class="fld"><label for="m2gLp">Wachtwoord</label><input id="m2gLp" type="password" autocomplete="${modus === 'nieuw' ? 'new-password' : 'current-password'}" minlength="8" required></div>` : ''}
+      <p id="m2gLm" role="alert" style="min-height:1.2em;margin:6px 0;color:${melding && melding.ok ? '#2e7d32' : '#c62828'}">${esc(melding ? melding.t : '')}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="submit">${modus === 'nieuw' ? 'Account aanmaken' : modus === 'vergeten' ? 'Stuur de link' : 'Aanmelden'}</button><button class="btn q" type="button" data-lx="1">Sluiten</button></div></form>
+      <p class="note" style="margin:12px 0 0">${modus === 'aan' ? '<a href="#" data-lm="nieuw">Nog geen account? Maak er een aan</a> · <a href="#" data-lm="vergeten">Wachtwoord vergeten?</a>' : '<a href="#" data-lm="aan">Ik heb al een account</a>'}</p></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('click', e => { const m = e.target.closest('[data-lm]'); if (m) { e.preventDefault(); dlg(m.dataset.lm); } if (e.target.closest('[data-lx]') || e.target === d) d.remove(); });
+    d.querySelector('#m2gLf').addEventListener('submit', async e => {
+      e.preventDefault(); const em = d.querySelector('#m2gLe').value.trim(), pw = (d.querySelector('#m2gLp') || {}).value || '', msg = d.querySelector('#m2gLm');
+      const zeg = (t, ok) => { msg.textContent = t; msg.style.color = ok ? '#2e7d32' : '#c62828'; };
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return zeg('Vul een geldig e-mailadres in.');
+      if (modus !== 'vergeten' && pw.length < 8) return zeg('Je wachtwoord moet minstens 8 tekens hebben.');
+      zeg('Even geduld…', true);
+      const terug = location.origin + location.pathname;
+      try {
+        if (modus === 'nieuw') {
+          const naam = (d.querySelector('#m2gLn') || {}).value || '';
+          const { data, error } = await sb.auth.signUp({ email: em, password: pw, options: { data: { naam }, emailRedirectTo: terug } });
+          if (error) throw error;
+          if (data.session) { location.reload(); return; }
+          zeg('Bijna klaar: we stuurden je een mail. Klik op de link in die mail om je account te bevestigen en meld je daarna aan.', true);
+        } else if (modus === 'vergeten') {
+          const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: terug }); if (error) throw error;
+          zeg('Als er een account met dit adres bestaat, kreeg je nu een mail.', true);
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email: em, password: pw }); if (error) throw error;
+          location.reload();
+        }
+      } catch (err) {
+        const t = String(err && err.message || err);
+        zeg(/Invalid login/i.test(t) ? 'E-mailadres of wachtwoord klopt niet.' : /not confirmed/i.test(t) ? 'Bevestig eerst je e-mailadres via de link in je mail.' : /already registered/i.test(t) ? 'Er bestaat al een account met dit e-mailadres. Meld je aan.' : /rate limit/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t);
+      }
+    });
+    setTimeout(() => d.querySelector('input')?.focus(), 30);
+  }
+  async function nieuwWachtwoord() {
+    const d = document.createElement('div'); d.className = 'm-dlg'; d.id = 'm2gLogin';
+    d.innerHTML = `<div class="card" style="max-width:440px;width:100%"><h3 style="margin:0 0 10px">Kies een nieuw wachtwoord</h3><form id="m2gPf"><div class="fld"><label for="m2gPn">Nieuw wachtwoord</label><input id="m2gPn" type="password" autocomplete="new-password" minlength="8"></div><p id="m2gPm" role="alert" style="color:#c62828;min-height:1.2em"></p><button class="btn p" type="submit">Opslaan</button></form></div>`;
+    document.body.appendChild(d);
+    d.querySelector('#m2gPf').addEventListener('submit', async e => { e.preventDefault(); const pw = d.querySelector('#m2gPn').value; if (pw.length < 8) { d.querySelector('#m2gPm').textContent = 'Minstens 8 tekens.'; return; } const { error } = await sb.auth.updateUser({ password: pw }); if (error) { d.querySelector('#m2gPm').textContent = error.message; return; } location.hash = ''; location.reload(); });
+  }
+  sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') nieuwWachtwoord(); });
+
+  /* aanmeldknop in de bovenbalk */
+  async function knop() {
+    await ready; const nav = document.querySelector('nav[aria-label="Hoofdmenu"]'); if (!nav) return;
+    const a = document.createElement('a'); a.href = '#'; a.id = 'm2gAuth';
+    if (st.user) { a.textContent = 'Afmelden'; a.title = st.user.email || ''; a.addEventListener('click', async e => { e.preventDefault(); await sb.auth.signOut(); location.hash = 'aanbod'; location.reload(); }); }
+    else { a.textContent = 'Aanmelden'; a.addEventListener('click', e => { e.preventDefault(); dlg('aan'); }); }
+    nav.appendChild(a);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', knop); else knop();
+  document.addEventListener('click', e => { const t = e.target.closest('[data-login]'); if (t) { e.preventDefault(); dlg(t.dataset.login || 'aan'); } }, true);
+
+  return { engine, pubP, ready, st, login: m => dlg(m || 'aan'), publiek: async () => { await ready; return st.pub; } };
 })();
+
 </script>
 <style>
 nav a[hidden]{display:none}
@@ -921,7 +1088,7 @@ let db=null,assets=null,user=null;
 /* ---------- rekenmotor ---------- */
 const engReady=(async()=>{
  try{
-  await 0;S.eng=window.M2G_WEB.engine();
+  const X=await window.M2G_WEB.engine();S.eng=X.eng;if(X.wb){S.wbRaw=X.wb;S.wbTxt=X.wbTxt;setTimeout(()=>window.M2G_refreshVk&&window.M2G_refreshVk(),0);S.eng.global=(S.xlg&&S.xlg.cells)||{};setTimeout(autoRecalc,500)}
  }catch(e){S.engErr=String(e&&e.message||e)}
  render();
 })();
@@ -936,7 +1103,7 @@ function calc(car,opt){if(!S.eng)return null;try{return S.eng.calc(car,opt)}catc
  if(user){try{S.owner=(await user.isOwner())||(await user.canEdit())||false}catch(e){} try{S.me=await user.id()}catch(e){} try{const m=await user.me();S.myName=(m&&(m.name||m.email))||''}catch(e){} try{S.canWrite=await user.can('data.write')}catch(e){}}
  for(const a of document.querySelectorAll('[data-own]'))a.hidden=!S.owner;
  if(!S.owner&&/^(|offertes|nieuw|klanten|offerte)$/.test(location.hash.slice(1)))location.hash='#aanbod';
- if(!db){clearTimeout(t);window.M2G_WEB.laad().then(D=>{if(!D){S.carsLoaded='fout';render();return}S.xlg={cells:{},log:[]};S.set={...DEF_SET,...D.main,waarborg:{...DEF_SET.waarborg,...(D.main.waarborg||{})}};S.cars=D.cars;S.mf=D.mf;S.mfDocs={};S.deals=D.dealsWeb;S.dealsLoaded=true;S.dealsWeb=D.dealsWeb;S.dealsWebLoaded=true;S.carsLoaded=true;db=window.M2G_WEB.db(S);S.me=window.M2G_WEB.sessie;S.mine=[];render()});return}
+ if(!db){clearTimeout(t);window.M2G_WEB.publiek().then(D=>{if(!D){S.carsLoaded='fout';render();return}S.xlg={cells:{},log:[]};S.set={...DEF_SET,...D.main,waarborg:{...DEF_SET.waarborg,...(D.main.waarborg||{})}};S.cars=D.cars;S.mf=D.mf;S.mfDocs={};S.deals=D.dealsWeb;S.dealsLoaded=true;S.carsLoaded=true;render()});return}
  S.realOwner=S.owner;
  if(S.owner){S.dIn={};const dsub={};db.collection('dealers').onSnapshot(q=>{for(const d of q.docs){S.dIn[d.id]={...(S.dIn[d.id]||{}),profiel:d.data()};if(dsub[d.id])continue;dsub[d.id]=db.collection('dealers/'+d.id+'/wagens').onSnapshot(w=>{S.dIn[d.id]={...(S.dIn[d.id]||{}),wagens:Object.fromEntries(w.docs.map(x=>[x.id,x.data()]))};importDealers();syncDealers();render()},()=>{})}render()},()=>{});db.collection('deals').onSnapshot(q=>{S.deals=q.docs.map(d=>({id:d.id,...d.data()}));S.dealsLoaded=true;syncDealsWeb();importDealers();syncDealers();render()},()=>{S.dealsLoaded=true});db.collection('dealsWeb').onSnapshot(q=>{S.dealsWeb={};for(const d of q.docs)S.dealsWeb[d.id]=d.data();S.dealsWebLoaded=true;syncDealsWeb()},()=>{})}
  else db.collection('dealsWeb').onSnapshot(q=>{S.deals=q.docs.map(d=>({id:d.id,...d.data()}));S.dealsLoaded=true;render()},()=>{S.dealsLoaded=true});
@@ -1343,7 +1510,7 @@ function missing(d){
 const metTijd=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Object.assign(new Error('timeout'),{code:'timeout'})),ms))]);
 const schoon=o=>JSON.parse(JSON.stringify(o,(k,v)=>v===undefined||(typeof v==='number'&&!isFinite(v))?null:v));
 async function sendAanvraag(){
- const d=S.draft;if(!db||!S.me){toast('Aanvragen kan alleen wie aangemeld is.');return}
+ const d=S.draft;if(!db||!S.me){toast('Meld je aan of maak een gratis account aan om je aanvraag te versturen; je gegevens blijven staan.');window.M2G_WEB.login('nieuw');return}
  d.sending=true;render();
  try{
  const id=uid(),c=carById(d.carId);
@@ -1554,7 +1721,7 @@ const invLink=d=>SITE_URL()+'#dealer-uitnodiging-'+d.id+'-'+((d.uitnodiging||{})
 const invMail=d=>['Beste'+((d.verkNaam||'')?' '+d.verkNaam:'')+',','',
  'Een klant van Move2Green wil uw '+hkNaam(d)+' kopen via onze formule "Kopen met huurkorting". Wij verhuren de wagen eerst enkele maanden aan een huurder; daarna koopt onze klant hem. U verkoopt de wagen aan Move2Green (T-electro B.V.) voor de afgesproken prijs'+(+d.dealerPrijsIncl?' van '+eur(+d.dealerPrijsIncl,0)+' incl. btw':'')+'.','',
  'Via deze link volgt u alles op in uw dealerzone: wanneer we groen licht geven, welke documenten we nodig hebben, de nummerplaat en de levering:',invLink(d),'',
- 'Meld u aan met een gratis Claude-account, vul één keer uw bedrijfsgegevens in en klik op "Uitnodiging aanvaarden".','',
+ 'Maak een gratis account aan of meld u aan, vul één keer uw bedrijfsgegevens in en klik op "Uitnodiging aanvaarden".','',
  'Met vriendelijke groeten,','Tim Van den Bussche','Move2Green · T-electro B.V. · 0498 54 65 06 · info@move2green.be'].join('\n');
 function simHkDeal(eigen){const m=S.sim,c=simCar(),V=m.verk||{},nu=new Date().toISOString();
  const x={merk:c.merk||'',model:c.model||'',uitvoering:c.uitvoering||'',staat:c.eersteInschrijving?'Tweedehands':'Nieuw',km:+c.km||0,eersteInschrijving:c.eersteInschrijving||'',kleur:c.kleur||'',fotos:[...(c.fotos||[])],brandstof:c.brandstof||'Elektrisch',
@@ -1954,7 +2121,7 @@ function bMails(){
 /* ---------- klantzone ---------- */
 function vKlant(){if(db&&!S.slotsGeladen){S.slotsGeladen=true;db.collection('leverSlots').onSnapshot(q=>{S.slotsBezet={};for(const d of q.docs)S.slotsBezet[d.id]=1;render()},()=>{})}
  const L=S.mine.slice().sort((a,b)=>(b.aangemaakt||'').localeCompare(a.aangemaakt||''));
- if(!S.me)return `<section class="wrap" style="padding-top:36px"><h1>Mijn contracten</h1><p class="muted">Meld je aan om je aanvragen en contracten te zien.</p></section>`;
+ if(!S.me)return `<section class="wrap" style="padding-top:36px"><h1>Mijn contracten</h1><p class="muted">Meld je aan om je aanvragen en contracten te zien.</p><p><button class="btn p" data-login="aan">Aanmelden</button> <button class="btn q" data-login="nieuw">Account aanmaken</button></p></section>`;
  const a=L.find(x=>x.id===S.sel)||L[0];
  return `<section class="wrap" style="padding-top:36px"><h1>Mijn contracten</h1>
  ${!L.length?'<p class="muted">Je hebt nog geen aanvragen. Kies een wagen in het aanbod.</p><a class="btn p" href="#aanbod">Naar het aanbod</a>':`
@@ -2907,7 +3074,7 @@ function dlrLaad(){if(dlrSub||!db||!S.me)return;dlrSub=true;
  db.collection('dealerStatus/'+S.me+'/wagens').onSnapshot(q=>{S.dlrS=Object.fromEntries(q.docs.map(x=>[x.id,x.data()]));render()},()=>{})}
 function vDealer(){dlrLaad();
  const hero=`<section class="m-hero"><span class="m-pill">Dealerzone</span><h1>Uw wagens bij Move2Green. <span>Altijd de stand van zaken.</span></h1><p>Volg hier uw wagens met huurkorting: van online tot match, documenten en levering.</p></section>`;
- if(!S.me)return hero+`<div class="card"><p style="margin-top:0">Meld u aan om uw dealerzone te openen. Daarvoor hebt u een gratis Claude-account nodig.</p><a class="btn q" href="#verkoop">Eerst meer weten</a></div>${siteFoot()}`;
+ if(!S.me)return hero+`<div class="card"><p style="margin-top:0">Meld u aan om uw dealerzone te openen. Hebt u nog geen account, maak er dan gratis een aan.</p><p><button class="btn p" data-login="aan">Aanmelden</button> <button class="btn q" data-login="nieuw">Account aanmaken</button></p><a class="btn q" href="#verkoop">Eerst meer weten</a></div>${siteFoot()}`;
  if(S.dlrP===undefined)return hero+'<p class="note">Dealerzone laden…</p>';
  const P=S.dlrP;
  if(!P||S.dlrEdit){const e=S.dlrE||(S.dlrE={bedrijf:'',btw:'',naam:'',tel:'',email:'',...(P||{})});const f=(k,l,t='text')=>`<div class="fld"><label for="dl_${k}">${l}</label><input id="dl_${k}" data-dlre="${k}" data-keep="1" type="${t}" value="${esc(e[k]||'')}"></div>`;
