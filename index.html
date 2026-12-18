@@ -3864,5 +3864,27 @@ async function admAct(act){
 render();
 }
 </script>
+<script>
+/* Klantzone op Supabase: ook de aflever- en innamedocumenten van de eigen boekingen */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  let cache = null, bezig = null;
+  async function vul() {
+    if (location.hash !== '#klantzone') return;
+    const st = await M2G_WEB.ready; if (!st.user) return;
+    const app = document.getElementById('m2gApp'); if (!app || app.querySelector('#m2gDocs')) return;
+    const el = document.createElement('section'); el.id = 'm2gDocs'; el.className = 'wrap'; el.style.cssText = 'padding-top:6px;padding-bottom:30px';
+    el.innerHTML = '<h2>Aflever- en innamedocumenten</h2><p class="note">Laden…</p>';
+    const foot = app.querySelector('.m-foot'); if (foot) app.insertBefore(el, foot); else app.appendChild(el);
+    if (!cache) { bezig = bezig || M2G_WEB.rpc('m2g_mijn_formulieren').catch(() => []); cache = await bezig || []; }
+    el.innerHTML = `<h2>Aflever- en innamedocumenten</h2>${cache.length ? `<div class="card">${cache.map(x => `<a href="aflever.html#klant=${encodeURIComponent(x.id)}.${encodeURIComponent(x.code)}" style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line,#EAE7E4);text-decoration:none;color:inherit"><span><b>${x.kind === 'inname' ? 'Inname' : 'Aflevering'}</b> · ${esc(x.plaat || '')} · ${esc(x.wagen || '')}${x.datum ? ' · ' + dnl(x.datum) : ''}</span><span class="m-tag ${x.getekend ? 'ok' : 'warn'}">${x.getekend ? 'Ondertekend' : 'Te ondertekenen'} ›</span></a>`).join('')}</div><p class="note">Je ziet hier alleen de documenten van je eigen boekingen. Tik op een document om de schade en de foto's te bekijken en, als dat nog moet, te ondertekenen.</p>` : '<p class="note">Nog geen aflever- of innamedocumenten.</p>'}`;
+  }
+  const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true }); vul(); };
+  addEventListener('hashchange', vul);
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
+})();
+
+</script>
 </body>
 </html>

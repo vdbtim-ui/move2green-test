@@ -485,18 +485,41 @@ async function klantModus(id, code) {
   };
   const titel = f.kind === 'inname' ? 'Innamedocument' : 'Afleverdocument';
   const a = f.auto || {};
+  const fotoLijst = d => { const kids = (f.damages || []).filter(c => c.parentId === d.id); return [...(d.photos || []), ...kids.flatMap(c => c.photos || []), ...(d.addenda || []).flatMap(x => x.photos || [])].filter(p => p && p.url); };
+  const groot = (fotos, i, titel) => {
+    let k = i;
+    const toon = () => { const p = fotos[k]; const b = openModal(`<h3 style="margin-bottom:8px">${esc(titel)}${fotos.length > 1 ? ' · ' + (k + 1) + ' / ' + fotos.length : ''}</h3>
+      <a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${esc(p.url)}" alt="${esc(titel)}" onerror="this.closest('a').outerHTML='<p class=muted style=padding:30px;text-align:center;background:#f3f1ef;border-radius:10px>Deze foto is (nog) niet beschikbaar.</p>'" style="width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:#111"></a>
+      <p class="muted" style="font-size:13px;margin:6px 0 0">${p.at ? 'Genomen op ' + fmtDT(p.at) + ' · ' : ''}tik op de foto om ze in volle grootte te openen</p>
+      <div class="mfoot">${fotos.length > 1 ? '<button class="btn" type="button" data-f="-1">‹ Vorige</button><button class="btn" type="button" data-f="1">Volgende ›</button>' : ''}<button class="btn primary" type="button" data-f="x">Sluiten</button></div>`);
+      b.onclick = e => { const a = e.target.closest('[data-f]')?.dataset.f; if (!a) return; if (a === 'x') return closeModal(); k = (k + +a + fotos.length) % fotos.length; toon(); }; };
+    toon();
+  };
   render = async () => {
-    const s = f.sigDriver;
-    app.innerHTML = kop(titel) + `<div class="wrap"><div class="card" style="max-width:640px">
+    const s = f.sigDriver, D = f.damages || [], ns = newSet(f), b = f.bestuurder || {}, w = f.werkgever || {};
+    const rond = (typeof SLOTS !== 'undefined' ? SLOTS : []).filter(([k]) => f.around && f.around[k] && f.around[k].url).map(([k, l]) => ({ ...f.around[k], l }));
+    const extra = (f.aroundExtra || []).filter(p => p && p.url).map((p, i) => ({ ...p, l: 'Extra foto ' + (i + 1) }));
+    const alle = [...rond, ...extra];
+    app.innerHTML = kop(titel) + `<div class="wrap"><div class="card">
       <p class="muted" style="margin-top:0">${esc(titel)} van Move2Green${f.contract ? ' · contract ' + esc(f.contract) : ''}</p>
       <h2 style="margin:0 0 4px">${esc([a.merk, a.type].filter(Boolean).join(' '))}</h2>
-      <p style="margin:0 0 12px">${a.kenteken ? 'Nummerplaat <b>' + esc(a.kenteken) + '</b> · ' : ''}${f.datum ? 'datum ' + fmtD(f.datum) : ''}${a.km ? ' · ' + esc(a.km) + ' km' : ''}</p>
-      <p><button class="btn primary" type="button" id="klPdf">Document bekijken (PDF)</button></p>
+      <p style="margin:0 0 6px"><span class="plate">${esc(a.kenteken || '—')}</span> ${f.datum || f.datumInname ? ' · ' + fmtD(f.datum || f.datumInname) : ''}${a.km ? ' · ' + esc(a.km) + ' km' : ''}</p>
+      <p class="muted" style="margin:0">Bestuurder: ${esc(b.naam || '')}${w.bedrijf && w.bedrijf !== b.naam ? ' · ' + esc(w.bedrijf) : ''}</p>
+      <p style="margin:12px 0 0"><button class="btn" type="button" id="klPdf">Document als PDF</button></p></div>
+      <section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Schade <span class="muted" style="font-size:13px">${D.length ? 'tik op een schade om de foto\'s groot te bekijken' : 'geen schade genoteerd'}</span></div>
+        <div class="schade"><div class="sch-left"><div id="dcols">${damageColumns(D, ns)}</div></div><div class="sch-right">${carHTML(D, ns, true)}${legendHTML()}</div></div></section>
+      ${alle.length ? `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Foto's rondom de wagen <span class="muted" style="font-size:13px">tik om te vergroten</span></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${alle.map((p, i) => `<button type="button" data-rond="${i}" style="border:0;padding:0;background:none;cursor:zoom-in;text-align:left"><img src="${esc(p.url)}" alt="${esc(p.l)}" loading="lazy" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px"><span class="muted" style="font-size:13px">${esc(p.l)}</span></button>`).join('')}</div></section>` : ''}
+      <div class="card" style="margin-top:14px">
       ${s && s.img ? `<div class="sigbox" style="cursor:default"><img src="${s.img}" alt="handtekening"><span class="who">Ondertekend door ${esc(s.name || '')} · ${fmtDT(s.at)}</span></div>`
-        : `<p>Lees het document na. Klopt alles, onderteken dan hieronder namens de bestuurder.</p><button class="btn primary" type="button" id="klTeken" style="width:100%">Ik heb het document nagekeken en onderteken</button>`}
+        : `<p style="margin-top:0">Kijk de schade en de foto's na. Klopt alles, onderteken dan namens de bestuurder.</p><button class="btn primary" type="button" id="klTeken" style="width:100%">Ik heb het document nagekeken en onderteken</button>`}
       <p class="muted" style="margin-bottom:0">Vragen of klopt er iets niet? Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</p></div></div>`;
     $('#klPdf').onclick = async () => { toast('PDF maken…', 6000); try { const doc = await buildPdf(f); previewPdf(doc.output('blob')); } catch (e) { console.error(e); toast('De PDF kon niet gemaakt worden.'); } };
     const t = $('#klTeken'); if (t) t.onclick = () => sigModal('driver');
+    if (!app._klDmg) { app._klDmg = 1; app.addEventListener('click', e => { const el = e.target.closest('[data-dmg]'); if (!el || !app.contains(el)) return; e.preventDefault(); e.stopImmediatePropagation(); app._klOpen && app._klOpen(el); }, true); }
+    app._klOpen = el => { const d = D.find(x => x.id === el.dataset.dmg); if (!d) return; const fl = fotoLijst(d); const naam = (KIND[d.kind] || 'Schade') + ' · zone ' + d.zone + (d.note ? ' · ' + d.note : '');
+      if (fl.length) groot(fl, 0, naam); else openModal(`<h3>${esc(naam)}</h3><p class="muted">Geen foto bij deze schade.</p><div class="mfoot"><button class="btn primary" onclick="closeModal()">Sluiten</button></div>`); };
+    app.querySelectorAll('[data-rond]').forEach(el => el.onclick = () => groot(alle, +el.dataset.rond, alle[+el.dataset.rond].l));
   };
   await render();
 }
