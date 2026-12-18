@@ -1102,7 +1102,7 @@ function levBlok(a,admin){const v=a.levering,ref=esc(a.uid+'|'+a.id),k=a.klant||
  return `<div class="card" style="margin-top:16px;border-color:var(--y)"><h3>Kies je ophaalmoment</h3><p class="note" style="margin:-4px 0 10px">Je wagen staat klaar vanaf ${dnl(van)}. Kies een dag en een tijdslot van 30 minuten. Adres: Hooistraat 128, 9070 Destelbergen.</p>
  <div class="m-chips" style="margin:0 0 10px">${dagen.map(d=>`<button type="button" class="m-chip ${d===sel?'on':''}" data-sdag="${d}">${WD[wdOf(d)]} ${dnl(d).slice(0,5)}</button>`).join('')}</div>
  <div class="slots">${SLOT_T.map(x=>{const id=sel+'_'+x,b=bez[id];return `<button type="button" class="slot" ${b?'disabled':`data-slot="${ref}|${sel}|${x}"`}>${x}${b?'<span>bezet</span>':''}</button>`}).join('')}</div></div>`}
-const CSTAT={inkoop:'Inkoopdossier',voorraad:'In voorraad',gereserveerd:'Gereserveerd',verhuurd:'Verhuurd',onderhoud:'Onderhoud',verkocht:'Verkocht'};
+const CSTAT={inkoop:'Inkoopdossier',voorraad:'In voorraad',gereserveerd:'Gereserveerd',verhuurd:'Verhuurd',apart:'Apart (niet beschikbaar)',onderhoud:'Onderhoud',verkocht:'Verkocht'};
 const DEF_SET={gifts:[],waarborg:{kort:500,maand:1000,rentright:1500,renting:1500,huurkoop:0,verkoop:0},voorschotVerkoop:10,iban:'',btw:'BE',naam:'Move2Green',adres:'Hooistraat 128, 9070 Destelbergen',av:'https://move2green.be/algemene-voorwaarden-verhuur/',avVerkoop:'https://move2green.be/algemene-voorwaarden-verkoop/',franchise:'1.500'};
 
 /* ---------- toestand ---------- */
@@ -1155,7 +1155,10 @@ async function syncVeh(){
  if(syncBusy||!S.owner||!S.veh||S.carsLoaded!==true)return;syncBusy=true;
  try{for(const v of S.veh){const k=plaatKey(v.kenteken);if(!k)continue;const c=S.cars.find(x=>plaatKey(x.plaat)===k);if(!c)continue;
   const km=+v.km||c.km;
-  if(v.status==='verhuurd'&&['voorraad','gereserveerd'].includes(c.status)){await db.doc('cars/'+c.id).update({status:'verhuurd',gepubliceerd:false,km,sync:'Afgeleverd via Aflever & inname'})}
+  const lopend=v.status==='verhuurd'?allAanvragen().find(a=>a.carId===c.id&&['goedgekeurd','actief'].includes(a.status)&&(!a.start||a.start<=today())&&(!a.eind||a.eind>=today())):null;
+  if(v.status==='verhuurd'&&lopend&&lopend.formule==='kort'){if(c.sync!=='Afgeleverd voor korte termijn (dag, weekend of week): blijft online, de agenda toont de bezetting')await db.doc('cars/'+c.id).update({km,sync:'Afgeleverd voor korte termijn (dag, weekend of week): blijft online, de agenda toont de bezetting'})}
+  else if(v.status==='verhuurd'&&['voorraad','gereserveerd'].includes(c.status)){await db.doc('cars/'+c.id).update({status:'verhuurd',gepubliceerd:false,km,sync:'Afgeleverd via Aflever & inname'})}
+  else if(v.status==='apart'&&c.status!=='apart'){await db.doc('cars/'+c.id).update({status:'apart',gepubliceerd:false,bezetTot:null,km,sync:'Apart gezet bij inname (niet terug in voorraad)'})}
   else if(v.status==='beschikbaar'&&['verhuurd','gereserveerd'].includes(c.status)){const u={status:'voorraad',bezetTot:null,km,sync:'Ingenomen via Aflever & inname'};if(S.eng&&c.onzePrijs){try{u.prijzen=S.eng.summary({...c,km});u.berekendOp=new Date().toISOString()}catch(e){}}u.gepubliceerd=!!(u.prijzen||c.prijzen)&&!zwaarFout({...c,prijzen:u.prijzen||c.prijzen});await db.doc('cars/'+c.id).update(u)}
  }}catch(e){}finally{syncBusy=false}
 }
