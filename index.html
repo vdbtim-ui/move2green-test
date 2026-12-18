@@ -3886,6 +3886,9 @@ render();
 (function () {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const blob = u => { u = String(u || ''); const m = u.match(/^\/_blob\/([0-9a-f]{32})$/); return m ? M2G_WEB.SB + '/storage/v1/object/public/m2g-fotos/' + m[1] : u; };
+  const voorw = () => { const P = ((M2G_WEB.st || {}).pub || {}).main || {}; const L = [['Algemene huurvoorwaarden', P.av], ['RentRight huurformule', P.avRentRight || '/_blob/b70e9c74cc1a66d9ca6c40095ef9001f'], ['Voorwaarden verkoop', P.avVerkoop]].filter(x => x[1]);
+    return `<h2 style="margin-top:26px">Voorwaarden</h2><div class="card">${L.map(([n, u]) => `<a href="${esc(blob(u))}" target="_blank" rel="noopener" style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line,#EAE7E4);text-decoration:none;color:inherit"><b>${esc(n)}</b><span class="note">PDF openen ›</span></a>`).join('')}</div>${window.M2G_HULP ? `<h2 style="margin-top:26px">Hulp onderweg</h2><div class="card">${window.M2G_HULP()}</div>` : ''}`; };
   let cache = null, bezig = null;
   async function vul() {
     if (location.hash !== '#klantzone') return;
@@ -3895,10 +3898,241 @@ render();
     el.innerHTML = '<h2>Aflever- en innamedocumenten</h2><p class="note">Laden…</p>';
     const foot = app.querySelector('.m-foot'); if (foot) app.insertBefore(el, foot); else app.appendChild(el);
     if (!cache) { bezig = bezig || M2G_WEB.rpc('m2g_mijn_formulieren').catch(() => []); cache = await bezig || []; }
-    el.innerHTML = `<h2>Aflever- en innamedocumenten</h2>${cache.length ? `<div class="card">${cache.map(x => `<a href="aflever.html#klant=${encodeURIComponent(x.id)}.${encodeURIComponent(x.code)}" style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line,#EAE7E4);text-decoration:none;color:inherit"><span><b>${x.kind === 'inname' ? 'Inname' : 'Aflevering'}</b> · ${esc(x.plaat || '')} · ${esc(x.wagen || '')}${x.datum ? ' · ' + dnl(x.datum) : ''}</span><span class="m-tag ${x.getekend ? 'ok' : 'warn'}">${x.getekend ? 'Ondertekend' : 'Te ondertekenen'} ›</span></a>`).join('')}</div><p class="note">Je ziet hier alleen de documenten van je eigen boekingen. Tik op een document om de schade en de foto's te bekijken en, als dat nog moet, te ondertekenen.</p>` : '<p class="note">Nog geen aflever- of innamedocumenten.</p>'}`;
+    el.innerHTML = `<h2>Aflever- en innamedocumenten</h2>${cache.length ? `<div class="card">${cache.map(x => `<a href="aflever.html#klant=${encodeURIComponent(x.id)}.${encodeURIComponent(x.code)}" style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line,#EAE7E4);text-decoration:none;color:inherit"><span><b>${x.kind === 'inname' ? 'Inname' : 'Aflevering'}</b> · ${esc(x.plaat || '')} · ${esc(x.wagen || '')}${x.datum ? ' · ' + dnl(x.datum) : ''}</span><span class="m-tag ${x.getekend ? 'ok' : 'warn'}">${x.getekend ? 'Ondertekend' : 'Te ondertekenen'} ›</span></a>`).join('')}</div><p class="note">Je ziet hier alleen de documenten van je eigen boekingen. Tik op een document om de schade en de foto's te bekijken en, als dat nog moet, te ondertekenen.</p>` : '<p class="note">Nog geen aflever- of innamedocumenten.</p>'}${voorw()}`;
   }
   const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true }); vul(); };
   addEventListener('hashchange', vul);
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
+})();
+
+/* Move2Green – extra's voor de online website (Supabase):
+   - Verzekeringsdocumenten opvragen (iedereen, met nummerplaat + contract- of bestelbonnummer)
+   - Beheer › Agenda: leveringsuitnodigingen, blokken blokkeren, Outlook-abonnement
+   - Beheer › Voorraad: verzekeringsdocumenten per nummerplaat opladen */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dnl = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+  const WD = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+  const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+  const plaatNorm = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const vandaag = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const plus = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const wd = d => new Date(d + 'T12:00:00Z').getUTCDay();
+  const BLOKKEN = [['09:00', '11:00'], ['11:00', '13:00'], ['13:00', '15:00'], ['15:00', '17:00']];
+  const BASIS = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+  const rpc = (f, a) => W().rpc(f, a);
+
+  /* ---------- dialoogvenster buiten de app (blijft staan bij het verversen) ---------- */
+  function dlg(html, breed) {
+    sluit();
+    const d = document.createElement('div'); d.className = 'm-dlg'; d.id = 'm2gXdlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="card" style="max-width:${breed || 560}px;width:100%;position:relative"><button type="button" class="btn sm q" data-x="1" aria-label="Sluiten" style="position:absolute;top:12px;right:12px;min-height:34px;padding:0 12px">✕</button>${html}</div>`;
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) sluit(); });
+    document.body.appendChild(d); return d.firstElementChild;
+  }
+  function sluit() { const o = document.getElementById('m2gXdlg'); if (o) o.remove(); }
+  const melding = (el, t, ok) => { if (el) { el.textContent = t; el.style.color = ok ? 'var(--g)' : '#C0392B'; } };
+  async function kopieer(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { prompt('Kopieer deze link:', t); return false; } }
+
+
+  /* ---------- Wat te doen bij ongeval, glasbreuk, pech, banden (volgens de huurvoorwaarden dec. 2026) ---------- */
+  const HULP = [
+    ['Ongeval of schade', `<ol><li>Zorg eerst voor ieders veiligheid. Bel bij gewonden <b>112</b>.</li><li>Vul samen met de andere partij het <b>aanrijdingsformulier</b> in.</li><li>Heb je hulp of een takeldienst nodig? Bel het <b>assistentienummer op de verzekeringskaart</b> in het handschoenkastje. Laat <b>geen sleepdienst of herstelling</b> uitvoeren zonder akkoord van Move2Green, behalve in een dringend geval om personen of de wagen te beschermen.</li><li>Meld het ongeval <b>binnen 24 uur</b> aan Move2Green en bezorg binnen 24 uur het ingevulde aanrijdingsformulier (een foto volstaat). Kwam de politie tussen, bezorg dan ook het PV of het PV-nummer.</li></ol><p class="note">Huurvoorwaarden artikel 10.1 tot 10.3. Je eigen risico per schadegeval staat bovenaan je contract (standaard € 4.000 excl. btw, artikel 9).</p>`],
+    ['Glasbreuk of een sterretje in de ruit', `<ol><li>Meld het <b>binnen 24 uur</b> aan Move2Green.</li><li>De herstelling gebeurt via <b>Autoglass Clinic</b>.</li><li>Rijd niet verder als het zicht belemmerd is of de ruit verder kan barsten.</li></ol><p class="note">Eigen bijdrage: € 80 excl. btw voor de herstelling van een sterretje, € 850 excl. btw als de ruit vervangen moet worden (artikel 8.1 en 9.2).</p>`],
+    ['Pech of een platte band', `<ol><li>Zet de wagen veilig aan de kant, zet de vierpinkers aan en trek je fluohesje aan.</li><li>Bel het <b>assistentienummer op de verzekeringskaart</b> in het handschoenkastje. De 24/7 pechhulp is inbegrepen.</li><li>Meld de pech <b>binnen 24 uur</b> aan Move2Green.</li><li>Laat zelf geen sleepdienst of herstelling uitvoeren zonder akkoord, behalve in een dringend geval.</li></ol><p class="note">Schade aan banden en velgen die niet door normale slijtage komt (bv. een lekke band door een spijker of een stoeprand) is niet inbegrepen (artikel 8.3 en 10).</p>`],
+    ['Nieuwe banden (normale slijtage)', `<ol><li>Zijn de banden versleten door normaal gebruik? Ga dan naar een <b>Eurotyre-center</b>. Daar worden ze vervangen <b>zonder voorafgaand akkoord</b> van Move2Green.</li><li>Laat Move2Green even weten dat de banden vervangen zijn.</li></ol><p class="note">Winterbanden zijn niet inbegrepen, behalve als ze als optie bovenaan je contract staan (artikel 8.1 en 8.2).</p>`],
+    ['Diefstal of brand', `<ol><li>Doe meteen <b>aangifte bij de politie</b>.</li><li>Meld het <b>binnen 24 uur</b> aan Move2Green en bezorg het bewijs van aangifte.</li></ol><p class="note">Eigen risico bij brand of diefstal: € 4.000 excl. btw (artikel 9.3 en 10).</p>`],
+    ['Onderhoud', `<p>Het onderhoud volgens de fabrikant is inbegrepen. Krijg je een onderhoudsmelding op het dashboard? Neem contact op met Move2Green om een afspraak te plannen.</p><p class="note">Artikel 8.1.</p>`]
+  ];
+  const hulpHTML = () => `<div class="m2g-hulp">${HULP.map(([t, h]) => `<details style="border-top:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;font-weight:600">${t}</summary><div style="margin-top:8px">${h}</div></details>`).join('')}
+    <div style="border-top:1px solid var(--line);padding-top:12px"><b>Move2Green</b>: <a href="tel:+32498546506">0498 54 65 06</a> · <a href="mailto:info@move2green.be">info@move2green.be</a></div></div>`;
+  window.M2G_HULP = hulpHTML;
+  function hulpDlg() { dlg(`<h2 style="margin:0 0 6px">Hulp onderweg</h2><p class="muted" style="margin:0 0 8px">Wat doe je bij een ongeval, glasbreuk, pech of versleten banden? Tik op een onderwerp.</p>${hulpHTML()}`, 600); }
+
+  /* ---------- 1. Verzekeringsdocumenten (publiek) ---------- */
+  function verzDlg(pl, nr) {
+    const c = dlg(`<h2 style="margin:0 0 6px">Verzekeringsdocumenten</h2>
+      <p class="muted" style="margin:0 0 14px">Huur je een wagen van Move2Green? Download hier het verzekeringsbewijs en de boorddocumenten van je wagen.</p>
+      <form id="vzF"><div class="fld"><label for="vzP">Nummerplaat</label><input id="vzP" autocomplete="off" placeholder="bv. 1-ABC-123" value="${esc(pl || '')}" required></div>
+      <div class="fld"><label for="vzN">Contractnummer of nummer van je bestelbon</label><input id="vzN" autocomplete="off" placeholder="bv. M2G-2026-ABCDE" value="${esc(nr || '')}" required></div>
+      <button class="btn p" type="submit" style="width:100%;margin-top:6px">Documenten tonen</button></form>
+      <p id="vzM" class="note" style="margin:10px 0 0"></p><div id="vzL"></div>
+      <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Wat te doen bij ongeval, glasbreuk, pech of banden?</summary><div style="margin-top:6px">${hulpHTML()}</div></details>
+      <p class="note" style="margin:14px 0 0">Vind je je nummer niet? Bel 0498 54 65 06 of mail info@move2green.be.</p>`, 480);
+    c.querySelector('#vzF').onsubmit = async e => {
+      e.preventDefault(); const M = c.querySelector('#vzM'), L = c.querySelector('#vzL'); L.innerHTML = ''; melding(M, 'Zoeken…', true);
+      try {
+        const r = await fetch(W().SB + '/functions/v1/m2g-verzekering', { method: 'POST', headers: { apikey: W().KEY, 'content-type': 'application/json' }, body: JSON.stringify({ plaat: c.querySelector('#vzP').value, nummer: c.querySelector('#vzN').value }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 429) return melding(M, 'Te veel pogingen. Probeer het binnen 15 minuten opnieuw.');
+        if (!r.ok) return melding(M, 'Geen documenten gevonden voor deze combinatie. Controleer de nummerplaat en het nummer.');
+        if (!(j.docs || []).length) return melding(M, 'Je gegevens kloppen, maar de documenten van deze wagen staan nog niet online. Neem even contact op met Move2Green.');
+        melding(M, 'Gevonden. Deze links werken 15 minuten.', true);
+        L.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${j.docs.map(d => `<a class="btn q" style="justify-content:space-between" href="${esc(d.url)}" target="_blank" rel="noopener"><span>${esc(d.soort || 'Document')}</span><span class="note">${esc(d.naam)} ↓</span></a>`).join('')}</div>`;
+      } catch (x) { melding(M, 'Er ging iets mis. Probeer opnieuw.'); }
+    };
+  }
+  function navKnop() {
+    const nav = document.querySelector('nav[aria-label="Hoofdmenu"]'); if (!nav || nav.querySelector('#m2gVerzNav')) return;
+    const a = document.createElement('a'); a.href = '#verzekering'; a.id = 'm2gVerzNav'; a.textContent = 'Verzekeringsdocumenten';
+    a.addEventListener('click', e => { e.preventDefault(); verzDlg(); });
+    const kz = nav.querySelector('a[href="#klantzone"]'); nav.insertBefore(a, kz || null);
+    const h = document.createElement('a'); h.href = '#hulp'; h.id = 'm2gHulpNav'; h.textContent = 'Hulp onderweg'; h.addEventListener('click', e => { e.preventDefault(); hulpDlg(); }); nav.insertBefore(h, kz || null);
+  }
+  if (location.hash === '#verzekering') setTimeout(() => verzDlg(), 600);
+  if (location.hash === '#hulp') setTimeout(() => hulpDlg(), 600);
+
+  /* ---------- 2. Leveringsuitnodigingen (beheer) ---------- */
+  const SOORT = { levHuur: 'Levering huur', levKoop: 'Levering koop' };
+  const link = u => BASIS + 'levering.html#' + encodeURIComponent(u.id) + '.' + u.code;
+  const mailto = u => {
+    const t = `Beste ${u.klant || ''},\n\nJe ${u.wagen || 'wagen'}${u.plaat ? ' (' + u.plaat + ')' : ''} is bijna klaar. Kies via deze link zelf een moment voor de levering (een blok van 2 uur op donderdag, vrijdag of zaterdag):\n\n${link(u)}\n\nNa je keuze kan je de afspraak meteen in je eigen agenda zetten.\n\nMet vriendelijke groeten,\nTim Van den Bussche\nMove2Green · 0498 54 65 06`;
+    return 'mailto:' + encodeURIComponent(u.email || '') + '?subject=' + encodeURIComponent('Kies je leveringsmoment – Move2Green') + '&body=' + encodeURIComponent(t);
+  };
+  async function lijstUitn() { const r = await rpc('m2g_list', { p_col: 'uitnodigingen', p_where: [], p_order: null, p_desc: false, p_limit: null }); return (r || []).map(x => ({ id: x.path.split('/').pop(), ...x.data })).sort((a, b) => (b.aangemaakt || '').localeCompare(a.aangemaakt || '')); }
+  async function slotVrij(u) { if (u.keuze && u.keuze.d) { try { await rpc('m2g_delete', { p_path: 'leverSlots/' + u.keuze.d + '_B' + u.keuze.van }); } catch (e) { } } try { await rpc('m2g_delete', { p_path: 'planning/u_' + u.id }); } catch (e) { } }
+
+  async function uitnDlg(tab) {
+    tab = tab || 'nieuw';
+    const c = dlg(`<h2 style="margin:0 0 10px">Leveringen plannen</h2>
+      <div class="m-chips" style="margin:0 0 14px">${[['nieuw', 'Nieuwe uitnodiging'], ['lijst', 'Uitnodigingen'], ['blok', 'Dagen blokkeren'], ['outlook', 'Outlook-agenda']].map(([k, n]) => `<button type="button" class="m-chip ${k === tab ? 'on' : ''}" data-ut="${k}">${n}</button>`).join('')}</div><div id="utB"><p class="note">Laden…</p></div>`, 680);
+    c.querySelectorAll('[data-ut]').forEach(b => b.onclick = () => uitnDlg(b.dataset.ut));
+    const B = c.querySelector('#utB');
+    if (tab === 'nieuw') return nieuwUitn(B);
+    if (tab === 'lijst') return toonLijst(B);
+    if (tab === 'blok') return toonBlok(B);
+    if (tab === 'outlook') return toonOutlook(B);
+  }
+  function nieuwUitn(B) {
+    B.innerHTML = `<p class="note" style="margin:0 0 10px">De klant krijgt een link en kiest zelf een blok van 2 uur op donderdag, vrijdag of zaterdag (09–11, 11–13, 13–15, 15–17). Er kan 1 klant per blok kiezen en het aantal leveringen per dag is begrensd (zie "Dagen blokkeren").</p>
+      <form id="unF"><div class="m-g2"><div class="fld"><label for="un1">Naam klant</label><input id="un1" required></div><div class="fld"><label for="un2">E-mail</label><input id="un2" type="email" required></div></div>
+      <div class="m-g2"><div class="fld"><label for="un3">Wagen</label><input id="un3" placeholder="bv. Polestar 2 Long range" required></div><div class="fld"><label for="un4">Nummerplaat</label><input id="un4" placeholder="bv. 2-FFR-858"></div></div>
+      <div class="m-g2"><div class="fld"><label for="un5">Nummer bestelbon (BBT)</label><input id="un5"></div><div class="fld"><label for="un6">Telefoon (optioneel)</label><input id="un6" type="tel"></div></div>
+      <div class="m-g2"><div class="fld"><label for="un7">Soort</label><select id="un7"><option value="levKoop">Levering koop</option><option value="levHuur">Levering huur</option></select></div><div class="fld"><label for="un8">Vroegste leverdatum</label><input id="un8" type="date" value="${plus(vandaag(), 1)}"></div></div>
+      <button class="btn p" type="submit" style="margin-top:6px">Uitnodiging maken</button> <a class="btn q" href="https://bbt-cloud.be/login/" target="_blank" rel="noopener noreferrer" style="margin-top:6px">Gegevens opzoeken in BBT ↗</a></form><p id="unM" class="note"></p><div id="unR"></div>`;
+    B.querySelector('#unF').onsubmit = async e => {
+      e.preventDefault(); const v = i => B.querySelector('#un' + i).value.trim(), M = B.querySelector('#unM');
+      const id = 'u' + Date.now().toString(36) + hex(3), u = { id, klant: v(1), email: v(2), wagen: v(3), plaat: v(4).toUpperCase(), bestelbon: v(5), tel: v(6), soort: v(7), vroegst: v(8) || plus(vandaag(), 1), code: hex(16), status: 'open', aangemaakt: new Date().toISOString(), door: 'Tim Van den Bussche' };
+      try { const { id: _, ...data } = u; await rpc('m2g_put', { p_path: 'uitnodigingen/' + id, p_data: data }); }
+      catch (x) { return melding(M, 'Opslaan mislukt: ' + (x.message || x)); }
+      melding(M, 'Uitnodiging gemaakt.', true);
+      B.querySelector('#unR').innerHTML = `<div class="card" style="margin-top:10px;border-color:var(--g)"><p style="margin:0 0 8px"><b>Stuur deze link naar ${esc(u.klant)}</b></p><p class="note" style="word-break:break-all;margin:0 0 10px">${esc(link(u))}</p>
+        <a class="btn p sm" href="${esc(mailto(u))}">Mail openen in Outlook</a> <button type="button" class="btn q sm" id="unK">Link kopiëren</button> <a class="btn q sm" href="${esc(link(u))}" target="_blank" rel="noopener">Bekijk als klant</a></div>`;
+      B.querySelector('#unK').onclick = async () => { await kopieer(link(u)); melding(M, 'Link gekopieerd.', true); };
+    };
+  }
+  async function toonLijst(B) {
+    let L; try { L = await lijstUitn(); } catch (x) { B.innerHTML = '<p class="note">Laden mislukt.</p>'; return; }
+    if (!L.length) { B.innerHTML = '<p class="note">Nog geen uitnodigingen.</p>'; return; }
+    const tag = u => u.status === 'gekozen' ? `<span class="m-tag ok">${WD[wd(u.keuze.d)]} ${dnl(u.keuze.d)} · ${esc(u.keuze.van)}–${esc(u.keuze.tot)}</span>` : u.status === 'geannuleerd' ? '<span class="m-tag">Geannuleerd</span>' : '<span class="m-tag warn">Wacht op keuze</span>';
+    B.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">${L.map((u, i) => `<div class="card" style="padding:14px 16px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(u.klant)}</b> · ${esc(u.wagen)}${u.plaat ? ' · ' + esc(u.plaat) : ''}${u.bestelbon ? '<br><span class="note">Bestelbon ' + esc(u.bestelbon) + '</span>' : ''}<br><span class="note">${esc(SOORT[u.soort] || '')} · vanaf ${dnl(u.vroegst)} · ${esc(u.email)}</span></div><div>${tag(u)}</div></div>
+      ${u.status !== 'geannuleerd' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><a class="btn q sm" href="${esc(mailto(u))}">Mail</a><button type="button" class="btn q sm" data-uk="${i}">Link kopiëren</button>${u.status === 'gekozen' ? `<button type="button" class="btn q sm" data-ur="${i}">Opnieuw laten kiezen</button>` : ''}<button type="button" class="btn q sm" data-ua="${i}">Annuleren</button></div>` : ''}</div>`).join('')}</div><p id="ulM" class="note"></p>`;
+    const M = B.querySelector('#ulM');
+    B.querySelectorAll('[data-uk]').forEach(b => b.onclick = async () => { await kopieer(link(L[+b.dataset.uk])); melding(M, 'Link gekopieerd.', true); });
+    B.querySelectorAll('[data-ur]').forEach(b => b.onclick = async () => { const u = L[+b.dataset.ur]; if (!confirm('Het gekozen moment van ' + u.klant + ' wissen? De klant kiest opnieuw via dezelfde link.')) return; await slotVrij(u); await rpc('m2g_patch', { p_path: 'uitnodigingen/' + u.id, p_patch: { status: 'open', keuze: null } }); toonLijst(B); });
+    B.querySelectorAll('[data-ua]').forEach(b => b.onclick = async () => { const u = L[+b.dataset.ua]; if (!confirm('Uitnodiging van ' + u.klant + ' annuleren? De link werkt dan niet meer.')) return; await slotVrij(u); await rpc('m2g_patch', { p_path: 'uitnodigingen/' + u.id, p_patch: { status: 'geannuleerd' } }); toonLijst(B); });
+  }
+  async function toonBlok(B) {
+    let inst, slots;
+    try { inst = ((await rpc('m2g_get', { p_path: 'settings/leverBlokken' })) || {}).data || {}; slots = (await rpc('m2g_list', { p_col: 'leverSlots', p_where: [], p_order: null, p_desc: false, p_limit: null })) || []; }
+    catch (x) { B.innerHTML = '<p class="note">Laden mislukt.</p>'; return; }
+    const g = { ...(inst.geblokkeerd || {}) }, max = { do: 3, vr: 3, za: 2, ...(inst.max || {}) };
+    const bezet = new Set(slots.map(s => s.path.split('/').pop()));
+    const dagen = []; for (let i = 0; dagen.length < 18 && i < 60; i++) { const d = plus(vandaag(), i); if ([4, 5, 6].includes(wd(d))) dagen.push(d); }
+    const isBl = (d, v) => g[d] === true || (Array.isArray(g[d]) && g[d].includes(v));
+    const teken = () => {
+      B.innerHTML = `<p class="note" style="margin:0 0 10px">Tik op een blok om het te blokkeren (rood) of vrij te geven. Blokken die al door een klant gekozen zijn, staan in het groen.</p>
+      <div class="m-g2" style="grid-template-columns:repeat(3,1fr)">${[['do', 'Max. donderdag'], ['vr', 'Max. vrijdag'], ['za', 'Max. zaterdag']].map(([k, n]) => `<div class="fld"><label for="mx${k}">${n}</label><input id="mx${k}" type="number" min="0" max="4" value="${max[k]}"></div>`).join('')}</div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${dagen.map(d => `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm ${g[d] === true ? '' : 'q'}" data-bd="${d}" style="min-width:118px;${g[d] === true ? 'background:#E5483B;border-color:#E5483B;color:#fff' : ''}">${WD[wd(d)]} ${dnl(d).slice(0, 5)}</button>${BLOKKEN.map(([v, t]) => { const k = bezet.has(d + '_B' + v), b = isBl(d, v); return `<button type="button" class="btn sm q" ${k ? 'disabled' : ''} data-bb="${d}|${v}" style="min-height:34px;${k ? 'background:var(--g);border-color:var(--g);color:#110F0D' : b ? 'background:#E5483B;border-color:#E5483B;color:#fff' : ''}">${v.slice(0, 2)}–${t.slice(0, 2)}${k ? ' ✓' : ''}</button>`; }).join('')}</div>`).join('')}</div>
+      <button type="button" class="btn p" id="blS" style="margin-top:14px">Opslaan</button><p id="blM" class="note"></p>`;
+      B.querySelectorAll('[data-bd]').forEach(b => b.onclick = () => { const d = b.dataset.bd; if (g[d] === true) delete g[d]; else g[d] = true; leesMax(); teken(); });
+      B.querySelectorAll('[data-bb]').forEach(b => b.onclick = () => { const [d, v] = b.dataset.bb.split('|'); let a = g[d] === true ? BLOKKEN.map(x => x[0]) : Array.isArray(g[d]) ? g[d].slice() : []; a = a.includes(v) ? a.filter(x => x !== v) : [...a, v]; if (!a.length) delete g[d]; else g[d] = a.length === 4 ? true : a; leesMax(); teken(); });
+      B.querySelector('#blS').onclick = async () => { leesMax(); const M = B.querySelector('#blM'); const opk = Object.fromEntries(Object.entries(g).filter(([d]) => d >= vandaag())); try { await rpc('m2g_put', { p_path: 'settings/leverBlokken', p_data: { ...inst, max, geblokkeerd: opk } }); melding(M, 'Opgeslagen.', true); } catch (x) { melding(M, 'Opslaan mislukt.'); } };
+    };
+    const leesMax = () => { for (const k of ['do', 'vr', 'za']) { const el = B.querySelector('#mx' + k); if (el) max[k] = Math.max(0, Math.min(4, +el.value || 0)); } };
+    teken();
+  }
+  async function toonOutlook(B) {
+    let tok; try { const r = await rpc('m2g_get', { p_path: 'settings/agendaFeed' }); tok = r && r.data && r.data.token; } catch (e) { }
+    const url = () => W().SB + '/functions/v1/m2g-agenda?k=' + tok;
+    const teken = () => {
+      B.innerHTML = tok ? `<p style="margin:0 0 8px">Met deze link verschijnen alle leveringen, innames en afspraken uit de Move2Green-agenda automatisch in je Outlook (op pc, gsm en tablet). Outlook ververst ongeveer elk uur.</p>
+        <p class="note" style="word-break:break-all;background:var(--line);padding:10px;border-radius:10px">${esc(url())}</p>
+        <button type="button" class="btn p sm" id="olK">Link kopiëren</button> <button type="button" class="btn q sm" id="olN">Nieuwe link maken</button><p id="olM" class="note"></p>
+        <ol style="margin:12px 0 0;padding-left:20px;line-height:1.6"><li>Open <b>Outlook</b> op het web (outlook.office.com) en ga naar <b>Agenda</b>.</li><li>Klik op <b>Agenda toevoegen</b> → <b>Abonneren vanaf internet</b>.</li><li>Plak de link, geef als naam <b>Move2Green</b> en klik op <b>Importeren</b>.</li></ol>
+        <p class="note">Deel deze link met niemand: wie hem heeft, ziet je planning. Lekt hij toch uit, maak dan een nieuwe link: de oude werkt dan niet meer.</p>`
+        : `<p>Er is nog geen agenda-link. Maak er een aan om je planning in Outlook te zien.</p><button type="button" class="btn p" id="olN">Agenda-link maken</button><p id="olM" class="note"></p>`;
+      const k = B.querySelector('#olK'); if (k) k.onclick = async () => { await kopieer(url()); melding(B.querySelector('#olM'), 'Gekopieerd.', true); };
+      B.querySelector('#olN').onclick = async () => { if (tok && !confirm('Nieuwe link maken? De huidige link in Outlook werkt dan niet meer.')) return; tok = hex(24); try { await rpc('m2g_put', { p_path: 'settings/agendaFeed', p_data: { token: tok, op: new Date().toISOString() } }); teken(); } catch (x) { melding(B.querySelector('#olM'), 'Opslaan mislukt.'); } };
+    };
+    teken();
+  }
+
+  /* ---------- 3. Verzekeringsdocumenten opladen (beheer) ---------- */
+  const SOORTEN = ['Verzekeringsbewijs (groene kaart)', 'Inschrijvingsbewijs', 'Aanrijdingsformulier', 'Pechhulp', 'Gelijkvormigheidsattest', 'Keuringsbewijs', 'Ander document'];
+  async function verzBeheer() {
+    const c = dlg(`<h2 style="margin:0 0 6px">Verzekeringsdocumenten</h2><p class="muted" style="margin:0 0 12px">Laad per nummerplaat de PDF's op. De huurder vindt ze via <b>Verzekeringsdocumenten</b> bovenaan de website, met zijn nummerplaat en zijn contract- of bestelbonnummer.</p>
+      <form id="vbF"><div class="m-g2"><div class="fld"><label for="vb1">Nummerplaat</label><input id="vb1" required placeholder="bv. 2-FFR-858"></div><div class="fld"><label for="vb2">Soort document</label><select id="vb2">${SOORTEN.map(s => `<option>${s}</option>`).join('')}</select></div></div>
+      <div class="fld"><label for="vb3">Bestand(en) (PDF of foto)</label><input id="vb3" type="file" accept="application/pdf,image/*" multiple required></div>
+      <button class="btn p" type="submit">Opladen</button></form><p id="vbM" class="note"></p><div id="vbL"><p class="note">Laden…</p></div>`, 680);
+    const M = c.querySelector('#vbM'), LB = c.querySelector('#vbL');
+    const laad = async () => {
+      let rows; try { rows = (await rpc('m2g_list', { p_col: 'verzDocs', p_where: [], p_order: null, p_desc: false, p_limit: null })) || []; } catch (e) { LB.innerHTML = '<p class="note">Laden mislukt.</p>'; return; }
+      if (!rows.length) { LB.innerHTML = '<p class="note">Nog geen documenten opgeladen.</p>'; return; }
+      LB.innerHTML = rows.map(r => { const v = r.data || {}, pl = r.path.split('/').pop(); return `<div class="card" style="padding:14px 16px;margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(v.plaat || pl)}</b><span class="note">Extra code voor de huurder: <input data-vc="${esc(pl)}" value="${esc(v.code || '')}" placeholder="optioneel" style="width:130px;min-height:32px;padding:0 8px;border:1px solid var(--line);border-radius:8px"> <button type="button" class="btn sm q" data-vcs="${esc(pl)}" style="min-height:32px">Bewaar</button></span></div>
+        ${(v.docs || []).map((d, i) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0;margin-top:6px"><span>${esc(d.soort)} · <span class="note">${esc(d.naam)}</span></span><span><button type="button" class="btn sm q" data-vo="${esc(pl)}|${i}" style="min-height:32px">Bekijk</button> <button type="button" class="btn sm q" data-vd="${esc(pl)}|${i}" style="min-height:32px">Verwijder</button></span></div>`).join('') || '<p class="note">Geen documenten.</p>'}
+        <button type="button" class="btn sm q" data-vt="${esc(v.plaat || pl)}" style="margin-top:6px">Test als huurder</button></div>`; }).join('');
+      const doc = pl => rows.find(r => r.path === 'verzDocs/' + pl);
+      LB.querySelectorAll('[data-vcs]').forEach(b => b.onclick = async () => { const pl = b.dataset.vcs, code = LB.querySelector(`[data-vc="${pl}"]`).value.trim(); await rpc('m2g_patch', { p_path: 'verzDocs/' + pl, p_patch: { code } }); melding(M, code ? 'Code bewaard. De huurder kan nu ook ' + pl + ' + ' + code + ' gebruiken.' : 'Code gewist.', true); });
+      LB.querySelectorAll('[data-vo]').forEach(b => b.onclick = async () => { const [pl, i] = b.dataset.vo.split('|'), d = doc(pl).data.docs[+i]; const { data } = await W().sb.storage.from('m2g-documenten').createSignedUrl(d.pad, 300); if (data && data.signedUrl) window.open(data.signedUrl, '_blank', 'noopener'); });
+      LB.querySelectorAll('[data-vd]').forEach(b => b.onclick = async () => { const [pl, i] = b.dataset.vd.split('|'), r = doc(pl), d = r.data.docs[+i]; if (!confirm('"' + d.naam + '" verwijderen?')) return; await W().sb.storage.from('m2g-documenten').remove([d.pad]); await rpc('m2g_patch', { p_path: 'verzDocs/' + pl, p_patch: { docs: r.data.docs.filter((_, j) => j !== +i) } }); laad(); });
+      LB.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => verzDlg(b.dataset.vt, ''));
+    };
+    c.querySelector('#vbF').onsubmit = async e => {
+      e.preventDefault(); const plTxt = c.querySelector('#vb1').value.trim().toUpperCase(), pl = plaatNorm(plTxt), soort = c.querySelector('#vb2').value, files = [...c.querySelector('#vb3').files];
+      if (pl.length < 4) return melding(M, 'Vul een geldige nummerplaat in.'); if (!files.length) return melding(M, 'Kies een bestand.');
+      melding(M, 'Opladen…', true);
+      const cur = ((await rpc('m2g_get', { p_path: 'verzDocs/' + pl })) || {}).data || { plaat: plTxt, docs: [] };
+      for (const f of files) {
+        if (f.size > 20e6) { melding(M, f.name + ' is te groot (max. 20 MB).'); continue; }
+        const naam = f.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'document.pdf', pad = 'verz/' + pl + '/' + hex(4) + '-' + naam;
+        const { error } = await W().sb.storage.from('m2g-documenten').upload(pad, f, { contentType: f.type || 'application/pdf', upsert: false });
+        if (error) { melding(M, 'Opladen mislukt: ' + error.message); return; }
+        cur.docs = [...(cur.docs || []), { pad, naam: f.name.slice(-80), soort, op: new Date().toISOString() }];
+      }
+      cur.plaat = cur.plaat || plTxt;
+      try { await rpc('m2g_put', { p_path: 'verzDocs/' + pl, p_data: cur }); } catch (x) { return melding(M, 'Bewaren mislukt.'); }
+      melding(M, 'Opgeladen.', true); c.querySelector('#vb3').value = ''; laad();
+    };
+    laad();
+  }
+
+  /* ---------- knoppen in Beheer ---------- */
+  function beheerKnoppen() {
+    const st = W() && W().st; if (!st || !st.admin) return;
+    const tabs = document.querySelector('#m2gApp .tabs.veel'); if (!tabs) return;
+    const on = tabs.querySelector('[data-bt].on'); const t = on && on.dataset.bt;
+    let rij = document.getElementById('m2gXrij');
+    const want = t === 'agenda' ? 'agenda' : t === 'voorraad' ? 'voorraad' : '';
+    if (rij && rij.dataset.t === want && rij.previousElementSibling === tabs) return;
+    if (rij) rij.remove(); if (!want) return;
+    rij = document.createElement('div'); rij.id = 'm2gXrij'; rij.dataset.t = want; rij.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px';
+    rij.innerHTML = want === 'agenda'
+      ? '<button type="button" class="btn p sm" data-xo="nieuw">+ Leveringsuitnodiging</button><button type="button" class="btn q sm" data-xo="lijst">Uitnodigingen</button><button type="button" class="btn q sm" data-xo="blok">Dagen blokkeren</button><button type="button" class="btn q sm" data-xo="outlook">Outlook-agenda koppelen</button>'
+      : '<button type="button" class="btn q sm" data-xv="1">Verzekeringsdocumenten opladen</button>';
+    rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
+    const v = rij.querySelector('[data-xv]'); if (v) v.onclick = verzBeheer;
+    tabs.after(rij);
+  }
+
+  async function start() {
+    navKnop();
+    const app = document.getElementById('m2gApp');
+    if (app) new MutationObserver(() => beheerKnoppen()).observe(app, { childList: true, subtree: true });
+    try { await W().ready; } catch (e) { }
+    beheerKnoppen();
+  }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
 
