@@ -196,12 +196,13 @@ window.M2G_WEB = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------- wie is aangemeld ---------- */
-  const st = { user: null, admin: false, pub: null };
+  const st = { user: null, admin: false, mw: null, pub: null };
+  const isMw = () => st.admin || !!(st.mw && st.mw.status === 'actief');
   const ready = (async () => {
     try {
       const { data } = await sb.auth.getSession();
       st.user = data && data.session ? data.session.user : null;
-      if (st.user) { try { const ik = await rpc('m2g_ik'); st.admin = !!(ik && ik.beheerder); } catch (e) {} }
+      if (st.user) { try { const ik = await rpc('m2g_ik'); st.admin = !!(ik && ik.beheerder); st.mw = (ik && ik.medewerker) || null; } catch (e) {} }
     } catch (e) {}
     try { st.pub = fix(await rpc('m2g_publiek2')); } catch (e) { st.pub = null; }
     return st;
@@ -251,6 +252,21 @@ window.M2G_WEB = (() => {
   const pubDoc = p => { const P = st.pub || {}; if (p === 'settings/main') return P.main ? { path: p, data: P.main } : null; if (p === 'settings/excel') return { path: p, data: { cells: {}, log: [] } }; const [c, id] = p.split('/'); if (PUBLIEK.has(c)) return pubCol(c).find(r => r.path === p) || null; return null; };
   const viaPubliek = p => !st.admin && (PUBLIEK.has(p.split('/')[0]) || p === 'settings/main' || p === 'settings/excel');
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  const PRIVE = new Set(['forms', 'vehicles', 'photos', 'dossiers']);
+  const reCanon = new RegExp(SB.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/storage/v1/object/(?:public/m2g-fotos|sign/m2g-archief)/([0-9a-f]{32})(?:\\?token=[A-Za-z0-9._-]+)?', 'g');
+  const canon = v => v === undefined ? v : JSON.parse(JSON.stringify(v).replace(reCanon, '/_blob/$1'));
+  const getekend = new Map();
+  async function los(rows, path) {
+    if (!rows || !rows.length) return rows;
+    let txt = JSON.stringify(rows); if (txt.indexOf('/_blob/') < 0) return rows;
+    const prive = PRIVE.has(String(path).split('/')[0]);
+    if (prive) {
+      const nu = Date.now(), ids = [...new Set([...txt.matchAll(/\/_blob\/([0-9a-f]{32})/g)].map(m => m[1]))].filter(i => !(getekend.has(i) && getekend.get(i).tot > nu));
+      if (ids.length && isMw()) { try { const { data } = await sb.storage.from('m2g-archief').createSignedUrls(ids, 21600); for (const d of data || []) if (d && d.signedUrl && !d.error && d.path) getekend.set(d.path, { u: d.signedUrl, tot: nu + 20000000 }); } catch (e) {} }
+    }
+    txt = txt.replace(/\/_blob\/([0-9a-f]{32})/g, (m, i) => (prive && getekend.has(i)) ? getekend.get(i).u : PUB + i);
+    return JSON.parse(txt);
+  }
   const docSnap = (path, row) => ({ id: path.split('/').pop(), ref: { path }, exists: !!row, data: () => row ? clone(row.data) : undefined });
   const qSnap = rows => { const docs = rows.map(r => docSnap(r.path, r)); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false } }; };
   const luisteraars = new Set();
@@ -260,12 +276,12 @@ window.M2G_WEB = (() => {
   const nieuwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   function docRef(path) {
     path = String(path).replace(/^\/+|\/+$/g, '');
-    const get = async () => { if (viaPubliek(path)) return docSnap(path, pubDoc(path)); const r = await rpc('m2g_get', { p_path: path }); return docSnap(path, r); };
+    const get = async () => { if (viaPubliek(path)) return docSnap(path, pubDoc(path)); const r = await rpc('m2g_get', { p_path: path }); return docSnap(path, r ? (await los([r], path))[0] : r); };
     return {
       id: path.split('/').pop(), path,
       get,
-      set: async data => { await rpc('m2g_put', { p_path: path, p_data: clone(data) || {} }); opnieuw(); },
-      update: async patch => { const ok = await rpc('m2g_patch', { p_path: path, p_patch: clone(patch) || {} }); if (!ok) throw new Error('Document bestaat niet: ' + path); opnieuw(); },
+      set: async data => { await rpc('m2g_put', { p_path: path, p_data: canon(data) || {} }); opnieuw(); },
+      update: async patch => { const ok = await rpc('m2g_patch', { p_path: path, p_patch: canon(patch) || {} }); if (!ok) throw new Error('Document bestaat niet: ' + path); opnieuw(); },
       delete: async () => { await rpc('m2g_delete', { p_path: path }); opnieuw(); },
       onSnapshot: (cb, fout) => poll(async veranderd => { try { const s = await get(); if (veranderd(JSON.stringify(s.exists ? s.data() : null))) cb(s); } catch (e) { fout && fout(e); } }),
       collection: sub => colRef(path + '/' + sub)
@@ -276,7 +292,7 @@ window.M2G_WEB = (() => {
     const get = async () => {
       let rows;
       if (viaPubliek(path)) { rows = pubCol(path); for (const [f, v] of q.where) rows = rows.filter(r => String((r.data || {})[f]) === String(v)); }
-      else rows = await rpc('m2g_list', { p_col: path, p_where: q.where, p_order: q.order ? q.order[0] : null, p_desc: q.order ? q.order[1] === 'desc' : false, p_limit: q.limit });
+      else rows = await los(await rpc('m2g_list', { p_col: path, p_where: q.where, p_order: q.order ? q.order[0] : null, p_desc: q.order ? q.order[1] === 'desc' : false, p_limit: q.limit }), path);
       if (q.limit && rows.length > q.limit) rows = rows.slice(0, q.limit);
       return qSnap(rows || []);
     };
@@ -301,10 +317,10 @@ window.M2G_WEB = (() => {
   };
   const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
   const assets = {
-    upload: async blob => { const id = hex(16); const { error } = await sb.storage.from('m2g-fotos').upload(id, blob, { contentType: blob.type || 'application/octet-stream', upsert: false }); if (error) throw new Error(error.message); return { id, url: PUB + id }; }
+    upload: async blob => { const id = hex(16), bk = window.M2G_FOTO_BUCKET || 'm2g-fotos'; const { error } = await sb.storage.from(bk).upload(id, blob, { contentType: blob.type || 'application/octet-stream', upsert: false }); if (error) throw new Error(error.message); if (bk === 'm2g-archief') { const { data } = await sb.storage.from(bk).createSignedUrl(id, 21600); return { id, url: (data && data.signedUrl) || ('/_blob/' + id) }; } return { id, url: PUB + id }; }
   };
   window.claude = window.claude || {
-    use: async naam => { await ready; if (naam === 'db') return st.user ? db : null; if (naam === 'user') return st.user ? user : null; if (naam === 'assets') return st.admin ? assets : null; return null; }
+    use: async naam => { await ready; if (naam === 'db') return st.user ? db : null; if (naam === 'user') return st.user ? user : null; if (naam === 'assets') return (window.M2G_FOTO_BUCKET === 'm2g-archief' ? isMw() : st.admin) ? assets : null; return null; }
   };
 
   /* ---------- aanmelden ---------- */
@@ -371,29 +387,90 @@ window.M2G_WEB = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', knop); else knop();
   document.addEventListener('click', e => { const t = e.target.closest('[data-login]'); if (t) { e.preventDefault(); dlg(t.dataset.login || 'aan'); } }, true);
 
-  return { rpc, engine, pubP, ready, st, login: m => dlg(m || 'aan'), publiek: async () => { await ready; return st.pub; } };
+  return { sb, SB, KEY, isMw, rpc, engine, pubP, ready, st, login: m => dlg(m || 'aan'), publiek: async () => { await ready; return st.pub; } };
 })();
 
 </script><script>
 /* Aflever & inname op Supabase: alleen voor beheerders, plus een persoonlijke link waarmee de klant
    zijn eigen document bekijkt en ondertekent, zonder account. */
+window.M2G_FOTO_BUCKET = 'm2g-archief';
 window.M2G_AFL_GUARD = async () => {
   const m = /^#klant=([A-Za-z0-9_-]+)\.([A-Za-z0-9]+)$/.exec(location.hash || '');
   if (m) { await klantModus(m[1], m[2]); return true; }
-  const st = await M2G_WEB.ready;
-  if (!st.admin) {
-    $('#app').innerHTML = `<div class="wrap"><div class="card" style="max-width:520px;margin:40px auto"><img src="${LOGO}" alt="Move2Green" style="height:40px"><h2>Aflever &amp; inname</h2>
-      <p>Deze app is voor medewerkers van Move2Green. Meld je aan met je beheerdersaccount.</p>
-      ${st.user ? `<p class="muted">Je bent aangemeld als ${esc(st.user.email || '')}, maar dit account heeft geen toegang tot aflever en inname.</p>` : ''}
-      <button class="btn primary" type="button" data-login="aan">Aanmelden</button></div></div>`;
-    return true;
+  const st = await M2G_WEB.ready, mw = st.mw;
+  if (st.admin || (mw && mw.status === 'actief')) {
+    const naam = st.admin ? ((st.user.user_metadata && st.user.user_metadata.naam) || st.user.email) : mw.naam;
+    currentStaff = () => naam;
+    staffModal = () => toast('Je bent aangemeld als ' + naam + '. Afmelden kan rechtsonder.', 3500);
+    if (st.admin) setTimeout(teamPaneel, 800);
+    return false;
   }
-  return false;
+  wieBenJij(st); return true;
 };
+function m2gKaart(inhoud) { $('#app').innerHTML = `<div class="wrap"><div class="card" style="max-width:560px;margin:30px auto"><img src="${LOGO}" alt="Move2Green" style="height:40px"><h2 style="margin:10px 0 6px">Aflever &amp; inname</h2>${inhoud}</div></div>`; }
+async function wieBenJij(st) {
+  const mw = st.mw;
+  if (st.user && mw && mw.status === 'wacht') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je registratie is goed ontvangen. Ze <b>wacht op goedkeuring</b> door Move2Green. Zodra ze goedgekeurd is, kun je hier wagens binnen en buiten melden.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
+  if (st.user && mw && mw.status === 'geweigerd') { m2gKaart(`<p>Je registratie werd niet goedgekeurd. Neem contact op met Move2Green.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
+  if (st.user) { m2gKaart(`<p>Je bent aangemeld als ${esc(st.user.email || '')}, maar dit account is geen medewerker.</p><p><button class="btn primary" type="button" id="m2gReg">Registreren als medewerker</button> <button class="btn" type="button" id="m2gUit">Afmelden</button></p>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; $('#m2gReg').onclick = () => registreer(st.user.email); return; }
+  let team = []; try { team = await M2G_WEB.rpc('m2g_team') || []; } catch (e) {}
+  m2gKaart(`<p style="margin:0 0 10px"><b>Wie ben jij?</b> Kies je naam. Zo weten we altijd wie een wagen ontving of meegaf.</p>
+    <div class="list" style="margin:0 0 12px">${team.map((t, i) => `<button class="litem" type="button" data-wie="${i}"><div class="grow"><b>${esc(t.naam)}</b> <span class="muted">${esc(t.hint || '')}</span></div>›</button>`).join('') || '<div class="muted">Nog geen medewerkers.</div>'}</div>
+    <button class="btn" type="button" id="m2gNieuw" style="width:100%">Ik sta er niet bij: registreren</button>`);
+  document.querySelectorAll('[data-wie]').forEach(b => b.onclick = () => aanmelden(team[+b.dataset.wie]));
+  $('#m2gNieuw').onclick = () => registreer('');
+}
+function aanmelden(t) {
+  let em = ''; try { em = localStorage.getItem('m2g:mail:' + t.naam) || ''; } catch (e) {}
+  const b = openModal(`<h3>Aanmelden als ${esc(t.naam)}</h3>
+    <div class="field"><label>E-mail</label><input id="aE" type="email" autocomplete="email" placeholder="${esc(t.hint || '')}" value="${esc(em)}"></div>
+    <div class="field"><label>Wachtwoord</label><input id="aP" type="password" autocomplete="current-password"></div>
+    <p id="aM" class="muted" style="min-height:1.2em"></p>
+    <div class="mfoot"><button class="btn" type="button" data-a="no">Annuleren</button><button class="btn primary" type="button" data-a="ok">Aanmelden</button></div>`);
+  b.onclick = async e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; if (a === 'no') return closeModal();
+    const mail = $('#aE').value.trim(), pw = $('#aP').value; if (!mail || !pw) { $('#aM').textContent = 'Vul je e-mail en wachtwoord in.'; return; }
+    $('#aM').textContent = 'Even geduld…';
+    const { error } = await M2G_WEB.sb.auth.signInWithPassword({ email: mail, password: pw });
+    if (error) { $('#aM').textContent = /Invalid login/i.test(error.message) ? 'E-mail of wachtwoord klopt niet.' : 'Aanmelden lukte niet: ' + error.message; return; }
+    try { localStorage.setItem('m2g:mail:' + t.naam, mail); } catch (x) {}
+    location.reload(); };
+  setTimeout(() => (em ? $('#aP') : $('#aE')).focus(), 50);
+}
+function registreer(mailVast) {
+  const b = openModal(`<h3>Registreren als medewerker</h3><p class="muted" style="margin-top:0">Na je registratie keurt Move2Green je account goed. Daarna kun je wagens binnen en buiten melden.</p>
+    <div class="field"><label>Voornaam</label><input id="rV" autocomplete="given-name"></div>
+    <div class="field"><label>Naam</label><input id="rN" autocomplete="family-name"></div>
+    ${mailVast ? '' : '<div class="field"><label>E-mail</label><input id="rE" type="email" autocomplete="email"></div><div class="field"><label>Wachtwoord (minstens 8 tekens)</label><input id="rP" type="password" autocomplete="new-password"></div>'}
+    <p id="rM" class="muted" style="min-height:1.2em"></p>
+    <div class="mfoot"><button class="btn" type="button" data-a="no">Annuleren</button><button class="btn primary" type="button" data-a="ok">Registreren</button></div>`);
+  b.onclick = async e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; if (a === 'no') return closeModal();
+    const v = $('#rV').value.trim(), n = $('#rN').value.trim(), M = $('#rM');
+    if (!v || !n) { M.textContent = 'Vul je voornaam en naam in.'; return; }
+    M.textContent = 'Even geduld…';
+    if (mailVast) { try { await M2G_WEB.rpc('m2g_word_medewerker', { p_voornaam: v, p_naam: n }); location.reload(); } catch (x) { M.textContent = 'Registreren lukte niet: ' + x.message; } return; }
+    const mail = $('#rE').value.trim(), pw = $('#rP').value;
+    try {
+      const r = await fetch(M2G_WEB.SB + '/functions/v1/m2g-registreer', { method: 'POST', headers: { apikey: M2G_WEB.KEY, 'content-type': 'application/json' }, body: JSON.stringify({ voornaam: v, naam: n, email: mail, wachtwoord: pw }) });
+      const j = await r.json(); if (!r.ok) { M.textContent = j.fout || 'Registreren lukte niet.'; return; }
+      await M2G_WEB.sb.auth.signInWithPassword({ email: mail, password: pw }); location.reload();
+    } catch (x) { M.textContent = 'Registreren lukte niet.'; } };
+}
+/* beheerder: medewerkers goedkeuren */
+async function teamPaneel() {
+  let L = []; try { L = await M2G_WEB.rpc('m2g_team_beheer') || []; } catch (e) { return; }
+  let el = document.getElementById('m2gTeam'); if (!el) { el = document.createElement('div'); el.id = 'm2gTeam'; document.body.insertBefore(el, document.getElementById('app')); }
+  const W = L.filter(x => x.status === 'wacht'), A = L.filter(x => x.status === 'actief');
+  el.innerHTML = `<div class="wrap" style="padding-bottom:0"><div class="card" style="${W.length ? 'border:2px solid #FBC719' : ''}">
+    ${W.length ? `<b>👤 ${W.length} nieuwe medewerker${W.length > 1 ? 's' : ''} wacht${W.length > 1 ? 'en' : ''} op goedkeuring</b>${W.map(x => `<div class="row" style="justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap"><span><b>${esc(x.naam)}</b> <span class="muted">${esc(x.email)}</span></span><span><button class="btn primary" type="button" data-keur="${x.id}|actief">Goedkeuren</button> <button class="btn" type="button" data-keur="${x.id}|geweigerd">Weigeren</button></span></div>`).join('')}` : ''}
+    <details ${W.length ? '' : ''} style="margin-top:${W.length ? '10px' : '0'}"><summary class="muted">Medewerkers met toegang (${A.length})</summary>${A.map(x => `<div class="row" style="justify-content:space-between;align-items:center;margin-top:6px"><span>${esc(x.naam)} <span class="muted">${esc(x.email)}</span></span><button class="btn" type="button" data-keur="${x.id}|geweigerd">Toegang intrekken</button></div>`).join('') || '<div class="muted">Nog geen.</div>'}</details></div></div>`;
+  el.onclick = async e => { const b = e.target.closest('[data-keur]'); if (!b) return; const [id, s] = b.dataset.keur.split('|');
+    if (s === 'geweigerd' && !(await ask('Toegang weigeren of intrekken?', 'Ja', true))) return;
+    try { await M2G_WEB.rpc('m2g_team_keur', { p_id: id, p_status: s }); toast(s === 'actief' ? 'Goedgekeurd' : 'Toegang geweigerd'); } catch (x) { toast('Dat lukte niet: ' + x.message); } teamPaneel(); };
+}
 async function klantModus(id, code) {
   const app = $('#app');
   const kop = t => `<div class="topbar"><img src="${LOGO}" alt="Move2Green"><div class="grow"><h2>${t}</h2></div></div>`;
-  let r = null; try { r = await M2G_WEB.rpc('m2g_form_klant', { p_id: id, p_code: code }); } catch (e) {}
+  let r = null; try { const x = await fetch(M2G_WEB.SB + '/functions/v1/m2g-klant', { method: 'POST', headers: { apikey: M2G_WEB.KEY, 'content-type': 'application/json' }, body: JSON.stringify({ id, code }) }); if (x.ok) r = await x.json(); } catch (e) {}
   if (!r || !r.form) { app.innerHTML = kop('Document') + '<div class="wrap"><div class="card">Deze link is niet (meer) geldig. Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</div></div>'; return; }
   const f = r.form; Object.assign(photoCache, r.fotos || {});
   const st = document.createElement('style'); st.textContent = '#modal [data-a=nosig],#modal [data-a=rm]{display:none}'; document.head.appendChild(st);
