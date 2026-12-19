@@ -4001,7 +4001,7 @@ render();
     if (h.startsWith('#')) { location.hash = h.slice(1); const p = document.getElementById('m2gPanel'); if (p && innerWidth < 700) p.remove(); return; }
     location.href = BASIS + h;
   }
-  const CHAT_CSS = `#m2gPlug{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:#110F0D;color:#fff;padding:10px 14px 10px 12px;font:600 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}#m2gPlug .d{width:8px;height:8px;border-radius:50%;background:#37B63F}#m2gPlug .n{background:#E5483B;color:#fff;border-radius:999px;font-size:12px;padding:1px 7px}
+  const CHAT_CSS = `#m2gChat{display:none!important}#m2gPlug{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:#110F0D;color:#fff;padding:10px 14px 10px 12px;font:600 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}#m2gPlug .d{width:8px;height:8px;border-radius:50%;background:#37B63F}#m2gPlug .n{background:#E5483B;color:#fff;border-radius:999px;font-size:12px;padding:1px 7px}
   #m2gPanel{position:fixed;right:16px;bottom:72px;z-index:71;width:min(390px,calc(100vw - 24px));height:min(600px,calc(100vh - 96px));background:#EFEAE2;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;overflow:hidden;font:15px/1.4 Inter,Arial,sans-serif;color:#110F0D}
   @media(max-width:600px){#m2gPanel{right:0;left:0;bottom:0;width:100%;height:calc(100% - 40px);border-radius:16px 16px 0 0}}
   #m2gPanel .hd{background:#110F0D;color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px}#m2gPanel .av{width:38px;height:38px;border-radius:50%;background:#37B63F;display:flex;align-items:center;justify-content:center;font-weight:700;color:#110F0D}
@@ -4020,7 +4020,7 @@ render();
     try { const r0 = await metTijd(W().sb.auth.getSession(), 2500, null); const se = r0 && r0.data && r0.data.session; if (se && se.access_token && (!se.expires_at || se.expires_at * 1000 > Date.now() + 30000)) tok = se.access_token; } catch (e) { }
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), 45000);
     let r;
-    try { r = await fetch(W().SB + '/functions/v1/m2g-chat', { method: 'POST', signal: ac.signal, headers: { apikey: W().KEY, authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ ...gesprek(), pagina: location.hash, ...body }) }); }
+    try { r = await fetch(W().SB + '/functions/v1/m2g-chat', { method: 'POST', signal: ac.signal, headers: { apikey: W().KEY, authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ ...gesprek(), pagina: location.hash, ...(body.tekst && typeof window.chatCtx === 'function' ? { site: (() => { try { return String(window.chatCtx()).slice(0, 9000); } catch (e) { return ''; } })() } : {}), ...body }) }); }
     catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Het antwoord duurt te lang.' : 'Geen verbinding met de chat.'); }
     finally { clearTimeout(to); }
     const j = await r.json().catch(() => ({}));
@@ -4060,7 +4060,7 @@ render();
     const p = document.createElement('div'); p.id = 'm2gPanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Chat met Move2Green');
     p.innerHTML = `<div class="hd"><div class="av">M2</div><div><b>Move2Green</b><small>Assistent · Tim leest mee</small></div><button type="button" data-pc="x" aria-label="Sluiten">×</button></div>
       <div id="m2gMsgs" aria-live="polite"></div>
-      <div id="m2gQ">${[['Ik heb een ongeval'], ['Glasbreuk of platte band'], ['Ik wil een wagen huren'], ['Ik wil een wagen kopen'], ['Wat is RentRight?'], ['Mijn documenten'], ['Spreek met Tim', 'mens']].map(([t, a]) => `<button type="button" data-q="${esc(t)}"${a ? ' data-qa="' + a + '"' : ''}>${esc(t)}</button>`).join('')}</div>
+      <div id="m2gQ">${[['Ik wil een wagen huren'], ['Hoe werkt huurkorting?'], ['Verschil renting en huurkoop?'], ['Wat is RentRight?'], ['Ik heb een ongeval'], ['Glasbreuk of platte band'], ['Mijn documenten'], ['Spreek met Tim', 'mens']].map(([t, a]) => `<button type="button" data-q="${esc(t)}"${a ? ' data-qa="' + a + '"' : ''}>${esc(t)}</button>`).join('')}</div>
       <form id="m2gChatF"><input id="m2gChatI" placeholder="Typ een bericht" autocomplete="off" maxlength="1500" aria-label="Je bericht"><button type="submit" aria-label="Versturen">➤</button></form>`;
     document.body.appendChild(p); badge();
     p.querySelector('[data-pc="x"]').onclick = () => { p.remove(); clearInterval(POLL); badge(); };
@@ -4253,6 +4253,7 @@ render();
     if (app) new MutationObserver(() => beheerKnoppen()).observe(app, { childList: true, subtree: true });
     try { await metTijd(W().ready, 4000, null); } catch (e) { }
     beheerKnoppen();
+    if (!document.getElementById('m2gChatCss')) { const st = document.createElement('style'); st.id = 'm2gChatCss'; st.textContent = CHAT_CSS; document.head.appendChild(st); }
     if (W().st.admin) inboxKnop(); else navKnop(); // beheerder: één knop (Berichten); klant: Vragen?
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
