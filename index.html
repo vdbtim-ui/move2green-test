@@ -6483,6 +6483,11 @@ window.M2G_MERK={watermerk:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAlgAAA
 .d2-cfg dt{color:#3c3d41}.d2-cfg dd{margin:0;text-align:right;font-weight:600;display:flex;justify-content:flex-end;align-items:center}
 .d2-cfg dd .d2-i{width:20px;height:20px}
 
+/* kredietmeter */
+.d2-kr{display:flex;gap:4px;align-items:flex-end;margin:4px 0}
+.d2-kr i{flex:1;height:14px;border-radius:4px;background:#2c2c2e;transition:opacity .2s}
+.d2-kr i.on{box-shadow:0 0 10px -2px currentColor}
+.d2-krl{display:flex;justify-content:space-between;font-size:12px;color:var(--mu)}
 /* huisstijl: patroon en plaat */
 .d2-kaart1{position:relative;overflow:hidden}.d2-kaart1:before{content:"";position:absolute;inset:0;background:url(${(window.M2G_MERK||{}).patroon||''}) 0 0/240px auto repeat;opacity:.05;pointer-events:none}.d2-kaart1>*{position:relative}.d2-kaart1:after{content:"";position:absolute;right:14px;bottom:10px;width:260px;height:111px;background:url(${(window.M2G_MERK||{}).watermerk||''}) center/contain no-repeat;opacity:.06;pointer-events:none}
 .d2-foto .d2-mplaat{width:78%;height:78%;object-fit:contain}
@@ -6598,6 +6603,8 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
     const L = [], af = ['actief', 'afgesloten', 'geweigerd', 'geannuleerd'].includes(a.status);
     if (s.nd && !af) L.push('identiteitskaart en rijbewijs aanvullen (uiterlijk bij de levering)');
     if (s.ok < s.ctl.length && !af) L.push('controles uitvoeren');
+    if ((a.klant || {}).btw && !af && !(a.krediet && (a.krediet.score != null || a.krediet.faillissement || a.krediet.reorganisatie))) L.push('kredietcheck uitvoeren');
+    if (a.krediet && a.krediet.advies && ['rood', 'oranje'].includes(a.krediet.advies.niveau) && !af) L.push('kredietadvies opvolgen: ' + a.krediet.advies.tekst.replace(/\.$/, '').toLowerCase());
     if (['aangevraagd', 'in_beoordeling'].includes(a.status)) L.push('contract naar de klant sturen');
     if (a.status === 'voorstel') L.push('wachten op de handtekening van de klant');
     if (a.bedrijf && !af && (a.werkgeverTeken || {}).status !== 'getekend') L.push((a.werkgeverTeken || {}).status === 'verstuurd' ? 'handtekening van de werkgever opvolgen' : 'contract ter ondertekening naar de werkgever sturen');
@@ -6654,6 +6661,25 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">In bezit sinds ${e(d(k.rbsinds
   function wgStatus(a) { const w = a.werkgeverTeken || {}; return w.status === 'getekend' ? 'Ondertekend door ' + e(w.getekend_naam || w.naam) + (w.getekend_functie ? ' (' + e(w.getekend_functie) + ')' : '') + ' op ' + e(dt(w.getekend_op)) : w.status === 'verstuurd' ? 'Verstuurd naar ' + e(w.naam) + ' · ' + e(w.email) + ' op ' + e(dt(w.op)) : '<span class="d2-cap">Nog niet verstuurd</span>'; }
   function wgKnoppen(a) { const w = a.werkgeverTeken || {}; if (w.status === 'getekend') return '<button type="button" class="d2-btn" data-d2wg="beeld">Handtekening bekijken</button>'; return (w.status === 'verstuurd' ? '<button type="button" class="d2-btn" data-d2wg="link">Link kopiëren</button><button type="button" class="d2-btn" data-d2wg="teken">Opnieuw versturen</button>' : '<button type="button" class="btn p" data-d2wg="teken">Ter ondertekening naar de werkgever</button>'); }
   const wgLink = t => location.origin + location.pathname.replace(/[^/]*$/, '') + 'werkgever.html?t=' + t;
+
+  /* kredietcheck: streepjesmeter van rood (groot risico) naar groen (zeer gezond) */
+  const KLEUR = i => `hsl(${Math.round(i * 120 / 9)},72%,48%)`;
+  function meter(score) {
+    const n = score == null ? 0 : Math.max(0, Math.min(10, +score));
+    return `<div class="d2-kr" role="img" aria-label="Risicoscore ${n} op 10">${Array.from({ length: 10 }, (_, i) => `<i class="${i < n ? 'on' : ''}" style="${i < n ? 'background:' + KLEUR(i) + ';color:' + KLEUR(i) : ''}"></i>`).join('')}</div><div class="d2-krl"><span>Groot risico</span><span>Zeer gezond</span></div>`;
+  }
+  function kredietBlok(a, k) {
+    const btw = k.btw || '', kr = a.krediet || {}, adv = kr.advies || {}, auto = kr.auto || {};
+    if (!btw) return `<div class="d2-row btw"><h3>Kredietcheck</h3>${badge('d2-n', 'Niet van toepassing')}</div><span class="d2-cap">De kredietcheck via Companyweb gebeurt op btw-nummer, dus enkel voor bedrijfsklanten.</span>`;
+    const kl = { rood: 'd2-x', oranje: 'd2-w', lichtgroen: 'd2-ok', groen: 'd2-ok', grijs: 'd2-n' }[adv.niveau] || 'd2-n';
+    const heeft = kr.score != null || kr.faillissement || kr.reorganisatie;
+    return `<div class="d2-row btw"><h3>Kredietcheck</h3>${heeft ? badge(kl, kr.faillissement ? 'Faillissement' : kr.reorganisatie ? 'Reorganisatie' : 'Score ' + kr.score + '/10') : badge('d2-w', 'Nog niet gecontroleerd')}</div>
+${meter(kr.faillissement || kr.reorganisatie ? 0 : kr.score)}
+${heeft ? `<span class="d2-sm ${kl}" style="font-weight:600">${e(adv.tekst || '')}</span>` : ''}
+<table><tbody>${rij('Btw-nummer', e(btw))}${kr.kredietlimiet != null ? rij('Kredietlimiet', e(eu(+kr.kredietlimiet))) : ''}${heeft ? rij('Faillissement / reorganisatie', kr.faillissement ? badge('d2-x', 'faillissement gemeld') : kr.reorganisatie ? badge('d2-x', 'reorganisatie') : badge('d2-ok', 'geen melding')) : ''}${kr.op ? rij('Gecontroleerd', e(dt(kr.op)) + ' · ' + (kr.bron === 'companyweb' ? 'Companyweb' : 'manueel')) : ''}</tbody></table>
+${auto.status && !heeft ? `<span class="d2-cap">${e(auto.tekst || '')}</span>` : ''}
+<div class="d2-row" style="gap:8px;flex-wrap:wrap"><button type="button" class="d2-btn" data-d2kr="auto">Automatisch ophalen (Companyweb)</button><button type="button" class="d2-btn" data-d2kr="man">Manueel invullen</button><button type="button" class="d2-btn" data-d2kr="hist">Historiek</button></div>`;
+  }
 
   /* het volledige dossiervenster */
   window.M2G_ADMDLG = function (a, o) {
@@ -6734,6 +6760,8 @@ ${docBlok(a, k, 'rb')}
 <fieldset class="adm-lock" ${lockF}>
 ${[['id', 'Identiteit gecontroleerd'], ['rb', 'Rijbewijs geldig en lang genoeg in bezit'], ['krediet', 'Kredietwaardigheid en referenties gecontroleerd']].concat(bedrijf ? [['bedrijf', 'Bedrijf en btw-nummer nagekeken (actief, geen faillissement of reorganisatie)']] : []).map(([x, l]) => `<label class="d2-chk"><input type="checkbox" data-chk="${x}" ${(o.chk || {})[x] ? 'checked' : ''}>${e(l)}</label>`).join('')}
 ${bedrijf ? (o.kbo || '') : '<span class="d2-cap">Bedrijfscontrole is niet van toepassing voor particuliere klanten.</span>'}
+<div class="d2-div"></div>
+${kredietBlok(a, k)}
 <div class="d2-div"></div>
 <label class="d2-lbl" for="a_xw">Extra waarborg (€)</label><input id="a_xw" class="d2-in" data-a="extraWaarborg" data-keep="1" type="number" min="0" step="100" value="${e(a.extraWaarborg || 0)}"><span class="d2-cap">Bovenop de standaardwaarborg van ${e(eu(a.waarborg || 0))}.</span>
 ${o.kt || a.formule === 'verkoop' ? '' : `<label class="d2-lbl" for="a_xv">Extra voorschot (€)</label><input id="a_xv" class="d2-in" data-a="extraVoorschot" data-keep="1" type="number" min="0" step="100" value="${e(a.extraVoorschot || 0)}"><span class="d2-cap">Verlaagt de maandprijs (RentRight en koopoptie).</span>`}
@@ -6905,6 +6933,37 @@ ${a.geleverdOp ? `<span class="d2-lbl">Afgeleverd op</span><strong>${e(dt(a.gele
         const w = window.open('', '_blank'); if (w) { w.document.write('<title>Handtekening werkgever</title><body style="font-family:Arial;padding:24px"><h3>' + e(x.naam) + (x.functie ? ' (' + e(x.functie) + ')' : '') + '</h3><p>' + e(dt(x.op)) + '</p><img style="max-width:100%;border:1px solid #ccc" src="' + x.beeld + '"></body>'); w.document.close(); }
       }
     } catch (er) { M2G_UI.melding('Dat lukte niet: ' + (er.message || er)); }
+  }, true);
+
+  document.addEventListener('click', async ev => {
+    const t = ev.target.closest && ev.target.closest('[data-d2kr]'); if (!t || !t.closest('.d2-dlg')) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const a = huidig(t); if (!a) return; const C = CX(), W = window.M2G_WEB, k = a.klant || {}, pad = 'dossiers/' + a.uid + '/aanvragen/' + a.id;
+    try {
+      if (t.dataset.d2kr === 'auto') {
+        t.disabled = true; const { data, error } = await W.sb.functions.invoke('m2g-companyweb', { body: { btw: k.btw, aanvraag: pad } }); t.disabled = false;
+        if (error) throw error;
+        if (data && data.ok) { C.toast('Kredietcheck opgehaald.'); C.render(); return; }
+        M2G_UI.melding((data && data.uitleg) || 'Ophalen lukte niet.', { titel: 'Companyweb' }); return;
+      }
+      if (t.dataset.d2kr === 'hist') {
+        const L = (await W.rpc('m2g_kredietcheck_lijst', { p_btw: k.btw })) || [];
+        M2G_UI.melding(L.length ? L.map(x => dt(x.op) + ' · ' + (x.bron === 'companyweb' ? 'Companyweb' : 'manueel') + ' · ' + (x.faillissement ? 'faillissement' : x.reorganisatie ? 'reorganisatie' : (x.score != null ? x.score + '/10' : '—')) + (x.kredietlimiet != null ? ' · limiet ' + eu(+x.kredietlimiet) : '') + (x.door ? ' · ' + x.door : '') + (x.opmerking ? '\n   ' + x.opmerking : '')).join('\n') : 'Nog geen kredietchecks voor dit btw-nummer.', { titel: 'Historiek kredietcheck ' + k.btw }); return;
+      }
+      const SC = [['10', '10 · zeer gezond, sterke balans'], ['9', '9'], ['8', '8 · gezond'], ['7', '7'], ['6', '6 · aanvaardbaar'], ['5', '5 · matig'], ['4', '4'], ['3', '3 · zwak'], ['2', '2'], ['1', '1 · zeer zwak']];
+      const kr = a.krediet || {};
+      const r = await M2G_UI.vraag({ titel: 'Kredietcheck manueel invullen', tekst: 'Neem de gegevens over uit Companyweb voor ' + (k.bedrijf || 'dit bedrijf') + ' (' + k.btw + '). De score is jullie eigen inschatting op 10, op basis van de gezondheidsbarometer en de balans.', ok: 'Bewaren', velden: [
+        { k: 'score', label: 'Gezondheid (score op 10)', type: 'select', opties: SC, waarde: kr.score != null ? String(kr.score) : '6' },
+        { k: 'limiet', label: 'Kredietlimiet (€, optioneel)', type: 'bedrag', waarde: kr.kredietlimiet != null ? String(kr.kredietlimiet) : '' },
+        { k: 'faill', label: 'Faillissement gemeld?', type: 'select', opties: [['nee', 'Nee'], ['ja', 'Ja']], waarde: kr.faillissement ? 'ja' : 'nee' },
+        { k: 'reorg', label: 'Gerechtelijke reorganisatie?', type: 'select', opties: [['nee', 'Nee'], ['ja', 'Ja']], waarde: kr.reorganisatie ? 'ja' : 'nee' },
+        { k: 'opm', label: 'Opmerking (optioneel)', type: 'textarea', waarde: '' }] });
+      if (!r) return;
+      const lim = String(r.limiet || '').replace(/[^\d,.-]/g, '').replace(',', '.');
+      const L = await W.rpc('m2g_kredietcheck_bewaar', { p_aanvraag: pad, p_btw: k.btw, p_score: +r.score, p_limiet: lim ? +lim : null, p_faill: r.faill === 'ja', p_reorg: r.reorg === 'ja', p_opm: r.opm || '', p_bron: 'manueel', p_barometer: null, p_data: null });
+      const x = (L || [])[0]; if (x) a.krediet = { score: x.score, kredietlimiet: x.kredietlimiet, faillissement: x.faillissement, reorganisatie: x.reorganisatie, advies: x.advies, bron: x.bron, op: x.op, auto: (a.krediet || {}).auto };
+      C.toast('Kredietcheck bewaard.'); C.render();
+    } catch (er) { M2G_UI.melding('Dat lukte niet: ' + (er.message || er)); t.disabled = false; }
   }, true);
 
   document.addEventListener('change', async ev => {
