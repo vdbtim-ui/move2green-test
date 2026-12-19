@@ -1432,7 +1432,7 @@ async function saveAanvraag(a,patch,log){
 /* ---------- router ---------- */
 function route(){return location.hash.slice(1)}
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
-window.M2G_S=S;window.M2G_RENDER=()=>render();let rT=0;function render(){cancelAnimationFrame(rT);rT=requestAnimationFrame(draw)}
+window.M2G_S=S;window.M2G_RENDER=()=>render();window.M2G_GELD={keur:(...x)=>keurAanvraag(...x),save:(...x)=>saveAanvraag(...x),ref:a=>payRef(a),plan:a=>betaalPlan(a)};let rT=0;function render(){cancelAnimationFrame(rT);rT=requestAnimationFrame(draw)}
 const MINE=h=>/^(aanbod|formules|wagen-|aanvragen$|klantzone|inname|beheer|huurkorting|hk-|verkoop$|dealer$|dealer-uitnodiging-|inleveren-)/.test(h);
 window.M2G_ROUTE=MINE;
 function draw(){
@@ -8789,12 +8789,13 @@ var qrcode = function() {
   function aanvragen() { const S = window.M2G_S; return S && S.all ? Object.values(S.all).flat() : []; }
   function zoek(b) {
     const o = ogmN(b.ogm || b.mededeling); if (o.length !== 12) return null;
-    return aanvragen().find(a => typeof payRef === 'function' && ogmN(payRef(a)) === o) || null;
+    return aanvragen().find(a => window.M2G_GELD && ogmN(M2G_GELD.ref(a)) === o) || null;
   }
   async function boek(a, bron) {
     const nu = new Date().toISOString();
-    if (a.status === 'getekend' && typeof keurAanvraag === 'function') await keurAanvraag(a, 'betaald', 'Betaling ontvangen (' + bron + ') · goedgekeurd, wagen gereserveerd', { betaald: true, betaaldOp: nu });
-    else await saveAanvraag(a, { betaald: true, betaaldOp: nu }, 'Betaling ontvangen (' + bron + ')');
+    const G = window.M2G_GELD; if (!G) throw new Error('platform nog niet geladen');
+    if (a.status === 'getekend') await G.keur(a, 'betaald', 'Betaling ontvangen (' + bron + ') · goedgekeurd, wagen gereserveerd', { betaald: true, betaaldOp: nu });
+    else await G.save(a, { betaald: true, betaaldOp: nu }, 'Betaling ontvangen (' + bron + ')');
   }
 
   async function verwerk(bestanden, uitEl) {
@@ -8806,12 +8807,12 @@ var qrcode = function() {
     const nieuw = new Set(res.nieuw || []), oud = Object.fromEntries((res.oud || []).map(x => [x.ref, x]));
     const rijen = [];
     for (const b of credit) {
-      const a = zoek(b), al = oud[b.ref];
+      const a = zoek(b), al = oud[b.ref] && oud[b.ref].status !== 'nieuw' ? oud[b.ref] : null;
       let st, actie = '';
       if (al) st = ['n', 'Al eerder ingeladen' + (al.gekoppeld ? ' · ' + al.gekoppeld.split('/').pop() : '')];
       else if (!a) st = ['w', b.ogm ? 'Geen aanvraag met deze mededeling' : 'Geen gestructureerde mededeling'];
       else {
-        const nodig = (typeof betaalPlan === 'function' ? betaalPlan(a).totaal : 0) || 0;
+        const nodig = (window.M2G_GELD ? M2G_GELD.plan(a).totaal : 0) || 0;
         const pad = 'dossiers/' + a.uid + '/aanvragen/' + a.id;
         if (a.betaald) { st = ['n', (a.nummer || '') + ' was al betaald']; await W.rpc('m2g_bank_koppel', { p_ref: b.ref, p_aanvraag: pad, p_status: 'al_betaald' }); }
         else if (b.bedrag + 0.005 >= nodig) {
@@ -8824,7 +8825,7 @@ var qrcode = function() {
     const n = rijen.filter(r => r.st[0] === 'ok').length;
     uitEl.innerHTML = `<p class="cd-sam"><b>${credit.length}</b> inkomende betaling${credit.length === 1 ? '' : 'en'} gelezen · <b>${n}</b> automatisch geboekt${alles.length - credit.length ? ' · ' + (alles.length - credit.length) + ' uitgaande genegeerd' : ''}</p>
 <div class="cd-lijst">${rijen.map(({ b, st }) => `<div class="cd-r"><div><b>${e(eur(b.bedrag))}</b><span>${e(b.datum || '')} · ${e(b.tegenpartij || 'onbekende tegenpartij')}</span><span class="cd-m">${e(b.mededeling || '—')}</span></div><span class="cd-b cd-${st[0]}">${e(st[1])}</span></div>`).join('') || '<p>Geen inkomende betalingen in dit bestand.</p>'}</div>`;
-    try { typeof render === 'function' && render(); } catch (_) {}
+    try { window.M2G_RENDER && M2G_RENDER(); } catch (_) {}
   }
 
   const css = `.cd-bg{position:fixed;inset:0;z-index:2147482000;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:4vh 14px;overflow:auto}
