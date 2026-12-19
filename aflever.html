@@ -1568,9 +1568,11 @@ async function renderForm(app,id){
           ${f.kind==='inname'?'<div class="muted" id="kmAfl" style="font-size:13px;margin:2px 0 6px">'+kmAflText(f)+'</div>':''}
           ${lnI('Merk','auto.merk',f)}${lnI('Type','auto.type',f)}</div>
         <div><div class="sub" style="margin-top:14px">Gegevens innamepunt</div>${lnI('Naam','punt.naam',f)}${lnI('Adres','punt.adres',f)}
-          ${isA?`<label class="ln split"><span>Plaats</span><input data-k="punt.plaats" value="${esc(f.punt.plaats)}"><span>Datum</span><input type="date" data-k="datum" value="${esc(f.datum)}"></label>`
+          ${isA?`<label class="ln split"><span>Plaats</span><input data-k="punt.plaats" value="${esc(f.punt.plaats)}"><span>Datum</span><input type="date" data-k="datum" value="${esc(f.datum)}"></label>
+            <label class="ln split"><span style="margin-left:auto">Uur overdracht</span><input type="time" data-k="overdrachtUur" value="${esc(f.overdrachtUur||'')}" ${f.overdracht?'disabled title="Vastgelegd. Enkel de beheerder kan dit corrigeren."':''} style="flex:0 0 52%"></label>${overdrachtInfo(f)}`
           :`<label class="ln split"><span>Plaats</span><input data-k="punt.plaats" value="${esc(f.punt.plaats)}"><span>Datum aflevering</span><input type="date" data-k="datumAflevering" value="${esc(f.datumAflevering)}"></label>
-            <label class="ln split"><span style="margin-left:auto">Datum inname</span><input type="date" data-k="datumInname" value="${esc(f.datumInname)}" style="flex:0 0 52%"></label>`}
+            <label class="ln split"><span style="margin-left:auto">Datum inname</span><input type="date" data-k="datumInname" value="${esc(f.datumInname)}" style="flex:0 0 52%"></label>
+            <label class="ln split"><span style="margin-left:auto">Uur inname</span><input type="time" data-k="overdrachtUur" value="${esc(f.overdrachtUur||'')}" ${f.overdracht?'disabled title="Vastgelegd. Enkel de beheerder kan dit corrigeren."':''} style="flex:0 0 52%"></label>${overdrachtInfo(f)}`}
         </div>
       </div>
     </section>
@@ -1741,35 +1743,33 @@ function sigModal(which){
 }
 
 /* ---------- finish ---------- */
+function overdrachtInfo(f){if(!f.overdracht)return '';const d=new Date(f.overdracht);return `<div class="muted" style="font-size:12.5px;margin:2px 0 6px;text-align:right">🕒 Overdracht geregistreerd: <b>${fmtDT(d.getTime())}</b>${f.overdrachtAuto?' (moment van afronden)':''}</div>`}
+async function vraagOverdracht(f){
+  if(f.overdracht)return true;
+  const dag=f.kind==='aflever'?f.datum:f.datumInname;const nu=new Date();const hhmm=pad(nu.getHours())+':'+pad(nu.getMinutes());
+  let uur=(f.overdrachtUur||'').trim();
+  if(!uur){uur=prompt('🕒 Om hoe laat '+(f.kind==='aflever'?'vertrekt de wagen met de klant':'werd de wagen binnengebracht')+'?\nDit uur wordt vastgelegd: zo is er bij boetes nooit discussie over wie met de wagen reed.',hhmm);if(uur===null)return false;uur=uur.trim().replace('u',':').replace('.',':')}
+  if(!/^\d{1,2}:\d{2}$/.test(uur)){alert('Geef het uur als UU:MM, bv. 14:30');return false}
+  const [h,m]=uur.split(':');const d=new Date((dag||todayISO())+'T'+pad(+h)+':'+m+':00');
+  if(isNaN(d)){alert('Datum of uur is niet geldig');return false}
+  if(d.getTime()>Date.now()+15*60000){alert('Het uur van overdracht ligt in de toekomst. Pas datum of uur aan.');return false}
+  f.overdrachtUur=pad(+h)+':'+m;f.overdracht=d.toISOString();f.overdrachtAuto=false;return true}
 async function finishForm(){
   const f=cur.form;
   if(f.kind==='aflever'&&window.M2G_WEB){try{let c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f});
-    if(c&&c.ok===false&&c.soort==='kies'){const L=(c.bestuurders||[]).filter(b=>/goedgekeurd/.test(b.status));const keuze=prompt('🪪 Welke toegelaten bestuurder neemt de wagen mee?
-Controleer identiteitskaart en rijbewijs: de persoon moet dezelfde zijn.
-
-'+L.map((b,i)=>(i+1)+'. '+b.naam+(b.geboorte?' (°'+String(b.geboorte).split('-').reverse().join('/')+')':'')+(b.rol==='hoofd'?' · hoofdbestuurder':' · extra bestuurder')).join('
-')+'
-
-Typ het nummer. Komt er iemand anders? Annuleer: die persoon moet eerst als bestuurder opgegeven en gecontroleerd worden.','1');const b=L[(+keuze||0)-1];if(!b)return;
+    if(c&&c.ok===false&&c.soort==='kies'){const L=(c.bestuurders||[]).filter(b=>/goedgekeurd/.test(b.status));const keuze=prompt('🪪 Welke toegelaten bestuurder neemt de wagen mee?\nControleer identiteitskaart en rijbewijs: de persoon moet dezelfde zijn.\n\n'+L.map((b,i)=>(i+1)+'. '+b.naam+(b.geboorte?' (°'+String(b.geboorte).split('-').reverse().join('/')+')':'')+(b.rol==='hoofd'?' · hoofdbestuurder':' · extra bestuurder')).join('\n')+'\n\nTyp het nummer. Komt er iemand anders? Annuleer: die persoon moet eerst als bestuurder opgegeven en gecontroleerd worden.','1');const b=L[(+keuze||0)-1];if(!b)return;
       f.bestuurderCheck={id:b.id,naam:b.naam,door:currentStaff(),op:new Date().toISOString()};f.bestuurder=f.bestuurder||{};if(!f.bestuurder.naam)f.bestuurder.naam=b.naam;await saveFormNow();c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f})}
-    if(c&&c.ok===false&&c.soort==='bestuurder'){alert('⛔ Afleveren geblokkeerd
-
-'+c.reden+'
-
-De huurder geeft de bestuurder(s) op in zijn klantzone (Bestuurders), of jullie doen het via Beheer › 🪪 Bestuurders.');return}
+    if(c&&c.ok===false&&c.soort==='bestuurder'){alert('⛔ Afleveren geblokkeerd\n\n'+c.reden+'\n\nDe huurder geeft de bestuurder(s) op in zijn klantzone (Bestuurders), of jullie doen het via Beheer › 🪪 Bestuurders.');return}
     if(c&&c.ok===false){const adm=window.M2G_WEB.st&&window.M2G_WEB.st.admin;
-    if(!adm){alert('⛔ Afleveren geblokkeerd
-
-'+c.reden+'
-
-Vraag de klant om eerst te betalen (link in zijn klantzone), of vraag de beheerder om een uitzondering.');return}
-    const r=prompt('⛔ '+c.reden+'
-
-Als beheerder kan je een uitzondering toestaan. Geef de reden (bv. betaling op rekening van leasingmaatschappij):');if(!r)return;
+    if(!adm){alert('⛔ Afleveren geblokkeerd\n\n'+c.reden+'\n\nVraag de klant om eerst te betalen (link in zijn klantzone), of vraag de beheerder om een uitzondering.');return}
+    const r=prompt('⛔ '+c.reden+'\n\nAls beheerder kan je een uitzondering toestaan. Geef de reden (bv. betaling op rekening van leasingmaatschappij):');if(!r)return;
     try{await window.M2G_WEB.rpc('m2g_aflever_uitzondering',{p_aanvraag:c.aanvraag,p_reden:r})}catch(e){alert('Uitzondering lukte niet: '+e.message);return}}}catch(e){}}
   const miss=[];if(!f.bestuurder.naam)miss.push('naam bestuurder');if(!f.sigDriver&&!f.sigDriverNone)miss.push('handtekening bestuurder (of “Bestuurder tekent niet”)');if(!f.sigStaff)miss.push('handtekening innamelocatie');if(!Object.keys(f.around||{}).length)miss.push('rondom-foto\'s');
   if(!(await ask(miss.length?`Nog niet ingevuld: ${miss.join(', ')}. Toch afronden?`:'Formulier afronden? De schadestaat wordt opgeslagen bij het voertuig voor de volgende huurder.','Afronden')))return;
-  f.status='afgerond';f.finishedAt=Date.now();f.finishedBy=Store.uid||null;f.finishedByName=currentStaff();logEntry(f,'afgerond');await saveFormNow();
+  if(!(await vraagOverdracht(f)))return;
+  f.status='afgerond';f.finishedAt=Date.now();f.finishedBy=Store.uid||null;f.finishedByName=currentStaff();logEntry(f,'afgerond');
+  try{await saveFormNow()}catch(e){f.status='concept';delete f.finishedAt;delete f.overdracht;f.log.pop();const m=String(e&&e.message||e);const i=m.indexOf('OVERDRACHT:');const j=m.indexOf('NIET_BETAALD:');
+    alert('⛔ Niet afgerond\n\n'+(i>=0?m.slice(i+11).trim():j>=0?m.slice(j+13).trim():m));try{await saveFormNow()}catch(_){};render();return}
   if(f.aanvraag&&f.kind==='aflever'){try{const [u,i]=f.aanvraag.split('|'),pth='dossiers/'+u+'/aanvragen/'+i,a=await Store.get(pth);if(a&&a.status!=='afgesloten'){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;a.status='actief';a.kmLevering=km;a.geleverdOp=new Date().toISOString();a.afleverForm=f.id;a.log=[...(a.log||[]),{t:new Date().toISOString(),x:'Wagen afgeleverd via het afleverformulier'+(km?' · '+km+' km':'')}];await Store.set(pth,a);toast('Aanvraag '+(a.nummer||'')+' staat nu op "Contract loopt"',3500)}}catch(e){toast('Afgerond, maar de aanvraag kon niet bijgewerkt worden',4000)}}
   if(f.kind==='inname'){try{const v0=await Store.get('vehicles/'+f.vid),ds=await Store.list('deals'),pl=normPlate(v0&&v0.kenteken||'');const d=pl&&(ds||[]).find(x=>x.status==='lopend'&&[x.plaat,(x.dealer||{}).plaat].some(p=>p&&normPlate(p)===pl));if(d&&!(d.einde||{}).ingeleverd){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;await Store.set('deals/'+d.id,{...d,einde:{...(d.einde||{}),ingeleverd:{op:new Date().toISOString(),form:f.id,km,schades:(f.damages||[]).length}},gewijzigd:new Date().toISOString()});toast('Huurkorting: '+[d.merk,d.model].filter(Boolean).join(' ')+' is ingeleverd. De verkoopfase aan de koper start.',4500)}}catch(e){}}
   if(f.dealerLev&&f.kind==='aflever'){try{const wid=f.dealerLev.split('|')[1],pth='dealers/'+Store.uid+'/wagens/'+wid,w=await Store.get(pth);if(w){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;await Store.set(pth,{...w,geleverdOp:new Date().toISOString(),kmLevering:km,afleverForm:f.id});toast('Geleverd! Move2Green krijgt het meteen te zien.',3500);setTimeout(()=>{location.href='index.html#dealer'},2500)}}catch(e){toast('Afgerond, maar de status kon niet bijgewerkt worden',4000)}}

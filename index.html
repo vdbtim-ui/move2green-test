@@ -4303,7 +4303,7 @@ render();
     else if (want === 'administratie') rij.innerHTML = kf;
     else if (want === 'rentright') rij.innerHTML = '<button type="button" class="btn p sm" data-xrk="1">👁 Bekijk als klant</button><button type="button" class="btn q sm" data-xrz="1">Wat ziet de klant?</button>';
     else rij.innerHTML = '';
-    if (st.admin || st.rol === 'administratie') rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn q sm" data-xbel="1" title="Nieuwe bedrijfsaccounts">🔔</button><button type="button" class="btn q sm" data-xbedr="1">🏢 Bedrijven</button><button type="button" class="btn q sm" data-xtwk="1">💶 Betalingen</button><button type="button" class="btn q sm" data-xbst="1">🪪 Bestuurders</button>');
+    if (st.admin || st.rol === 'administratie') rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn q sm" data-xbel="1" title="Nieuwe bedrijfsaccounts">🔔</button><button type="button" class="btn q sm" data-xbedr="1">🏢 Bedrijven</button><button type="button" class="btn q sm" data-xtwk="1">💶 Betalingen</button><button type="button" class="btn q sm" data-xbst="1">🪪 Bestuurders</button><button type="button" class="btn q sm" data-xboete="1">🔎 Boete op nummerplaat</button>');
     if (st.admin) rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xport="1">👁 Klantportaal bekijken</button><button type="button" class="btn q sm" data-xacc="1">🔑 Alle accounts</button><button type="button" class="btn q sm" data-xpers="1">👥 Personeel</button><button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button><button type="button" class="btn q sm" data-xrev="1">⭐ Reviews</button><button type="button" class="btn q sm" data-xmig="1">📥 Overzetten uit BBT</button>');
     rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
     const on2 = (sel, f) => { const b = rij.querySelector(sel); if (b) b.onclick = f; };
@@ -4318,6 +4318,7 @@ render();
     on2('[data-xbedr]', () => window.M2G_BEDRIJVEN_DLG && window.M2G_BEDRIJVEN_DLG());
     on2('[data-xport]', () => window.M2G_PORTAAL_KIES && window.M2G_PORTAAL_KIES());
     on2('[data-xbst]', () => window.M2G_BESTUURDERS_DLG && window.M2G_BESTUURDERS_DLG());
+    on2('[data-xboete]', () => window.M2G_BOETE_ZOEK && window.M2G_BOETE_ZOEK());
     on2('[data-xmig]', () => window.M2G_MIGRATIE_DLG && window.M2G_MIGRATIE_DLG());
     on2('[data-xrev]', () => window.M2G_REVIEWS_DLG && window.M2G_REVIEWS_DLG());
     on2('[data-xtwk]', () => window.M2G_TWIKEY_DLG && window.M2G_TWIKEY_DLG());
@@ -5723,6 +5724,95 @@ render();
     laad();
   }
   window.M2G_BESTUURDERS_DLG = dlg;
+})();
+
+/* Boete op nummerplaat + datum/uur: wie had de wagen op dat moment? Beheer (beheerder + administratie). */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const W = () => window.M2G_WEB;
+  const pad = n => String(n).padStart(2, '0');
+  const dt = v => { if (!v) return ''; const d = new Date(v); if (isNaN(d)) return esc(v); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}` + (/T|:/.test(String(v)) ? ` ${pad(d.getHours())}:${pad(d.getMinutes())}` : ''); };
+  const dd = v => v ? String(v).slice(0, 10).split('-').reverse().join('/') : '';
+  const badge = (t, c, b) => `<span style="display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:${c};background:${b}">${t}</span>`;
+  const ZEKER = badge('🕒 Exact uur geregistreerd', '#1E7B2E', '#E6F5E8');
+  const ONZEKER = badge('Uur niet exact geregistreerd (ouder document)', '#B26A00', '#FFF4E0');
+
+  async function dlg() {
+    document.getElementById('m2gBoeteZ')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gBoeteZ'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    const nu = new Date();
+    d.innerHTML = `<div class="card" style="max-width:720px;width:100%;max-height:92vh;overflow:auto">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">🔎 Boete op nummerplaat</h3><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
+      <p class="note" style="margin:6px 0 12px">Geef de nummerplaat en het moment van de overtreding. Het systeem zoekt wie de wagen op dat moment had, ook als de wagen intussen terug is of bij iemand anders rijdt. Het kijkt naar de aflever- en innamedocumenten (met het geregistreerde uur), de contracten, de vervangwagens en de bevestigde bestuurder.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">
+        <div class="fld" style="margin:0"><label for="bzP">Nummerplaat</label><input id="bzP" placeholder="2-ABC-123" style="text-transform:uppercase"></div>
+        <div class="fld" style="margin:0"><label for="bzD">Datum overtreding</label><input id="bzD" type="date" value="${nu.getFullYear()}-${pad(nu.getMonth() + 1)}-${pad(nu.getDate())}"></div>
+        <div class="fld" style="margin:0"><label for="bzU">Uur</label><input id="bzU" type="time" value="12:00"></div></div>
+      <button class="btn p" type="button" id="bzGo" style="margin-top:10px;width:100%">Zoek wie met de wagen reed</button>
+      <div id="bzR" style="margin-top:12px"></div></div>`;
+    document.body.appendChild(d);
+    const C = d.firstElementChild, R = C.querySelector('#bzR');
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+
+    const zoek = async () => {
+      const plaat = C.querySelector('#bzP').value.trim(), dag = C.querySelector('#bzD').value, uur = C.querySelector('#bzU').value || '12:00';
+      if (!plaat || !dag) { R.innerHTML = '<p class="note">Vul nummerplaat en datum in.</p>'; return; }
+      const moment = new Date(dag + 'T' + uur + ':00');
+      R.innerHTML = '<p class="note">Zoeken…</p>';
+      let r; try { r = await W().rpc('m2g_wie_had', { p_plaat: plaat, p_moment: moment.toISOString() }); } catch (e) { R.innerHTML = `<p style="color:#B42318">${esc(e.message || e)}</p>`; return; }
+      const T = r.treffers || [];
+      const doc = T.find(t => t.bron === 'document'), binnen = T.find(t => t.bron === 'binnen');
+      const con = T.filter(t => t.bron === 'contract'), bbt = T.filter(t => t.bron === 'bbt'), vv = T.filter(t => t.bron === 'vervangwagen');
+      const kandidaten = [...vv, ...con];
+      if (doc && doc.aanvraag && !kandidaten.some(k => k.aanvraag === doc.aanvraag)) kandidaten.unshift({ bron: 'contract', aanvraag: doc.aanvraag, klant: doc.werkgever || doc.bestuurder, nummer: '' });
+      let h = `<div class="note" style="margin-bottom:8px">${esc(plaat.toUpperCase())} op <b>${dt(moment.toISOString())}</b></div>`;
+      if (doc) h += `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:4px solid #1E7B2E"><b>🚗 Bij ${esc(doc.bestuurder || doc.werkgever || 'onbekende bestuurder')}</b>${doc.werkgever && doc.werkgever !== doc.bestuurder ? ' · ' + esc(doc.werkgever) : ''}
+          <div class="note" style="margin:4px 0">Afgeleverd ${dt(doc.van)}${doc.tot ? ' · ingenomen ' + dt(doc.tot) : ' · nog niet ingenomen'}</div>${doc.zeker ? ZEKER : ONZEKER}${W().st && W().st.admin && doc.form ? ` <button class="btn q sm" type="button" data-corr="${esc(doc.form)}">Uur aflevering corrigeren</button>` : ''}
+          ${doc.grens ? `<p style="color:#B26A00;margin:6px 0 0;font-size:13px">⚠️ Het moment ligt dicht bij een overdracht waarvan het uur niet exact geregistreerd is. Controleer het document.</p>` : ''}</div>`;
+      if (binnen) h += `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:4px solid #B26A00"><b>🏠 Wagen stond bij Move2Green</b>
+          <div class="note" style="margin:4px 0">Ingenomen ${dt(binnen.van)}${binnen.vorige ? ' (van ' + esc(binnen.vorige) + ')' : ''}${binnen.tot ? ' · volgende aflevering ' + dt(binnen.tot) + (binnen.volgende ? ' aan ' + esc(binnen.volgende) : '') : ''}</div>${binnen.zeker ? ZEKER : ONZEKER}
+          ${binnen.grens ? `<p style="color:#B26A00;margin:6px 0 0;font-size:13px">⚠️ Het moment ligt dicht bij een overdracht waarvan het uur niet exact geregistreerd is. Controleer het document.</p>` : ''}</div>`;
+      if (bbt.length) h += bbt.map(b => `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:4px solid #B42318"><b>${esc(b.nummer)} · ${esc(b.klant)}</b> <span class="note">(${dd(b.van)} – ${dd(b.tot) || 'lopend'})</span>
+          <p class="note" style="margin:4px 0 0">Dit contract staat nog enkel in BBT. Zet het eerst over via 📥 Overzetten uit BBT, dan kan je de boete eraan koppelen.</p></div>`).join('');
+      if (!T.length) h += `<p style="color:#B42318">Niets gevonden voor deze nummerplaat op dat moment. Controleer de nummerplaat en de datum.</p>`;
+      if (kandidaten.length) {
+        const voorstel = doc ? kandidaten.find(k => k.aanvraag === doc.aanvraag) || (kandidaten.length === 1 ? kandidaten[0] : null) : (kandidaten.length === 1 && !binnen ? kandidaten[0] : null);
+        const namen = [...new Set([doc && doc.bestuurder, ...kandidaten.flatMap(k => k.bestuurders || [])].filter(Boolean))];
+        h += `<h4 style="margin:14px 0 6px">Boete registreren</h4>
+          ${binnen ? '<p style="color:#B26A00;font-size:13px;margin:0 0 6px">⚠️ Volgens de documenten stond de wagen op dat moment bij Move2Green. Registreer enkel als je zeker bent.</p>' : ''}
+          ${kandidaten.length > 1 && !voorstel ? '<p style="color:#B26A00;font-size:13px;margin:0 0 6px">⚠️ Meerdere contracten mogelijk. Kies zelf het juiste.</p>' : ''}
+          <div class="fld" style="margin:0 0 8px"><label for="bzC">Contract</label><select id="bzC">${voorstel ? '' : '<option value="">— kies —</option>'}${kandidaten.map(k => `<option value="${esc(k.aanvraag)}" ${voorstel === k ? 'selected' : ''}>${k.bron === 'vervangwagen' ? '🔁 Vervangwagen · ' : ''}${esc(k.nummer || '')} · ${esc(k.klant || '')}${k.van ? ' (' + dd(k.van) + ' – ' + (dd(k.tot) || 'lopend') + ')' : ''}</option>`).join('')}</select></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div class="fld" style="margin:0"><label for="bzB">Bestuurder op dat moment</label><input id="bzB" list="bzBl" value="${esc(namen[0] || '')}"><datalist id="bzBl">${namen.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+            <div class="fld" style="margin:0"><label for="bzBe">Bedrag boete (€)</label><input id="bzBe" inputmode="decimal" placeholder="0,00"></div></div>
+          <div class="fld" style="margin:8px 0 0"><label for="bzO">Omschrijving</label><input id="bzO" placeholder="bv. snelheidsovertreding E40 Gent, PV-nummer …"></div>
+          <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="bzA" checked> Administratiekosten aanrekenen (volgens de algemene voorwaarden)</label>
+          <p class="note" style="margin:0 0 8px">Daarna volgt de gewone weg: de klant krijgt een kennisgeving en heeft 24 uur om te reageren. Zonder reactie gaat de boete als order naar BBT. Je kan ze in 💶 Betalingen altijd op pauze zetten of op opvolgen.</p>
+          <button class="btn p" type="button" id="bzReg" style="width:100%">Boete registreren bij dit contract</button>`;
+      }
+      R.innerHTML = h;
+      R.querySelectorAll('[data-corr]').forEach(b => b.onclick = async () => {
+        const v = prompt('Juiste datum en uur van de aflevering (DD/MM/JJJJ UU:MM):', dt(doc.van)); if (!v) return;
+        const m = v.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/); if (!m) { alert('Gebruik DD/MM/JJJJ UU:MM'); return; }
+        const reden = prompt('Reden van de correctie (wordt gelogd):'); if (!reden) return;
+        try { await W().rpc('m2g_overdracht_corrigeer', { p_form: b.dataset.corr, p_moment: new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).toISOString(), p_reden: reden }); zoek(); } catch (e) { alert('Lukte niet: ' + (e.message || e)); }
+      });
+      const reg = R.querySelector('#bzReg');
+      if (reg) reg.onclick = async () => {
+        const pth = R.querySelector('#bzC').value, bedrag = (v => parseFloat(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v))(String(R.querySelector('#bzBe').value).trim());
+        if (!pth) { alert('Kies het contract.'); return; }
+        if (!(bedrag > 0)) { alert('Geef het bedrag van de boete.'); return; }
+        reg.disabled = true;
+        try {
+          await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: moment.toISOString(), p_bedrag: bedrag, p_omschrijving: R.querySelector('#bzO').value, p_admin: R.querySelector('#bzA').checked, p_bestuurder: R.querySelector('#bzB').value, p_bron: 'nummerplaat' });
+          R.innerHTML = `<p style="color:#1E7B2E"><b>Boete geregistreerd ✓</b> De klant krijgt de kennisgeving. Je volgt ze op in 💶 Betalingen.</p>`;
+        } catch (e) { reg.disabled = false; alert('Registreren lukte niet: ' + (e.message || e)); }
+      };
+    };
+    C.querySelector('#bzGo').onclick = zoek;
+    C.querySelector('#bzP').focus();
+  }
+  window.M2G_BOETE_ZOEK = dlg;
 })();
 
 </script>
