@@ -5137,6 +5137,7 @@ render();
   const W = () => window.M2G_WEB;
   const MST = { uitgenodigd: ['Wacht op handtekening', '#B26A00', '#FFF4E0'], actief: ['Domiciliëring actief ✓', '#1E7B2E', '#E6F5E8'], geannuleerd: ['Stopgezet', '#B3261E', '#FDECEA'] };
   const LST = { created: ['Verstuurd', '#B26A00', '#FFF4E0'], started: ['Geopend', '#B26A00', '#FFF4E0'], pending: ['In behandeling', '#B26A00', '#FFF4E0'], paid: ['Betaald ✓', '#1E7B2E', '#E6F5E8'], declined: ['Geweigerd', '#B3261E', '#FDECEA'], expired: ['Vervallen', '#666', '#EEE'] };
+  const HST = { klaar: ['Klaar om te versturen', '#1D4E89', '#E6EEF8'], betaallink: ['Betaalverzoek verstuurd', '#B26A00', '#FFF4E0'], domiciliering: ['Via domiciliëring', '#1E7B2E', '#E6F5E8'], betaald: ['Betaald ✓', '#1E7B2E', '#E6F5E8'], mislukt: ['Mislukt / vervallen', '#B3261E', '#FDECEA'], overgeslagen: ['Niet versturen', '#666', '#EEE'] };
   const pil = (m, k) => { const s = m[String(k || '').toLowerCase()] || [k || '?', '#555', '#EEE']; return `<span style="display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:${s[1]};background:${s[2]}">${esc(s[0])}</span>`; };
 
   async function fn(body) {
@@ -5150,23 +5151,41 @@ render();
     d.innerHTML = `<div class="card" style="max-width:${breed || 820}px;width:100%;max-height:92vh;overflow:auto"></div>`; document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d) d.remove(); }); return d; };
   const fld = (id, l, v, t = 'text', ph = '') => `<div class="fld" style="margin:0"><label for="${id}">${l}</label><input id="${id}" type="${t}" value="${esc(v ?? '')}" placeholder="${esc(ph)}"></div>`;
 
-  let O = null, tab = 'm';
+  let O = null, tab = 'h';
   async function hoofd() {
-    const d = dlgEl('m2gTwk'), C = d.firstElementChild;
+    const d = dlgEl('m2gTwk', 1000), C = d.firstElementChild;
     C.innerHTML = '<p class="note">Laden…</p>';
-    try { O = await W().rpc('m2g_twikey_overzicht'); } catch (e) { C.innerHTML = '<p>Geen toegang.</p>'; return; }
+    try { await W().rpc('m2g_hb_plan_nu').catch(() => 0); O = await W().rpc('m2g_twikey_overzicht'); } catch (e) { C.innerHTML = '<p>Geen toegang.</p>'; return; }
     const teken = () => {
       const M = O.mandaten || [], L = O.links || [];
+      const H = O.huur || [];
+      const rijH = H.map(h => `<tr style="vertical-align:top"><td><b>${esc(h.klant || '')}</b><br><span class="note">${esc(h.wagen || '')}${h.nummer ? ' · ' + esc(h.nummer) : ''}</span></td>
+        <td>${h.soort === 'start' ? 'Start (waarborg + huur)' : 'Volgende maand'}<br><span class="note">${dnl(h.van)}${h.tot ? ' – ' + dnl(h.tot) : ''}</span></td>
+        <td style="white-space:nowrap">${eur(h.bedrag)}${+h.waarborg ? `<br><span class="note">waarborg ${eur(h.waarborg)}</span>` : ''}</td>
+        <td>${pil(HST, h.status)}<br><span class="note">BBT: ${h.bbt === 'gefactureerd' ? '✓ ' + esc(h.bbt_nr || '') : 'nog te factureren'}</span>
+          <details style="margin-top:4px"><summary class="note" style="cursor:pointer">Tijdlijn</summary>${(h.log || []).map(x => `<div class="note">${dnl(x.t)} ${String(x.t).slice(11, 16)} · ${esc(x.x)}</div>`).join('')}</details></td>
+        <td><div style="display:flex;flex-direction:column;gap:4px;align-items:stretch;min-width:150px">
+          ${['klaar', 'overgeslagen', 'mislukt'].includes(h.status) ? `<button class="btn q sm" type="button" data-hb="bedrag" data-id="${h.id}">Bedrag</button> ` : ''}
+          ${['klaar', 'mislukt'].includes(h.status) ? `<button class="btn q sm" type="button" data-hb="overslaan" data-id="${h.id}">Niet versturen</button> ` : ''}
+          ${['overgeslagen', 'mislukt'].includes(h.status) ? `<button class="btn q sm" type="button" data-hb="versturen" data-id="${h.id}">${h.status === 'mislukt' ? 'Nieuw betaalverzoek' : 'Toch versturen'}</button> ` : ''}
+          ${h.status === 'betaallink' && h.url ? `<button class="btn q sm" type="button" data-kop="${esc(h.url)}">Link kopiëren</button> ` : ''}
+          ${h.status !== 'betaald' ? `<button class="btn q sm" type="button" data-hb="betaald" data-id="${h.id}">Betaald (overschrijving)</button> ` : ''}
+          <button class="btn q sm" type="button" data-hb="bbt" data-id="${h.id}">BBT-factuur</button></div></td></tr>`).join('');
+      const aandacht = H.filter(h => h.status === 'mislukt').length + M.filter(m => m.status === 'geannuleerd').length;
       const rijM = M.map(m => `<tr><td><b>${esc(m.naam || m.email)}</b><br><span class="note">${esc(m.email || '')}</span></td><td>${m.type === 'b2b' ? 'B2B' : 'Core'}<br><span class="note">${esc(m.mndt_id || '')}</span></td><td>${pil(MST, m.status)}<br><span class="note">${dnl(m.bijgewerkt)}</span></td>
-        <td style="text-align:right">${m.status === 'uitgenodigd' && m.url ? `<button class="btn q sm" type="button" data-kop="${esc(m.url)}">Link kopiëren</button>` : ''}</td></tr>`).join('');
+        <td style="text-align:right">${m.status === 'uitgenodigd' && m.url ? `<button class="btn q sm" type="button" data-kop="${esc(m.url)}">Link kopiëren</button>` : ''}${m.status === 'geannuleerd' && (m.rentright || []).length ? (m.rentright).map(r => `<button class="btn q sm" type="button" data-rr="${esc(r.path)}" data-rrt="${esc('Domiciliëring ' + (m.mndt_id || '') + ' stopgezet')}">RentRight-overtreding ${esc(r.nummer || r.wagen || '')}</button>`).join(' ') : ''}
+          <details><summary class="note" style="cursor:pointer">Tijdlijn</summary>${(m.log || []).map(x => `<div class="note">${dnl(x.t)} · ${esc(x.x)}</div>`).join('')}</details></td></tr>`).join('');
       const rijL = L.map(l => `<tr><td><b>${esc(l.naam || l.email)}</b><br><span class="note">${esc(l.email || '')}</span></td><td>${esc(l.titel)}<br><span class="note">${esc(l.ref || '')}</span></td><td style="white-space:nowrap">${eur(l.bedrag)}</td><td>${pil(LST, l.state)}<br><span class="note">${dnl(l.aangemaakt)}</span></td>
         <td style="text-align:right">${!/paid|expired/i.test(l.state) && l.url ? `<button class="btn q sm" type="button" data-kop="${esc(l.url)}">Link kopiëren</button>` : ''}</td></tr>`).join('');
       C.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">💶 Betalingen via Twikey</h3><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
         <p class="note" style="margin:6px 0 12px">Facturen blijven uit BBT komen. Hier nodig je klanten uit voor domiciliëring en stuur je betaalverzoeken voor losse bedragen (waarborg, schade, boete…).</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn p sm" type="button" data-nieuw="m">+ Domiciliëring uitnodigen</button><button class="btn p sm" type="button" data-nieuw="l">+ Betaalverzoek</button><button class="btn q sm" type="button" data-ver="1">↻ Status vernieuwen</button></div>
-        <div style="display:flex;gap:6px;border-bottom:1px solid var(--line,#EAE7E4);margin-bottom:8px"><button class="btn ${tab === 'm' ? 'p' : 'q'} sm" type="button" data-tab="m">Domiciliëringen (${M.length})</button><button class="btn ${tab === 'l' ? 'p' : 'q'} sm" type="button" data-tab="l">Betaalverzoeken (${L.length})</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn p sm" type="button" data-nieuw="m">+ Domiciliëring uitnodigen</button><button class="btn p sm" type="button" data-nieuw="l">+ Betaalverzoek</button><button class="btn q sm" type="button" data-ver="1">↻ Nu verwerken</button></div>
+        <div style="background:${O.actief ? '#E6F5E8' : '#FFF4E0'};border-radius:12px;padding:10px 12px;margin:0 0 12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span><b>Automatische betaalverzoeken: ${O.actief ? 'AAN' : 'UIT'}</b><br><span class="note">${O.actief ? 'Na goedkeuring van een huur (en 7 dagen voor elke nieuwe maand) krijgt de klant automatisch een betaalverzoek. Klanten met een actieve domiciliëring krijgen er geen: nooit dubbel.' : 'Er wordt nog niets automatisch verstuurd. Kijk bij Huur &amp; facturatie wat er klaarstaat en zet het dan aan.'}</span></span>
+          ${W().st.admin ? `<button class="btn ${O.actief ? 'q' : 'p'} sm" type="button" data-aan="${O.actief ? '0' : '1'}">${O.actief ? 'Uitzetten' : 'Aanzetten'}</button>` : ''}</div>
+        ${aandacht ? `<p style="background:#FDECEA;color:#B3261E;border-radius:12px;padding:8px 12px;margin:0 0 12px"><b>⚠ ${aandacht} ${aandacht === 1 ? 'betaling vraagt' : 'betalingen vragen'} aandacht</b> (mislukt of domiciliëring stopgezet).</p>` : ''}
+        <div style="display:flex;gap:6px;border-bottom:1px solid var(--line,#EAE7E4);margin-bottom:8px"><button class="btn ${tab === 'h' ? 'p' : 'q'} sm" type="button" data-tab="h">Huur &amp; facturatie (${H.length})</button><button class="btn ${tab === 'm' ? 'p' : 'q'} sm" type="button" data-tab="m">Domiciliëringen (${M.length})</button><button class="btn ${tab === 'l' ? 'p' : 'q'} sm" type="button" data-tab="l">Betaalverzoeken (${L.length})</button></div>
         <p id="twM" role="status" class="note" style="min-height:1.2em"></p>
-        <div style="overflow:auto">${tab === 'm' ? (rijM ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Type</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijM}</tbody></table>` : '<p class="note">Nog geen uitnodigingen.</p>')
+        <div style="overflow:auto">${tab === 'h' ? (rijH ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Periode</th><th style="text-align:left">Bedrag</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijH}</tbody></table>` : '<p class="note">Nog geen huurbetalingen. Ze verschijnen hier zodra een korte-termijn- of maandhuur goedgekeurd is.</p>') : tab === 'm' ? (rijM ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Type</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijM}</tbody></table>` : '<p class="note">Nog geen uitnodigingen.</p>')
           : (rijL ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Omschrijving</th><th style="text-align:left">Bedrag</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijL}</tbody></table>` : '<p class="note">Nog geen betaalverzoeken.</p>')}</div>`;
     };
     teken();
@@ -5176,7 +5195,20 @@ render();
       if (t.dataset.tab) { tab = t.dataset.tab; return teken(); }
       if (t.dataset.kop) { try { await navigator.clipboard.writeText(t.dataset.kop); t.textContent = 'Gekopieerd ✓'; } catch { prompt('Kopieer de link:', t.dataset.kop); } return; }
       if (t.dataset.nieuw) return formDlg(t.dataset.nieuw);
-      if (t.dataset.ver) { const M = C.querySelector('#twM'); M.textContent = 'Bezig…'; try { const r = await fn({ actie: 'vernieuwen' }); O = await W().rpc('m2g_twikey_overzicht'); teken(); C.querySelector('#twM').textContent = `Bijgewerkt: ${r.mandaten} domiciliëring(en), ${r.links} betaling(en) gewijzigd.`; } catch (err) { M.textContent = 'Dat lukte niet: ' + err.message; } }
+      const her = async () => { O = await W().rpc('m2g_twikey_overzicht'); teken(); };
+      if (t.dataset.aan) { const aan = t.dataset.aan === '1'; if (aan && !confirm('Automatische betaalverzoeken aanzetten? Alles wat nu op "Klaar om te versturen" staat, wordt binnen 15 minuten echt naar de klant gestuurd.')) return; try { await W().rpc('m2g_twikey_actief', { p_aan: aan }); await her(); } catch (err) { alert(err.message); } return; }
+      if (t.dataset.hb) {
+        const a = t.dataset.hb, id = +t.dataset.id; let w = null;
+        if (a === 'bedrag') { w = prompt('Nieuw bedrag incl. btw (bv. 1250,00):'); if (!w) return; w = w.replace(/\./g, '').replace(',', '.'); }
+        if (a === 'betaald') { w = prompt('Hoe werd betaald? (bv. overschrijving 19/12)', 'overschrijving'); if (w === null) return; }
+        if (a === 'bbt') { w = prompt('BBT-factuurnummer (leeg = nog te factureren):', ''); if (w === null) return; }
+        try { await W().rpc('m2g_hb_actie', { p_id: id, p_actie: a, p_waarde: w }); await her(); } catch (err) { alert('Dat lukte niet: ' + err.message); }
+        return;
+      }
+      if (t.dataset.rr) { const dt = prompt('Datum van de mislukte of stopgezette domiciliëring (JJJJ-MM-DD):', new Date().toISOString().slice(0, 10)); if (!dt) return;
+        if (!confirm('Dit registreert een overtreding "Betaling niet via domiciliëring of mislukt" in het RentRight-contract. Doorgaan?')) return;
+        try { await W().rpc('m2g_rr_betaling_incident', { p_aanvraag: t.dataset.rr, p_datum: dt, p_tekst: t.dataset.rrt }); t.textContent = 'Geregistreerd ✓'; t.disabled = true; } catch (err) { alert('Dat lukte niet: ' + err.message); } return; }
+      if (t.dataset.ver) { const M = C.querySelector('#twM'); M.textContent = 'Bezig…'; try { const r = await fn({ actie: 'vernieuwen' }); O = await W().rpc('m2g_twikey_overzicht'); teken(); C.querySelector('#twM').textContent = `Verwerkt: ${r.nieuw || 0} nieuwe betaling(en) ingepland, ${r.verstuurd || 0} verstuurd, ${(r.mandaten || 0) + (r.links || 0)} statuswijziging(en).` + ((r.fouten || []).length ? ' Problemen: ' + r.fouten.join('; ') : ''); } catch (err) { M.textContent = 'Dat lukte niet: ' + err.message; } }
     });
   }
 
@@ -5242,11 +5274,13 @@ render();
     const ref = app.querySelector('#m2gHuur') || app.querySelector('#m2gDocs') || app.querySelector('.m-foot'); if (ref) app.insertBefore(el, ref); else app.appendChild(el);
     let T = null; try { T = await W().rpc('m2g_mijn_twikey'); } catch { return; }
     const M = (T && T.mandaten) || [], L = ((T && T.links) || []).filter(l => !/paid|expired/i.test(l.state));
-    if (!M.length && !L.length) return;
+    const HU = (T && T.huur) || [];
+    if (!M.length && !L.length && !HU.length) return;
     const m = M.find(x => x.status === 'actief') || M[0];
     el.innerHTML = `<h2>Betalingen</h2><div class="card">
       ${m ? `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:6px 0"><span><b>Domiciliëring</b>${m.type === 'b2b' ? ' (bedrijf)' : ''}<br><span class="note">${m.status === 'actief' ? 'Je facturen worden automatisch van je rekening gehaald.' : m.status === 'uitgenodigd' ? 'Teken het mandaat, dan betaal je je facturen automatisch.' : 'Je domiciliëring is stopgezet. Neem contact op als dit niet de bedoeling was.'}</span></span>
         ${m.status === 'uitgenodigd' && m.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(m.url)}">Nu tekenen ›</a>` : pil(MST, m.status)}</div>` : ''}
+      ${HU.map(h => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-top:1px solid var(--line,#EAE7E4)"><span><b>${h.soort === 'start' ? 'Waarborg en huur' : 'Huur'} ${esc(h.wagen || '')}</b><br><span class="note">${eur(h.bedrag)} · ${dnl(h.van)}${h.tot ? ' – ' + dnl(h.tot) : ''}</span></span>${h.status === 'betaallink' && h.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(h.url)}">Betalen ›</a>` : pil(HST, h.status)}</div>`).join('')}
       ${L.map(l => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-top:1px solid var(--line,#EAE7E4)"><span><b>${esc(l.titel)}</b><br><span class="note">${eur(l.bedrag)} · ${dnl(l.op)}</span></span>${l.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(l.url)}">Betalen ›</a>` : pil(LST, l.state)}</div>`).join('')}
     </div>`;
   }
