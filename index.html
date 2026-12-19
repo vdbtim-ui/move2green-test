@@ -5806,9 +5806,11 @@ render();
         if (!(bedrag > 0)) { alert('Geef het bedrag van de boete.'); return; }
         reg.disabled = true;
         try {
-          await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: moment.toISOString(), p_bedrag: bedrag, p_omschrijving: R.querySelector('#bzO').value, p_admin: R.querySelector('#bzA').checked, p_bestuurder: R.querySelector('#bzB').value, p_bron: 'nummerplaat', p_plaat: plaat });
+          await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: moment.toISOString(), p_bedrag: bedrag, p_omschrijving: R.querySelector('#bzO').value, p_admin: R.querySelector('#bzA').checked, p_bestuurder: R.querySelector('#bzB').value, p_bron: 'nummerplaat', p_plaat: plaat, p_toch: !!reg.toch });
           R.innerHTML = `<p style="color:#1E7B2E"><b>Boete geregistreerd ✓</b> De klant krijgt de kennisgeving. Je volgt ze op in 💶 Betalingen.</p>`;
-        } catch (e) { reg.disabled = false; alert('Registreren lukte niet: ' + String(e.message || e).replace(/^.*?DUBBEL:\s*/, '⚠️ Dubbel: ')); }
+        } catch (e) { reg.disabled = false; const m = String(e.message || e);
+          if (/MOGELIJK_BBT:/.test(m) && confirm('⚠️ ' + m.replace(/^.*?MOGELIJK_BBT:\s*/, '') + '\n\nIs dit toch een andere boete? Dan registreren.')) { reg.toch = true; reg.click(); return; }
+          alert('Registreren lukte niet: ' + m.replace(/^.*?DUBBEL:\s*/, '⚠️ Dubbel: ').replace(/^.*?MOGELIJK_BBT:\s*/, '')); }
       };
     };
     C.querySelector('#bzGo').onclick = zoek;
@@ -5879,20 +5881,21 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
 
   function teken(R, L) {
     const ok = L.filter(b => !b.fout), klaar = ok.filter(b => b.klaar && !b.gedaan);
-    const st = b => b.gedaan ? ['✓ Geregistreerd', '#1E7B2E', '#E6F5E8'] : b.dubbel ? ['⚠️ Al geregistreerd', '#B42318', '#FDECEA'] : b.inScan ? ['⚠️ Dubbel in deze scan', '#B42318', '#FDECEA'] : b.soort === 'aanmaning' ? ['Aanmaning: controleer', '#B26A00', '#FFF4E0'] : b.klaar ? ['✅ Klaar om te registreren', '#1E7B2E', '#E6F5E8'] : ['❓ Nakijken', '#B26A00', '#FFF4E0'];
+    const st = b => b.gedaan ? ['✓ Geregistreerd', '#1E7B2E', '#E6F5E8'] : b.dubbel && b.dubbel.reden === 'bbt_mogelijk' ? ['⚠️ Mogelijk al in BBT', '#B26A00', '#FFF4E0'] : b.dubbel && /^bbt/.test(b.dubbel.reden) ? ['⚠️ Al gefactureerd in BBT', '#B42318', '#FDECEA'] : b.dubbel ? ['⚠️ Al geregistreerd', '#B42318', '#FDECEA'] : b.inScan ? ['⚠️ Dubbel in deze scan', '#B42318', '#FDECEA'] : b.soort === 'aanmaning' ? ['Aanmaning: controleer', '#B26A00', '#FFF4E0'] : b.klaar ? ['✅ Klaar om te registreren', '#1E7B2E', '#E6F5E8'] : ['❓ Nakijken', '#B26A00', '#FFF4E0'];
     R.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b>${ok.length} boete(s) gevonden</b>
         ${klaar.length ? `<button class="btn p sm" type="button" id="scAlle">${klaar.length} boete(s) in orde registreren</button>` : ''}</div>
       ${L.filter(b => b.fout).map(b => `<p style="color:#B42318;font-size:13px;margin:0 0 6px">${esc(b.fout)}</p>`).join('')}
       ${ok.map((b, i) => { const s = st(b); return `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:4px solid ${s[1]}">
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(b.plaat || '?')} · ${dd(b.datum) || '?'} ${esc(b.uur || '')}</b><span style="padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:${s[1]};background:${s[2]}">${s[0]}</span></div>
         <div class="note" style="margin:3px 0">${['PV ' + (b.pv || '—'), b.instantie, b.overtreding, b.plaats].filter(Boolean).map(esc).join(' · ')} · <b>${b.bedrag != null ? '€ ' + Number(b.bedrag).toFixed(2).replace('.', ',') : '€ ?'}</b> <span style="opacity:.7">(${esc(b.bestand)}${b.pagina ? ', p. ' + b.pagina : ''})</span></div>
-        ${b.dubbel ? `<p style="color:#B42318;font-size:13px;margin:4px 0">${b.dubbel.reden === 'pv' ? 'Dit overtredingsnummer' : 'Een boete voor deze wagen op hetzelfde moment en bedrag'} is al geregistreerd bij contract ${esc(b.dubbel.nummer || '?')} op ${dd(String(b.dubbel.gemeld || '').slice(0, 10))}${b.dubbel.status ? ' (status: ' + esc(b.dubbel.status) + ')' : ''}. Niet opnieuw registreren.</p>` : ''}
+        ${b.dubbel && /^bbt/.test(b.dubbel.reden) ? `<p style="color:${b.dubbel.reden === 'bbt_mogelijk' ? '#B26A00' : '#B42318'};font-size:13px;margin:4px 0">${b.dubbel.reden === 'bbt_mogelijk' ? 'Mogelijk al gefactureerd in BBT' : 'Al gefactureerd in BBT'}: factuur ${esc(b.dubbel.factuur || '?')} van ${dd(b.dubbel.factuurDatum)} aan ${esc(b.dubbel.klant || '?')}, lijn “${esc(String(b.dubbel.lijn || '').slice(0, 120))}” (€ ${esc(b.dubbel.prijs || '')}).${b.dubbel.reden === 'bbt_mogelijk' ? ' Zelfde wagen en bedrag, maar de datum staat niet in de omschrijving: controleer.' : ' Niet opnieuw registreren.'}</p>` : ''}
+        ${b.dubbel && !/^bbt/.test(b.dubbel.reden) ? `<p style="color:#B42318;font-size:13px;margin:4px 0">${b.dubbel.reden === 'pv' ? 'Dit overtredingsnummer' : 'Een boete voor deze wagen op hetzelfde moment en bedrag'} is al geregistreerd bij contract ${esc(b.dubbel.nummer || '?')} op ${dd(String(b.dubbel.gemeld || '').slice(0, 10))}${b.dubbel.status ? ' (status: ' + esc(b.dubbel.status) + ')' : ''}. Niet opnieuw registreren.</p>` : ''}
         ${b.inScan ? `<p style="color:#B42318;font-size:13px;margin:4px 0">Zelfde overtredingsnummer staat al eerder in deze scan (${esc(b.inScan.bestand)}${b.inScan.pagina ? ', p. ' + b.inScan.pagina : ''}).</p>` : ''}
         ${b.soort === 'aanmaning' && !b.dubbel ? '<p style="color:#B26A00;font-size:13px;margin:4px 0">Dit lijkt een aanmaning. Kijk na of de oorspronkelijke boete al geregistreerd is.</p>' : ''}
         ${b.doc ? `<p style="font-size:13px;margin:4px 0">🚗 Bij <b>${esc(b.doc.bestuurder || b.doc.werkgever || '?')}</b> sinds ${dd(String(b.doc.van).slice(0, 10))}${b.doc.zeker ? ' · 🕒 exact uur' : ' · uur niet exact geregistreerd'}</p>` : ''}
         ${b.binnen ? '<p style="color:#B26A00;font-size:13px;margin:4px 0">🏠 Volgens de documenten stond de wagen op dat moment bij Move2Green.</p>' : ''}
         ${(b.bbt || []).map(x => `<p style="color:#B42318;font-size:13px;margin:4px 0">${esc(x.nummer)} · ${esc(x.klant)} staat nog enkel in BBT: eerst overzetten.</p>`).join('')}
-        ${!b.gedaan && !b.dubbel ? `<details ${b.klaar ? '' : 'open'} style="margin-top:6px"><summary class="note" style="cursor:pointer">Gegevens nakijken of aanpassen</summary>
+        ${!b.gedaan && (!b.dubbel || b.dubbel.reden === 'bbt_mogelijk') ? `<details ${b.klaar ? '' : 'open'} style="margin-top:6px"><summary class="note" style="cursor:pointer">Gegevens nakijken of aanpassen</summary>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-top:6px">
             <input data-i="${i}" data-k="plaat" value="${esc(b.plaat || '')}" placeholder="Nummerplaat"><input data-i="${i}" data-k="datum" type="date" value="${esc(b.datum || '')}"><input data-i="${i}" data-k="uur" type="time" value="${esc(b.uur || '')}">
             <input data-i="${i}" data-k="bedrag" inputmode="decimal" value="${b.bedrag ?? ''}" placeholder="Bedrag"><input data-i="${i}" data-k="pv" value="${esc(b.pv || '')}" placeholder="PV-nummer"></div>
@@ -5905,9 +5908,11 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       if (!pth) { b.fout2 = 'Kies eerst het contract.'; return; }
       if (!(b.bedrag > 0) || !b.datum || !b.uur) { b.fout2 = 'Datum, uur en bedrag zijn nodig.'; return; }
       try {
-        await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: new Date(b.datum + 'T' + b.uur + ':00').toISOString(), p_bedrag: b.bedrag, p_omschrijving: [b.overtreding, b.plaats, b.instantie].filter(Boolean).join(', '), p_admin: true, p_bestuurder: b.bestuurder || '', p_bron: 'scan', p_pv: b.pv || null, p_instantie: b.instantie || null, p_bestand: b.pad || null, p_plaat: b.plaat || null });
+        await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: new Date(b.datum + 'T' + b.uur + ':00').toISOString(), p_bedrag: b.bedrag, p_omschrijving: [b.overtreding, b.plaats, b.instantie].filter(Boolean).join(', '), p_admin: true, p_bestuurder: b.bestuurder || '', p_bron: 'scan', p_pv: b.pv || null, p_instantie: b.instantie || null, p_bestand: b.pad || null, p_plaat: b.plaat || null, p_toch: !!b.toch });
         b.gedaan = true; b.fout2 = '';
-      } catch (e) { b.fout2 = String(e.message || e).replace(/^.*?(DUBBEL:)/, '⚠️ Dubbel:'); }
+      } catch (e) { const m = String(e.message || e);
+        if (/MOGELIJK_BBT:/.test(m) && confirm('⚠️ ' + m.replace(/^.*?MOGELIJK_BBT:\s*/, '') + '\n\nIs dit toch een andere boete? Dan registreren.')) { b.toch = true; return reg(b); }
+        b.fout2 = m.replace(/^.*?DUBBEL:\s*/, '⚠️ Dubbel: ').replace(/^.*?MOGELIJK_BBT:\s*/, '⚠️ Niet geregistreerd: '); }
     };
     R.querySelectorAll('[data-reg]').forEach(x => x.onclick = async () => { x.disabled = true; await reg(ok[+x.dataset.reg]); teken(R, L); });
     R.querySelectorAll('[data-opnieuw]').forEach(x => x.onclick = async () => { const b = ok[+x.dataset.opnieuw]; x.disabled = true; await scanHer(b); teken(R, L); });
