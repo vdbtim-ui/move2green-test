@@ -182,6 +182,21 @@ window.M2G_WEB = (() => {
     use: async naam => { await ready; if (naam === 'db') return st.user ? db : null; if (naam === 'user') return st.user ? user : null; if (naam === 'sample') return isMw() ? sample : null; if (naam === 'assets') return (window.M2G_FOTO_BUCKET === 'm2g-archief' ? isMw() : st.admin) ? assets : null; return null; }
   };
 
+  /* ---------- pop-up: dit e-mailadres heeft al een account ---------- */
+  function bestaat(em, terug) {
+    document.querySelectorAll('#m2gLogin,#m2gProfiel,.m-dlg').forEach(x => x.remove());
+    const d = document.createElement('div'); d.id = 'm2gBestaat'; d.className = 'm-dlg'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="card" style="max-width:420px;width:100%;text-align:center"><div style="width:60px;height:60px;border-radius:50%;background:#FFF5D6;color:#B38600;display:grid;place-items:center;margin:0 auto 12px;font-size:30px;font-weight:700">!</div>
+      <h3 style="margin:0 0 8px">Je account bestaat al</h3>
+      <p style="margin:0 0 16px">Er bestaat al een account voor <b>${esc(em)}</b>. Meld je aan om verder te gaan waar je was.</p>
+      <div style="display:grid;gap:8px"><button class="btn p" type="button" data-b="aan">Aanmelden</button><button class="btn q" type="button" data-b="vergeten">Wachtwoord vergeten?</button><button class="btn q" type="button" data-b="x">Sluiten</button></div></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b && e.target !== d) return; d.remove(); if (!b || b.dataset.b === 'x') return;
+      dlg(b.dataset.b, terug || null); const i = document.getElementById('m2gLe'); if (i) { i.value = em; const pw = document.getElementById('m2gLp'); (pw || i).focus(); } });
+    d.querySelector('[data-b="aan"]').focus();
+  }
+  window.M2G_BESTAAT = bestaat;
+
   /* ---------- aanmelden ---------- */
   function dlg(modus, melding, terug) {
     if (typeof melding === 'string') { terug = melding; melding = null; }
@@ -213,7 +228,7 @@ window.M2G_WEB = (() => {
           const naam = (d.querySelector('#m2gLn') || {}).value || '';
           const { data, error } = await sb.auth.signUp({ email: em, password: pw, options: { data: { naam, voornaam: naam.split(' ')[0] || '' }, emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'bevestigd.html?terug=' + encodeURIComponent(location.href) } });
           if (error) throw error;
-          if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) return zeg('Er bestaat al een account met dit e-mailadres. Meld je aan, of kies "Wachtwoord vergeten".');
+          if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) { bestaat(em); return; }
           if (data.session) { location.reload(); return; }
           zeg('Bijna klaar: we stuurden je een mail. Klik op de link in die mail om je account te bevestigen en meld je daarna aan.', true);
         } else if (modus === 'vergeten') {
@@ -4364,13 +4379,13 @@ render();
         try {
           const { data, error } = await W().sb.auth.signUp({ email: p.email, password: pw, options: { data: { naam: p.naam, voornaam: p.voornaam || '', profiel: p, terug: terug || '' }, emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'bevestigd.html' + (terug ? '?terug=' + encodeURIComponent(terug) : '') } });
           if (error) throw error;
-          if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) { M.style.color = '#c62828'; M.innerHTML = 'Er bestaat al een account met dit e-mailadres. <a href="#" data-bestaat="1" style="color:#37B63F;font-weight:600">Meld je aan</a> (wachtwoord vergeten kan daar ook).'; M.querySelector('[data-bestaat]').onclick = ev => { ev.preventDefault(); d.remove(); W().login('aan', terug); }; return; }
+          if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) { window.M2G_BESTAAT(p.email, terug); return; }
           if (data.session) { await bewaar(p, data.session.user.id); if (terug) location.href = terug; else location.reload(); return; }
           d.querySelector('.card').innerHTML = `<h3 style="margin:0 0 8px">Bijna klaar</h3><p>We stuurden een mail naar <b>${esc(p.email)}</b>. Klik op de link in die mail om je account te bevestigen. Daarna ben je meteen aangemeld en ga je verder waar je was.</p><p class="note">Geen mail gekregen? Kijk ook in je map met ongewenste mail.</p><button class="btn p" type="button" data-lx="1">Sluiten</button>`;
           d.querySelector('[data-lx]').onclick = () => d.remove();
         } catch (err) {
           const t = String(err && err.message || err); M.style.color = '#c62828';
-          M.textContent = /already registered/i.test(t) ? 'Er bestaat al een account met dit e-mailadres. Meld je aan.' : /rate limit/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t;
+          M.textContent = /already registered/i.test(t) ? (window.M2G_BESTAAT(p.email, terug), '') : /rate limit/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t;
         }
       };
     };
