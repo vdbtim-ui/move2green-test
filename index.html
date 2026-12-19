@@ -5209,7 +5209,7 @@ render();
           <button type="button" class="card" data-f="open" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:${filt === 'open' ? '2px solid #37B63F' : ''}"><span class="note">Nog niet betaald</span><br><b style="font-size:22px">${nOpen}</b></button>
           <button type="button" class="card" data-f="aandacht" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:${filt === 'aandacht' ? '2px solid #37B63F' : ''}"><span class="note">Aandacht nodig</span><br><b style="font-size:22px;color:${nAand ? '#B3261E' : 'inherit'}">${nAand}</b></button>
           <button type="button" class="card" data-f="alle" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:${filt === 'alle' ? '2px solid #37B63F' : ''}"><span class="note">Alle posten</span><br><b style="font-size:22px">${H.length}</b></button></div>
-        <div style="display:flex;gap:6px;border-bottom:1px solid var(--line,#EAE7E4);margin-bottom:8px"><button class="btn ${tab === 'h' ? 'p' : 'q'} sm" type="button" data-tab="h">Posten &amp; facturatie</button><button class="btn ${tab === 'v' ? 'p' : 'q'} sm" type="button" data-tab="v">🚗 Vloot &amp; controle</button><button class="btn ${tab === 't' ? 'p' : 'q'} sm" type="button" data-tab="t">Tickets${O.tickets_open ? ' <b style="color:#B3261E">(' + O.tickets_open + ' nieuw)</b>' : ''}</button><button class="btn ${tab === 'm' ? 'p' : 'q'} sm" type="button" data-tab="m">Domiciliëringen (${M.length})</button><button class="btn ${tab === 'l' ? 'p' : 'q'} sm" type="button" data-tab="l">Betaalverzoeken (${L.length})</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line,#EAE7E4);padding-bottom:8px;margin-bottom:8px"><button class="btn ${tab === 'h' ? 'p' : 'q'} sm" type="button" data-tab="h">Posten &amp; facturatie</button><button class="btn ${tab === 'v' ? 'p' : 'q'} sm" type="button" data-tab="v">🚗 Vloot &amp; controle</button><button class="btn ${tab === 't' ? 'p' : 'q'} sm" type="button" data-tab="t">Tickets${O.tickets_open ? ' <b style="color:#B3261E">(' + O.tickets_open + ' nieuw)</b>' : ''}</button><button class="btn ${tab === 'm' ? 'p' : 'q'} sm" type="button" data-tab="m">Domiciliëringen (${M.length})</button><button class="btn ${tab === 'l' ? 'p' : 'q'} sm" type="button" data-tab="l">Betaalverzoeken (${L.length})</button></div>
         <p id="twM" role="status" class="note" style="min-height:1.2em"></p>
         <div style="overflow:auto">${tab === 'v' ? '<div id="twVloot"><p class="note">Laden…</p></div>' : tab === 't' ? '<div id="twTick"><p class="note">Laden…</p></div>' : tab === 'c' ? (rijC ? `<p class="note">Stel per contract in of er automatisch elke maand (of week) een post wordt aangemaakt. 7 dagen op voorhand komt hij in de lijst: met domiciliëring wordt hij zo geïnd, anders krijgt de klant een betaalverzoek. Daarna geef je het BBT-factuurnummer in.</p><table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Formule</th><th style="text-align:left">Automatische facturatie</th><th></th></tr></thead><tbody>${rijC}</tbody></table>` : '<p class="note">Geen lopende contracten.</p>') : tab === 'h' ? (rijH ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Periode</th><th style="text-align:left">Bedrag</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijH}</tbody></table>` : (filt !== 'alle' ? '<p class="note">Niets in deze lijst.</p>' : '<p class="note">Nog geen posten. Ze verschijnen hier zodra een huur goedgekeurd is, een contract automatisch gefactureerd wordt of er een boete geregistreerd wordt.</p>')) : tab === 'm' ? (rijM ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Type</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijM}</tbody></table>` : '<p class="note">Nog geen uitnodigingen.</p>')
           : (rijL ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Omschrijving</th><th style="text-align:left">Bedrag</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijL}</tbody></table>` : '<p class="note">Nog geen betaalverzoeken.</p>')}</div>`;
@@ -5323,7 +5323,12 @@ render();
   window.M2G_PDF = pdfOpen;
   async function vloot(C) {
     const box = C.querySelector('#twVloot'); if (!box) return;
-    let V = []; try { V = await W().rpc('m2g_vloot_controle'); } catch (e) { box.innerHTML = '<p>Geen toegang.</p>'; return; }
+    let V = [], VV = []; try { [V, VV] = await Promise.all([W().rpc('m2g_vloot_controle'), W().rpc('m2g_vervangwagens').catch(() => [])]); } catch (e) { box.innerHTML = '<p>Geen toegang.</p>'; return; }
+    const vandaag = new Date().toISOString().slice(0, 10), dt = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+    const VA = (VV || []).filter(x => !x.terug), laat = x => x.tot_verwacht && x.tot_verwacht < vandaag;
+    for (const v of V) { const x = VA.find(y => y.plaat_n === String(v.plaat || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); if (!x) continue;
+      v.alarmen = (v.alarmen || []).filter(a => !/zonder contract/.test(a));
+      v.alarmen.push(laat(x) ? `rood|Vervangwagen had terug moeten zijn op ${dnl(x.tot_verwacht)} (bij ${x.klant || '?'}, voor ${x.hoofd_plaat || '?'})` : `grijs|🔁 Vervangwagen bij ${x.klant || '?'} voor ${x.hoofd_plaat || '?'} sinds ${dt(x.van)}${x.tot_verwacht ? ', terug verwacht ' + dnl(x.tot_verwacht) : ''}`); }
     const kleur = { rood: ['#B3261E', '#FDECEA'], oranje: ['#B26A00', '#FFF4E0'], grijs: ['#666', '#F1EFEC'] };
     const f = window.M2G_VL_F || 'alarm';
     const al = v => (v.alarmen || []).map(x => x.split('|'));
@@ -5332,17 +5337,42 @@ render();
     const loc = v => v.locatie === 'buiten' ? `🔑 Bij klant${v.bestuurder ? ' (' + esc(v.bestuurder) + ')' : ''} sinds ${dnl(v.laatste_document)}` : v.locatie === 'binnen' ? `🏠 Binnen sinds ${dnl(v.laatste_document)}` : '❔ Onbekend (geen aflever-/innamedocument)';
     box.innerHTML = `<p class="note" style="margin:0 0 8px">Waar staat elke wagen, loopt er een contract in BBT en wordt er gefactureerd? Bron: BBT-contracten en -facturen (elke 15 min bijgewerkt) + jullie aflever- en innamedocumenten.</p>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px">${[['alarm', `⚠ Alarmen (${nR} rood, ${nO} oranje)`], ['buiten', 'Bij klant'], ['onbekend', 'Locatie onbekend'], ['alle', `Alle (${V.length})`]].map(([k, t]) => `<button class="btn ${f === k ? 'p' : 'q'} sm" type="button" data-vf="${k}">${t}</button>`).join('')}<button class="btn q sm" type="button" data-vsync="1">↻ Nu ophalen uit BBT</button></div>
+      ${VA.length ? `<div class="card" style="margin:0 0 10px;padding:10px 12px"><b>🔁 Vervangwagens (${VA.length} lopend)</b>${VA.map(x => `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;padding:7px 0;border-top:1px solid var(--line,#EAE7E4)">
+        <span><b>${esc(x.plaat)}</b> ${esc(x.wagen || '')} → ${esc(x.klant || '?')} <span class="note">voor ${esc(x.hoofd_plaat || '?')}${x.reden ? ' · ' + esc(x.reden) : ''} · sinds ${dt(x.van)}${x.tot_verwacht ? ' · terug verwacht ' + dnl(x.tot_verwacht) : ''}</span>${laat(x) ? ' <b style="color:#B3261E">⛔ te laat</b>' : ''}</span>
+        <button class="btn q sm" type="button" data-vvterug="${x.id}">Terug binnen</button></div>`).join('')}<p class="note" style="margin:6px 0 0">Een vervangwagen staat ook automatisch terug zodra zijn innamedocument afgerond is.</p></div>` : ''}
       ${VF.length ? VF.map(v => `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:5px solid ${al(v).some(a => a[0] === 'rood') ? '#B3261E' : al(v).some(a => a[0] === 'oranje') ? '#F5A400' : '#37B63F'}">
         <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${esc(v.plaat)}</b> ${esc(v.wagen || '')}<br><span class="note">${loc(v)}</span></span>
         <span class="note" style="text-align:right">${v.contract_nr ? `BBT-contract ${esc(v.contract_nr)} · ${esc(v.contract_status)}<br>${esc(v.klant || '')} · ${dnl(v.start)} → ${v.einde ? dnl(v.einde) : 'geen einde'}<br>${esc(v.interval || '')} ${eur(v.bedrag)} · ${v.automatisch ? 'automatisch' : '<b>niet automatisch</b>'} · laatste factuur ${v.laatste_factuur ? dnl(v.laatste_factuur) : '—'}` : v.aanvraag_nr ? `Aanvraag ${esc(v.aanvraag_nr)} (${esc(v.a_formule)}, ${esc(v.a_status)})<br>${esc(v.a_klant || '')}` : 'Geen contract'}</span></div>
         ${al(v).map(a => `<div style="margin-top:6px;padding:5px 9px;border-radius:8px;font-size:13px;color:${(kleur[a[0]] || kleur.grijs)[0]};background:${(kleur[a[0]] || kleur.grijs)[1]}">${a[0] === 'rood' ? '⛔' : a[0] === 'oranje' ? '⚠' : 'ℹ'} ${esc(a[1])}</div>`).join('')}
         ${al(v).some(a => a[0] === 'rood') ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${v.gsm ? `<a class="btn q sm" href="tel:${esc(v.gsm)}">📞 Bellen</a><a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/${esc(String(v.gsm).replace(/\D/g, ''))}">WhatsApp</a>` : ''}${v.email ? `<a class="btn q sm" href="mailto:${esc(v.email)}">✉ Mail</a>` : ''}
-          ${v.contract_id && /afgelopen|voorbij/.test(al(v).map(a => a[1]).join(' ')) ? `<button class="btn p sm" type="button" data-verl="${v.contract_id}" data-bedrag="${v.bedrag}">Extra periode laten factureren</button>` : ''}</div>` : ''}</div>`).join('') : '<p class="note">Niets in deze lijst. 👍</p>'}`;
+          ${v.contract_id && /afgelopen|voorbij/.test(al(v).map(a => a[1]).join(' ')) ? `<button class="btn p sm" type="button" data-verl="${v.contract_id}" data-bedrag="${v.bedrag}">Extra periode laten factureren</button>` : ''}</div>` : ''}${v.contract_id ? `<div style="margin-top:6px"><button class="btn q sm" type="button" data-vvnieuw="${v.contract_id}" data-hp="${esc(v.plaat)}" data-kl="${esc(v.klant || '')}">🔁 Vervangwagen geven</button></div>` : ''}</div>`).join('') : '<p class="note">Niets in deze lijst. 👍</p>'}`;
     box.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { window.M2G_VL_F = b.dataset.vf; vloot(C); });
+    box.querySelectorAll('[data-vvterug]').forEach(b => b.onclick = async () => {
+      const n = new Date(), p2 = x => String(x).padStart(2, '0'), v = prompt('Wanneer kwam de vervangwagen terug binnen? (DD/MM/JJJJ UU:MM)', `${p2(n.getDate())}/${p2(n.getMonth() + 1)}/${n.getFullYear()} ${p2(n.getHours())}:${p2(n.getMinutes())}`); if (!v) return;
+      const m = v.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/); if (!m) { alert('Gebruik DD/MM/JJJJ UU:MM'); return; }
+      try { await W().rpc('m2g_vervangwagen_terug', { p_id: +b.dataset.vvterug, p_op: new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).toISOString() }); vloot(C); } catch (err) { alert('Dat lukte niet: ' + err.message); } });
+    box.querySelectorAll('[data-vvnieuw]').forEach(b => b.onclick = () => vvDlg(+b.dataset.vvnieuw, b.dataset.hp, b.dataset.kl, () => vloot(C)));
     box.querySelector('[data-vsync]').onclick = async e => { e.target.textContent = 'Bezig…'; try { await bbtFn({ actie: 'sync' }); } catch (err) { alert(err.message); } vloot(C); };
     box.querySelectorAll('[data-verl]').forEach(b => b.onclick = async () => {
       const van = prompt('De klant bracht de wagen niet binnen en verlengde niet. Vanaf welke datum moet de extra periode gefactureerd worden? (JJJJ-MM-DD)\nEr wordt in BBT een order klaargezet van ' + eur(b.dataset.bedrag) + ' incl. btw; jij factureert ze in BBT. Pas het contract in BBT ook aan als de huur verder loopt.', new Date().toISOString().slice(0, 10)); if (!van) return;
       try { const r = await bbtFn({ actie: 'verlenging', contract: +b.dataset.verl, van }); b.textContent = 'Order ' + r.order + ' klaar in BBT ✓'; b.disabled = true; } catch (err) { alert('Dat lukte niet: ' + err.message); } });
+  }
+  function vvDlg(contract, hoofd, klant, klaar) {
+    const d = dlgEl('m2gVv', 480), C = d.firstElementChild, n = new Date(), p2 = x => String(x).padStart(2, '0');
+    C.innerHTML = `<h3 style="margin:0 0 4px">🔁 Vervangwagen geven</h3><p class="note" style="margin:0 0 12px">${esc(klant)} · hoofdwagen <b>${esc(hoofd)}</b>. De hoofdwagen blijft op het contract staan; de vervangwagen hangt er tijdelijk bij. Zo worden boetes met de vervangwagen ook aan deze huurder gekoppeld.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${fld('vvP', 'Nummerplaat vervangwagen', '')}${fld('vvR', 'Reden', '')}
+      ${fld('vvD', 'Mee vanaf (datum)', `${n.getFullYear()}-${p2(n.getMonth() + 1)}-${p2(n.getDate())}`, 'date')}${fld('vvU', 'Uur', `${p2(n.getHours())}:${p2(n.getMinutes())}`, 'time')}
+      ${fld('vvT', 'Terug verwacht (datum)', '', 'date')}</div>
+      <p class="note" style="margin:10px 0">Vergeet niet het afleverdocument van de vervangwagen in te vullen. Bij het innamedocument staat hij automatisch terug.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn q" type="button" data-x="1">Annuleren</button><button class="btn p" type="button" id="vvOk">Toevoegen</button></div>`;
+    C.querySelector('#vvR').setAttribute('list', 'vvRl'); C.insertAdjacentHTML('beforeend', '<datalist id="vvRl"><option value="Herstelling hoofdwagen"><option value="Onderhoud"><option value="Pech"><option value="Schade / carrosserie"></datalist>');
+    C.querySelector('[data-x]').onclick = () => d.remove();
+    C.querySelector('#vvOk').onclick = async e => {
+      const pl = C.querySelector('#vvP').value.trim(); if (!pl) { alert('Geef de nummerplaat van de vervangwagen.'); return; }
+      e.target.disabled = true;
+      try { await W().rpc('m2g_vervangwagen_toevoegen', { p_aanvraag: null, p_bbt_contract: contract, p_hoofd_plaat: hoofd, p_klant: klant, p_plaat: pl, p_van: new Date(C.querySelector('#vvD').value + 'T' + (C.querySelector('#vvU').value || '12:00') + ':00').toISOString(), p_tot: C.querySelector('#vvT').value || null, p_reden: C.querySelector('#vvR').value, p_notitie: null }); d.remove(); klaar(); }
+      catch (err) { e.target.disabled = false; alert('Dat lukte niet: ' + err.message); }
+    };
   }
   function factDlg(c, klaar) {
     if (!c) return; const f = c.facturatie || {}, d = dlgEl('m2gTwkC', 520), C = d.firstElementChild;
@@ -5770,7 +5800,7 @@ render();
       let r; try { r = await W().rpc('m2g_wie_had', { p_plaat: plaat, p_moment: moment.toISOString() }); } catch (e) { R.innerHTML = `<p style="color:#B42318">${esc(e.message || e)}</p>`; return; }
       const T = r.treffers || [];
       const doc = T.find(t => t.bron === 'document'), binnen = T.find(t => t.bron === 'binnen');
-      const con = T.filter(t => t.bron === 'contract'), bbt = T.filter(t => t.bron === 'bbt'), vv = T.filter(t => t.bron === 'vervangwagen');
+      const con = T.filter(t => t.bron === 'contract'), bbt = T.filter(t => t.bron === 'bbt' || (t.bron === 'vervangwagen' && !t.aanvraag)), vv = T.filter(t => t.bron === 'vervangwagen' && t.aanvraag);
       const kandidaten = [...vv, ...con];
       if (doc && doc.aanvraag && !kandidaten.some(k => k.aanvraag === doc.aanvraag)) kandidaten.unshift({ bron: 'contract', aanvraag: doc.aanvraag, klant: doc.werkgever || doc.bestuurder, nummer: '' });
       let h = `<div class="note" style="margin-bottom:8px">${esc(plaat.toUpperCase())} op <b>${dt(moment.toISOString())}</b></div>`;
@@ -5780,7 +5810,7 @@ render();
       if (binnen) h += `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:4px solid #B26A00"><b>🏠 Wagen stond bij Move2Green</b>
           <div class="note" style="margin:4px 0">Ingenomen ${dt(binnen.van)}${binnen.vorige ? ' (van ' + esc(binnen.vorige) + ')' : ''}${binnen.tot ? ' · volgende aflevering ' + dt(binnen.tot) + (binnen.volgende ? ' aan ' + esc(binnen.volgende) : '') : ''}</div>${binnen.zeker ? ZEKER : ONZEKER}
           ${binnen.grens ? `<p style="color:#B26A00;margin:6px 0 0;font-size:13px">⚠️ Het moment ligt dicht bij een overdracht waarvan het uur niet exact geregistreerd is. Controleer het document.</p>` : ''}</div>`;
-      if (bbt.length) h += bbt.map(b => `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:4px solid #B42318"><b>${esc(b.nummer)} · ${esc(b.klant)}</b> <span class="note">(${dd(b.van)} – ${dd(b.tot) || 'lopend'})</span>
+      if (bbt.length) h += bbt.map(b => `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:4px solid #B42318"><b>${b.bron === 'vervangwagen' ? '🔁 Vervangwagen bij ' : ''}${esc(b.nummer || '')} · ${esc(b.klant)}</b> <span class="note">(${dd(b.van)} – ${dd(b.tot) || 'lopend'})</span>
           <p class="note" style="margin:4px 0 0">Dit contract staat nog enkel in BBT. Zet het eerst over via 📥 Overzetten uit BBT, dan kan je de boete eraan koppelen.</p></div>`).join('');
       if (!T.length) h += `<p style="color:#B42318">Niets gevonden voor deze nummerplaat op dat moment. Controleer de nummerplaat en de datum.</p>`;
       if (kandidaten.length) {
@@ -5873,9 +5903,9 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
         try {
           const r = await W().rpc('m2g_wie_had', { p_plaat: b.plaat, p_moment: new Date(b.datum + 'T' + (b.uur || '12:00') + ':00').toISOString() });
           const T = r.treffers || [], doc = T.find(t => t.bron === 'document');
-          const kand = [...T.filter(t => t.bron === 'vervangwagen'), ...T.filter(t => t.bron === 'contract')];
+          const kand = [...T.filter(t => t.bron === 'vervangwagen' && t.aanvraag), ...T.filter(t => t.bron === 'contract')];
           if (doc && doc.aanvraag && !kand.some(x => x.aanvraag === doc.aanvraag)) kand.unshift({ aanvraag: doc.aanvraag, klant: doc.werkgever || doc.bestuurder, nummer: '' });
-          b.doc = doc; b.binnen = T.find(t => t.bron === 'binnen'); b.bbt = T.filter(t => t.bron === 'bbt'); b.kand = kand;
+          b.doc = doc; b.binnen = T.find(t => t.bron === 'binnen'); b.bbt = T.filter(t => t.bron === 'bbt' || (t.bron === 'vervangwagen' && !t.aanvraag)); b.kand = kand;
           b.voorstel = doc ? (kand.find(x => x.aanvraag === doc.aanvraag) || (kand.length === 1 ? kand[0] : null)) : (kand.length === 1 && !b.binnen ? kand[0] : null);
           b.bestuurder = (doc && doc.bestuurder) || (b.voorstel && (b.voorstel.bestuurders || [])[0]) || '';
         } catch (e) { b.kand = []; }
@@ -5930,9 +5960,9 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       const [d] = await W().rpc('m2g_boete_dubbel', { p_items: [{ pv: b.pv, plaat: b.plaat, datum: b.datum, uur: b.uur, bedrag: b.bedrag }] }); b.dubbel = d;
       const r = await W().rpc('m2g_wie_had', { p_plaat: b.plaat, p_moment: new Date(b.datum + 'T' + (b.uur || '12:00') + ':00').toISOString() });
       const T = r.treffers || [], doc = T.find(t => t.bron === 'document');
-      const kand = [...T.filter(t => t.bron === 'vervangwagen'), ...T.filter(t => t.bron === 'contract')];
+      const kand = [...T.filter(t => t.bron === 'vervangwagen' && t.aanvraag), ...T.filter(t => t.bron === 'contract')];
       if (doc && doc.aanvraag && !kand.some(x => x.aanvraag === doc.aanvraag)) kand.unshift({ aanvraag: doc.aanvraag, klant: doc.werkgever || doc.bestuurder, nummer: '' });
-      Object.assign(b, { doc, binnen: T.find(t => t.bron === 'binnen'), bbt: T.filter(t => t.bron === 'bbt'), kand, gekozen: '' });
+      Object.assign(b, { doc, binnen: T.find(t => t.bron === 'binnen'), bbt: T.filter(t => t.bron === 'bbt' || (t.bron === 'vervangwagen' && !t.aanvraag)), kand, gekozen: '' });
       b.voorstel = doc ? (kand.find(x => x.aanvraag === doc.aanvraag) || (kand.length === 1 ? kand[0] : null)) : (kand.length === 1 && !b.binnen ? kand[0] : null);
       b.klaar = !b.dubbel && !b.inScan && b.voorstel && b.bedrag > 0 && b.uur;
     } catch (e) { b.fout2 = e.message || String(e); }
