@@ -246,7 +246,6 @@ window.M2G_WEB = (() => {
     if (m) { await ready; if (!st.admin) return new Response('', { status: 404 }); try { return new Response(await intern(m[1]), { status: 200 }); } catch (e) { return new Response('', { status: 404 }); } }
     return _fetch(u, o);
   };
-  const pubP = (c, r) => c && c.rk && c.rk.laag && r && r.laag ? c.rk.laag * 100 / r.laag : 0;
 
   /* ---------- database ---------- */
   const isDoc = p => String(p).replace(/^\/+|\/+$/g, '').split('/').length % 2 === 0;
@@ -423,6 +422,13 @@ window.M2G_WEB = (() => {
     if (st.user) { a.textContent = 'Afmelden'; a.title = st.user.email || ''; a.addEventListener('click', async e => { e.preventDefault(); await sb.auth.signOut(); location.hash = 'aanbod'; location.reload(); }); }
     else { a.textContent = 'Aanmelden'; a.addEventListener('click', e => { e.preventDefault(); dlg('aan'); }); }
     nav.appendChild(a);
+    if (st.user && !/^#klant=/.test(location.hash)) {
+      const ROLN = { beheerder: 'Beheerder', administratie: 'Administratie', werkplaats: 'Werkplaats', extern: 'Extern (filiaal)' };
+      const w = document.createElement('div'); w.id = 'm2gWie'; w.title = 'Met dit account ben je nu aangemeld';
+      w.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:59;background:#110F0D;color:#fff;border-radius:999px;padding:6px 12px;font:500 12px Inter,Arial,sans-serif;max-width:calc(100vw - 150px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px rgba(0,0,0,.2)';
+      w.innerHTML = '<span style="color:' + (st.rol ? '#FBC719' : '#37B63F') + '">●</span> ' + String(st.user.email || '').replace(/[<>&]/g, '') + ' · ' + (ROLN[st.rol] || 'Klant');
+      document.body.appendChild(w);
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', knop); else knop();
   document.addEventListener('click', e => { const t = e.target.closest('[data-login]'); if (t) { e.preventDefault(); dlg(t.dataset.login || 'aan'); } }, true);
@@ -430,7 +436,7 @@ window.M2G_WEB = (() => {
   /* #login=aan|nieuw&terug=<adres>: vanuit levering.html of aflever.html eerst aanmelden */
   (async () => { const m = location.hash.match(/^#login=(aan|nieuw)(?:&terug=(.+))?$/); if (!m) return; await ready; const tg = m[2] ? decodeURIComponent(m[2]) : null; const veilig = tg && tg.startsWith(location.origin + '/') ? tg : null; if (st.user && veilig) { location.href = veilig; return; } location.hash = 'aanbod'; const go = () => dlg(m[1], veilig); if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(go, 300)); else setTimeout(go, 300); })();
 
-  return { sb, SB, KEY, isMw, rpc, engine, pubP, ready, st, login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
+  return { sb, SB, KEY, isMw, rpc, engine, ready, st, login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
 })();
 
 </script><script>
