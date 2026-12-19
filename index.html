@@ -4014,10 +4014,18 @@ render();
   let GESPREK = null; try { GESPREK = JSON.parse(localStorage.getItem('m2gGesprek') || 'null'); } catch (e) { }
   let STAND = { status: 'nieuw', berichten: [] }, POLL = null, GEZIEN = 0; try { GEZIEN = +localStorage.getItem('m2gGezien') || 0; } catch (e) { }
   const gesprek = () => { if (!GESPREK) { GESPREK = { id: 'g' + Date.now().toString(36) + hex(4), code: hex(16) }; try { localStorage.setItem('m2gGesprek', JSON.stringify(GESPREK)); } catch (e) { } } return GESPREK; };
-  async function chatCall(body) {
-    const { data: { session } } = await W().sb.auth.getSession();
-    const r = await fetch(W().SB + '/functions/v1/m2g-chat', { method: 'POST', headers: { apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : W().KEY), 'content-type': 'application/json' }, body: JSON.stringify({ ...gesprek(), pagina: location.hash, ...body }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.fout || 'De chat is even niet bereikbaar.'); return j;
+  const metTijd = (p, ms, v) => Promise.race([p, new Promise(r => setTimeout(() => r(v), ms))]);
+  async function chatCall(body, opnieuw) {
+    let tok = W().KEY;
+    try { const r0 = await metTijd(W().sb.auth.getSession(), 2500, null); const se = r0 && r0.data && r0.data.session; if (se && se.access_token && (!se.expires_at || se.expires_at * 1000 > Date.now() + 30000)) tok = se.access_token; } catch (e) { }
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 45000);
+    let r;
+    try { r = await fetch(W().SB + '/functions/v1/m2g-chat', { method: 'POST', signal: ac.signal, headers: { apikey: W().KEY, authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ ...gesprek(), pagina: location.hash, ...body }) }); }
+    catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Het antwoord duurt te lang.' : 'Geen verbinding met de chat.'); }
+    finally { clearTimeout(to); }
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 400 && /gesprek/.test(j.fout || '') && !opnieuw) { GESPREK = null; try { localStorage.removeItem('m2gGesprek'); } catch (e) { } return chatCall(body, true); }
+    if (!r.ok) throw new Error(j.fout || 'De chat is even niet bereikbaar.'); return j;
   }
   function badge() { const b = document.getElementById('m2gPlug'); if (!b) return; const nieuw = (STAND.berichten || []).filter(x => x.rol === 'team' && +new Date(x.op) > GEZIEN).length; b.querySelector('.n')?.remove(); if (nieuw && !document.getElementById('m2gPanel')) b.insertAdjacentHTML('beforeend', `<span class="n">${nieuw}</span>`); }
   async function poll() { if (!GESPREK) return; try { const j = await chatCall({ actie: 'poll' }); const was = (STAND.berichten || []).length; STAND = j; if (document.getElementById('m2gPanel') && (j.berichten || []).length !== was) toonChat(); badge(); } catch (e) { } }
@@ -4045,7 +4053,7 @@ render();
     const I = document.getElementById('m2gChatI');
     if (!actie) STAND.berichten = [...(STAND.berichten || []), { rol: 'klant', tekst, op: new Date().toISOString() }];
     toonChat(); const M = document.getElementById('m2gMsgs'); if (M && STAND.status !== 'team' && STAND.status !== 'wacht') { M.insertAdjacentHTML('beforeend', '<div class="m b" id="m2gTyp"><div class="wie">Assistent</div>aan het typen…</div>'); M.scrollTop = M.scrollHeight; }
-    try { STAND = await chatCall(actie ? { actie } : { tekst }); } catch (e) { STAND.berichten.push({ rol: 'bot', tekst: e.message + ' Je kan ons ook bereiken via WhatsApp: +32 498 54 65 06.', op: new Date().toISOString() }); }
+    try { STAND = await chatCall(actie ? { actie } : { tekst }); } catch (e) { STAND.berichten = [...(STAND.berichten || []), { rol: 'bot', tekst: e.message + ' Probeer het nog eens, of stuur ons een WhatsApp: +32 498 54 65 06.', op: new Date().toISOString() }]; }
     toonChat(); if (I) I.focus();
   }
   function paneel() {
