@@ -1743,6 +1743,16 @@ function sigModal(which){
 /* ---------- finish ---------- */
 async function finishForm(){
   const f=cur.form;
+  if(f.kind==='aflever'&&window.M2G_WEB){try{const c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f});if(c&&c.ok===false){const adm=window.M2G_WEB.st&&window.M2G_WEB.st.admin;
+    if(!adm){alert('⛔ Afleveren geblokkeerd
+
+'+c.reden+'
+
+Vraag de klant om eerst te betalen (link in zijn klantzone), of vraag de beheerder om een uitzondering.');return}
+    const r=prompt('⛔ '+c.reden+'
+
+Als beheerder kan je een uitzondering toestaan. Geef de reden (bv. betaling op rekening van leasingmaatschappij):');if(!r)return;
+    try{await window.M2G_WEB.rpc('m2g_aflever_uitzondering',{p_aanvraag:c.aanvraag,p_reden:r})}catch(e){alert('Uitzondering lukte niet: '+e.message);return}}}catch(e){}}
   const miss=[];if(!f.bestuurder.naam)miss.push('naam bestuurder');if(!f.sigDriver&&!f.sigDriverNone)miss.push('handtekening bestuurder (of “Bestuurder tekent niet”)');if(!f.sigStaff)miss.push('handtekening innamelocatie');if(!Object.keys(f.around||{}).length)miss.push('rondom-foto\'s');
   if(!(await ask(miss.length?`Nog niet ingevuld: ${miss.join(', ')}. Toch afronden?`:'Formulier afronden? De schadestaat wordt opgeslagen bij het voertuig voor de volgende huurder.','Afronden')))return;
   f.status='afgerond';f.finishedAt=Date.now();f.finishedBy=Store.uid||null;f.finishedByName=currentStaff();logEntry(f,'afgerond');await saveFormNow();
