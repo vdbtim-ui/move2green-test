@@ -4304,7 +4304,7 @@ render();
     else if (want === 'rentright') rij.innerHTML = '<button type="button" class="btn p sm" data-xrk="1">👁 Bekijk als klant</button><button type="button" class="btn q sm" data-xrz="1">Wat ziet de klant?</button>';
     else rij.innerHTML = '';
     if (st.admin || st.rol === 'administratie') rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn q sm" data-xbel="1" title="Nieuwe bedrijfsaccounts">🔔</button><button type="button" class="btn q sm" data-xbedr="1">🏢 Bedrijven</button><button type="button" class="btn q sm" data-xtwk="1">💶 Betalingen</button>');
-    if (st.admin) rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xport="1">👁 Klantportaal bekijken</button><button type="button" class="btn q sm" data-xacc="1">🔑 Alle accounts</button><button type="button" class="btn q sm" data-xpers="1">👥 Personeel</button><button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button><button type="button" class="btn q sm" data-xrev="1">⭐ Reviews</button>');
+    if (st.admin) rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xport="1">👁 Klantportaal bekijken</button><button type="button" class="btn q sm" data-xacc="1">🔑 Alle accounts</button><button type="button" class="btn q sm" data-xpers="1">👥 Personeel</button><button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button><button type="button" class="btn q sm" data-xrev="1">⭐ Reviews</button><button type="button" class="btn q sm" data-xmig="1">📥 Overzetten uit BBT</button>');
     rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
     const on2 = (sel, f) => { const b = rij.querySelector(sel); if (b) b.onclick = f; };
     on2('[data-xv]', verzBeheer);
@@ -4317,6 +4317,7 @@ render();
     on2('[data-xbel]', () => window.M2G_BEDRIJVEN_DLG && window.M2G_BEDRIJVEN_DLG());
     on2('[data-xbedr]', () => window.M2G_BEDRIJVEN_DLG && window.M2G_BEDRIJVEN_DLG());
     on2('[data-xport]', () => window.M2G_PORTAAL_KIES && window.M2G_PORTAAL_KIES());
+    on2('[data-xmig]', () => window.M2G_MIGRATIE_DLG && window.M2G_MIGRATIE_DLG());
     on2('[data-xrev]', () => window.M2G_REVIEWS_DLG && window.M2G_REVIEWS_DLG());
     on2('[data-xtwk]', () => window.M2G_TWIKEY_DLG && window.M2G_TWIKEY_DLG());
     on2('[data-xacc]', () => window.M2G_ACCOUNTS_DLG && window.M2G_ACCOUNTS_DLG());
@@ -5539,6 +5540,90 @@ render();
 
   const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true, subtree: true }); vul(); };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
+})();
+
+/* Overzetten uit BBT: lopende contracten -> dossiers (bedrijf, wagen, bestuurder), en boetes/schade uit BBT-facturen -> meldingen.
+   Enkel de beheerder. Niets gebeurt zonder dat je het voorstel nakijkt en op Overzetten klikt. */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const eur = n => '€ ' + Number(n || 0).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const W = () => window.M2G_WEB;
+  const pn = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const maanden = (a, b) => a && b ? (new Date(b) - new Date(a)) / (30.44 * 864e5) : 99;
+  const GEEN = /\b(rent|right|reward|rewarded|drive|smart|polestar|model|tesla|motor|single|dual|long|range|pilot|plus|pack|shine|citroen|citroën|e-c4|km|winter|zomer|trekhaak|maand|maanden|jaar|jaarbasis|waarborg|inclusief|incl|banden|formule|fix|pro|performance|buzz|audi|bmw|volvo|volkswagen|vw|kia|peugeot|fiat|born|cupra|my23|my|renting|huur|programma|verde|sea|italy|omnium|verzekering|service|contract|max|all|season|program|mandatory|purchase|months|cancelled|basis|monthly|after|which|can|be|sportback|enyaq|coupé|rs|ev|ev9|earth|rwd|awd|lr|gtx|id|x5|ix|i4|q4|e-tron|s-line|taycan|cross|turismo|zoe|mg4|luxury|jaecoo|phev|sealion|excellence|stromer|opel|vivaro|electric|e-expert|e-up|500e|byd|byed)\b/i;
+  function bestuurderUit(t) {
+    for (let s of String(t || '').split(/\s*[\/,]\s*/)) {
+      s = s.replace(/&amp;/g, '&').replace(/^driver:\s*/i, '').trim();
+      if (!s || /[\d&]/.test(s) || GEEN.test(s)) continue;
+      if (/^[A-ZÀ-Ý][\p{L}'’-]+(\s+[\p{L}'’-]+){0,4}$/u.test(s)) return s;
+    }
+    return '';
+  }
+  const isBedrijf = c => /^(BV|NV|SRL|SPRL|BVBA|VOF|CommV|Comm\.V|Kabinet)\b|\b(BV|NV|LTD|LIMITED|ltd\.|SRL|VPK)\b/i.test(c.klant || '') || !!(c.k && c.k.btw);
+  const formuleVoor = c => /rent\s*right/i.test(c.items || '') ? 'rentright' : (maanden(c.start, c.einde) <= 6.5 || /opzegbaar|korte termijn|verlengbaar/i.test(c.items || '')) ? 'maand' : 'renting';
+  const soortVoor = t => /franchise|ongeval/i.test(t) ? 'ongeval' : /boete|gas|parkeer|parking|fine|retributie|snelheid|flits|verkeers/i.test(t) ? 'boete' : 'schade';
+
+  async function dlg() {
+    document.getElementById('m2gMig')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gMig'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="max-width:1100px;width:100%;max-height:94vh;overflow:auto"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild;
+    let B; try { B = await W().rpc('m2g_migratie_bron'); } catch (e) { C.innerHTML = '<p>Enkel de beheerder kan dit.</p>'; return; }
+    const CT = (B.contracten || []).map(c => ({ ...c, kies: !c.al && c.status !== 'ended' && +c.bedrag > 0 && !/t-electro|t&s mobility/i.test(c.klant || ''), formule: formuleVoor(c), bedrijf: isBedrijf(c), bestuurder: bestuurderUit(c.items) }));
+    const perKlant = {}; CT.forEach(c => (perKlant[c.client_id] = perKlant[c.client_id] || []).push(c));
+    const FA = [];
+    for (const f of (B.facturen || [])) for (const l of (f.lijnen || [])) {
+      if (/^administratie|^<|in de bijlage/i.test(l.t) || !(l.prijs > 0) || !(l.aantal > 0)) continue;
+      const tn = pn(l.t); const eigen = perKlant[f.client_id] || [];
+      let c = CT.find(x => x.plaat && pn(x.plaat).length >= 5 && tn.includes(pn(x.plaat)));
+      if (!c && eigen.length === 1) c = eigen[0];
+      if (!c && eigen.length > 1) c = eigen.find(x => x.start <= f.datum && (!x.einde || x.einde >= f.datum)) && eigen.filter(x => x.start <= f.datum && (!x.einde || x.einde >= f.datum)).length === 1 ? eigen.find(x => x.start <= f.datum && (!x.einde || x.einde >= f.datum)) : null;
+      FA.push({ factuur: f.nummer, datum: f.datum, klant: f.klant, t: l.t, bedrag: Math.round(l.prijs * l.aantal * 100) / 100, type: soortVoor(l.t), c, kies: !!c });
+    }
+    const teken = () => {
+      const nC = CT.filter(c => c.kies).length, nF = FA.filter(f => f.kies && f.c && (f.c.kies || f.c.al)).length;
+      C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">📥 Overzetten uit BBT</h3><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
+        <p class="note" style="margin:6px 0 12px">Dit is een <b>voorstel</b> op basis van je BBT-contracten en -facturen. Kijk het na en pas aan waar nodig: formule, bedrijf en bestuurder. Er wordt niets in BBT gewijzigd. Al overgezette contracten worden overgeslagen. RentRight-contracten krijgen de melding "jaarprijzen aanvullen", omdat BBT de dalende jaarprijzen niet kent.</p>
+        <h4 style="margin:8px 0">Contracten (${CT.length}) · ${nC} aangevinkt</h4>
+        <div style="overflow:auto"><table class="m2gVrd" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th></th><th style="text-align:left">Klant / bedrijf</th><th style="text-align:left">Wagen</th><th style="text-align:left">Contract</th><th style="text-align:left">Formule</th><th style="text-align:left">Bestuurder</th><th style="text-align:left">Keuring</th></tr></thead><tbody>
+        ${CT.map((c, i) => `<tr style="vertical-align:top;${c.al ? 'opacity:.5' : ''}"><td><input type="checkbox" data-ck="${i}" ${c.kies ? 'checked' : ''} ${c.al ? 'disabled title="Al overgezet"' : ''}></td>
+          <td><b>${esc(c.klant)}</b><br><label class="note"><input type="checkbox" data-bd="${i}" ${c.bedrijf ? 'checked' : ''}> bedrijfsprofiel</label></td>
+          <td>${esc(c.plaat || '—')}<br><span class="note">${esc(c.w ? [c.w.merk, c.w.model].filter(Boolean).join(' ') : String(c.items || '').split(' / ')[0].slice(0, 50))}</span></td>
+          <td>${esc(c.nummer)} · ${esc(c.status)}<br><span class="note">${dnl(c.start)} → ${c.einde ? dnl(c.einde) : '—'} · ${eur(c.bedrag)}/${c.interval === 'weekly' ? 'week' : 'mnd'}</span>${c.al ? '<br><b class="note">al overgezet</b>' : ''}</td>
+          <td><select data-fm="${i}"><option value="rentright" ${c.formule === 'rentright' ? 'selected' : ''}>RentRight</option><option value="renting" ${c.formule === 'renting' ? 'selected' : ''}>Renting (lang)</option><option value="maand" ${c.formule === 'maand' ? 'selected' : ''}>Maandhuur</option><option value="huurkoop" ${c.formule === 'huurkoop' ? 'selected' : ''}>Huurkoop</option></select></td>
+          <td><input data-bs="${i}" value="${esc(c.bestuurder)}" placeholder="naam bestuurder" style="width:150px"></td>
+          <td class="note">${c.w && c.w.keuring ? dnl(c.w.keuring) : c.w && c.w.eerste ? '1e inschr. ' + dnl(c.w.eerste) : '—'}</td></tr>`).join('')}</tbody></table></div>
+        <h4 style="margin:16px 0 8px">Boetes en schade gevonden in BBT-facturen (${FA.length}) · ${nF} aangevinkt</h4>
+        <p class="note" style="margin:0 0 8px">Deze zijn al gefactureerd: ze komen enkel als melding in het dossier (historiek, en bij RentRight telt een boete of ongeval in fout mee voor de beloning). Er wordt niets opnieuw gefactureerd. Vink uit wat niet klopt.</p>
+        <div style="overflow:auto"><table class="m2gVrd" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th></th><th style="text-align:left">Factuur</th><th style="text-align:left">Omschrijving</th><th style="text-align:left">Soort</th><th style="text-align:right">Bedrag</th><th style="text-align:left">Contract</th></tr></thead><tbody>
+        ${FA.map((f, i) => `<tr style="vertical-align:top"><td><input type="checkbox" data-fk="${i}" ${f.kies ? 'checked' : ''} ${f.c ? '' : 'disabled'}></td><td>${esc(f.factuur)}<br><span class="note">${dnl(f.datum)} · ${esc(f.klant)}</span></td><td style="max-width:380px">${esc(f.t.slice(0, 220))}</td>
+          <td><select data-ft="${i}"><option value="boete" ${f.type === 'boete' ? 'selected' : ''}>Boete</option><option value="ongeval" ${f.type === 'ongeval' ? 'selected' : ''}>Ongeval in fout</option><option value="schade" ${f.type === 'schade' ? 'selected' : ''}>Schade (info)</option></select></td>
+          <td style="text-align:right;white-space:nowrap">${eur(f.bedrag)}</td><td>${f.c ? esc(f.c.nummer) + '<br><span class="note">' + esc(f.c.plaat || '') + '</span>' : '<span class="note">geen contract gevonden</span>'}</td></tr>`).join('')}</tbody></table></div>
+        <p id="migM" role="status" style="min-height:1.2em;margin:12px 0 6px"></p>
+        <button class="btn p" type="button" data-go="1">Overzetten (${nC} contracten, ${nF} meldingen)</button>`;
+    };
+    teken();
+    C.addEventListener('change', e => { const t = e.target, ds = t.dataset;
+      if (ds.ck) CT[+ds.ck].kies = t.checked; else if (ds.bd) CT[+ds.bd].bedrijf = t.checked; else if (ds.fm) CT[+ds.fm].formule = t.value; else if (ds.bs) CT[+ds.bs].bestuurder = t.value;
+      else if (ds.fk) FA[+ds.fk].kies = t.checked; else if (ds.ft) FA[+ds.ft].type = t.value; else return;
+      if (ds.ck || ds.fk) teken(); });
+    C.addEventListener('input', e => { const ds = e.target.dataset; if (ds.bs) CT[+ds.bs].bestuurder = e.target.value; });
+    C.addEventListener('click', async e => {
+      const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.x) return d.remove();
+      if (!t.dataset.go) return;
+      const p = { contracten: CT.filter(c => c.kies).map(c => ({ id: c.id, formule: c.formule, bedrijf: c.bedrijf, bestuurder: c.bestuurder ? { naam: c.bestuurder } : null })),
+        incidenten: FA.filter(f => f.kies && f.c && (f.c.kies || f.c.al)).map(f => ({ contract: f.c.id, factuur: f.factuur, datum: f.datum, type: f.type, bedrag: f.bedrag, omschrijving: f.t })) };
+      if (!confirm(`${p.contracten.length} contracten en ${p.incidenten.length} meldingen overzetten?`)) return;
+      t.disabled = true; t.textContent = 'Bezig…';
+      try { const r = await W().rpc('m2g_migratie_uitvoeren', { p });
+        C.querySelector('#migM').innerHTML = `<b style="color:#1E7B2E">Klaar ✓</b> ${r.contracten} contracten, ${r.bedrijven} nieuwe bedrijfsprofielen, ${r.bestuurders} bestuurders en ${r.incidenten} meldingen overgezet. Je vindt ze bij Lopende contracten en 🏢 Bedrijven.`;
+        t.textContent = 'Overgezet ✓'; }
+      catch (err) { C.querySelector('#migM').textContent = 'Dat lukte niet: ' + err.message; t.disabled = false; t.textContent = 'Opnieuw proberen'; }
+    });
+  }
+  window.M2G_MIGRATIE_DLG = dlg;
 })();
 
 </script>
