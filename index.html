@@ -2214,6 +2214,19 @@ function confetti(){const c=document.getElementById('confetti');if(!c||c._on)ret
 function klokBalk(vanIso,totIso){const v=new Date(vanIso),t=new Date(totIso),n=new Date(),tot=Math.round((t-v)/864e5),dag=Math.min(tot,Math.max(0,Math.floor((n-v)/864e5)+1)),pct=Math.min(100,Math.max(0,(n-v)/(t-v)*100));return `<div class="rrklok-b"><div style="width:${pct.toFixed(1)}%"></div></div><span class="note">dag ${dag} van ${tot} · nog ${Math.max(0,tot-dag)} dag${tot-dag===1?'':'en'} tot de vervaldag</span>`}
 function klokTekst(iso){let ms=new Date(iso)-new Date();if(ms<0)ms=0;const d=Math.floor(ms/864e5),h=Math.floor(ms/36e5)%24,m=Math.floor(ms/6e4)%60,s=Math.floor(ms/1e3)%60,p=n=>String(n).padStart(2,'0');return `<span><b>${d}</b>dagen</span><span><b>${p(h)}</b>uur</span><span><b>${p(m)}</b>min</span><span><b>${p(s)}</b>sec</span>`}
 if(!window.__klok){window.__klok=setInterval(()=>{for(const el of document.querySelectorAll('[data-klok]'))el.innerHTML=klokTekst(el.dataset.klok)},1000)}
+function koopBlok(a){
+ const koop=(a.formule==='rentright'&&a.rrBasis==='huurkoop')||a.formule==='huurkoop';
+ if(!koop||!['goedgekeurd','getekend','actief','lopend'].includes(a.status))return '';
+ let rest=+a.restwaarde||0;
+ if(!rest){try{const c=carById(a.carId);if(c&&S.eng){const r=calc(a.formule==='rentright'?{...c,risico:a.risico||'hoog'}:c,{looptijd:a.looptijd||60,km:+a.km||15000,inbreng:+a.inbreng||0,...(a.formule==='rentright'?{rrBasis:'huurkoop'}:{})});rest=r?(a.formule==='rentright'?(r.rrWinst&&r.rrWinst.optie||r.huurkoop.restwaarde):r.huurkoop.restwaarde):0}}catch(e){}}
+ const lt=+a.looptijd||(a.formule==='huurkoop'?36:60),st=a.start||(a.klant||{}).start,einde=st?addMonths(st,lt):null,nu=st?Math.max(0,Math.min(lt,monthsBetween(st,today())+1)):0,pct=lt?Math.round(nu/lt*100):0;
+ return `<div class="card" style="margin-top:16px;border:2px solid #37B63F"><h3 style="margin:0 0 4px">${a.formule==='huurkoop'?'Jouw huurkoop':'Jouw koopoptie'}</h3>
+ <p class="note" style="margin:0 0 12px">${a.formule==='huurkoop'?'Op het einde van je huurkoop neem je de wagen over tegen het afgesproken overnamebedrag.':'Op het einde van je RentRight-contract kan je deze wagen kopen tegen het afgesproken overnamebedrag.'}</p>
+ <div class="kpis"><div class="kpi">Overnamebedrag<b>${rest?eur(rest):'volgens je offerte'}</b><span class="note">${rest?'excl. btw · '+eur(inc(rest))+' incl. btw':'vraag het bedrag op via de chat'}</span></div>
+ <div class="kpi">Einde contract<b>${einde?dnl(einde):'–'}</b><span class="note">na ${lt} maanden</span></div>
+ <div class="kpi">Nu<b>maand ${nu}</b><span class="note">van ${lt}</span></div></div>
+ ${st?`<div style="position:relative;height:12px;border-radius:7px;background:#EEECE8;margin-top:12px;overflow:hidden" aria-label="${pct}% van je contract"><i style="position:absolute;left:0;top:0;bottom:0;width:${Math.max(3,pct)}%;background:#37B63F;border-radius:7px"></i></div><p class="note" style="margin:6px 0 0">${pct}% van je contract. ${nu>=lt?'Je contract is afgelopen: neem contact op om de overname te regelen.':'Nog '+(lt-nu)+' maand'+(lt-nu===1?'':'en')+' tot je de wagen kan overnemen.'}</p>`:''}
+ <p class="note" style="margin:10px 0 0">Het overnamebedrag ligt vast in je contract. Kosten voor extra kilometers of schade worden apart afgerekend.</p></div>`}
 function rrKlant(a){
  if(a.formule!=='rentright'||!(a.jaren||[]).length)return '';
  const i=rrInfo(a),tot=Math.ceil((a.looptijd||12)/12),m=a.stop?a.stop.maand:rrMaand(a),jr=Math.min(tot,Math.max(1,Math.ceil(m/12))),st=stand(a,jr),L=jokerIn(a,jr),ev=jr<tot?evalJaar(a,jr,{checks:st.checks}):null,nOk=vwVan(a).filter(([k])=>st.checks[k]!==false).length;
@@ -2342,7 +2355,7 @@ function dossierView(a,admin){
  ${a.boodschap?`<p style="background:var(--soft);padding:12px;border-radius:10px;margin-bottom:0"><strong>Bericht van Move2Green:</strong> ${esc(a.boodschap)}</p>`:''}</div></div>
  ${bbtBlok(a,admin)}${betaalNu(a,admin)}${a.betaald&&betaalPlan(a).totaal>0?`<div class="card" style="margin-top:16px;border-color:#37B63F"><p style="margin:0"><span class="m-tag ok">✓ Betaling ontvangen</span>${a.betaaldOp?' op '+dnl(a.betaaldOp.slice(0,10)):''} · ${eur(betaalPlan(a).totaal)} incl. btw</p></div>`:''}${levBlok(a,admin)}${a.contract?`<div class="card" style="margin-top:16px"><h3>Contract</h3><div class="contract">${esc(a.contract)}</div>${sigBlok(a)}${a.goedgekeurdOp?`<p><span class="m-tag ok">Goedgekeurd door Move2Green op ${dnl(a.goedgekeurdOp.slice(0,10))}</span></p>`:''}</div>`:''}
  ${sign}
- ${rrKlant(a)}
+ ${rrKlant(a)}${koopBlok(a)}
  ${!admin&&a.formule!=='rentright'&&(a.incidenten||[]).length?`<div class="card" style="margin-top:16px"><h3>Meldingen op je contract</h3>${incList(a,false)}</div>`:''}
  ${!admin&&(a.mails||[]).length?`<div class="card" style="margin-top:16px"><h3>Berichten van Move2Green</h3>${a.mails.slice().reverse().map(m=>`<details style="margin-bottom:8px"><summary><strong>${esc(m.onderwerp)}</strong> <span class="note">· ${dnl(m.t.slice(0,10))}</span></summary><div class="mailt" style="margin-top:8px">${esc(m.tekst)}</div>${(m.bijlagen||[]).map((b,i)=>`<a href="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(b)}" target="_blank" rel="noopener">Bijlage ${i+1}</a> `).join('')}</details>`).join('')}</div>`:''}
  ${(a.pv||[]).length?`<div class="card" style="margin-top:16px"><h3>Inname- en uitgiftedocumenten</h3>${a.pv.map(p=>`<details style="margin-bottom:8px"><summary><strong>${p.type==='inname'?'Inname':'Uitgave'}</strong> · ${dnl(p.op.slice(0,10))} · ${fmt(+p.km,0)} km</summary><div class="contract" style="margin-top:8px">${esc(pvText(p))}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${(p.fotos||[]).map(f=>`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(f)}" alt="Schadefoto" style="height:64px;border-radius:6px">`).join('')}</div></details>`).join('')}</div>`:''}
@@ -6202,13 +6215,14 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     d.innerHTML = '<div class="card" style="max-width:680px;width:100%;max-height:92vh;overflow:auto"></div>'; document.body.appendChild(d);
     const C = d.firstElementChild;
     const S = { kmStart: V.kmStart, kmEinde: V.kmEinde, toegelaten: V.toegelaten, prijs: V.extraKmPrijs, waarborg: +(V.waarborgBetaald || V.waarborgContract || 0),
-      schade: (V.schade || []).map(x => ({ ...x, aan: true })), vrij: [], afsluiten: true, opm: '' };
+      schade: (V.schade || []).map(x => ({ ...x, aan: true })), vrij: [], afsluiten: true, opm: '', overname: false, overBedrag: V.overname };
     const extra = () => (S.kmStart != null && S.kmEinde != null && S.toegelaten != null) ? Math.max(0, S.kmEinde - S.kmStart - S.toegelaten) : null;
     const lijnen = () => {
       const L = [], x = extra();
       if (x > 0 && S.prijs > 0) L.push({ name: `Extra kilometers: ${Math.round(x).toLocaleString('nl-BE')} km × € ${(S.prijs * 1.21).toFixed(4).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',')} incl. btw`, amount: Math.round(x), price: Math.round(S.prijs * 1.21 * 10000) / 10000, vat: 21 });
       S.schade.filter(s => s.aan && s.bedrag > 0).forEach(s => L.push({ name: `Schade${s.zone ? ' zone ' + s.zone : ''}${s.soort ? ' (' + s.soort + ')' : ''}${s.note ? ': ' + s.note : ''}`, amount: 1, price: +s.bedrag, vat: 21 }));
       S.vrij.filter(v => v.oms && v.bedrag).forEach(v => L.push({ name: v.oms, amount: 1, price: +v.bedrag, vat: 21 }));
+      if (S.overname && S.overBedrag > 0) L.push({ name: `Overname van de wagen ${V.plaat || ''} (overnamebedrag ${eur(S.overBedrag)} excl. btw)`, amount: 1, price: Math.round(S.overBedrag * 1.21 * 100) / 100, vat: 21 });
       if (S.waarborg > 0) L.push({ name: 'Terugbetaling waarborg', amount: 1, price: -S.waarborg, vat: 0 });
       return L;
     };
@@ -6229,6 +6243,9 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
         <h4 style="margin:16px 0 6px">3. Andere kosten (optioneel)</h4>
         ${S.vrij.map((v, i) => `<div style="display:grid;grid-template-columns:1fr 130px 40px;gap:6px;margin-bottom:6px"><input data-v="${i}" data-f="oms" placeholder="Omschrijving, bv. laadkost (batterij onder 60%)" value="${esc(v.oms)}"><input data-v="${i}" data-f="bedrag" inputmode="decimal" placeholder="€ incl. btw" value="${v.bedrag ?? ''}"><button class="btn q sm" type="button" data-wv="${i}" aria-label="Lijn verwijderen">×</button></div>`).join('')}
         <button class="btn q sm" type="button" data-plus="1">+ Lijn toevoegen</button>
+        ${V.koop ? `<h4 style="margin:16px 0 6px">Overname (${V.formule === 'huurkoop' ? 'huurkoop' : 'RentRight met koopoptie'})</h4>
+        <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-k="overname" ${S.overname ? 'checked' : ''}> De klant neemt de wagen over</label>
+        ${S.overname ? `<div class="fld" style="margin:6px 0 0;max-width:260px"><label>Overnamebedrag, excl. btw (€)</label><input data-k="overBedrag" inputmode="decimal" value="${S.overBedrag ?? ''}"></div><p class="note" style="margin:4px 0 0">${V.overname != null ? 'Uit het contract.' : 'Niet in het contract opgeslagen: vul het bedrag uit de offerte in.'}</p>` : ''}` : ''}
         <h4 style="margin:16px 0 6px">4. Waarborg</h4>
         <div class="fld" style="margin:0;max-width:260px"><label>Terug te betalen waarborg (€)</label><input data-k="waarborg" inputmode="decimal" value="${S.waarborg || ''}"></div>
         <p class="note" style="margin:4px 0 0">Contract: ${V.waarborgContract ? eur(V.waarborgContract) : '–'} · ontvangen volgens Betalingen: ${eur(V.waarborgBetaald || 0)}${V.waarborgContract && !V.waarborgBetaald ? ' (niet gevonden in de betalingen: controleer in BBT)' : ''}</p>
@@ -6243,6 +6260,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     C.addEventListener('change', e => {
       const t = e.target;
       if (t.dataset.k === 'afsluiten') S.afsluiten = t.checked;
+      else if (t.dataset.k === 'overname') S.overname = t.checked;
       else if (t.dataset.k === 'opm') S.opm = t.value;
       else if (t.dataset.k) { const n = getal(t.value); S[t.dataset.k] = isNaN(n) ? null : n; }
       else if (t.dataset.s != null) S.schade[+t.dataset.s].aan = t.checked;
