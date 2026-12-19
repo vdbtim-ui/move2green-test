@@ -341,7 +341,10 @@ window.M2G_WEB = (() => {
   };
 
   /* ---------- aanmelden ---------- */
-  function dlg(modus, melding) {
+  function dlg(modus, melding, terug) {
+    if (typeof melding === 'string') { terug = melding; melding = null; }
+    if (terug) try { sessionStorage.setItem('m2gTerug', terug); } catch (e) { }
+    if (modus === 'nieuw' && window.M2G_REGISTREER) return window.M2G_REGISTREER(terug || (() => { try { return sessionStorage.getItem('m2gTerug'); } catch (e) { return null; } })());
     document.getElementById('m2gLogin')?.remove();
     const d = document.createElement('div'); d.id = 'm2gLogin'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
     const titel = modus === 'nieuw' ? 'Account aanmaken' : modus === 'vergeten' ? 'Wachtwoord vergeten' : 'Aanmelden';
@@ -375,7 +378,8 @@ window.M2G_WEB = (() => {
           zeg('Als er een account met dit adres bestaat, kreeg je nu een mail.', true);
         } else {
           const { error } = await sb.auth.signInWithPassword({ email: em, password: pw }); if (error) throw error;
-          location.reload();
+          let tg = null; try { tg = sessionStorage.getItem('m2gTerug'); sessionStorage.removeItem('m2gTerug'); } catch (e) { }
+          if (tg && tg.startsWith(location.origin + '/')) location.href = tg; else location.reload();
         }
       } catch (err) {
         const t = String(err && err.message || err);
@@ -404,7 +408,10 @@ window.M2G_WEB = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', knop); else knop();
   document.addEventListener('click', e => { const t = e.target.closest('[data-login]'); if (t) { e.preventDefault(); dlg(t.dataset.login || 'aan'); } }, true);
 
-  return { sb, SB, KEY, isMw, rpc, engine, pubP, ready, st, login: m => dlg(m || 'aan'), publiek: async () => { await ready; return st.pub; } };
+  /* #login=aan|nieuw&terug=<adres>: vanuit levering.html of aflever.html eerst aanmelden */
+  (async () => { const m = location.hash.match(/^#login=(aan|nieuw)(?:&terug=(.+))?$/); if (!m) return; await ready; const tg = m[2] ? decodeURIComponent(m[2]) : null; const veilig = tg && tg.startsWith(location.origin + '/') ? tg : null; if (st.user && veilig) { location.href = veilig; return; } location.hash = 'aanbod'; const go = () => dlg(m[1], veilig); if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(go, 300)); else setTimeout(go, 300); })();
+
+  return { sb, SB, KEY, isMw, rpc, engine, pubP, ready, st, login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
 })();
 
 </script><script>
@@ -487,7 +494,16 @@ async function teamPaneel() {
 async function klantModus(id, code) {
   const app = $('#app');
   const kop = t => `<div class="topbar"><img src="${LOGO}" alt="Move2Green"><div class="grow"><h2>${t}</h2></div></div>`;
-  let r = null; try { const x = await fetch(M2G_WEB.SB + '/functions/v1/m2g-klant', { method: 'POST', headers: { apikey: M2G_WEB.KEY, 'content-type': 'application/json' }, body: JSON.stringify({ id, code }) }); if (x.ok) r = await x.json(); } catch (e) {}
+  let r = null, status = 0;
+  try { await M2G_WEB.ready; } catch (e) { }
+  const { data: { session } } = await M2G_WEB.sb.auth.getSession();
+  if (!session) {
+    const terug = location.href, idx = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+    app.innerHTML = kop('Jouw document') + `<div class="wrap"><div class="card"><h3 style="margin-top:0">Meld je eerst aan</h3><p>Om je aflever- of innamedocument te bekijken en te ondertekenen, meld je je aan bij Move2Green. Nog geen account? Maak er gratis een aan. Daarna kom je meteen terug op dit document.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${idx}#login=nieuw&terug=${encodeURIComponent(terug)}">Account aanmaken</a><a class="btn" href="${idx}#login=aan&terug=${encodeURIComponent(terug)}">Aanmelden</a></div></div></div>`;
+    return;
+  }
+  try { const x = await fetch(M2G_WEB.SB + '/functions/v1/m2g-klant', { method: 'POST', headers: { apikey: M2G_WEB.KEY, authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ id, code }) }); status = x.status; if (x.ok) r = await x.json(); } catch (e) {}
+  if (status === 403) { app.innerHTML = kop('Document') + '<div class="wrap"><div class="card">Dit document hoort bij een ander account. Meld je aan met het account waarmee je bij Move2Green geregistreerd bent, of neem contact op: info@move2green.be · 0498 54 65 06.</div></div>'; return; }
   if (!r || !r.form) { app.innerHTML = kop('Document') + '<div class="wrap"><div class="card">Deze link is niet (meer) geldig. Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</div></div>'; return; }
   const f = r.form; Object.assign(photoCache, r.fotos || {});
   const st = document.createElement('style'); st.textContent = '#modal [data-a=nosig],#modal [data-a=rm]{display:none}'; document.head.appendChild(st);
