@@ -887,10 +887,11 @@ async function renderHome(app){
   const recent=forms.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).slice(0,15);
   app.innerHTML=topbar('Aflever- & innameformulieren','',`<button class="btn ${currentStaff()?'ghost':'dark'}" data-act="whoAmI" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">👤 ${esc(currentStaff()||'Wie ben jij?')}</button><button class="btn ghost" data-go="settings">⚙︎</button>`)+`
   <div class="wrap">
-    <div class="row"><input class="search" id="q" placeholder="Zoek op kenteken, merk of huurder…"><label class="btn dark filebtn">📷 Scan nummerplaat<input type="file" accept="image/*" id="plateIn"></label><label class="btn filebtn" title="Bestaande formulieren (PDF of foto) importeren">📥 Importeren<input type="file" accept="application/pdf,.pdf,image/*" multiple id="impIn"></label><button class="btn primary" data-act="newVehicle">+ Voertuig</button></div>
+    <div class="row"><input class="search" id="q" placeholder="Zoek op kenteken, merk, huurder of documentnummer…"><label class="btn dark filebtn">📷 Scan nummerplaat<input type="file" accept="image/*" id="plateIn"></label><label class="btn filebtn" title="Bestaande formulieren (PDF of foto) importeren">📥 Importeren<input type="file" accept="application/pdf,.pdf,image/*" multiple id="impIn"></label><button class="btn primary" data-act="newVehicle">+ Voertuig</button></div>
     <div id="teLeveren"></div>
     ${anomalyBox(openGroups(forms),Object.fromEntries(vs.map(v=>[v.id,v])))}
     ${claimsOverview(forms)}
+    <div id="dhits"></div>
     <div class="vgrid" id="vgrid"></div>
     <h3 class="sec">Recente formulieren</h3>
     <div class="list">${recent.length?recent.map(f=>swipeWrap(formItem(f),'form',f.id)).join(''):'<div class="empty">Nog geen formulieren.</div>'}</div>
@@ -898,6 +899,8 @@ async function renderHome(app){
   </div>`;
   teLeverenToon(forms);
   const draw=()=>{const q=($('#q').value||'').toLowerCase();const g=$('#vgrid');
+    {const dh=$('#dhits');const qq=q.replace(/[^a-z0-9]/g,'');const hits=qq.length>=3?forms.filter(f=>[f.volgnummer,f.auto&&f.auto.kenteken,f.bestuurder&&f.bestuurder.naam,f.werkgever&&f.werkgever.bedrijf].join(' ').toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/ /g,'').includes(qq)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,20):[];
+     dh.innerHTML=hits.length?'<h3 class="sec">Documenten ('+hits.length+')</h3><div class="list" style="margin-bottom:14px">'+hits.map(formItem).join('')+'</div>':''}
     const list=vehiclesCache.filter(v=>!q||[v.kenteken,v.merk,v.type,v.huurder].join(' ').toLowerCase().includes(q));
     g.innerHTML=list.length?list.map(v=>swipeWrap(`<button class="vcard" data-go="vehicle" data-arg="${esc(v.id)}">
       <div class="row" style="justify-content:space-between"><span class="plate">${esc(v.kenteken||'—')}</span>${v.status==='verhuurd'?'<span class="badge b-rent">Verhuurd</span>':v.status==='apart'?'<span class="badge b-rent" style="background:#fff1d6;color:#7a5b00">Apart</span>':'<span class="badge b-free">Beschikbaar</span>'}</div>
@@ -908,7 +911,7 @@ async function renderHome(app){
 }
 function formItem(f){
   return `<button class="litem" data-go="form" data-arg="${esc(f.id)}"><span class="plate" style="font-size:14px">${esc(f.auto?.kenteken||'—')}</span>
-  <div class="grow"><b>${f.kind==='aflever'?'Aflevering':'Inname'}</b> · ${esc(f.bestuurder?.naam||'(geen huurder)')}<div class="muted" style="font-size:13px">${fmtD(f.kind==='aflever'?f.datum:f.datumInname)} · ${(f.damages||[]).length} schade(s)</div>
+  <div class="grow"><b>${f.volgnummer?'<span style="font-variant-numeric:tabular-nums">'+esc(f.volgnummer)+'</span> · ':''}${f.kind==='aflever'?'Aflevering':'Inname'}</b> · ${esc(f.bestuurder?.naam||'(geen huurder)')}<div class="muted" style="font-size:13px">${fmtD(f.kind==='aflever'?f.datum:f.datumInname)} · ${(f.damages||[]).length} schade(s)</div>
   <div class="muted" style="font-size:11px;margin-top:1px">✎ ${fmtDT(f.updatedAt)}${(f.handledBy||f.handledByName)?' · 👤 '+whoSpan(f.handledBy,f.handledByName):''}</div></div>
   ${f.imported?'<span class="badge b-done" title="Geïmporteerd">📥</span>':''}${f.status==='afgerond'?'<span class="badge b-done">Afgerond</span>':'<span class="badge b-concept">In opmaak</span>'}</button>`
 }
@@ -1649,7 +1652,7 @@ async function renderForm(app,id){
   if(f.kind==='inname'&&f.kmAflevering==null)ensureAflKm(f);
   const L=f.status==='afgerond';
   const isA=f.kind==='aflever';
-  app.innerHTML=topbar(`${isA?'Aflevering':'Inname'} <span class="plate" style="font-size:14px">${esc(f.auto.kenteken)}</span>`,backBtn('vehicle',f.vid),
+  app.innerHTML=topbar(`${isA?'Aflevering':'Inname'} <span class="plate" style="font-size:14px">${esc(f.auto.kenteken)}</span>${f.volgnummer?' <span style="font-size:14px;font-weight:600;color:#55504b;white-space:nowrap">Nr. '+esc(f.volgnummer)+'</span>':''}`,backBtn('vehicle',f.vid),
    `${L?'':'<button class="btn ghost" data-act="delForm" title="Concept verwijderen">🗑</button><button class="btn hide-s" data-act="saveNow">Opslaan</button>'}<button class="btn" data-act="mail" title="Mail naar klant">📧<span class="hide-s">&nbsp;Mail</span></button><button class="btn" data-act="pdf">PDF</button>${L?'':'<button class="btn primary" data-act="finish">Afronden</button>'}`)+`
   <div class="wrap">
   <div class="ro-note" style="background:#f4f7ff;font-size:13px">👤 In behandeling door <b>${(f.handledBy||f.handledByName)?whoSpan(f.handledBy,f.handledByName):'niemand'}</b>${!L&&(currentStaff()?(f.handledByName||'')!==currentStaff():(Store.uid&&f.handledBy!==Store.uid))?' <button class="btn" style="min-height:30px;padding:2px 10px;margin-left:6px;font-size:13px" data-act="takeOver">Ik neem dit over</button>':''}
@@ -1731,7 +1734,7 @@ function refreshDamages(){
 let saveTimer=null;
 let pendingSave=false;
 function touchForm(){if(!cur||!cur.form)return;stamp(cur.form);pendingSave=true;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{pendingSave=false;saveDoc('forms/'+cur.form.id,cur.form)},900)}
-async function saveFormNow(){clearTimeout(saveTimer);pendingSave=false;stamp(cur.form);await saveDoc('forms/'+cur.form.id,cur.form)}
+async function saveFormNow(){clearTimeout(saveTimer);pendingSave=false;stamp(cur.form);const ff=cur.form;await saveDoc('forms/'+ff.id,ff);if(!ff.volgnummer){try{const s=await Store.get('forms/'+ff.id);if(s&&s.volgnummer)ff.volgnummer=s.volgnummer}catch(e){}}}
 
 /* ---------- damage modal ---------- */
 function damageModal(d,isNew){
@@ -1904,13 +1907,13 @@ function doneModal(note){
 
 /* ---------- MAIL ---------- */
 const validMail=m=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m||'');
-function mailSubject(f){const nm=f.bestuurder.naam||f.werkgever.bedrijf||'Klant';return `${nm} – ${(f.auto.kenteken||'').toUpperCase()} – ${[f.auto.merk,f.auto.type].filter(Boolean).join(' ')} (${f.kind==='aflever'?'aflevering '+fmtD(f.datum):'inname '+fmtD(f.datumInname)})`}
+function mailSubject(f){const nm=f.bestuurder.naam||f.werkgever.bedrijf||'Klant';return `${f.volgnummer?f.volgnummer+' – ':''}${nm} – ${(f.auto.kenteken||'').toUpperCase()} – ${[f.auto.merk,f.auto.type].filter(Boolean).join(' ')} (${f.kind==='aflever'?'aflevering '+fmtD(f.datum):'inname '+fmtD(f.datumInname)})`}
 function mailBody(f){
   const isA=f.kind==='aflever';const s=f.staat;const yes=b=>b?'ja':'nee';const lab={schoon:'Schoon',matig:'Matig schoon',vies:'Vies',extreem:'Extreem vies'};
   const row=(k,v)=>v?`<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`:'';
   const dmg=[...f.damages].sort((a,b)=>a.zone-b.zone);
   return `<p>Beste ${esc(f.bestuurder.naam||f.werkgever.contact||'klant')},</p>
-<p>Hierbij het verslag van de ${isA?'aflevering':'inname'} van het voertuig <b>${esc((f.auto.kenteken||'').toUpperCase())}</b> (${esc([f.auto.merk,f.auto.type].filter(Boolean).join(' '))}) op ${isA?fmtD(f.datum):fmtD(f.datumInname)} bij ${esc(f.punt.naam)}, ${esc(f.punt.adres)}, ${esc(f.punt.plaats)}.</p>
+<p>Hierbij het verslag${f.volgnummer?' (documentnummer <b>'+esc(f.volgnummer)+'</b>)':''} van de ${isA?'aflevering':'inname'} van het voertuig <b>${esc((f.auto.kenteken||'').toUpperCase())}</b> (${esc([f.auto.merk,f.auto.type].filter(Boolean).join(' '))}) op ${isA?fmtD(f.datum):fmtD(f.datumInname)} bij ${esc(f.punt.naam)}, ${esc(f.punt.adres)}, ${esc(f.punt.plaats)}.</p>
 <h3>Gegevens</h3><table>${row('Bestuurder',f.bestuurder.naam)}${row('Adres',[f.bestuurder.adres,f.bestuurder.postcode].filter(Boolean).join(', '))}${row('Telefoon',f.bestuurder.tel)}${row('Werkgever',f.werkgever.bedrijf)}${row('Kenteken',(f.auto.kenteken||'').toUpperCase())}${!isA&&kmN(f.kmAflevering)!=null?row('Km-stand bij aflevering',kmFmt(kmN(f.kmAflevering))):''}${row(isA?'Kilometerstand':'Km-stand bij inname',f.auto.km?kmFmt(kmN(f.auto.km)):'')}${!isA&&kmN(f.kmAflevering)!=null&&kmN(f.auto.km)!=null&&kmN(f.auto.km)>=kmN(f.kmAflevering)?row('Gereden kilometers',kmFmt(kmN(f.auto.km)-kmN(f.kmAflevering))):''}${!isA?row('Datum aflevering',fmtD(f.datumAflevering)):''}</table>
 <h3>Staat van de auto</h3><table>${[s.inw,s.uitw,s.brandstof,s.sleutels,s.tech,s.int,s.overige,s.opm].some(Boolean)||s.laadkabels?'':'<tr><td>Niet ingevuld</td></tr>'}${row('Inwendige staat',lab[s.inw])}${row('Uitwendige staat',lab[s.uitw])}${row('Brandstof / laadniveau',s.brandstof)}${row('Aantal sleutels',s.sleutels)}${row('Laadkabels',s.laadkabels?('ja'+(s.laadkabelsAantal?' ('+s.laadkabelsAantal+')':'')):'')}${row('Technische gebreken',s.tech==='ja'?'ja – '+(s.techNote||''):s.tech==='nee'?'nee':'')}${row('Interieur beschadigd',s.int==='ja'?'ja – '+(s.intNote||''):s.int==='nee'?'nee':'')}${row('Overige',s.overige)}${row('Opmerkingen',s.opm)}</table>
 ${!isA?(()=>{const nl=claimList(f),ns=newSet(f),old=dmg.filter(d=>!ns.has(d.id)),tot=claimTotal(nl),anyB=nl.some(d=>d.claim&&d.claim.bedrag);
@@ -1974,6 +1977,7 @@ async function buildPdf(f,opt={}){
   if(afl&&f.kmAflevering==null)f.kmAflevering=String((afl.auto&&afl.auto.km)||'');
   if(opt.banner){doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(58,150,53);doc.text(opt.banner,30,18);doc.setFont('helvetica','normal')}
   doc.setFont('helvetica','normal');doc.setTextColor(15,20,40);
+  if(f.volgnummer){doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('Nr. '+f.volgnummer,W-30,18,{align:'right'});doc.setFont('helvetica','normal')}
   const fit=(s,maxW)=>{s=String(s||'');if(!maxW)return s;if(doc.getTextWidth(s)<=maxW)return s;while(s.length>1&&doc.getTextWidth(s+'…')>maxW)s=s.slice(0,-1);return s+'…'};
   const T=(s,r,size=9)=>{if(!s)return;doc.setFontSize(size);doc.text(fit(s,r[2]-r[0]-4),r[0]+2,H-(r[1]+2.6))};
   const X=(cx,cy)=>{const ty=H-cy;doc.setDrawColor(15,20,40);doc.setLineWidth(1);doc.line(cx-2.6,ty-2.6,cx+2.6,ty+2.6);doc.line(cx-2.6,ty+2.6,cx+2.6,ty-2.6)};
