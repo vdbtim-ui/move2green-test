@@ -5260,7 +5260,7 @@ render();
   const MST = { uitgenodigd: ['Wacht op handtekening', '#B26A00', '#FFF4E0'], actief: ['Domiciliëring actief ✓', '#1E7B2E', '#E6F5E8'], geannuleerd: ['Stopgezet', '#B3261E', '#FDECEA'] };
   const LST = { created: ['Verstuurd', '#B26A00', '#FFF4E0'], started: ['Geopend', '#B26A00', '#FFF4E0'], pending: ['In behandeling', '#B26A00', '#FFF4E0'], paid: ['Betaald ✓', '#1E7B2E', '#E6F5E8'], declined: ['Geweigerd', '#B3261E', '#FDECEA'], expired: ['Vervallen', '#666', '#EEE'] };
   const HST = { klaar: ['Klaar om te versturen', '#1D4E89', '#E6EEF8'], betaallink: ['Betaalverzoek verstuurd', '#B26A00', '#FFF4E0'], domiciliering: ['Via domiciliëring', '#1E7B2E', '#E6F5E8'], betaald: ['Betaald ✓', '#1E7B2E', '#E6F5E8'], mislukt: ['Mislukt / vervallen', '#B3261E', '#FDECEA'], overgeslagen: ['Niet versturen', '#666', '#EEE'], kennisgeving: ['Kennisgeving (klant kan betwisten)', '#1D4E89', '#E6EEF8'], betwist: ['Betwist door klant', '#B3261E', '#FDECEA'], kwijtgescholden: ['Kwijtgescholden', '#666', '#EEE'], terugbetalen: ['Terug te betalen', '#B26A00', '#FFF4E0'], terugbetaald: ['Terugbetaald ✓', '#1E7B2E', '#E6F5E8'], opvolgen: ['⏸ In behandeling (pauze)', '#6A3FB0', '#F0EAFB'], naar_bbt: ['Wordt in BBT gezet', '#1D4E89', '#E6EEF8'], in_bbt: ['Klaar in BBT: factureren!', '#B3261E', '#FDECEA'], bbt_fout: ['Kon niet in BBT', '#B3261E', '#FDECEA'], dubbel: ['⚠️ Staat al in BBT: niet gefactureerd', '#B3261E', '#FDECEA'] };
-  const SOORT = h => ({ start: 'Start (waarborg + huur)', periode: 'Volgende maand', contract: h.omschrijving || 'Contractperiode', boete: 'Boete', afrekening: 'Eindafrekening', factuur: h.omschrijving || 'Factuur BBT' }[h.soort] || h.omschrijving || h.soort);
+  const SOORT = h => ({ start: 'Start (waarborg + huur)', periode: 'Volgende maand', contract: h.omschrijving || 'Contractperiode', boete: 'Boete', afrekening: 'Eindafrekening', overname: 'Verkoop wagen (overname)', factuur: h.omschrijving || 'Factuur BBT' }[h.soort] || h.omschrijving || h.soort);
   const TST = { open: ['Open', '#B26A00', '#FFF4E0'], 'in behandeling': ['In behandeling', '#1D4E89', '#E6EEF8'], afgehandeld: ['Afgehandeld ✓', '#1E7B2E', '#E6F5E8'] };
   const pil = (m, k) => { const s = m[String(k || '').toLowerCase()] || [k || '?', '#555', '#EEE']; return `<span style="display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:${s[1]};background:${s[2]}">${esc(s[0])}</span>`; };
 
@@ -5566,9 +5566,9 @@ render();
     const m = M.find(x => x.status === 'actief') || M[0];
     const rij = (links, rechts) => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-top:1px solid var(--line,#EAE7E4)">${links}<span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${rechts}</span></div>`;
     const post = p => rij(`<span><b>${esc(p.omschrijving)}</b>${p.wagen ? ' · ' + esc(p.wagen) : ''}<br><span class="note">${eur(p.bedrag)} · ${dnl(p.van)}${p.tot ? ' – ' + dnl(p.tot) : ''}${p.status === 'kennisgeving' ? ' · reageer binnen 24 uur' : ''}${p.factuur ? ' · factuur ' + esc(p.factuur) : ''}</span>
-        ${p.soort === 'afrekening' && Array.isArray(p.lijnen) ? `<br><span class="note">${p.lijnen.map(l => esc(l.name) + ': ' + eur((+l.amount || 0) * (+l.price || 0))).join('<br>')}</span>` : ''}${p.betwist ? `<br><span class="note">Jouw betwisting: ${esc(p.betwist)}</span>` : ''}${p.reden ? `<br><span class="note">Antwoord Move2Green: ${esc(p.reden)}</span>` : ''}${+p.terug ? `<br><span class="note">Terugbetaling: ${eur(p.terug)}</span>` : ''}</span>`,
+        ${['afrekening', 'overname'].includes(p.soort) && Array.isArray(p.lijnen) ? `<br><span class="note">${p.lijnen.map(l => esc(l.name) + ': ' + eur((+l.amount || 0) * (+l.price || 0))).join('<br>')}</span>` : ''}${p.betwist ? `<br><span class="note">Jouw betwisting: ${esc(p.betwist)}</span>` : ''}${p.reden ? `<br><span class="note">Antwoord Move2Green: ${esc(p.reden)}</span>` : ''}${+p.terug ? `<br><span class="note">Terugbetaling: ${eur(p.terug)}</span>` : ''}</span>`,
       `${p.status === 'betaallink' && p.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(p.url)}">Betalen ›</a>` : pil(KST, p.status)}
-       ${['kennisgeving', 'naar_bbt'].includes(p.status) && ['boete', 'afrekening'].includes(p.soort) ? `<button class="btn q sm" type="button" data-betw="${p.id}">Betwisten</button>` : ''}
+       ${['kennisgeving', 'naar_bbt'].includes(p.status) && ['boete', 'afrekening', 'overname'].includes(p.soort) ? `<button class="btn q sm" type="button" data-betw="${p.id}">Betwisten</button>` : ''}
        <button class="btn q sm" type="button" data-tvr="${p.id}">Vraag stellen</button>`);
     el.innerHTML = `<h2>Betalingen</h2><div class="card">
       ${m ? rij(`<span><b>Domiciliëring</b>${m.type === 'b2b' ? ' (bedrijf)' : ''}<br><span class="note">${m.status === 'actief' ? 'Je facturen worden automatisch van je rekening gehaald.' : m.status === 'uitgenodigd' ? 'Teken het mandaat, dan betaal je je facturen automatisch.' : 'Je domiciliëring is stopgezet. Neem contact op als dit niet de bedoeling was.'}</span></span>`,
@@ -6222,7 +6222,6 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       if (x > 0 && S.prijs > 0) L.push({ name: `Extra kilometers: ${Math.round(x).toLocaleString('nl-BE')} km × € ${(S.prijs * 1.21).toFixed(4).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',')} incl. btw`, amount: Math.round(x), price: Math.round(S.prijs * 1.21 * 10000) / 10000, vat: 21 });
       S.schade.filter(s => s.aan && s.bedrag > 0).forEach(s => L.push({ name: `Schade${s.zone ? ' zone ' + s.zone : ''}${s.soort ? ' (' + s.soort + ')' : ''}${s.note ? ': ' + s.note : ''}`, amount: 1, price: +s.bedrag, vat: 21 }));
       S.vrij.filter(v => v.oms && v.bedrag).forEach(v => L.push({ name: v.oms, amount: 1, price: +v.bedrag, vat: 21 }));
-      if (S.overname && S.overBedrag > 0) L.push({ name: `Overname van de wagen ${V.plaat || ''} (overnamebedrag ${eur(S.overBedrag)} excl. btw)`, amount: 1, price: Math.round(S.overBedrag * 1.21 * 100) / 100, vat: 21 });
       if (S.waarborg > 0) L.push({ name: 'Terugbetaling waarborg', amount: 1, price: -S.waarborg, vat: 0 });
       return L;
     };
@@ -6245,16 +6244,17 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
         <button class="btn q sm" type="button" data-plus="1">+ Lijn toevoegen</button>
         ${V.koop ? `<h4 style="margin:16px 0 6px">Overname (${V.formule === 'huurkoop' ? 'huurkoop' : 'RentRight met koopoptie'})</h4>
         <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-k="overname" ${S.overname ? 'checked' : ''}> De klant neemt de wagen over</label>
-        ${S.overname ? `<div class="fld" style="margin:6px 0 0;max-width:260px"><label>Overnamebedrag, excl. btw (€)</label><input data-k="overBedrag" inputmode="decimal" value="${S.overBedrag ?? ''}"></div><p class="note" style="margin:4px 0 0">${V.overname != null ? 'Uit het contract.' : 'Niet in het contract opgeslagen: vul het bedrag uit de offerte in.'}</p>` : ''}` : ''}
+        ${S.overname ? `<div class="fld" style="margin:6px 0 0;max-width:260px"><label>Overnamebedrag, excl. btw (€)</label><input data-k="overBedrag" inputmode="decimal" value="${S.overBedrag ?? ''}"></div><p class="note" style="margin:4px 0 0">${V.overname != null ? 'Uit het contract.' : 'Niet in het contract opgeslagen: vul het bedrag uit de offerte in.'} De verkoop wordt een <b>aparte factuur</b> (${S.overBedrag > 0 ? eur(S.overBedrag * 1.21) + ' incl. btw' : '–'}) met de vermelding: B2B-verkoop zonder garantie, de wagen wordt verkocht in de staat waarin hij zich bevindt.</p>` : ''}` : ''}
         <h4 style="margin:16px 0 6px">4. Waarborg</h4>
         <div class="fld" style="margin:0;max-width:260px"><label>Terug te betalen waarborg (€)</label><input data-k="waarborg" inputmode="decimal" value="${S.waarborg || ''}"></div>
         <p class="note" style="margin:4px 0 0">Contract: ${V.waarborgContract ? eur(V.waarborgContract) : '–'} · ontvangen volgens Betalingen: ${eur(V.waarborgBetaald || 0)}${V.waarborgContract && !V.waarborgBetaald ? ' (niet gevonden in de betalingen: controleer in BBT)' : ''}</p>
         <div class="card" style="margin:16px 0 0;background:#FBFAF8"><b>Afrekening</b>
           ${L.length ? `<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:14px">${L.map(l => `<tr><td style="padding:4px 0">${esc(l.name)}</td><td style="text-align:right;white-space:nowrap">${eur(l.amount * l.price)}</td></tr>`).join('')}
-          <tr><td style="padding-top:8px;border-top:1px solid #DDD"><b>${tot < 0 ? 'Terug te betalen aan de klant' : 'Te betalen door de klant'}</b></td><td style="text-align:right;padding-top:8px;border-top:1px solid #DDD"><b>${eur(Math.abs(tot))}</b></td></tr></table>` : '<p class="note">Nog geen lijnen.</p>'}</div>
+          <tr><td style="padding-top:8px;border-top:1px solid #DDD"><b>${tot < 0 ? 'Terug te betalen aan de klant' : 'Te betalen door de klant'}</b></td><td style="text-align:right;padding-top:8px;border-top:1px solid #DDD"><b>${eur(Math.abs(tot))}</b></td></tr></table>` : '<p class="note">Nog geen lijnen.</p>'}
+          ${S.overname && S.overBedrag > 0 ? `<p style="margin:10px 0 0;padding-top:8px;border-top:1px dashed #CCC"><b>Aparte factuur – verkoop wagen:</b> ${eur(S.overBedrag * 1.21)} incl. btw (${eur(S.overBedrag)} excl. btw), zonder garantie, in de staat waarin hij zich bevindt.</p>` : ''}</div>
         <div class="fld" style="margin:12px 0 0"><label>Toelichting voor de klant (optioneel)</label><textarea data-k="opm" rows="2" style="width:100%">${esc(S.opm)}</textarea></div>
         <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" data-k="afsluiten" ${S.afsluiten ? 'checked' : ''}> Contract afsluiten (status "afgesloten")</label>
-        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn q" type="button" data-x="1">Annuleren</button><button class="btn p" type="button" data-ok="1" ${L.length ? '' : 'disabled'}>Versturen naar de klant</button></div>`;
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn q" type="button" data-x="1">Annuleren</button><button class="btn p" type="button" data-ok="1" ${L.length || (S.overname && S.overBedrag > 0) ? '' : 'disabled'}>Versturen naar de klant</button></div>`;
     };
     teken();
     C.addEventListener('change', e => {
@@ -6276,9 +6276,10 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
         const x = extra();
         if (x > 0 && !(S.prijs > 0)) { M2G_UI.melding('Er zijn extra kilometers, maar de prijs per km is niet ingevuld.', { soort: 'let' }); return; }
         const L = lijnen(), tot = L.reduce((s, l) => s + l.amount * l.price, 0);
-        if (!await M2G_UI.bevestig(`De klant krijgt de eindafrekening (${tot < 0 ? 'terug te betalen ' : 'te betalen '}${eur(Math.abs(tot))}) met 24 uur om te reageren. Daarna gaat ze als order naar BBT.${S.afsluiten ? ' Het contract wordt afgesloten.' : ''}`, { titel: 'Eindafrekening versturen', ok: 'Versturen' })) return;
+        if (S.overname && !(S.overBedrag > 0)) { M2G_UI.melding('Vul het overnamebedrag in.', { soort: 'let' }); return; }
+        if (!await M2G_UI.bevestig(`De klant krijgt de eindafrekening (${tot < 0 ? 'terug te betalen ' : 'te betalen '}${eur(Math.abs(tot))})${S.overname ? ' en een aparte factuur voor de verkoop van de wagen (' + eur(S.overBedrag * 1.21) + ' incl. btw, zonder garantie)' : ''}, met 24 uur om te reageren. Daarna gaat alles als order naar BBT.${S.afsluiten ? ' Het contract wordt afgesloten.' : ''}`, { titel: 'Eindafrekening versturen', ok: 'Versturen' })) return;
         b.disabled = true;
-        try { await W().rpc('m2g_afrekening_maak', { p_aanvraag: pad, p_lijnen: L, p_opm: S.opm, p_afsluiten: S.afsluiten }); d.remove(); M2G_UI.melding('De eindafrekening is verstuurd. Je volgt ze op in 💶 Betalingen.', { titel: 'Eindafrekening', soort: 'ok' }); }
+        try { await W().rpc('m2g_afrekening_maak', { p_aanvraag: pad, p_lijnen: L, p_opm: S.opm, p_afsluiten: S.afsluiten, p_overname: S.overname ? S.overBedrag : null }); d.remove(); M2G_UI.melding('De eindafrekening is verstuurd. Je volgt ze op in 💶 Betalingen.', { titel: 'Eindafrekening', soort: 'ok' }); }
         catch (err) { b.disabled = false; M2G_UI.melding(err.message || String(err), { titel: 'Eindafrekening', soort: 'fout' }); }
       }
     });
