@@ -5137,7 +5137,9 @@ render();
   const W = () => window.M2G_WEB;
   const MST = { uitgenodigd: ['Wacht op handtekening', '#B26A00', '#FFF4E0'], actief: ['Domiciliëring actief ✓', '#1E7B2E', '#E6F5E8'], geannuleerd: ['Stopgezet', '#B3261E', '#FDECEA'] };
   const LST = { created: ['Verstuurd', '#B26A00', '#FFF4E0'], started: ['Geopend', '#B26A00', '#FFF4E0'], pending: ['In behandeling', '#B26A00', '#FFF4E0'], paid: ['Betaald ✓', '#1E7B2E', '#E6F5E8'], declined: ['Geweigerd', '#B3261E', '#FDECEA'], expired: ['Vervallen', '#666', '#EEE'] };
-  const HST = { klaar: ['Klaar om te versturen', '#1D4E89', '#E6EEF8'], betaallink: ['Betaalverzoek verstuurd', '#B26A00', '#FFF4E0'], domiciliering: ['Via domiciliëring', '#1E7B2E', '#E6F5E8'], betaald: ['Betaald ✓', '#1E7B2E', '#E6F5E8'], mislukt: ['Mislukt / vervallen', '#B3261E', '#FDECEA'], overgeslagen: ['Niet versturen', '#666', '#EEE'] };
+  const HST = { klaar: ['Klaar om te versturen', '#1D4E89', '#E6EEF8'], betaallink: ['Betaalverzoek verstuurd', '#B26A00', '#FFF4E0'], domiciliering: ['Via domiciliëring', '#1E7B2E', '#E6F5E8'], betaald: ['Betaald ✓', '#1E7B2E', '#E6F5E8'], mislukt: ['Mislukt / vervallen', '#B3261E', '#FDECEA'], overgeslagen: ['Niet versturen', '#666', '#EEE'], kennisgeving: ['Kennisgeving (klant kan betwisten)', '#1D4E89', '#E6EEF8'], betwist: ['Betwist door klant', '#B3261E', '#FDECEA'], kwijtgescholden: ['Kwijtgescholden', '#666', '#EEE'], terugbetalen: ['Terug te betalen', '#B26A00', '#FFF4E0'], terugbetaald: ['Terugbetaald ✓', '#1E7B2E', '#E6F5E8'] };
+  const SOORT = h => ({ start: 'Start (waarborg + huur)', periode: 'Volgende maand', contract: h.omschrijving || 'Contractperiode', boete: 'Boete' }[h.soort] || h.omschrijving || h.soort);
+  const TST = { open: ['Open', '#B26A00', '#FFF4E0'], 'in behandeling': ['In behandeling', '#1D4E89', '#E6EEF8'], afgehandeld: ['Afgehandeld ✓', '#1E7B2E', '#E6F5E8'] };
   const pil = (m, k) => { const s = m[String(k || '').toLowerCase()] || [k || '?', '#555', '#EEE']; return `<span style="display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:${s[1]};background:${s[2]}">${esc(s[0])}</span>`; };
 
   async function fn(body) {
@@ -5159,19 +5161,32 @@ render();
     const teken = () => {
       const M = O.mandaten || [], L = O.links || [];
       const H = O.huur || [];
-      const rijH = H.map(h => `<tr style="vertical-align:top"><td><b>${esc(h.klant || '')}</b><br><span class="note">${esc(h.wagen || '')}${h.nummer ? ' · ' + esc(h.nummer) : ''}</span></td>
-        <td>${h.soort === 'start' ? 'Start (waarborg + huur)' : 'Volgende maand'}<br><span class="note">${dnl(h.van)}${h.tot ? ' – ' + dnl(h.tot) : ''}</span></td>
-        <td style="white-space:nowrap">${eur(h.bedrag)}${+h.waarborg ? `<br><span class="note">waarborg ${eur(h.waarborg)}</span>` : ''}</td>
-        <td>${pil(HST, h.status)}<br><span class="note">BBT: ${h.bbt === 'gefactureerd' ? '✓ ' + esc(h.bbt_nr || '') : 'nog te factureren'}</span>
+      const filt = window.M2G_TWK_F || 'alle';
+      const teFact = h => ['betaald', 'domiciliering'].includes(h.status) && h.bbt !== 'gefactureerd';
+      const HF = H.filter(h => filt === 'alle' ? true : filt === 'bbt' ? teFact(h) : filt === 'aandacht' ? ['mislukt', 'betwist', 'terugbetalen'].includes(h.status) : ['klaar', 'betaallink', 'kennisgeving'].includes(h.status));
+      const knop = (a, id, t) => `<button class="btn q sm" type="button" data-hb="${a}" data-id="${id}">${t}</button>`;
+      const rijH = HF.map(h => `<tr style="vertical-align:top"><td><b>${esc(h.klant || '')}</b><br><span class="note">${esc(h.wagen || '')}${h.nummer ? ' · ' + esc(h.nummer) : ''}</span></td>
+        <td>${esc(SOORT(h))}<br><span class="note">${dnl(h.van)}${h.tot ? ' – ' + dnl(h.tot) : ''}</span>${h.soort === 'boete' && h.omschrijving ? `<br><span class="note">${esc(h.omschrijving)}</span>` : ''}</td>
+        <td style="white-space:nowrap">${eur(h.bedrag)}${+h.waarborg ? `<br><span class="note">waarborg ${eur(h.waarborg)}</span>` : ''}${+h.terug ? `<br><span class="note">terug: ${eur(h.terug)}</span>` : ''}</td>
+        <td>${pil(HST, h.status)}${h.status === 'kennisgeving' && h.kennis_tot ? `<br><span class="note">innen vanaf ${dnl(h.kennis_tot)}</span>` : ''}
+          ${h.betwist ? `<div style="background:#FDECEA;border-radius:8px;padding:6px 8px;margin-top:4px;font-size:13px"><b>Reden klant:</b> ${esc(h.betwist.reden)}</div>` : ''}
+          <br><span class="note">BBT: ${h.bbt === 'gefactureerd' ? '✓ ' + esc(h.bbt_nr || '') : ['betaald', 'domiciliering'].includes(h.status) ? '<b style="color:#B3261E">nog te factureren</b>' : 'nog niet'}</span>
           <details style="margin-top:4px"><summary class="note" style="cursor:pointer">Tijdlijn</summary>${(h.log || []).map(x => `<div class="note">${dnl(x.t)} ${String(x.t).slice(11, 16)} · ${esc(x.x)}</div>`).join('')}</details></td>
         <td><div style="display:flex;flex-direction:column;gap:4px;align-items:stretch;min-width:150px">
-          ${['klaar', 'overgeslagen', 'mislukt'].includes(h.status) ? `<button class="btn q sm" type="button" data-hb="bedrag" data-id="${h.id}">Bedrag</button> ` : ''}
-          ${['klaar', 'mislukt'].includes(h.status) ? `<button class="btn q sm" type="button" data-hb="overslaan" data-id="${h.id}">Niet versturen</button> ` : ''}
-          ${['overgeslagen', 'mislukt'].includes(h.status) ? `<button class="btn q sm" type="button" data-hb="versturen" data-id="${h.id}">${h.status === 'mislukt' ? 'Nieuw betaalverzoek' : 'Toch versturen'}</button> ` : ''}
-          ${h.status === 'betaallink' && h.url ? `<button class="btn q sm" type="button" data-kop="${esc(h.url)}">Link kopiëren</button> ` : ''}
-          ${h.status !== 'betaald' ? `<button class="btn q sm" type="button" data-hb="betaald" data-id="${h.id}">Betaald (overschrijving)</button> ` : ''}
-          <button class="btn q sm" type="button" data-hb="bbt" data-id="${h.id}">BBT-factuur</button></div></td></tr>`).join('');
-      const aandacht = H.filter(h => h.status === 'mislukt').length + M.filter(m => m.status === 'geannuleerd').length;
+          ${h.status === 'betwist' ? knop('b_handhaven', h.id, 'Betwisting afwijzen') + knop('b_bedrag', h.id, 'Bedrag wijzigen') + knop('b_kwijtschelden', h.id, 'Kwijtschelden') : ''}
+          ${['klaar', 'overgeslagen', 'mislukt'].includes(h.status) ? knop('bedrag', h.id, 'Bedrag') : ''}
+          ${['klaar', 'mislukt', 'kennisgeving'].includes(h.status) ? knop('overslaan', h.id, 'Niet innen') : ''}
+          ${['overgeslagen', 'mislukt'].includes(h.status) ? knop('versturen', h.id, h.status === 'mislukt' ? 'Nieuw betaalverzoek' : 'Toch versturen') : ''}
+          ${h.status === 'betaallink' && h.url ? `<button class="btn q sm" type="button" data-kop="${esc(h.url)}">Link kopiëren</button>` : ''}
+          ${!['betaald', 'kwijtgescholden', 'terugbetalen', 'terugbetaald', 'betwist'].includes(h.status) ? knop('betaald', h.id, 'Betaald (overschrijving)') : ''}
+          ${['betaald', 'domiciliering'].includes(h.status) ? knop('b_terugbetalen', h.id, 'Terugbetalen') : ''}
+          ${h.status === 'terugbetalen' ? knop('b_terugbetaald', h.id, 'Terugbetaald ✓') : ''}
+          ${knop('bbt', h.id, h.bbt === 'gefactureerd' ? 'BBT-factuur wijzigen' : 'BBT-factuur ingeven')}</div></td></tr>`).join('');
+      const nBbt = H.filter(teFact).length, nOpen = H.filter(h => ['klaar', 'betaallink', 'kennisgeving'].includes(h.status)).length, nAand = H.filter(h => ['mislukt', 'betwist', 'terugbetalen'].includes(h.status)).length;
+      const CT = O.contracten || [];
+      const rijC = CT.map(c => { const f = c.facturatie || {}; return `<tr style="vertical-align:top"><td><b>${esc(c.klant || '')}</b><br><span class="note">${esc(c.wagen)} · ${esc(c.nummer || '')}</span></td><td>${esc(c.formule)}<br><span class="note">${esc(c.status)} · start ${dnl(c.start)}</span></td>
+        <td>${f.auto ? `<b>${eur(f.bedrag)}</b> per ${f.ritme === 'week' ? 'week' : 'maand'}<br><span class="note">vanaf ${dnl(f.vanaf)}</span>` : '<span class="note">Niet automatisch</span>'}<br><span class="note">Contractprijs: ${eur(c.prijs)} excl. btw / ${esc(c.eenheid || 'maand')}</span></td>
+        <td><button class="btn q sm" type="button" data-fact="${esc(c.path)}">Instellen</button></td></tr>`; }).join('');      const aandacht = nAand + M.filter(m => m.status === 'geannuleerd').length;
       const rijM = M.map(m => `<tr><td><b>${esc(m.naam || m.email)}</b><br><span class="note">${esc(m.email || '')}</span></td><td>${m.type === 'b2b' ? 'B2B' : 'Core'}<br><span class="note">${esc(m.mndt_id || '')}</span></td><td>${pil(MST, m.status)}<br><span class="note">${dnl(m.bijgewerkt)}</span></td>
         <td style="text-align:right">${m.status === 'uitgenodigd' && m.url ? `<button class="btn q sm" type="button" data-kop="${esc(m.url)}">Link kopiëren</button>` : ''}${m.status === 'geannuleerd' && (m.rentright || []).length ? (m.rentright).map(r => `<button class="btn q sm" type="button" data-rr="${esc(r.path)}" data-rrt="${esc('Domiciliëring ' + (m.mndt_id || '') + ' stopgezet')}">RentRight-overtreding ${esc(r.nummer || r.wagen || '')}</button>`).join(' ') : ''}
           <details><summary class="note" style="cursor:pointer">Tijdlijn</summary>${(m.log || []).map(x => `<div class="note">${dnl(x.t)} · ${esc(x.x)}</div>`).join('')}</details></td></tr>`).join('');
@@ -5180,23 +5195,40 @@ render();
       C.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">💶 Betalingen via Twikey</h3><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
         <p class="note" style="margin:6px 0 12px">Facturen blijven uit BBT komen. Hier nodig je klanten uit voor domiciliëring en stuur je betaalverzoeken voor losse bedragen (waarborg, schade, boete…).</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn p sm" type="button" data-nieuw="m">+ Domiciliëring uitnodigen</button><button class="btn p sm" type="button" data-nieuw="l">+ Betaalverzoek</button><button class="btn q sm" type="button" data-ver="1">↻ Nu verwerken</button></div>
-        <div style="background:${O.actief ? '#E6F5E8' : '#FFF4E0'};border-radius:12px;padding:10px 12px;margin:0 0 12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span><b>Automatische betaalverzoeken: ${O.actief ? 'AAN' : 'UIT'}</b><br><span class="note">${O.actief ? 'Na goedkeuring van een huur (en 7 dagen voor elke nieuwe maand) krijgt de klant automatisch een betaalverzoek. Klanten met een actieve domiciliëring krijgen er geen: nooit dubbel.' : 'Er wordt nog niets automatisch verstuurd. Kijk bij Huur &amp; facturatie wat er klaarstaat en zet het dan aan.'}</span></span>
+        <div style="background:${O.actief ? '#E6F5E8' : '#FFF4E0'};border-radius:12px;padding:10px 12px;margin:0 0 12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span><b>Automatische betaalverzoeken: ${O.actief ? 'AAN' : 'UIT'}</b><br><span class="note">${O.actief ? 'Na goedkeuring van een huur (en 7 dagen voor elke nieuwe maand) krijgt de klant automatisch een betaalverzoek. Klanten met een actieve domiciliëring krijgen er geen: nooit dubbel.' : 'Er wordt nog niets automatisch verstuurd. Kijk bij Posten &amp; facturatie wat er klaarstaat en zet het dan aan.'}</span></span>
           ${W().st.admin ? `<button class="btn ${O.actief ? 'q' : 'p'} sm" type="button" data-aan="${O.actief ? '0' : '1'}">${O.actief ? 'Uitzetten' : 'Aanzetten'}</button>` : ''}</div>
-        ${aandacht ? `<p style="background:#FDECEA;color:#B3261E;border-radius:12px;padding:8px 12px;margin:0 0 12px"><b>⚠ ${aandacht} ${aandacht === 1 ? 'betaling vraagt' : 'betalingen vragen'} aandacht</b> (mislukt of domiciliëring stopgezet).</p>` : ''}
-        <div style="display:flex;gap:6px;border-bottom:1px solid var(--line,#EAE7E4);margin-bottom:8px"><button class="btn ${tab === 'h' ? 'p' : 'q'} sm" type="button" data-tab="h">Huur &amp; facturatie (${H.length})</button><button class="btn ${tab === 'm' ? 'p' : 'q'} sm" type="button" data-tab="m">Domiciliëringen (${M.length})</button><button class="btn ${tab === 'l' ? 'p' : 'q'} sm" type="button" data-tab="l">Betaalverzoeken (${L.length})</button></div>
+        ${aandacht ? `<p style="background:#FDECEA;color:#B3261E;border-radius:12px;padding:8px 12px;margin:0 0 12px"><b>⚠ ${aandacht} ${aandacht === 1 ? 'post vraagt' : 'posten vragen'} aandacht</b> (mislukt, betwist, terug te betalen of domiciliëring stopgezet).</p>` : ''}
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0 0 12px">
+          <button type="button" class="card" data-f="bbt" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:${filt === 'bbt' ? '2px solid #37B63F' : ''}"><span class="note">Te factureren in BBT</span><br><b style="font-size:22px;color:${nBbt ? '#B3261E' : 'inherit'}">${nBbt}</b></button>
+          <button type="button" class="card" data-f="open" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:${filt === 'open' ? '2px solid #37B63F' : ''}"><span class="note">Nog niet betaald</span><br><b style="font-size:22px">${nOpen}</b></button>
+          <button type="button" class="card" data-f="aandacht" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:${filt === 'aandacht' ? '2px solid #37B63F' : ''}"><span class="note">Aandacht nodig</span><br><b style="font-size:22px;color:${nAand ? '#B3261E' : 'inherit'}">${nAand}</b></button>
+          <button type="button" class="card" data-f="alle" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:${filt === 'alle' ? '2px solid #37B63F' : ''}"><span class="note">Alle posten</span><br><b style="font-size:22px">${H.length}</b></button></div>
+        <div style="display:flex;gap:6px;border-bottom:1px solid var(--line,#EAE7E4);margin-bottom:8px"><button class="btn ${tab === 'h' ? 'p' : 'q'} sm" type="button" data-tab="h">Posten &amp; facturatie</button><button class="btn ${tab === 'c' ? 'p' : 'q'} sm" type="button" data-tab="c">Contracten (${CT.length})</button><button class="btn ${tab === 't' ? 'p' : 'q'} sm" type="button" data-tab="t">Tickets${O.tickets_open ? ' <b style="color:#B3261E">(' + O.tickets_open + ' nieuw)</b>' : ''}</button><button class="btn ${tab === 'm' ? 'p' : 'q'} sm" type="button" data-tab="m">Domiciliëringen (${M.length})</button><button class="btn ${tab === 'l' ? 'p' : 'q'} sm" type="button" data-tab="l">Betaalverzoeken (${L.length})</button></div>
         <p id="twM" role="status" class="note" style="min-height:1.2em"></p>
-        <div style="overflow:auto">${tab === 'h' ? (rijH ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Periode</th><th style="text-align:left">Bedrag</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijH}</tbody></table>` : '<p class="note">Nog geen huurbetalingen. Ze verschijnen hier zodra een korte-termijn- of maandhuur goedgekeurd is.</p>') : tab === 'm' ? (rijM ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Type</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijM}</tbody></table>` : '<p class="note">Nog geen uitnodigingen.</p>')
+        <div style="overflow:auto">${tab === 't' ? '<div id="twTick"><p class="note">Laden…</p></div>' : tab === 'c' ? (rijC ? `<p class="note">Stel per contract in of er automatisch elke maand (of week) een post wordt aangemaakt. 7 dagen op voorhand komt hij in de lijst: met domiciliëring wordt hij zo geïnd, anders krijgt de klant een betaalverzoek. Daarna geef je het BBT-factuurnummer in.</p><table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Formule</th><th style="text-align:left">Automatische facturatie</th><th></th></tr></thead><tbody>${rijC}</tbody></table>` : '<p class="note">Geen lopende contracten.</p>') : tab === 'h' ? (rijH ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Periode</th><th style="text-align:left">Bedrag</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijH}</tbody></table>` : (filt !== 'alle' ? '<p class="note">Niets in deze lijst.</p>' : '<p class="note">Nog geen posten. Ze verschijnen hier zodra een huur goedgekeurd is, een contract automatisch gefactureerd wordt of er een boete geregistreerd wordt.</p>')) : tab === 'm' ? (rijM ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Type</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijM}</tbody></table>` : '<p class="note">Nog geen uitnodigingen.</p>')
           : (rijL ? `<table class="m2gVrd" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Klant</th><th style="text-align:left">Omschrijving</th><th style="text-align:left">Bedrag</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>${rijL}</tbody></table>` : '<p class="note">Nog geen betaalverzoeken.</p>')}</div>`;
     };
     teken();
+    if (tab === 't') tickBeheer(C);
     C.addEventListener('click', async e => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.x) return d.remove();
-      if (t.dataset.tab) { tab = t.dataset.tab; return teken(); }
+      if (t.dataset.tab) { tab = t.dataset.tab; teken(); if (tab === 't') tickBeheer(C); return; }
       if (t.dataset.kop) { try { await navigator.clipboard.writeText(t.dataset.kop); t.textContent = 'Gekopieerd ✓'; } catch { prompt('Kopieer de link:', t.dataset.kop); } return; }
       if (t.dataset.nieuw) return formDlg(t.dataset.nieuw);
       const her = async () => { O = await W().rpc('m2g_twikey_overzicht'); teken(); };
       if (t.dataset.aan) { const aan = t.dataset.aan === '1'; if (aan && !confirm('Automatische betaalverzoeken aanzetten? Alles wat nu op "Klaar om te versturen" staat, wordt binnen 15 minuten echt naar de klant gestuurd.')) return; try { await W().rpc('m2g_twikey_actief', { p_aan: aan }); await her(); } catch (err) { alert(err.message); } return; }
+      if (t.dataset.f) { window.M2G_TWK_F = t.dataset.f; tab = 'h'; return teken(); }
+      if (t.dataset.fact) return factDlg((O.contracten || []).find(c => c.path === t.dataset.fact), her);
+      if (t.dataset.hb && t.dataset.hb.startsWith('b_')) {
+        const a = t.dataset.hb.slice(2), id = +t.dataset.id, h = (O.huur || []).find(x => x.id === id) || {};
+        const vraag = { handhaven: 'Waarom blijft het bedrag verschuldigd? (de klant krijgt dit te zien)', bedrag: 'Waarom pas je het bedrag aan? (de klant krijgt dit te zien)', kwijtschelden: 'Waarom schelden we dit kwijt? (de klant krijgt dit te zien)', terugbetalen: 'Waarom betalen we terug? (de klant krijgt dit te zien)', terugbetaald: 'Hoe terugbetaald? (bv. overschrijving 20/12)' }[a];
+        const reden = prompt(vraag, a === 'terugbetaald' ? 'overschrijving' : ''); if (!reden) return;
+        let bedrag = null;
+        if (a === 'bedrag' || a === 'terugbetalen') { const w = prompt(a === 'bedrag' ? 'Nieuw bedrag incl. btw:' : 'Bedrag terug te betalen (max ' + eur(h.bedrag) + '):', a === 'terugbetalen' ? String(h.bedrag).replace('.', ',') : ''); if (!w) return; bedrag = Number(w.replace(/\./g, '').replace(',', '.')); }
+        try { await W().rpc('m2g_post_beslis', { p_id: id, p_actie: a, p_reden: reden, p_bedrag: bedrag }); await her(); } catch (err) { alert('Dat lukte niet: ' + err.message); }
+        return;
+      }
       if (t.dataset.hb) {
         const a = t.dataset.hb, id = +t.dataset.id; let w = null;
         if (a === 'bedrag') { w = prompt('Nieuw bedrag incl. btw (bv. 1250,00):'); if (!w) return; w = w.replace(/\./g, '').replace(',', '.'); }
@@ -5263,26 +5295,105 @@ render();
       } catch (err) { F.textContent = 'Dat lukte niet: ' + err.message; t.disabled = false; t.textContent = soort === 'm' ? 'Uitnodiging maken' : 'Betaalverzoek maken'; }
     });
   }
+  function factDlg(c, klaar) {
+    if (!c) return; const f = c.facturatie || {}, d = dlgEl('m2gTwkC', 520), C = d.firstElementChild;
+    const std = f.bedrag || Math.round((+c.prijs || 0) * 1.21 * 100) / 100;
+    C.innerHTML = `<h3 style="margin:0 0 4px">Automatische facturatie</h3><p class="note" style="margin:0 0 12px">${esc(c.klant)} · ${esc(c.wagen)} · ${esc(c.nummer || '')}</p>
+      <label style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><input type="checkbox" id="fcA" ${f.auto ? 'checked' : ''}> Elke periode automatisch een post aanmaken</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="fld" style="margin:0"><label for="fcR">Ritme</label><select id="fcR"><option value="maand">Elke maand</option><option value="week" ${f.ritme === 'week' ? 'selected' : ''}>Elke week</option></select></div>
+      ${fld('fcB', 'Bedrag per periode, incl. btw (€)', String(std).replace('.', ','))}${fld('fcV', 'Eerste periode start op', f.vanaf || c.start || '', 'date')}</div>
+      <p class="note" style="margin:10px 0">Voorstel: contractprijs ${eur(c.prijs)} excl. btw + 21% btw. Bij RentRight verandert de prijs op de contractverjaardag: pas het bedrag dan hier aan.</p>
+      <p id="fcM" role="alert" style="color:#c62828;min-height:1.2em;margin:0 0 6px"></p>
+      <div style="display:flex;gap:8px"><button class="btn p" type="button" id="fcOk">Bewaren</button><button class="btn q" type="button" data-x="1">Annuleren</button></div>`;
+    C.querySelector('[data-x]').onclick = () => d.remove();
+    C.querySelector('#fcOk').onclick = async () => {
+      try { await W().rpc('m2g_facturatie_zet', { p_aanvraag: c.path, p_auto: C.querySelector('#fcA').checked, p_ritme: C.querySelector('#fcR').value, p_bedrag: Number(C.querySelector('#fcB').value.replace(/\./g, '').replace(',', '.')) || 0, p_vanaf: C.querySelector('#fcV').value || null }); d.remove(); klaar && klaar(); }
+      catch (err) { C.querySelector('#fcM').textContent = err.message; }
+    };
+  }
+  const chat = (B, wij) => (B || []).map(b => { const mij = wij ? b.van === 'move2green' : b.van === 'klant'; return `<div style="display:flex;justify-content:${mij ? 'flex-end' : 'flex-start'};margin:6px 0"><div style="max-width:80%;background:${mij ? '#E6F5E8' : '#F6F4F1'};border-radius:14px;padding:8px 12px"><div style="white-space:pre-line">${esc(b.tekst)}</div><div class="note" style="font-size:11px;margin-top:2px">${b.van === 'klant' ? 'Klant' : 'Move2Green'} · ${dnl(b.op)} ${String(b.op).slice(11, 16)}</div></div></div>`; }).join('');
+  async function tickBeheer(C) {
+    const box = C.querySelector('#twTick'); if (!box) return;
+    let T = []; try { T = await W().rpc('m2g_tickets_beheer'); } catch (e) { box.innerHTML = '<p>Geen toegang.</p>'; return; }
+    if (!T.length) { box.innerHTML = '<p class="note">Nog geen tickets. Klanten maken ze aan in hun klantzone.</p>'; return; }
+    box.innerHTML = T.map(t => `<details class="card" style="margin:0 0 8px;padding:10px 12px" data-tid="${t.id}" ${t.nieuw ? 'open' : ''}><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${t.nieuw ? '<b style="color:#37B63F">● </b>' : ''}<b>${esc(t.nummer)}</b> · ${esc(t.onderwerp)}<br><span class="note">${esc(t.klant || '')} · ${esc(t.email || '')}${t.categorie ? ' · ' + esc(t.categorie) : ''}</span></span><span>${pil(TST, t.status)}<br><span class="note">${dnl(t.bijgewerkt)}</span></span></summary>
+      ${t.post ? `<p class="note" style="margin:8px 0">Over: ${esc(t.post.omschrijving || '')} · ${eur(t.post.bedrag)} · ${esc(t.post.status)}</p>` : ''}
+      <div style="margin:8px 0">${chat(t.berichten, true)}</div>
+      <textarea rows="3" style="width:100%" placeholder="Antwoord aan de klant" data-ta="${t.id}"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn p sm" type="button" data-tant="${t.id}">Antwoord sturen</button><button class="btn q sm" type="button" data-tant="${t.id}" data-sl="1">Antwoorden en afhandelen</button></div></details>`).join('');
+    box.querySelectorAll('details[data-tid]').forEach(x => x.addEventListener('toggle', () => { if (x.open) W().rpc('m2g_ticket_gelezen', { p_id: +x.dataset.tid }).catch(() => { }); }));
+    box.querySelectorAll('[data-tant]').forEach(b => b.onclick = async () => { const id = +b.dataset.tant, tx = box.querySelector(`[data-ta="${id}"]`).value.trim(); if (!tx && !b.dataset.sl) return;
+      try { await W().rpc('m2g_ticket_bericht', { p_id: id, p_tekst: tx, p_sluiten: !!b.dataset.sl }); tickBeheer(C); } catch (err) { alert(err.message); } });
+  }
   window.M2G_TWIKEY_DLG = hoofd;
 
-  /* ---- klantzone: eigen domiciliëring en open betaalverzoeken ---- */
-  async function vul() {
+  /* ---- klantzone: betalingen, facturen en tickets ---- */
+  const KST = { ...HST, kennisgeving: ['Kennisgeving', '#1D4E89', '#E6EEF8'], betwist: ['Betwist: we bekijken het', '#B26A00', '#FFF4E0'], mislukt: ['Betaling niet gelukt', '#B3261E', '#FDECEA'] };
+  const OPEN = ['kennisgeving', 'betaallink', 'domiciliering', 'betwist', 'mislukt', 'terugbetalen'];
+  function betwistDlg(p, klaar) {
+    const d = dlgEl('m2gBetw', 480), C = d.firstElementChild;
+    C.innerHTML = `<h3 style="margin:0 0 6px">Betwisten</h3><p class="note" style="margin:0 0 10px">${esc(p.omschrijving)} · ${eur(p.bedrag)}</p>
+      <div class="fld"><label for="bwR">Waarom ben je het er niet mee eens?</label><textarea id="bwR" rows="4" style="width:100%" maxlength="1500"></textarea></div>
+      <p class="note" style="margin:0 0 10px">Zolang we je betwisting bekijken, wordt er niets geïnd. Je krijgt ons antwoord met de reden.</p>
+      <p id="bwM" role="alert" style="color:#c62828;min-height:1.2em;margin:0 0 6px"></p>
+      <div style="display:flex;gap:8px"><button class="btn p" type="button" id="bwOk">Betwisting versturen</button><button class="btn q" type="button" data-x="1">Annuleren</button></div>`;
+    C.querySelector('[data-x]').onclick = () => d.remove();
+    C.querySelector('#bwOk').onclick = async () => { try { await W().rpc('m2g_post_betwist', { p_id: p.id, p_reden: C.querySelector('#bwR').value }); d.remove(); klaar(); } catch (err) { C.querySelector('#bwM').textContent = err.message; } };
+  }
+  function ticketDlg(klaar, post) {
+    const d = dlgEl('m2gTick', 520), C = d.firstElementChild;
+    C.innerHTML = `<h3 style="margin:0 0 10px">Nieuw ticket</h3>
+      <div class="fld"><label for="tkC">Over</label><select id="tkC"><option>Factuur of betaling</option><option>Boete of schade</option><option>Mijn wagen</option><option>Mijn contract</option><option>Iets anders</option></select></div>
+      <div class="fld"><label for="tkO">Onderwerp</label><input id="tkO" maxlength="140" value="${post ? esc('Vraag over ' + post.omschrijving) : ''}"></div>
+      <div class="fld"><label for="tkT">Je vraag</label><textarea id="tkT" rows="5" style="width:100%" maxlength="4000"></textarea></div>
+      <p id="tkM" role="alert" style="color:#c62828;min-height:1.2em;margin:0 0 6px"></p>
+      <div style="display:flex;gap:8px"><button class="btn p" type="button" id="tkOk">Ticket versturen</button><button class="btn q" type="button" data-x="1">Annuleren</button></div>`;
+    if (post) C.querySelector('#tkC').value = 'Factuur of betaling';
+    C.querySelector('[data-x]').onclick = () => d.remove();
+    C.querySelector('#tkOk').onclick = async () => { try { const r = await W().rpc('m2g_ticket_nieuw', { p_onderwerp: C.querySelector('#tkO').value, p_tekst: C.querySelector('#tkT').value, p_categorie: C.querySelector('#tkC').value, p_post: post ? post.id : null });
+      C.innerHTML = `<h3>Ticket ${esc(r.nummer)} aangemaakt ✓</h3><p>We antwoorden zo snel mogelijk. Je krijgt een bericht en vindt het gesprek in je klantzone onder Mijn tickets.</p><button class="btn p" type="button" data-x="1">OK</button>`; C.querySelector('[data-x]').onclick = () => { d.remove(); klaar(); }; }
+      catch (err) { C.querySelector('#tkM').textContent = err.message; } };
+  }
+  async function vul(forceer) {
     if (location.hash !== '#klantzone') return;
     const st = await W().ready; if (!st.user || (st.admin && !window.M2G_ALS_KLANT) || st.personeel) return;
-    const app = document.getElementById('m2gApp'); if (!app || app.querySelector('#m2gTwkK')) return;
-    const el = document.createElement('section'); el.id = 'm2gTwkK'; el.className = 'wrap'; el.style.cssText = 'padding-top:6px';
-    const ref = app.querySelector('#m2gHuur') || app.querySelector('#m2gDocs') || app.querySelector('.m-foot'); if (ref) app.insertBefore(el, ref); else app.appendChild(el);
-    let T = null; try { T = await W().rpc('m2g_mijn_twikey'); } catch { return; }
-    const M = (T && T.mandaten) || [], L = ((T && T.links) || []).filter(l => !/paid|expired/i.test(l.state));
-    const HU = (T && T.huur) || [];
-    if (!M.length && !L.length && !HU.length) return;
+    const app = document.getElementById('m2gApp'); if (!app) return;
+    let el = app.querySelector('#m2gTwkK'); if (el && !forceer) return;
+    if (!el) { el = document.createElement('section'); el.id = 'm2gTwkK'; el.className = 'wrap'; el.style.cssText = 'padding-top:6px';
+      const ref = app.querySelector('#m2gHuur') || app.querySelector('#m2gDocs') || app.querySelector('.m-foot'); if (ref) app.insertBefore(el, ref); else app.appendChild(el); }
+    let T = null, TK = []; try { [T, TK] = await Promise.all([W().rpc('m2g_mijn_twikey'), W().rpc('m2g_mijn_tickets').catch(() => [])]); } catch { return; }
+    const M = (T && T.mandaten) || [], L = ((T && T.links) || []).filter(l => !/paid|expired/i.test(l.state)), P = (T && T.posten) || [];
+    const PO = P.filter(p => OPEN.includes(p.status) && !(p.status === 'domiciliering' && p.factuur)), PF = P.filter(p => p.factuur || ['betaald', 'terugbetaald', 'kwijtgescholden'].includes(p.status));
     const m = M.find(x => x.status === 'actief') || M[0];
+    const rij = (links, rechts) => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-top:1px solid var(--line,#EAE7E4)">${links}<span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${rechts}</span></div>`;
+    const post = p => rij(`<span><b>${esc(p.omschrijving)}</b>${p.wagen ? ' · ' + esc(p.wagen) : ''}<br><span class="note">${eur(p.bedrag)} · ${dnl(p.van)}${p.tot ? ' – ' + dnl(p.tot) : ''}${p.status === 'kennisgeving' && p.kennis_tot ? ' · wordt aangerekend vanaf ' + dnl(p.kennis_tot) : ''}</span>
+        ${p.betwist ? `<br><span class="note">Jouw betwisting: ${esc(p.betwist)}</span>` : ''}${p.reden ? `<br><span class="note">Antwoord Move2Green: ${esc(p.reden)}</span>` : ''}${+p.terug ? `<br><span class="note">Terugbetaling: ${eur(p.terug)}</span>` : ''}</span>`,
+      `${p.status === 'betaallink' && p.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(p.url)}">Betalen ›</a>` : pil(KST, p.status)}
+       ${['kennisgeving', 'betaallink', 'domiciliering'].includes(p.status) && p.soort === 'boete' ? `<button class="btn q sm" type="button" data-betw="${p.id}">Betwisten</button>` : ''}
+       <button class="btn q sm" type="button" data-tvr="${p.id}">Vraag stellen</button>`);
     el.innerHTML = `<h2>Betalingen</h2><div class="card">
-      ${m ? `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:6px 0"><span><b>Domiciliëring</b>${m.type === 'b2b' ? ' (bedrijf)' : ''}<br><span class="note">${m.status === 'actief' ? 'Je facturen worden automatisch van je rekening gehaald.' : m.status === 'uitgenodigd' ? 'Teken het mandaat, dan betaal je je facturen automatisch.' : 'Je domiciliëring is stopgezet. Neem contact op als dit niet de bedoeling was.'}</span></span>
-        ${m.status === 'uitgenodigd' && m.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(m.url)}">Nu tekenen ›</a>` : pil(MST, m.status)}</div>` : ''}
-      ${HU.map(h => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-top:1px solid var(--line,#EAE7E4)"><span><b>${h.soort === 'start' ? 'Waarborg en huur' : 'Huur'} ${esc(h.wagen || '')}</b><br><span class="note">${eur(h.bedrag)} · ${dnl(h.van)}${h.tot ? ' – ' + dnl(h.tot) : ''}</span></span>${h.status === 'betaallink' && h.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(h.url)}">Betalen ›</a>` : pil(HST, h.status)}</div>`).join('')}
-      ${L.map(l => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-top:1px solid var(--line,#EAE7E4)"><span><b>${esc(l.titel)}</b><br><span class="note">${eur(l.bedrag)} · ${dnl(l.op)}</span></span>${l.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(l.url)}">Betalen ›</a>` : pil(LST, l.state)}</div>`).join('')}
-    </div>`;
+      ${m ? rij(`<span><b>Domiciliëring</b>${m.type === 'b2b' ? ' (bedrijf)' : ''}<br><span class="note">${m.status === 'actief' ? 'Je facturen worden automatisch van je rekening gehaald.' : m.status === 'uitgenodigd' ? 'Teken het mandaat, dan betaal je je facturen automatisch.' : 'Je domiciliëring is stopgezet. Neem contact op als dit niet de bedoeling was.'}</span></span>`,
+          m.status === 'uitgenodigd' && m.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(m.url)}">Nu tekenen ›</a>` : pil(MST, m.status)) : ''}
+      ${PO.map(post).join('')}
+      ${L.map(l => rij(`<span><b>${esc(l.titel)}</b><br><span class="note">${eur(l.bedrag)} · ${dnl(l.op)}</span></span>`, l.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(l.url)}">Betalen ›</a>` : pil(LST, l.state))).join('')}
+      ${!m && !PO.length && !L.length ? '<p class="note" style="margin:0">Je hebt niets openstaan.</p>' : ''}</div>
+      ${PF.length ? `<h2 style="margin-top:22px">Mijn facturen en betalingen</h2><div class="card" style="overflow:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Omschrijving</th><th style="text-align:left">Factuur</th><th style="text-align:left">Datum</th><th style="text-align:right">Bedrag</th><th style="text-align:left">Status</th></tr></thead><tbody>
+        ${PF.map(p => `<tr style="border-top:1px solid var(--line,#EAE7E4)"><td>${esc(p.omschrijving)}<br><span class="note">${dnl(p.van)}${p.tot ? ' – ' + dnl(p.tot) : ''}</span></td><td>${p.factuur ? esc(p.factuur) : '<span class="note">volgt</span>'}</td><td>${dnl(p.factuur_op || p.van)}</td><td style="text-align:right;white-space:nowrap">${eur(p.bedrag)}</td><td>${pil(KST, p.status)}</td></tr>`).join('')}</tbody></table>
+        <p class="note" style="margin:8px 0 0">De officiële factuur krijg je van ons per e-mail (of via Peppol). Hier zie je het nummer zodra ze gemaakt is.</p></div>` : ''}
+      <h2 style="margin-top:22px">Mijn tickets</h2><div class="card">
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span class="note">Een vraag over een factuur, boete, je wagen of je contract? Maak een ticket aan: je krijgt een nummer en we antwoorden hier.</span><button class="btn p sm" type="button" data-tnew="1">+ Nieuw ticket</button></div>
+        ${(TK || []).map(t => `<details data-tk="${t.id}" style="padding:10px 0;border-top:1px solid var(--line,#EAE7E4);margin-top:10px" ${t.nieuw ? 'open' : ''}><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${t.nieuw ? '<b style="color:#37B63F">● </b>' : ''}<b>${esc(t.nummer)}</b> · ${esc(t.onderwerp)}</span><span>${pil(TST, t.status)} <span class="note">${dnl(t.bijgewerkt)}</span></span></summary>
+          <div style="margin:8px 0">${chat(t.berichten, false)}</div>
+          <textarea rows="2" style="width:100%" placeholder="Schrijf een bericht" data-kta="${t.id}"></textarea><button class="btn q sm" type="button" style="margin-top:6px" data-kant="${t.id}">Versturen</button></details>`).join('')}</div>`;
+    const her = () => vul(true);
+    el.onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.betw) return betwistDlg(P.find(p => p.id === +b.dataset.betw), her);
+      if (b.dataset.tvr) return ticketDlg(her, P.find(p => p.id === +b.dataset.tvr));
+      if (b.dataset.tnew) return ticketDlg(her);
+      if (b.dataset.kant) { const id = +b.dataset.kant, tx = el.querySelector(`[data-kta="${id}"]`).value.trim(); if (!tx) return; try { await W().rpc('m2g_ticket_bericht', { p_id: id, p_tekst: tx }); her(); } catch (err) { alert(err.message); } }
+    };
+    el.querySelectorAll('details[data-tk]').forEach(x => { if (x.open) W().rpc('m2g_ticket_gelezen', { p_id: +x.dataset.tk }).catch(() => { }); x.addEventListener('toggle', () => { if (x.open) W().rpc('m2g_ticket_gelezen', { p_id: +x.dataset.tk }).catch(() => { }); }); });
   }
   const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true }); vul(); };
   addEventListener('hashchange', vul);
