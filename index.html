@@ -45,6 +45,9 @@ window.M2G_WEB = (() => {
       const { data } = await sb.auth.getSession();
       st.user = data && data.session ? data.session.user : null;
       if (st.user) { try { const ik = await rpc('m2g_ik'); st.admin = !!(ik && ik.beheerder); st.mw = (ik && ik.medewerker) || null; } catch (e) {} }
+      st.rol = st.admin ? 'beheerder' : (st.mw && st.mw.status === 'actief' ? st.mw.rol : null); window.M2G_ROL = st.rol; window.M2G_ROL_TABS = st.rol === 'administratie' ? ['rentright', 'melden', 'aanvragen', 'contracten', 'voorraad'] : st.rol === 'werkplaats' ? ['agenda', 'voorraad'] : null;
+      st.personeel = st.rol === 'administratie' || st.rol === 'werkplaats';
+      if (st.personeel) { try { st.persCars = await rpc('m2g_personeel_cars'); } catch (e) { st.persCars = []; } document.documentElement.classList.add('m2g-rol-' + st.rol); }
     } catch (e) {}
     try { st.pub = fix(await rpc('m2g_publiek2')); } catch (e) { st.pub = null; }
     return st;
@@ -90,7 +93,7 @@ window.M2G_WEB = (() => {
   /* ---------- database ---------- */
   const isDoc = p => String(p).replace(/^\/+|\/+$/g, '').split('/').length % 2 === 0;
   const PUBLIEK = new Set(['cars', 'modelfotos', 'dealsWeb']);
-  const pubCol = col => { const P = st.pub || {}; if (col === 'cars') return (P.cars || []).map(c => ({ path: 'cars/' + c.id, data: c })); if (col === 'modelfotos') return Object.entries(P.mf || {}).map(([k, f]) => ({ path: 'modelfotos/' + k, data: { foto: f } })); if (col === 'dealsWeb') return (P.dealsWeb || []).map(d => ({ path: 'dealsWeb/' + d.id, data: d })); return []; };
+  const pubCol = col => { const P = st.pub || {}; if (col === 'cars' && st.persCars) return st.persCars.map(c => ({ path: 'cars/' + c.id, data: c })); if (col === 'cars') return (P.cars || []).map(c => ({ path: 'cars/' + c.id, data: c })); if (col === 'modelfotos') return Object.entries(P.mf || {}).map(([k, f]) => ({ path: 'modelfotos/' + k, data: { foto: f } })); if (col === 'dealsWeb') return (P.dealsWeb || []).map(d => ({ path: 'dealsWeb/' + d.id, data: d })); return []; };
   const pubDoc = p => { const P = st.pub || {}; if (p === 'settings/main') return P.main ? { path: p, data: P.main } : null; if (p === 'settings/excel') return { path: p, data: { cells: {}, log: [] } }; const [c, id] = p.split('/'); if (PUBLIEK.has(c)) return pubCol(c).find(r => r.path === p) || null; return null; };
   const viaPubliek = p => !st.admin && (PUBLIEK.has(p.split('/')[0]) || p === 'settings/main' || p === 'settings/excel');
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
@@ -153,7 +156,7 @@ window.M2G_WEB = (() => {
 
   /* ---------- gebruiker en bestanden ---------- */
   const user = {
-    isOwner: async () => st.admin, canEdit: async () => st.admin, id: async () => st.user && st.user.id,
+    isOwner: async () => st.admin || !!st.personeel, canEdit: async () => st.admin || !!st.personeel, id: async () => st.user && st.user.id,
     me: async () => ({ name: (st.user && st.user.user_metadata && st.user.user_metadata.naam) || (st.user && st.user.email) || '', email: st.user && st.user.email }),
     can: async () => !!st.user
   };
@@ -2358,7 +2361,7 @@ function bHoe(){const H=S.hoe=S.hoe||{flow:'overzicht',node:null},F=HOE[H.flow]|
  ${H.flow==='rentright'?hoeSim():''}`}
 
 function vBeheer(){if(S.owner&&S.wbRaw&&!S.ctrl&&!S.ctrlBezig&&!S.ctrlGepland){S.ctrlGepland=true;setTimeout(()=>rekenControle(false),2500)}
- const tabs=[['taken','Vandaag'],['agenda','Agenda'],['melden','Meldingen'],['voorraad','Voorraad'],['fotos','Fotobibliotheek'],['aanvragen','Aanvragen'],['contracten','Lopende contracten'],['rentright','RentRight'],['sim','Advertentie simuleren'],['huurkorting','Huurkorting'],['moeder','Moeder-Excel'],['controle','Rekencontrole'],['mails','Klantcommunicatie'],['instellingen','Instellingen'],['hoe','Hoe werkt het']];
+ const tabs=[['taken','Vandaag'],['agenda','Agenda'],['melden','Meldingen'],['voorraad','Voorraad'],['fotos','Fotobibliotheek'],['aanvragen','Aanvragen'],['contracten','Lopende contracten'],['rentright','RentRight'],['sim','Advertentie simuleren'],['huurkorting','Huurkorting'],['moeder','Moeder-Excel'],['controle','Rekencontrole'],['mails','Klantcommunicatie'],['instellingen','Instellingen'],['hoe','Hoe werkt het']].filter(t=>!window.M2G_ROL_TABS||window.M2G_ROL_TABS.includes(t[0]));if(window.M2G_ROL_TABS&&!tabs.some(t=>t[0]===S.btab))S.btab=tabs[0][0];
  const open=allAanvragen().filter(a=>['aangevraagd','in_beoordeling','getekend'].includes(a.status)).length;
  let body='';
  if(S.btab==='inname')S.btab='taken';if(S.btab==='agenda')body=bAgenda();else if(S.btab==='fotos')body=bFotos();else if(S.btab==='taken')body=bTaken();else if(S.btab==='melden')body=bMelden();else if(S.btab==='rentright')body=bRRws();else if(S.btab==='sim')body=bSim();else if(S.btab==='moeder')body=bMoeder();else if(S.btab==='controle')body=bControle();else if(S.btab==='huurkorting')body=hksKaart()+bHuurkorting();else if(S.btab==='mails')body=bMails();else if(S.btab==='voorraad')body=bVoorraad();else if(S.btab==='aanvragen')body=bAanvragen();else if(S.btab==='contracten')body=bContracten();else if(S.btab==='hoe')body=bHoe();else body=bInst();
@@ -2369,7 +2372,7 @@ function bVoorraad(){
  const L=S.cars.slice().sort((a,b)=>(a.status||'').localeCompare(b.status||'')||label(a).localeCompare(label(b)));
  return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px"><button class="btn p" id="newCar">Nieuw dossier of wagen</button><a class="btn q" href="https://bbt-cloud.be/login/" target="_blank" rel="noopener noreferrer">Naar BBT ↗</a><button class="btn q" id="bbtImp">Importeren uit BBT (CSV)</button><button class="btn q" id="recalcAll" ${S.eng?'':'disabled'}>Alle prijzen herberekenen</button><a class="btn q" href="aflever.html">Aflever &amp; inname</a></div>
  ${vehKoppeling()}
- <p class="hint" style="margin:0 0 8px">Vink per wagen aan hoe hij op de website mag staan: alleen die formules worden getoond. Veeg een wagen naar links of rechts om hem te verwijderen.</p><div class="scroll"><table class="stack"><thead><tr><th>Wagen</th><th>Status</th><th>Formules</th><th class="num">Onze prijs</th><th class="num">Vanaf / mnd</th><th>Online</th><th></th></tr></thead><tbody>
+ <p class="hint" style="margin:0 0 8px">Vink per wagen aan hoe hij op de website mag staan: alleen die formules worden getoond. Veeg een wagen naar links of rechts om hem te verwijderen.</p><div class="scroll"><table class="stack m2gVrd"><thead><tr><th>Wagen</th><th>Status</th><th>Formules</th><th class="num">Onze prijs</th><th class="num">Vanaf / mnd</th><th>Online</th><th></th></tr></thead><tbody>
  ${L.map(c=>{const l=lowest(c),sw=S.swipe===c.id;return `<tr data-sw="${esc(c.id)}" class="m-swrow${sw?' m-swon':''}"><td><button class="m-carbtn" data-ed="${esc(c.id)}" title="Openen: gegevens, foto's en Excel">${fotosOf(c)[0]?`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(fotosOf(c)[0])}" alt="">`:'<span class="m-nofoto">Foto</span>'}<strong>${esc(label(c))}</strong></button><br><span class="muted" style="font-size:13px">${esc(c.plaat||'')} ${c.eersteInschrijving?'· '+dnl(c.eersteInschrijving):''}</span>${vehVan(c)?`<br><span class="m-tag ${vehVan(c).status==='verhuurd'?'':'ok'}" title="${esc(c.sync||'')}">Aflever &amp; inname: ${vehVan(c).status==='verhuurd'?'afgeleverd'+(vehVan(c).huurder?' aan '+esc(vehVan(c).huurder):''):'binnen'}</span>`:''}</td><td><span class="m-tag ${c.status==='voorraad'?'ok':c.status==='inkoop'?'warn':''}">${esc(CSTAT[c.status]||c.status)}</span>${c.status==='inkoop'?`<br><button class="btn sm p" data-buy="${esc(c.id)}">Aangekocht → voorraad</button>`:''}${(eigenProblemen(c)||[]).length?`<br><button class="m-tag ${zwaarFout(c)?'bad':'warn'}" style="border:0;cursor:pointer" data-ed="${esc(c.id)}" data-xlc="1" title="${esc(c.prijzen.controle)}">Excel-controle</button>`:''}${c.excel&&Object.keys(c.excel).length?`<br><span class="m-tag">Excel aangepast (${Object.keys(c.excel).length})</span>`:''}</td>
  <td><div class="m-vf">${ORDER.map(k=>`<label title="${esc(F[k].s)}"><input type="checkbox" data-vf="${esc(c.id)}|${k}" ${(c.formules||{})[k]?'checked':''}>${VF_N[k]}</label>`).join('')}</div></td><td class="num">${eur(+c.onzePrijs,0)}</td><td class="num">${l.maand?eur(l.maand,0):l.dag?eur(l.dag,0)+'/dag':'–'}</td>
  <td><label style="display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" data-pub="${esc(c.id)}" ${c.gepubliceerd?'checked':''} ${c.status==='inkoop'||!c.prijzen||zwaarFout(c)?'disabled':''} title="${zwaarFout(c)?'Eerst de Excel-controle oplossen':''}" style="width:20px;min-height:20px">${c.gepubliceerd?'online':'offline'}</label></td>
@@ -4264,25 +4267,31 @@ render();
   window.M2G_INNAMES_BADGE = async () => { const n = window.M2G_INNAMES_TEL ? await window.M2G_INNAMES_TEL() : 0; document.querySelectorAll('[data-xin]').forEach(x => x.textContent = n ? '(' + n + ')' : ''); };
   /* ---------- knoppen in Beheer ---------- */
   function beheerKnoppen() {
-    const st = W() && W().st; if (!st || !st.admin) return;
+    const st = W() && W().st; if (!st || !(st.admin || st.personeel)) return;
     const tabs = document.querySelector('#m2gApp .tabs.veel'); if (!tabs) return;
     const on = tabs.querySelector('[data-bt].on'); const t = on && on.dataset.bt;
     let rij = document.getElementById('m2gXrij');
-    const want = t === 'agenda' ? 'agenda' : t === 'voorraad' ? 'voorraad' : '';
+    const want = st.admin ? (t === 'agenda' ? 'agenda' : t === 'voorraad' ? 'voorraad' : 'alg') : st.rol;
     if (rij && rij.dataset.t === want && rij.previousElementSibling === tabs) return;
-    if (rij) rij.remove(); if (!want) return;
+    if (rij) rij.remove();
     rij = document.createElement('div'); rij.id = 'm2gXrij'; rij.dataset.t = want; rij.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px';
-    rij.innerHTML = want === 'agenda'
-      ? '<button type="button" class="btn p sm" data-xo="nieuw">+ Leveringsuitnodiging</button><button type="button" class="btn q sm" data-xo="lijst">Uitnodigingen</button><button type="button" class="btn q sm" data-xo="blok">Dagen blokkeren</button><button type="button" class="btn q sm" data-xo="outlook">Outlook-agenda koppelen</button>'
-      : '<button type="button" class="btn q sm" data-xv="1">Verzekeringsdocumenten opladen</button>';
-    rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn p sm" data-xi="1">Innames te controleren <span data-xin></span></button>');
-    rij.querySelector('[data-xi]').onclick = () => window.M2G_INNAMES_DLG && window.M2G_INNAMES_DLG();
-    rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button>');
-    rij.querySelector('[data-xp]').onclick = () => window.M2G_PRULLENBAK_DLG && window.M2G_PRULLENBAK_DLG();
-    window.M2G_INNAMES_BADGE && window.M2G_INNAMES_BADGE();
+    const inn = '<button type="button" class="btn p sm" data-xi="1">Innames te controleren <span data-xin></span></button>';
+    const kf = '<button type="button" class="btn q sm" data-xk="1">Klantfiche opzoeken</button>';
+    if (want === 'agenda') rij.innerHTML = inn + '<button type="button" class="btn p sm" data-xo="nieuw">+ Leveringsuitnodiging</button><button type="button" class="btn q sm" data-xo="lijst">Uitnodigingen</button><button type="button" class="btn q sm" data-xo="blok">Dagen blokkeren</button><button type="button" class="btn q sm" data-xo="outlook">Outlook-agenda koppelen</button>';
+    else if (want === 'voorraad') rij.innerHTML = inn + '<button type="button" class="btn q sm" data-xv="1">Verzekeringsdocumenten opladen</button>';
+    else if (want === 'werkplaats') rij.innerHTML = inn + kf + '<a class="btn q sm" href="aflever.html">Aflever &amp; inname</a>';
+    else if (want === 'administratie') rij.innerHTML = kf;
+    else rij.innerHTML = '';
+    if (st.admin) rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xpers="1">👥 Personeel</button><button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button>');
     rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
-    const v = rij.querySelector('[data-xv]'); if (v) v.onclick = verzBeheer;
+    const on2 = (sel, f) => { const b = rij.querySelector(sel); if (b) b.onclick = f; };
+    on2('[data-xv]', verzBeheer);
+    on2('[data-xi]', () => window.M2G_INNAMES_DLG && window.M2G_INNAMES_DLG());
+    on2('[data-xk]', () => window.M2G_KLANTFICHE && window.M2G_KLANTFICHE());
+    on2('[data-xp]', () => window.M2G_PRULLENBAK_DLG && window.M2G_PRULLENBAK_DLG());
+    on2('[data-xpers]', () => window.M2G_PERSONEEL_DLG && window.M2G_PERSONEEL_DLG());
     tabs.after(rij);
+    if (rij.querySelector('[data-xin]')) window.M2G_INNAMES_BADGE && window.M2G_INNAMES_BADGE();
   }
 
   async function start() {
@@ -4291,7 +4300,7 @@ render();
     try { await metTijd(W().ready, 4000, null); } catch (e) { }
     beheerKnoppen();
     if (!document.getElementById('m2gChatCss')) { const st = document.createElement('style'); st.id = 'm2gChatCss'; st.textContent = CHAT_CSS; document.head.appendChild(st); }
-    if (W().st.admin) inboxKnop(); else navKnop(); // beheerder: één knop (Berichten); klant: Vragen?
+    if (W().st.admin) inboxKnop(); else if (!W().st.personeel) navKnop(); // beheerder: één knop (Berichten); klant: Vragen?
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
@@ -4631,6 +4640,119 @@ render();
     teken();
   }
   window.M2G_PRULLENBAK_DLG = dlg;
+})();
+
+/* Personeel: rollen Administratie, Werkplaats en Extern; klantfiche; wagen klaarzetten; personeel uitnodigen (beheerder) */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const blob = id => W().SB + '/storage/v1/object/public/m2g-fotos/' + encodeURIComponent(id);
+  const ROL = { administratie: 'Administratie', werkplaats: 'Werkplaats', extern: 'Extern (filiaal): alleen aflever en inname' };
+  const ROLKORT = { administratie: 'Administratie', werkplaats: 'Werkplaats', extern: 'Extern' };
+  const STATUS = { voorraad: 'In voorraad', verhuurd: 'Verhuurd', onderhoud: 'Onderhoud', apart: 'Apart', gereserveerd: 'Gereserveerd', inkoop: 'Inkoop', verkocht: 'Verkocht' };
+
+  /* ---------- wat elke rol niet ziet ---------- */
+  const css = document.createElement('style');
+  css.textContent = `
+  html.m2g-rol-administratie [data-v=offertes],html.m2g-rol-administratie [data-v=nieuw],html.m2g-rol-administratie a[href="aflever.html"],html.m2g-rol-administratie #asKlant,
+  html.m2g-rol-werkplaats [data-v=offertes],html.m2g-rol-werkplaats [data-v=nieuw],html.m2g-rol-werkplaats [data-v=klanten],html.m2g-rol-werkplaats #asKlant,
+  html.m2g-rol-administratie #newCar,html.m2g-rol-administratie #bbtImp,html.m2g-rol-administratie #recalcAll,
+  html.m2g-rol-werkplaats #newCar,html.m2g-rol-werkplaats #bbtImp,html.m2g-rol-werkplaats #recalcAll{display:none!important}
+  html.m2g-rol-administratie [data-pub],html.m2g-rol-werkplaats [data-pub],html.m2g-rol-administratie [data-vf],html.m2g-rol-werkplaats [data-vf],html.m2g-rol-administratie [data-buy],html.m2g-rol-werkplaats [data-buy]{pointer-events:none;opacity:.5}
+  html.m2g-rol-administratie .m2gVrd th:nth-child(4),html.m2g-rol-administratie .m2gVrd td:nth-child(4),html.m2g-rol-werkplaats .m2gVrd th:nth-child(4),html.m2g-rol-werkplaats .m2gVrd td:nth-child(4),
+  html.m2g-rol-administratie [data-xlc],html.m2g-rol-werkplaats [data-xlc],html.m2g-rol-administratie [data-r=dealer],html.m2g-rol-werkplaats [data-r=dealer]{display:none!important}`;
+  document.head.appendChild(css);
+  const verboden = () => { const r = window.M2G_ROL; if (!r || r === 'beheerder') return []; return r === 'administratie' ? ['offertes', 'nieuw'] : ['offertes', 'nieuw', 'klanten']; };
+  const bewaak = () => { const h = location.hash.replace('#', '').split(/[/?]/)[0]; if (verboden().includes(h)) location.hash = 'beheer'; };
+  addEventListener('hashchange', bewaak);
+
+  /* ---------- personeel: klik op een wagen in Voorraad opent een eenvoudige fiche (geen prijzen of Excel) ---------- */
+  document.addEventListener('click', e => {
+    const r = window.M2G_ROL; if (r !== 'administratie' && r !== 'werkplaats') return;
+    const b = e.target.closest('[data-ed]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); wagenDlg(b.dataset.ed);
+  }, true);
+  const dlgEl = (id, breed) => { document.getElementById(id)?.remove(); const d = document.createElement('div'); d.id = id; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="card" style="max-width:${breed || 560}px;width:100%;max-height:92vh;overflow:auto"></div>`; document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d) d.remove(); }); return d; };
+  function wagenDlg(id) {
+    const c = ((W().st || {}).persCars || []).find(x => x.id === id); if (!c) return;
+    const wp = window.M2G_ROL === 'werkplaats';
+    const d = dlgEl('m2gWagenDlg'), card = d.querySelector('.card');
+    card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">${esc(c.merk)} ${esc(c.model)}</h3><p class="note" style="margin:4px 0 0">${esc(c.uitvoering || '')}${c.plaat ? ' · ' + esc(c.plaat) : ''}</p></div><button class="btn q sm" data-x>Sluiten</button></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin:14px 0"><span>Status</span><b>${esc(STATUS[c.status] || c.status || '')}</b><span>Online</span><b>${c.gepubliceerd ? 'ja' : 'nee'}</b><span>Kilometerstand</span><b>${c.km != null ? Number(c.km).toLocaleString('nl-BE') + ' km' : '–'}</b><span>Kleur</span><b>${esc(c.kleur || '–')}</b>${c.sync ? `<span>Laatste wijziging</span><span class="note">${esc(c.sync)}</span>` : ''}</div>
+      ${wp ? `<div class="fld"><label for="wkKm">Kilometerstand</label><input id="wkKm" type="number" inputmode="numeric" value="${esc(c.km ?? '')}"></div>
+      <p id="wkM" role="alert" style="color:#c62828;min-height:1.2em;margin:4px 0"></p>
+      <div style="display:grid;gap:8px"><button class="btn p" data-w="klaar">Klaargezet: beschikbaar voor verhuur</button><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn q" data-w="km">Alleen km opslaan</button><button class="btn q" data-w="onderhoud">Naar onderhoud</button><button class="btn q" data-w="apart">Apart zetten</button></div></div>
+      <p class="note" style="margin-top:10px">"Klaargezet" zet de wagen terug in voorraad en online, met de prijzen die Move2Green al berekende.</p>` : '<p class="note">Je kan de wagen hier alleen bekijken.</p>'}`;
+    card.querySelector('[data-x]').onclick = () => d.remove();
+    card.querySelectorAll('[data-w]').forEach(b => b.onclick = async () => {
+      const km = card.querySelector('#wkKm').value, M = card.querySelector('#wkM'); b.disabled = true; M.textContent = '';
+      try { const r = await W().rpc('m2g_wagen_status', { p_car: id, p_actie: b.dataset.w, p_km: km ? Number(km) : null });
+        window.toast && window.toast(b.dataset.w === 'klaar' ? (r.gepubliceerd ? 'Klaargezet: de wagen staat terug online.' : 'Klaargezet. Hij komt online zodra Move2Green de prijzen berekende.') : 'Opgeslagen.');
+        try { W().st.persCars = await W().rpc('m2g_personeel_cars'); } catch (e) { } d.remove(); }
+      catch (err) { b.disabled = false; M.textContent = 'Dat lukte niet: ' + err.message; }
+    });
+  }
+
+  /* ---------- klantfiche: geen bedragen, wel het aantal boetes per contractjaar en de bijlagen ---------- */
+  const INC = { boete: 'Boete', ongeval: 'Schade of ongeval', betaling: 'Betalingsprobleem' };
+  async function klantfiche() {
+    const d = dlgEl('m2gKfDlg', 720), card = d.querySelector('.card');
+    card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">Klantfiche opzoeken</h3><button class="btn q sm" data-x>Sluiten</button></div>
+      <div class="fld" style="margin-top:12px"><input id="kfZ" placeholder="Naam, bedrijf, nummerplaat, wagen of contractnummer" autocomplete="off"></div><div id="kfL"><p class="note">Typ minstens 2 tekens.</p></div>`;
+    card.querySelector('[data-x]').onclick = () => d.remove();
+    let tm = null; const z = card.querySelector('#kfZ'); z.focus();
+    z.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => {
+      const L = card.querySelector('#kfL'); if (z.value.trim().length < 2) { L.innerHTML = '<p class="note">Typ minstens 2 tekens.</p>'; return; }
+      let R = []; try { R = await W().rpc('m2g_klantfiche', { p_zoek: z.value }) || []; } catch (e) { L.innerHTML = '<p class="note">Geen toegang.</p>'; return; }
+      L.innerHTML = R.length ? R.map(f => {
+        const jaren = {}; (f.incidenten || []).forEach(i => { (jaren[i.jaar || 0] = jaren[i.jaar || 0] || []).push(i); });
+        return `<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(f.bedrijf || f.naam || '')}</b>${f.bedrijf && f.naam ? ' · ' + esc(f.naam) : ''}${f.bestuurder ? '<br><span class="note">Bestuurder: ' + esc(f.bestuurder) + '</span>' : ''}<br><span class="note">${[f.tel, f.email].filter(Boolean).map(esc).join(' · ')}</span></div>
+          <div style="text-align:right"><b>${esc(f.wagen || '')}</b>${f.plaat ? ' · ' + esc(f.plaat) : ''}<br><span class="note">${esc(f.formule || '')} · ${esc(f.status || '')}${f.nummer ? ' · ' + esc(f.nummer) : ''}${f.start ? ' · sinds ' + dnl(f.start) : ''}</span></div></div>
+          ${Object.keys(jaren).length ? Object.keys(jaren).sort((a, b) => b - a).map(j => { const L2 = jaren[j], nb = L2.filter(i => i.soort === 'boete').length;
+            return `<div style="margin-top:10px"><b>${+j ? 'Contractjaar ' + j : 'Meldingen'}</b>${f.formule === 'rentright' ? ` · <span style="color:${nb >= 5 ? '#A11' : nb >= 3 ? '#9A6B00' : '#1F7A27'};font-weight:600">${nb} van 5 boetes</span>` : ''}
+              ${L2.map(i => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line,#EAE7E4);flex-wrap:wrap"><span>${dnl(i.datum)} · ${esc(INC[i.soort] || i.soort)}${i.omschrijving ? ' · ' + esc(i.omschrijving) : ''}</span><span>${(i.bijlage || []).map((b, k) => `<a href="${esc(blob(b))}" target="_blank" rel="noopener">Bijlage ${k + 1}</a>`).join(' · ') || '<span class="note">geen bijlage</span>'}</span></div>`).join('')}</div>`; }).join('') : '<p class="note" style="margin:10px 0 0">Geen boetes of meldingen.</p>'}</div>`;
+      }).join('') : '<p class="note">Niets gevonden.</p>';
+    }, 300); };
+  }
+  window.M2G_KLANTFICHE = klantfiche;
+
+  /* ---------- beheerder: personeel en uitnodigingen ---------- */
+  async function personeelDlg() {
+    const d = dlgEl('m2gPersDlg', 820), card = d.querySelector('.card');
+    const teken = async (nieuweLink) => {
+      let T = [], U = []; try { [T, U] = await Promise.all([W().rpc('m2g_team_beheer'), W().rpc('m2g_team_uitnodigingen')]); } catch (e) { card.innerHTML = '<p>Alleen de beheerder beheert het personeel.</p>'; return; }
+      const basis = location.origin + location.pathname.replace(/[^/]*$/, '');
+      const link = c => basis + 'aflever.html#team=' + c;
+      card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">Personeel</h3><button class="btn q sm" data-x>Sluiten</button></div>
+        <div class="card" style="margin-top:12px;background:#FBFAF8"><b>Iemand uitnodigen</b>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">
+            <div class="fld" style="margin:0"><label for="puR">Rol</label><select id="puR"><option value="extern">Extern (filiaal): alleen aflever en inname</option><option value="werkplaats">Werkplaats</option><option value="administratie">Administratie</option></select></div>
+            <div class="fld" style="margin:0"><label for="puF">Filiaal of bedrijf (optioneel)</label><input id="puF" placeholder="bv. Filiaal Gent"></div>
+            <div class="fld" style="margin:0"><label for="puT">Toegang tot (optioneel)</label><input id="puT" type="date"></div>
+            <div class="fld" style="margin:0"><label for="puN">Notitie voor jezelf</label><input id="puN" placeholder="bv. Jan, levering vrijdag"></div></div>
+          <button class="btn p" data-maak style="margin-top:10px">Uitnodigingslink maken</button>
+          ${nieuweLink ? `<div style="margin-top:10px;background:#F1FAF1;border-radius:12px;padding:10px"><b>Link klaar.</b> Stuur hem door. Hij werkt één keer en 14 dagen lang.<br><input readonly value="${esc(nieuweLink)}" style="width:100%;margin:6px 0" onclick="this.select()"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn q sm" data-kopie="${esc(nieuweLink)}">Kopiëren</button><a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Je bent uitgenodigd door Move2Green voor de aflever- en innamedocumenten. Maak je account aan via deze link: ' + nieuweLink)}">Doorsturen via WhatsApp</a></div></div>` : ''}
+          <p class="note" style="margin:8px 0 0">De persoon maakt zelf een account met e-mail en wachtwoord (geen mail nodig) en krijgt meteen de rol die je koos. Extern ziet alleen het aflever- en innamedocument.</p></div>
+        <h4 style="margin:16px 0 6px">Medewerkers</h4>
+        ${T.length ? T.map(m => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#EAE7E4);flex-wrap:wrap">
+          <span><b>${esc(m.naam)}</b> <span class="note">${esc(m.email)}${m.filiaal ? ' · ' + esc(m.filiaal) : ''}${m.tot ? ' · toegang tot ' + dnl(m.tot) : ''}</span>${m.status !== 'actief' ? ` <span class="note" style="color:#A11">(${esc(m.status)})</span>` : ''}</span>
+          <span style="display:flex;gap:6px;align-items:center"><select data-rol="${esc(m.id)}">${Object.keys(ROLKORT).map(r => `<option value="${r}"${m.rol === r ? ' selected' : ''}>${ROLKORT[r]}</option>`).join('')}</select>
+          ${m.status === 'actief' ? `<button class="btn q sm" data-keur="${esc(m.id)}|geweigerd">Toegang intrekken</button>` : `<button class="btn p sm" data-keur="${esc(m.id)}|actief">Toegang geven</button>`}</span></div>`).join('') : '<p class="note">Nog geen medewerkers.</p>'}
+        ${U.length ? `<h4 style="margin:16px 0 6px">Uitnodigingen</h4>${U.map(u => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#EAE7E4);flex-wrap:wrap"><span>${esc(ROLKORT[u.rol])}${u.filiaal ? ' · ' + esc(u.filiaal) : ''}${u.notitie ? ' · ' + esc(u.notitie) : ''}<br><span class="note">${u.gebruikt ? 'Gebruikt door ' + esc(u.door || '') : u.ingetrokken ? 'Ingetrokken' : new Date(u.geldig_tot) < new Date() ? 'Verlopen' : 'Nog niet gebruikt · geldig tot ' + dnl(u.geldig_tot)}</span></span>
+          ${!u.gebruikt && !u.ingetrokken && new Date(u.geldig_tot) > new Date() ? `<span style="display:flex;gap:6px"><button class="btn q sm" data-kopie="${esc(link(u.code))}">Link kopiëren</button><button class="btn q sm" data-trek="${esc(u.code)}">Intrekken</button></span>` : ''}</div>`).join('')}` : ''}`;
+      card.querySelector('[data-x]').onclick = () => d.remove();
+      card.querySelector('[data-maak]').onclick = async () => { try { const c = await W().rpc('m2g_team_uitnodig', { p_rol: card.querySelector('#puR').value, p_filiaal: card.querySelector('#puF').value, p_notitie: card.querySelector('#puN').value, p_toegang_tot: card.querySelector('#puT').value || null }); teken(link(c)); } catch (e) { alert('Dat lukte niet: ' + e.message); } };
+      card.querySelectorAll('[data-kopie]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.kopie); window.toast && window.toast('Link gekopieerd.'); } catch (e) { prompt('Kopieer de link:', b.dataset.kopie); } });
+      card.querySelectorAll('[data-trek]').forEach(b => b.onclick = async () => { if (!confirm('Deze uitnodiging intrekken?')) return; await W().rpc('m2g_team_uitnodiging_intrekken', { p_code: b.dataset.trek }).catch(() => { }); teken(); });
+      card.querySelectorAll('[data-rol]').forEach(s => s.onchange = async () => { try { await W().rpc('m2g_team_rol', { p_id: s.dataset.rol, p_rol: s.value }); window.toast && window.toast('Rol aangepast.'); } catch (e) { alert('Dat lukte niet: ' + e.message); } });
+      card.querySelectorAll('[data-keur]').forEach(b => b.onclick = async () => { const [id, st] = b.dataset.keur.split('|'); if (st === 'geweigerd' && !confirm('Toegang intrekken?')) return; try { await W().rpc('m2g_team_keur', { p_id: id, p_status: st }); } catch (e) { alert('Dat lukte niet: ' + e.message); } teken(); });
+    };
+    card.innerHTML = '<p class="note">Laden…</p>'; teken();
+  }
+  window.M2G_PERSONEEL_DLG = personeelDlg;
+  if (document.readyState !== 'loading') bewaak(); else addEventListener('DOMContentLoaded', bewaak);
 })();
 
 </script>
