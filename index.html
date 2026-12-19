@@ -5749,6 +5749,8 @@ render();
         <div class="fld" style="margin:0"><label for="bzD">Datum overtreding</label><input id="bzD" type="date" value="${nu.getFullYear()}-${pad(nu.getMonth() + 1)}-${pad(nu.getDate())}"></div>
         <div class="fld" style="margin:0"><label for="bzU">Uur</label><input id="bzU" type="time" value="12:00"></div></div>
       <button class="btn p" type="button" id="bzGo" style="margin-top:10px;width:100%">Zoek wie met de wagen reed</button>
+      <div style="margin:14px 0 0;padding:12px;border:1.5px dashed #C9C4BF;border-radius:12px;text-align:center"><b>📄 Of scan boetes in</b><p class="note" style="margin:4px 0 8px">Eén of meer PDF's of foto's, ook meerdere boetes na elkaar in één scan. Elke boete wordt uitgelezen, gekoppeld aan de huurder van dat moment en gecontroleerd op dubbels (overtredingsnummer).</p>
+        <label class="btn q" style="cursor:pointer">Bestanden kiezen<input type="file" id="bzScan" accept="application/pdf,image/*" multiple hidden></label></div>
       <div id="bzR" style="margin-top:12px"></div></div>`;
     document.body.appendChild(d);
     const C = d.firstElementChild, R = C.querySelector('#bzR');
@@ -5804,15 +5806,127 @@ render();
         if (!(bedrag > 0)) { alert('Geef het bedrag van de boete.'); return; }
         reg.disabled = true;
         try {
-          await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: moment.toISOString(), p_bedrag: bedrag, p_omschrijving: R.querySelector('#bzO').value, p_admin: R.querySelector('#bzA').checked, p_bestuurder: R.querySelector('#bzB').value, p_bron: 'nummerplaat' });
+          await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: moment.toISOString(), p_bedrag: bedrag, p_omschrijving: R.querySelector('#bzO').value, p_admin: R.querySelector('#bzA').checked, p_bestuurder: R.querySelector('#bzB').value, p_bron: 'nummerplaat', p_plaat: plaat });
           R.innerHTML = `<p style="color:#1E7B2E"><b>Boete geregistreerd ✓</b> De klant krijgt de kennisgeving. Je volgt ze op in 💶 Betalingen.</p>`;
-        } catch (e) { reg.disabled = false; alert('Registreren lukte niet: ' + (e.message || e)); }
+        } catch (e) { reg.disabled = false; alert('Registreren lukte niet: ' + String(e.message || e).replace(/^.*?DUBBEL:\s*/, '⚠️ Dubbel: ')); }
       };
     };
     C.querySelector('#bzGo').onclick = zoek;
+    C.querySelector('#bzScan').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) window.M2G_BOETE_SCAN(f, R); };
     C.querySelector('#bzP').focus();
   }
   window.M2G_BOETE_ZOEK = dlg;
+})();
+
+/* Boetes inscannen: AI leest elke boete, koppelt aan de huurder op dat moment, controleert dubbels. */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const W = () => window.M2G_WEB;
+  const dd = v => v ? String(v).slice(0, 10).split('-').reverse().join('/') : '';
+  const pvN = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(PVNR|PV|NR|REF)/, '');
+  const PROMPT = `Dit zijn ingescande Belgische (of buitenlandse) verkeersboetes, parkeerretributies, LEZ-boetes, onmiddellijke inningen, aanmaningen of brieven van FMS / de verhuurder. Eén bestand kan meerdere boetes na elkaar bevatten. Lees ELKE afzonderlijke boete uit (een boete die over meerdere pagina's loopt is één boete).
+Geef JSON: {"boetes":[{"pagina":nummer,"soort":"boete"|"retributie"|"lez"|"aanmaning"|"andere","pv":"het overtredingsnummer / PV-nummer / referentie / dossiernummer, exact zoals gedrukt","instantie":"bv. Politiezone Gent, Parkeerbedrijf Antwerpen, FOD Justitie","plaat":"nummerplaat","datum":"JJJJ-MM-DD van de overtreding","uur":"UU:MM van de overtreding","plaats":"plaats van de overtreding","overtreding":"korte omschrijving, bv. 62 km/u in zone 50","bedrag":getal in euro,"vervaldatum":"JJJJ-MM-DD of null","mededeling":"gestructureerde mededeling of null","zeker":true|false}]}
+Gebruik null als iets niet leesbaar is. Verzin niets.`;
+  const verklein = async f => { if (!/^image\//.test(f.type)) return f; try { const bm = await createImageBitmap(f); const m = 2200, k = Math.min(1, m / Math.max(bm.width, bm.height)); const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(x => r(x || f), 'image/jpeg', 0.88)); } catch (e) { return f; } };
+  const b64 = b => new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.onerror = j; fr.readAsDataURL(b); });
+
+  async function lees(file) {
+    const k = await verklein(file);
+    const { data, error } = await W().sb.functions.invoke('m2g-ai', { body: { prompt: PROMPT, tier: 'default', max_tokens: 12000, images: [{ type: file.type === 'application/pdf' ? 'application/pdf' : 'image/jpeg', data: await b64(k) }] } });
+    if (error) { let m = error.message; try { const j = await error.context.json(); m = j.fout || m; } catch (e) {} throw new Error(m); }
+    return (data && data.json && data.json.boetes) || [];
+  }
+  async function bewaar(file) {
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const naam = 'boetes/' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '/' + Date.now().toString(36) + '-' + (file.name || 'scan').replace(/[^A-Za-z0-9._-]/g, '_').slice(-60);
+    const { error } = await W().sb.storage.from('m2g-intern').upload(naam, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+    return error ? null : naam;
+  }
+
+  async function scan(files, R) {
+    R.innerHTML = `<p class="note" id="scSt">Bezig met lezen van ${files.length} bestand(en)… Dit kan per bestand tot een minuut duren.</p><div id="scL"></div>`;
+    const L = [];
+    for (const [n, f] of files.entries()) {
+      R.querySelector('#scSt').textContent = `Bestand ${n + 1} van ${files.length} lezen: ${f.name}…`;
+      try {
+        const [lijst, pad] = await Promise.all([lees(f), bewaar(f)]);
+        if (!lijst.length) L.push({ fout: 'Geen boete gevonden in ' + f.name });
+        lijst.forEach(b => L.push({ ...b, bestand: f.name, pad }));
+      } catch (e) { L.push({ fout: f.name + ': ' + (e.message || e) }); }
+    }
+    R.querySelector('#scSt').textContent = 'Controleren op dubbels en zoeken wie met de wagen reed…';
+    const ok = L.filter(b => !b.fout);
+    let dub = []; try { dub = await W().rpc('m2g_boete_dubbel', { p_items: ok.map(b => ({ pv: b.pv, plaat: b.plaat, datum: b.datum, uur: b.uur, bedrag: b.bedrag })) }); } catch (e) {}
+    const gezien = {};
+    for (const [i, b] of ok.entries()) {
+      b.dubbel = dub && dub[i];
+      const k = pvN(b.pv); if (k) { if (gezien[k]) b.inScan = gezien[k]; else gezien[k] = b; }
+      if (b.plaat && b.datum) {
+        try {
+          const r = await W().rpc('m2g_wie_had', { p_plaat: b.plaat, p_moment: new Date(b.datum + 'T' + (b.uur || '12:00') + ':00').toISOString() });
+          const T = r.treffers || [], doc = T.find(t => t.bron === 'document');
+          const kand = [...T.filter(t => t.bron === 'vervangwagen'), ...T.filter(t => t.bron === 'contract')];
+          if (doc && doc.aanvraag && !kand.some(x => x.aanvraag === doc.aanvraag)) kand.unshift({ aanvraag: doc.aanvraag, klant: doc.werkgever || doc.bestuurder, nummer: '' });
+          b.doc = doc; b.binnen = T.find(t => t.bron === 'binnen'); b.bbt = T.filter(t => t.bron === 'bbt'); b.kand = kand;
+          b.voorstel = doc ? (kand.find(x => x.aanvraag === doc.aanvraag) || (kand.length === 1 ? kand[0] : null)) : (kand.length === 1 && !b.binnen ? kand[0] : null);
+          b.bestuurder = (doc && doc.bestuurder) || (b.voorstel && (b.voorstel.bestuurders || [])[0]) || '';
+        } catch (e) { b.kand = []; }
+      } else b.kand = [];
+      b.klaar = !b.dubbel && !b.inScan && b.voorstel && b.bedrag > 0 && b.uur && b.soort !== 'aanmaning';
+    }
+    teken(R, L);
+  }
+
+  function teken(R, L) {
+    const ok = L.filter(b => !b.fout), klaar = ok.filter(b => b.klaar && !b.gedaan);
+    const st = b => b.gedaan ? ['✓ Geregistreerd', '#1E7B2E', '#E6F5E8'] : b.dubbel ? ['⚠️ Al geregistreerd', '#B42318', '#FDECEA'] : b.inScan ? ['⚠️ Dubbel in deze scan', '#B42318', '#FDECEA'] : b.soort === 'aanmaning' ? ['Aanmaning: controleer', '#B26A00', '#FFF4E0'] : b.klaar ? ['✅ Klaar om te registreren', '#1E7B2E', '#E6F5E8'] : ['❓ Nakijken', '#B26A00', '#FFF4E0'];
+    R.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b>${ok.length} boete(s) gevonden</b>
+        ${klaar.length ? `<button class="btn p sm" type="button" id="scAlle">${klaar.length} boete(s) in orde registreren</button>` : ''}</div>
+      ${L.filter(b => b.fout).map(b => `<p style="color:#B42318;font-size:13px;margin:0 0 6px">${esc(b.fout)}</p>`).join('')}
+      ${ok.map((b, i) => { const s = st(b); return `<div class="card" style="margin:0 0 8px;padding:10px 12px;border-left:4px solid ${s[1]}">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(b.plaat || '?')} · ${dd(b.datum) || '?'} ${esc(b.uur || '')}</b><span style="padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:${s[1]};background:${s[2]}">${s[0]}</span></div>
+        <div class="note" style="margin:3px 0">${['PV ' + (b.pv || '—'), b.instantie, b.overtreding, b.plaats].filter(Boolean).map(esc).join(' · ')} · <b>${b.bedrag != null ? '€ ' + Number(b.bedrag).toFixed(2).replace('.', ',') : '€ ?'}</b> <span style="opacity:.7">(${esc(b.bestand)}${b.pagina ? ', p. ' + b.pagina : ''})</span></div>
+        ${b.dubbel ? `<p style="color:#B42318;font-size:13px;margin:4px 0">${b.dubbel.reden === 'pv' ? 'Dit overtredingsnummer' : 'Een boete voor deze wagen op hetzelfde moment en bedrag'} is al geregistreerd bij contract ${esc(b.dubbel.nummer || '?')} op ${dd(String(b.dubbel.gemeld || '').slice(0, 10))}${b.dubbel.status ? ' (status: ' + esc(b.dubbel.status) + ')' : ''}. Niet opnieuw registreren.</p>` : ''}
+        ${b.inScan ? `<p style="color:#B42318;font-size:13px;margin:4px 0">Zelfde overtredingsnummer staat al eerder in deze scan (${esc(b.inScan.bestand)}${b.inScan.pagina ? ', p. ' + b.inScan.pagina : ''}).</p>` : ''}
+        ${b.soort === 'aanmaning' && !b.dubbel ? '<p style="color:#B26A00;font-size:13px;margin:4px 0">Dit lijkt een aanmaning. Kijk na of de oorspronkelijke boete al geregistreerd is.</p>' : ''}
+        ${b.doc ? `<p style="font-size:13px;margin:4px 0">🚗 Bij <b>${esc(b.doc.bestuurder || b.doc.werkgever || '?')}</b> sinds ${dd(String(b.doc.van).slice(0, 10))}${b.doc.zeker ? ' · 🕒 exact uur' : ' · uur niet exact geregistreerd'}</p>` : ''}
+        ${b.binnen ? '<p style="color:#B26A00;font-size:13px;margin:4px 0">🏠 Volgens de documenten stond de wagen op dat moment bij Move2Green.</p>' : ''}
+        ${(b.bbt || []).map(x => `<p style="color:#B42318;font-size:13px;margin:4px 0">${esc(x.nummer)} · ${esc(x.klant)} staat nog enkel in BBT: eerst overzetten.</p>`).join('')}
+        ${!b.gedaan && !b.dubbel ? `<details ${b.klaar ? '' : 'open'} style="margin-top:6px"><summary class="note" style="cursor:pointer">Gegevens nakijken of aanpassen</summary>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-top:6px">
+            <input data-i="${i}" data-k="plaat" value="${esc(b.plaat || '')}" placeholder="Nummerplaat"><input data-i="${i}" data-k="datum" type="date" value="${esc(b.datum || '')}"><input data-i="${i}" data-k="uur" type="time" value="${esc(b.uur || '')}">
+            <input data-i="${i}" data-k="bedrag" inputmode="decimal" value="${b.bedrag ?? ''}" placeholder="Bedrag"><input data-i="${i}" data-k="pv" value="${esc(b.pv || '')}" placeholder="PV-nummer"></div>
+          <select data-i="${i}" data-k="contract" style="margin-top:6px;width:100%"><option value="">— contract kiezen —</option>${(b.kand || []).map(k => `<option value="${esc(k.aanvraag)}" ${b.voorstel === k || b.gekozen === k.aanvraag ? 'selected' : ''}>${k.bron === 'vervangwagen' ? '🔁 ' : ''}${esc(k.nummer || '')} · ${esc(k.klant || '')}</option>`).join('')}</select>
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn q sm" type="button" data-opnieuw="${i}">Opnieuw zoeken</button><button class="btn p sm" type="button" data-reg="${i}">Registreren</button></div></details>` : ''}
+        ${b.fout2 ? `<p style="color:#B42318;font-size:13px;margin:4px 0">${esc(b.fout2)}</p>` : ''}</div>`; }).join('')}`;
+    R.querySelectorAll('[data-k]').forEach(el => el.onchange = () => { const b = ok[+el.dataset.i], k = el.dataset.k; if (k === 'contract') b.gekozen = el.value; else b[k] = k === 'bedrag' ? (v => parseFloat(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v))(el.value.trim()) : el.value; });
+    const reg = async b => {
+      const pth = b.gekozen || (b.voorstel && b.voorstel.aanvraag);
+      if (!pth) { b.fout2 = 'Kies eerst het contract.'; return; }
+      if (!(b.bedrag > 0) || !b.datum || !b.uur) { b.fout2 = 'Datum, uur en bedrag zijn nodig.'; return; }
+      try {
+        await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: new Date(b.datum + 'T' + b.uur + ':00').toISOString(), p_bedrag: b.bedrag, p_omschrijving: [b.overtreding, b.plaats, b.instantie].filter(Boolean).join(', '), p_admin: true, p_bestuurder: b.bestuurder || '', p_bron: 'scan', p_pv: b.pv || null, p_instantie: b.instantie || null, p_bestand: b.pad || null, p_plaat: b.plaat || null });
+        b.gedaan = true; b.fout2 = '';
+      } catch (e) { b.fout2 = String(e.message || e).replace(/^.*?(DUBBEL:)/, '⚠️ Dubbel:'); }
+    };
+    R.querySelectorAll('[data-reg]').forEach(x => x.onclick = async () => { x.disabled = true; await reg(ok[+x.dataset.reg]); teken(R, L); });
+    R.querySelectorAll('[data-opnieuw]').forEach(x => x.onclick = async () => { const b = ok[+x.dataset.opnieuw]; x.disabled = true; await scanHer(b); teken(R, L); });
+    const alle = R.querySelector('#scAlle');
+    if (alle) alle.onclick = async () => { if (!confirm(klaar.length + ' boete(s) registreren? Elke klant krijgt een kennisgeving en 24 uur om te reageren.')) return; alle.disabled = true; for (const b of klaar) await reg(b); teken(R, L); };
+  }
+  async function scanHer(b) {
+    try {
+      const [d] = await W().rpc('m2g_boete_dubbel', { p_items: [{ pv: b.pv, plaat: b.plaat, datum: b.datum, uur: b.uur, bedrag: b.bedrag }] }); b.dubbel = d;
+      const r = await W().rpc('m2g_wie_had', { p_plaat: b.plaat, p_moment: new Date(b.datum + 'T' + (b.uur || '12:00') + ':00').toISOString() });
+      const T = r.treffers || [], doc = T.find(t => t.bron === 'document');
+      const kand = [...T.filter(t => t.bron === 'vervangwagen'), ...T.filter(t => t.bron === 'contract')];
+      if (doc && doc.aanvraag && !kand.some(x => x.aanvraag === doc.aanvraag)) kand.unshift({ aanvraag: doc.aanvraag, klant: doc.werkgever || doc.bestuurder, nummer: '' });
+      Object.assign(b, { doc, binnen: T.find(t => t.bron === 'binnen'), bbt: T.filter(t => t.bron === 'bbt'), kand, gekozen: '' });
+      b.voorstel = doc ? (kand.find(x => x.aanvraag === doc.aanvraag) || (kand.length === 1 ? kand[0] : null)) : (kand.length === 1 && !b.binnen ? kand[0] : null);
+      b.klaar = !b.dubbel && !b.inScan && b.voorstel && b.bedrag > 0 && b.uur;
+    } catch (e) { b.fout2 = e.message || String(e); }
+  }
+  window.M2G_BOETE_SCAN = scan;
 })();
 
 </script>
