@@ -5106,7 +5106,18 @@ render();
       <p><b>${esc(u.bedrijf)}</b> nodigt je uit als <b>${u.rol === 'beheerder' ? 'beheerder van het bedrijfsaccount' : 'bestuurder'}</b>. ${u.rol === 'beheerder' ? 'Je ziet straks alle wagens van het bedrijf.' : 'Je ziet straks jouw wagen, je verzekeringsdocumenten, je boetes en je RentRight-beloning.'}</p>
       <p class="note">De uitnodiging is voor <b>${esc(u.email)}</b>. ${u.bestaat ? 'Je hebt al een account: meld je aan.' : 'Maak je account met dat adres en kies zelf een wachtwoord.'}</p>
       <div style="display:grid;gap:8px">${u.bestaat ? '' : '<button class="btn p" data-reg>Account maken</button>'}<button class="btn ${u.bestaat ? 'p' : 'q'}" data-aan>Aanmelden</button></div></div>`;
-    const r = card.querySelector('[data-reg]'); if (r) r.onclick = () => { d.remove(); W().login('nieuw', location.href); setTimeout(() => { const e = document.querySelector('#pf_email,[data-pf=email],#m2gLe'); if (e) { e.value = u.email; } }, 400); };
+    const r = card.querySelector('[data-reg]'); if (r) r.onclick = () => {
+      card.innerHTML = `<h3 style="margin:0 0 6px">Je account maken</h3><p class="note">Voor <b>${esc(u.email)}</b>. Kies een wachtwoord van minstens 8 tekens.</p>
+        <div class="fld"><label for="buP">Wachtwoord</label><input id="buP" type="password" autocomplete="new-password"></div><div class="fld"><label for="buP2">Herhaal wachtwoord</label><input id="buP2" type="password" autocomplete="new-password"></div>
+        <p id="buM" role="alert" style="color:#c62828;min-height:1.2em;margin:6px 0"></p><button class="btn p" data-ok style="width:100%">Account maken</button>`;
+      card.querySelector('[data-ok]').onclick = async () => { const pw = card.querySelector('#buP').value, M = card.querySelector('#buM');
+        if (pw.length < 8) { M.textContent = 'Minstens 8 tekens.'; return; } if (pw !== card.querySelector('#buP2').value) { M.textContent = 'De wachtwoorden zijn niet gelijk.'; return; }
+        M.style.color = ''; M.textContent = 'Even geduld…';
+        try { const res = await fetch(W().SB + '/functions/v1/m2g-bedrijf-registreer', { method: 'POST', headers: { apikey: W().KEY, 'content-type': 'application/json' }, body: JSON.stringify({ uitnodiging: code, wachtwoord: pw }) }); const j = await res.json();
+          if (!res.ok) { M.style.color = '#c62828'; M.textContent = j.fout || 'Dat lukte niet.'; return; }
+          sessionStorage.removeItem('m2gBedrijfCode'); await W().sb.auth.signInWithPassword({ email: u.email, password: pw }); location.hash = 'klantzone'; location.reload(); }
+        catch (e) { M.style.color = '#c62828'; M.textContent = 'Dat lukte niet.'; } };
+    };
     card.querySelector('[data-aan]').onclick = () => { d.remove(); W().login('aan', location.href); setTimeout(() => { const e = document.getElementById('m2gLe'); if (e) e.value = u.email; }, 300); };
   }
 
