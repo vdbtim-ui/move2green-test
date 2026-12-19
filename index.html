@@ -2316,7 +2316,7 @@ function wijzDiff(a){const k=a.klant||{},z=a.klantZag||{start:k.start||'',vroeg:
 function wijzStdTekst(V){return V.some(v=>v.l==='Ophaaldatum')?'Spijtig genoeg kunnen we de wagen niet leveren op de door jou voorgestelde datum. Wij stellen de volgende datum voor:':'We hebben iets aangepast in je aanvraag:'}
 async function keurAanvraag(a,mailT,logT,extra){const sg=giftsList().filter(g=>g.moment==='start'&&(!g.formules||!g.formules.length||g.formules.includes(a.formule))).map(g=>g.id);await saveAanvraag(a,{status:'goedgekeurd',goedgekeurdOp:new Date().toISOString(),gifts:sg,...withMail(a,mailT||'goedgekeurd'),...(extra||{})},logT||'Definitief goedgekeurd door Move2Green');try{const k=a.klant||{};const ex=k.email?await db.collection('klanten').where('email','==',k.email).limit(1).get():null;if(!ex||ex.empty){const kid=uid();await db.doc('klanten/'+kid).set({id:kid,bedrijf:k.bedrijf||[k.voornaam,k.naam].join(' '),btw:k.btw||'',straat:k.straat||'',postcode:k.postcode||'',gemeente:k.gemeente||'',voornaam:k.voornaam||'',naam:k.naam||'',email:k.email||'',tel:k.tel||'',bron:'Website '+(a.nummer||''),updated:new Date().toISOString()})}}catch(e){}const c=carById(a.carId);if(c&&a.formule!=='verkoop'){const s=schedule(a);await db.doc('cars/'+c.id).update({status:'gereserveerd',bezetTot:s.length?addMonths(s[s.length-1].d,a.formule==='kort'?0:1):null})}if(c&&a.formule==='verkoop')await db.doc('cars/'+c.id).update({status:'gereserveerd',gepubliceerd:false});toast('Goedgekeurd. Wagen gereserveerd.')}
 const withMail=(a,type,x)=>({mails:[...(a.mails||[]),mailFor(a,type,x)]});
-const MT={betaald:'Betaling ontvangen',wijziging:'Wijziging aanvraag',nieuw:'Nieuwe aanvraag (intern)',ontvangen:'Aanvraag ontvangen',contract:'Contract klaar',goedgekeurd:'Goedgekeurd + betaling',herinnering:'Betalingsherinnering',uitgave:'Uitgifte',inname:'Inname',beloning:'Beloning',motivatie:'Aanmoediging',melding:'Melding',verjaardag:'Verjaardag RentRight'};
+const MT={betaald:'Betaling ontvangen',wijziging:'Wijziging aanvraag',nieuw:'Nieuwe aanvraag (intern)',ontvangen:'Aanvraag ontvangen',contract:'Contract klaar',goedgekeurd:'Goedgekeurd + betaling',herinnering:'Betalingsherinnering',uitgave:'Uitgifte',inname:'Inname',beloning:'Beloning',motivatie:'Aanmoediging',melding:'Melding',verjaardag:'Verjaardag RentRight',werkgever:'Ondertekening werkgever'};
 function bMails(){
  const all=allAanvragen().flatMap(a=>(a.mails||[]).map(m=>({m,a}))).sort((x,y)=>(x.m.status==='klaar'?0:1)-(y.m.status==='klaar'?0:1)||y.m.t.localeCompare(x.m.t));
  const open=all.filter(x=>x.m.status==='klaar').length;
@@ -6598,6 +6598,7 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
     if (s.ok < s.ctl.length && !af) L.push('controles uitvoeren');
     if (['aangevraagd', 'in_beoordeling'].includes(a.status)) L.push('contract naar de klant sturen');
     if (a.status === 'voorstel') L.push('wachten op de handtekening van de klant');
+    if (a.bedrijf && !af && (a.werkgeverTeken || {}).status !== 'getekend') L.push((a.werkgeverTeken || {}).status === 'verstuurd' ? 'handtekening van de werkgever opvolgen' : 'contract ter ondertekening naar de werkgever sturen');
     if (s.moet && !a.betaald && ['voorstel', 'getekend', 'goedgekeurd'].includes(a.status)) L.push('betaling van ' + eu(s.bp.totaal) + ' opvolgen');
     if (a.status === 'goedgekeurd') L.push(a.levering ? 'aflevering voorbereiden op ' + d(a.levering.d) + (a.levering.t ? ' om ' + a.levering.t : '') : 'aflevering inplannen (de klant kiest zijn tijdslot)');
     if (a.wijziging && !a.wijziging.bevestigd) L.push('wijziging laten bevestigen door de klant');
@@ -6633,6 +6634,7 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">In bezit sinds ${e(d(k.rbsinds
       ['Aanvraag ontvangen', true],
       ['Klantgegevens aangevuld', !s.nd],
       ['Contract ondertekend', ['getekend', 'goedgekeurd', 'actief', 'afgesloten'].includes(a.status)],
+      ...(a.bedrijf ? [['Ondertekend door de werkgever', (a.werkgeverTeken || {}).status === 'getekend']] : []),
       ['Interne goedkeuring', ['goedgekeurd', 'actief', 'afgesloten'].includes(a.status)],
       ['Betaling bevestigd', !s.moet || !!a.betaald],
       ['Aflevering ingepland', !!a.levering || !!a.geleverdOp],
@@ -6644,6 +6646,12 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">In bezit sinds ${e(d(k.rbsinds
       : i === eerste && !wie ? `<div class="d2-step">${ico('clock', 'd2-w')}${e(t)}${badge('d2-w', 'Volgende stap')}</div>`
       : `<div class="d2-step">${ico('circle')}<span class="d2-cap">${e(t)}</span></div>`).join('');
   }
+
+  /* werkgever: koppeling en ondertekening */
+  function wgBadge(a) { const w = a.werkgeverTeken || {}; return w.status === 'getekend' ? badge('d2-ok', 'Ondertekend') : w.status === 'verstuurd' ? badge('d2-w', 'Wacht op handtekening') : badge('d2-n', 'Nog niet verstuurd'); }
+  function wgStatus(a) { const w = a.werkgeverTeken || {}; return w.status === 'getekend' ? 'Ondertekend door ' + e(w.getekend_naam || w.naam) + (w.getekend_functie ? ' (' + e(w.getekend_functie) + ')' : '') + ' op ' + e(dt(w.getekend_op)) : w.status === 'verstuurd' ? 'Verstuurd naar ' + e(w.naam) + ' · ' + e(w.email) + ' op ' + e(dt(w.op)) : '<span class="d2-cap">Nog niet verstuurd</span>'; }
+  function wgKnoppen(a) { const w = a.werkgeverTeken || {}; if (w.status === 'getekend') return '<button type="button" class="d2-btn" data-d2wg="beeld">Handtekening bekijken</button>'; return (w.status === 'verstuurd' ? '<button type="button" class="d2-btn" data-d2wg="link">Link kopiëren</button><button type="button" class="d2-btn" data-d2wg="teken">Opnieuw versturen</button>' : '<button type="button" class="btn p" data-d2wg="teken">Ter ondertekening naar de werkgever</button>'); }
+  const wgLink = t => location.origin + location.pathname.replace(/[^/]*$/, '') + 'werkgever.html?t=' + t;
 
   /* het volledige dossiervenster */
   window.M2G_ADMDLG = function (a, o) {
@@ -6706,6 +6714,10 @@ ${rij('Adres', [k.straat, [k.postcode, k.gemeente].filter(Boolean).join(' '), k.
 ${rij('Klantnummer BBT', a.bbt && a.bbt.klantnr ? e(a.bbt.klantnr) : leeg)}
 ${k.opm ? rij('Opmerking klant', e(k.opm)) : ''}
 </tbody></table>
+<div class="d2-div"></div>
+<div class="d2-row btw"><h3>Werkgever</h3>${a.bedrijf ? badge('d2-ok', 'Via werkgever') : badge('d2-n', 'Niet via werkgever')}</div>
+${a.bedrijf ? `<table><tbody>${rij('Bedrijf', e(a.bedrijfNaam || k.bedrijf || a.bedrijf))}${rij('Ondertekening', wgStatus(a))}</tbody></table><div class="d2-row" style="gap:8px;flex-wrap:wrap"><button type="button" class="d2-btn" data-d2wg="teken">Contract naar werkgever sturen</button><button type="button" class="d2-btn" data-d2wg="los">Ontkoppelen</button></div>`
+  : `<span class="d2-cap">Werkt deze klant voor een bedrijf dat de wagen voorziet (bv. een personeelslid dat binnen haar budget een wagen koos)? Koppel ze aan de werkgever. Daarna stuur je het contract met één klik ter ondertekening naar HR of de CEO.</span><div><button type="button" class="d2-btn" data-d2wg="koppel">Koppelen aan werkgever</button></div>`}
 </section>
 
 <section ${P('docs')}>
@@ -6742,6 +6754,7 @@ ${vs ? rij('Voorschot', e(eu(vs))) : ''}
 ${a.handtekening && a.handtekening.op ? rij('Ondertekend', e(dt(a.handtekening.op)) + (a.handtekening.naam ? ' · ' + e(a.handtekening.naam) : '')) : ''}
 </tbody></table>
 ${o.lockSt ? `<div class="d2-note"><div class="d2-row" style="gap:8px">${ico(o.lock ? 'lock' : 'unlock')}<strong class="d2-sm">${o.lock ? 'Contractgegevens vergrendeld' : 'Contractgegevens ontgrendeld'}</strong></div><span class="d2-cap">${o.lock ? 'Het contract werd al aan de klant bezorgd. Wijzigen kan, maar de klant moet de wijziging bevestigen.' : 'Pas aan en stuur de wijziging daarna door naar de klant.'}</span><div>${o.lock ? '<button class="d2-btn" data-admedit="1">Huurcontract alsnog wijzigen</button>' : '<button class="d2-btn" data-admlock="1">Opnieuw vergrendelen</button>'}</div></div>` : ''}
+${a.bedrijf ? `<div class="d2-note"><div class="d2-row btw"><strong class="d2-sm">Ondertekening door de werkgever</strong>${wgBadge(a)}</div><span class="d2-cap">${e(a.bedrijfNaam || k.bedrijf || '')}${(a.werkgeverTeken || {}).naam ? ' · ' + e(a.werkgeverTeken.naam) + (a.werkgeverTeken.functie ? ' (' + e(a.werkgeverTeken.functie) + ')' : '') : ''}</span><div class="d2-row" style="gap:8px;flex-wrap:wrap">${wgKnoppen(a)}</div></div>` : ''}
 <fieldset class="adm-lock" ${lockF}>
 <label class="d2-lbl" for="a_bv">Bijzondere contractvoorwaarden</label><textarea class="d2-in" id="a_bv" data-a="voorwaardenExtra" data-keep="1" rows="3" placeholder="Niet opgegeven">${e(a.voorwaardenExtra || '')}</textarea>
 </fieldset>
@@ -6836,6 +6849,60 @@ ${a.geleverdOp ? `<span class="d2-lbl">Afgeleverd op</span><strong>${e(dt(a.gele
       catch (er) { M2G_UI.melding('Bewaren lukte niet: ' + (er.message || er)); }
       t.disabled = false;
     }
+  }, true);
+
+  document.addEventListener('click', async ev => {
+    const t = ev.target.closest && ev.target.closest('[data-d2wg]'); if (!t || !t.closest('.d2-dlg')) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const a = huidig(t); if (!a) return; const C = CX(), W = window.M2G_WEB, actie = t.dataset.d2wg;
+    const pad = 'dossiers/' + a.uid + '/aanvragen/' + a.id;
+    try {
+      if (actie === 'koppel') {
+        let L = []; try { L = (await W.rpc('m2g_bedrijven')) || []; } catch (_) {}
+        const k = a.klant || {}, zoek = String(k.bedrijf || '').toLowerCase();
+        L.sort((x, y) => ((y.naam || '').toLowerCase() === zoek) - ((x.naam || '').toLowerCase() === zoek));
+        const keuze = await M2G_UI.kies('Kies de werkgever van ' + ([k.voornaam, k.naam].filter(Boolean).join(' ') || 'deze klant') + ', of maak een nieuw bedrijf aan.', [{ v: '__nieuw', t: '+ Nieuw bedrijf aanmaken' }].concat(L.filter(b => b.status !== 'geweigerd').map(b => ({ v: b, t: b.naam || b.id, sub: [b.btw, b.beheerder, b.wagens ? b.wagens + ' wagen(s)' : ''].filter(Boolean).join(' · ') }))), { titel: 'Koppelen aan werkgever' });
+        if (!keuze) return;
+        let id, naam;
+        if (keuze === '__nieuw') {
+          const r = await M2G_UI.vraag({ titel: 'Nieuwe werkgever', ok: 'Aanmaken', velden: [{ k: 'naam', label: 'Bedrijfsnaam', waarde: k.bedrijf || '', verplicht: true }, { k: 'btw', label: 'Btw-nummer', waarde: k.btw || '' }, { k: 'vn', label: 'Contactpersoon: voornaam' }, { k: 'an', label: 'Contactpersoon: achternaam' }, { k: 'em', label: 'Contactpersoon: e-mail' }] });
+          if (!r) return; naam = r.naam.trim();
+          id = await W.rpc('m2g_bedrijf_bewaar', { p_id: null, p_gegevens: { naam, btw: r.btw || '' }, p_beheerder: { voornaam: r.vn || '', achternaam: r.an || '', email: r.em || '' } });
+        } else { id = keuze.id; naam = keuze.naam || keuze.id; }
+        await C.saveAanvraag(a, { bedrijf: id, bedrijfNaam: naam }, 'Gekoppeld aan werkgever ' + naam);
+        C.toast('Gekoppeld aan ' + naam + '.'); C.render(); return;
+      }
+      if (actie === 'los') {
+        if (!await M2G_UI.bevestig('De koppeling met ' + (a.bedrijfNaam || 'de werkgever') + ' wordt verwijderd. Een eventuele ondertekeningslink blijft geldig tot je een nieuwe verstuurt.', { titel: 'Ontkoppelen?', ok: 'Ontkoppelen' })) return;
+        await W.rpc('m2g_bedrijf_wagen', { p_bedrijf: a.bedrijf, p_aanvraag: pad, p_aan: false });
+        await C.saveAanvraag(a, { bedrijfNaam: null }, 'Ontkoppeld van werkgever ' + (a.bedrijfNaam || ''));
+        C.toast('Ontkoppeld.'); C.render(); return;
+      }
+      if (actie === 'teken') {
+        if (!a.contract) { M2G_UI.melding('Stuur eerst het contract naar de klant (knop "Contract naar klant sturen"). Zo heeft de werkgever een volledig contract om te tekenen.', { titel: 'Nog geen contract' }); return; }
+        let B = {}; try { B = (await W.rpc('m2g_bedrijf', { p_id: a.bedrijf })) || {}; } catch (_) {}
+        const H = B.beheerder || {}, w = a.werkgeverTeken || {};
+        const r = await M2G_UI.vraag({ titel: 'Ter ondertekening naar de werkgever', tekst: 'De ondertekenaar krijgt een persoonlijke link (30 dagen geldig) om het contract van ' + ([(a.klant || {}).voornaam, (a.klant || {}).naam].filter(Boolean).join(' ') || 'de medewerker') + ' te lezen en te tekenen.', ok: 'Versturen', velden: [
+          { k: 'naam', label: 'Naam ondertekenaar', waarde: w.naam || [H.voornaam, H.achternaam].filter(Boolean).join(' '), verplicht: true },
+          { k: 'functie', label: 'Functie', type: 'select', opties: ['HR-verantwoordelijke', 'CEO', 'Zaakvoerder', 'Fleetmanager', 'Andere tekenbevoegde'], waarde: w.functie || 'HR-verantwoordelijke' },
+          { k: 'email', label: 'E-mail ondertekenaar', waarde: w.email || H.email || '', verplicht: true }] });
+        if (!r) return;
+        const token = await W.rpc('m2g_werkgever_teken_maak', { p_aanvraag: pad, p_bedrijf: a.bedrijf, p_naam: r.naam, p_functie: r.functie, p_email: r.email });
+        const link = wgLink(token), k = a.klant || {}, wie = [k.voornaam, k.naam].filter(Boolean).join(' ') || 'je medewerker';
+        const mail = { id: 'wg' + Date.now().toString(36), type: 'werkgever', t: new Date().toISOString(), aan: r.email.trim(), intern: false, status: 'klaar', bijlagen: [],
+          onderwerp: 'Contract ter ondertekening: ' + (a.wagen || 'wagen') + ' voor ' + wie,
+          tekst: 'Beste ' + r.naam.split(' ')[0] + ',\n\n' + wie + ' koos bij Move2Green een wagen' + (a.bedrijfNaam ? ' via ' + a.bedrijfNaam : '') + ': ' + (a.wagen || '') + '.\n\nAls ' + (r.functie || 'tekenbevoegde').toLowerCase() + ' kan je het contract hier lezen en ondertekenen:\n' + link + '\n\nDe link is 30 dagen geldig. Vragen? Bel ons gerust.\n\nMet vriendelijke groeten,\nMove2Green\ninfo@move2green.be · 0498 54 65 06' };
+        await C.saveAanvraag(a, { mails: [...(a.mails || []), mail] });
+        try { await navigator.clipboard.writeText(link); } catch (_) {}
+        M2G_UI.melding('De link staat klaar en is gekopieerd. De mail aan ' + r.email + ' staat klaar in Klantcommunicatie en vertrekt zoals je andere mails.', { titel: 'Verstuurd naar de werkgever' });
+        C.render(); return;
+      }
+      if (actie === 'link') { const tk = (a.werkgeverTeken || {}).token; if (!tk) return; try { await navigator.clipboard.writeText(wgLink(tk)); C.toast('Link gekopieerd.'); } catch (_) { M2G_UI.melding(wgLink(tk)); } return; }
+      if (actie === 'beeld') {
+        const x = await W.rpc('m2g_werkgever_teken_beeld', { p_aanvraag: pad }); if (!x || !x.beeld) { M2G_UI.melding('Geen handtekening gevonden.'); return; }
+        const w = window.open('', '_blank'); if (w) { w.document.write('<title>Handtekening werkgever</title><body style="font-family:Arial;padding:24px"><h3>' + e(x.naam) + (x.functie ? ' (' + e(x.functie) + ')' : '') + '</h3><p>' + e(dt(x.op)) + '</p><img style="max-width:100%;border:1px solid #ccc" src="' + x.beeld + '"></body>'); w.document.close(); }
+      }
+    } catch (er) { M2G_UI.melding('Dat lukte niet: ' + (er.message || er)); }
   }, true);
 
   document.addEventListener('change', async ev => {
@@ -7002,7 +7069,7 @@ ${lijn('Wagen', e(w))}${lijn('Nummerplaat', a.plaat ? e(a.plaat) : '—')}${lijn
 </div>
 <div class="kz2-p${tk === 'contract' ? ' on' : ''}" data-kz2p="contract">
 ${lijn('Formule', e(form))}${lijn('Contractnummer', e(a.nummer || '—'))}${a.prijs && a.formule !== 'verkoop' ? lijn('Prijs', e(eu(+a.prijs, 0)) + ' per ' + e(a.eenheid || 'maand') + ' excl. btw') : ''}${km ? lijn('Kilometers', e(km)) : ''}${lijn('Looptijd', e(a.periode || (+a.looptijd ? a.looptijd + ' maanden' : '—')))}${lijn('Start', e(d(a.start || (a.klant || {}).start) || '—'))}${lijn('Einde', ei ? e(d(ei)) : '—')}
-${a.formule === 'verkoop' ? '' : lijn('Aankoopoptie', koop ? JA : NEE)}${koop && +a.restwaarde ? lijn('Overnamebedrag', e(eu(+a.restwaarde, 0)) + ' excl. btw') : ''}${lijn('Laadpaal', a.laadpaal ? JA : NEE)}${(a.waarborg || a.extraWaarborg) ? lijn('Waarborg', e(eu((a.waarborg || 0) + (a.extraWaarborg || 0), 0))) : ''}
+${a.formule === 'verkoop' ? '' : lijn('Aankoopoptie', koop ? JA : NEE)}${koop && +a.restwaarde ? lijn('Overnamebedrag', e(eu(+a.restwaarde, 0)) + ' excl. btw') : ''}${lijn('Laadpaal', a.laadpaal ? JA : NEE)}${a.bedrijf ? lijn('Via werkgever', e(a.bedrijfNaam || (a.klant || {}).bedrijf || 'ja')) + lijn('Ondertekening werkgever', (a.werkgeverTeken || {}).status === 'getekend' ? JA : '<span style="color:#FBC719">In afwachting</span>') : ''}${(a.waarborg || a.extraWaarborg) ? lijn('Waarborg', e(eu((a.waarborg || 0) + (a.extraWaarborg || 0), 0))) : ''}
 </div>
 <div class="kz2-p${tk === 'docs' ? ' on' : ''}" data-kz2p="docs">${docs.join('')}</div>
 </div></div>
