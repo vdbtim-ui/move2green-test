@@ -1579,7 +1579,7 @@ function missing(d){
  const k=d.klant,m=[];
  if(d.step===0&&k.btw&&!btwCheck(k.btw).ok)m.push('een geldig btw-nummer');
  if(d.step===0){for(const [f,l] of [['voornaam','voornaam'],['naam','naam'],['email','e-mailadres'],['tel','telefoon'],['geboorte','geboortedatum'],['straat','adres'],['postcode','postcode'],['gemeente','gemeente']])if(!k[f])m.push(l);if(k.type==='bedrijf'&&!k.bedrijf)m.push('bedrijfsnaam')}
- if(d.step===1){for(const [f,l] of [['idnr','documentnummer'],['idgeldig','geldigheid document'],['rbnr','rijbewijsnummer'],['rbgeldig','geldigheid rijbewijs']])if(!k[f])m.push(l);if(k.rbgeldig&&k.rbgeldig<today())m.push('een geldig rijbewijs');if(assets){for(const [f,l] of [['idvoor','foto document voorkant'],['rbvoor','foto rijbewijs voorkant']])if(!k[f])m.push(l)}}
+ if(d.step===1){for(const [f,l] of [['idnr','documentnummer'],['idgeldig','geldigheid document'],['rbnr','rijbewijsnummer'],['rbgeldig','geldigheid rijbewijs']])if(!k[f])m.push(l);if(k.rbgeldig&&k.rbgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een rijbewijs dat geldig is bij de start van de huur');if(k.idgeldig&&k.idgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een identiteitsdocument dat geldig is bij de start van de huur');if(assets){for(const [f,l] of [['idvoor','foto document voorkant'],['rbvoor','foto rijbewijs voorkant']])if(!k[f])m.push(l)}}
  if(d.step===2&&!k.start)m.push('startdatum');
  if(d.step===2&&k.start&&(d.formule==='kort'||d.formule==='maand')&&!k.uur)m.push('uur van ophaling');
  if(d.step===2&&k.start&&(d.formule==='kort'||d.formule==='maand')){const R=startRegel(d.periode);if(R.wd!=null&&wdOf(k.start)!==R.wd)m.push(R.wd===6?'een zaterdag als start van het weekend':'een maandag als start van de week')}
@@ -4303,7 +4303,7 @@ render();
     else if (want === 'administratie') rij.innerHTML = kf;
     else if (want === 'rentright') rij.innerHTML = '<button type="button" class="btn p sm" data-xrk="1">👁 Bekijk als klant</button><button type="button" class="btn q sm" data-xrz="1">Wat ziet de klant?</button>';
     else rij.innerHTML = '';
-    if (st.admin || st.rol === 'administratie') rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn q sm" data-xbel="1" title="Nieuwe bedrijfsaccounts">🔔</button><button type="button" class="btn q sm" data-xbedr="1">🏢 Bedrijven</button><button type="button" class="btn q sm" data-xtwk="1">💶 Betalingen</button>');
+    if (st.admin || st.rol === 'administratie') rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn q sm" data-xbel="1" title="Nieuwe bedrijfsaccounts">🔔</button><button type="button" class="btn q sm" data-xbedr="1">🏢 Bedrijven</button><button type="button" class="btn q sm" data-xtwk="1">💶 Betalingen</button><button type="button" class="btn q sm" data-xbst="1">🪪 Bestuurders</button>');
     if (st.admin) rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xport="1">👁 Klantportaal bekijken</button><button type="button" class="btn q sm" data-xacc="1">🔑 Alle accounts</button><button type="button" class="btn q sm" data-xpers="1">👥 Personeel</button><button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button><button type="button" class="btn q sm" data-xrev="1">⭐ Reviews</button><button type="button" class="btn q sm" data-xmig="1">📥 Overzetten uit BBT</button>');
     rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
     const on2 = (sel, f) => { const b = rij.querySelector(sel); if (b) b.onclick = f; };
@@ -4317,6 +4317,7 @@ render();
     on2('[data-xbel]', () => window.M2G_BEDRIJVEN_DLG && window.M2G_BEDRIJVEN_DLG());
     on2('[data-xbedr]', () => window.M2G_BEDRIJVEN_DLG && window.M2G_BEDRIJVEN_DLG());
     on2('[data-xport]', () => window.M2G_PORTAAL_KIES && window.M2G_PORTAAL_KIES());
+    on2('[data-xbst]', () => window.M2G_BESTUURDERS_DLG && window.M2G_BESTUURDERS_DLG());
     on2('[data-xmig]', () => window.M2G_MIGRATIE_DLG && window.M2G_MIGRATIE_DLG());
     on2('[data-xrev]', () => window.M2G_REVIEWS_DLG && window.M2G_REVIEWS_DLG());
     on2('[data-xtwk]', () => window.M2G_TWIKEY_DLG && window.M2G_TWIKEY_DLG());
@@ -5624,6 +5625,104 @@ render();
     });
   }
   window.M2G_MIGRATIE_DLG = dlg;
+})();
+
+/* Bestuurders per contract (max 2, vooraf opgegeven). Klantzone + beheer. */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const W = () => window.M2G_WEB;
+  const ST = { goedgekeurd: ['✓ Toegelaten', '#1E7B2E', '#E6F5E8'], goedgekeurd_manueel: ['✓ Toegelaten', '#1E7B2E', '#E6F5E8'], uitgenodigd: ['Wacht op documenten', '#B26A00', '#FFF4E0'], onvolledig: ['Documenten onvolledig', '#B26A00', '#FFF4E0'], controle: ['In controle bij Move2Green', '#1D4E89', '#E6EEF8'], afgekeurd: ['Niet toegelaten', '#B3261E', '#FDECEA'] };
+  const pil = s => { const x = ST[s] || [s, '#555', '#EEE']; return `<span style="display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:${x[1]};background:${x[2]}">${esc(x[0])}</span>`; };
+  const abs = l => new URL(l, location.href).href;
+  const REGEL = 'Enkel de vooraf opgegeven bestuurders (maximum 2) mogen met de wagen rijden. Rijdt er iemand anders, dan blijft de hoofdbestuurder verantwoordelijk en kan een forfait van € 459 excl. btw aangerekend worden.';
+
+  function rijen(c, beheer) {
+    const B = c.bestuurders || [];
+    return `${B.map(b => { const k = b.controle || {}; const opm = [...(k.fouten || []), ...(k.let || [])];
+      return `<div style="padding:10px 0;border-top:1px solid var(--line,#EAE7E4)"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+        <span><b>${esc([b.voornaam, b.naam].filter(Boolean).join(' ') || 'Bestuurder')}</b> <span class="note">${b.rol === 'hoofd' ? 'hoofdbestuurder' : 'extra bestuurder'}</span></span>${pil(b.status)}</div>
+        ${opm.length && !['goedgekeurd', 'goedgekeurd_manueel'].includes(b.status) ? `<p class="note" style="margin:4px 0">${opm.map(esc).join(' · ')}</p>` : ''}${b.reden ? `<p class="note" style="margin:4px 0">Move2Green: ${esc(b.reden)}</p>` : ''}
+        ${beheer && b.docs ? `<p class="note" style="margin:4px 0">${esc(b.docs.id_soort || 'ID')} ${esc(b.docs.id_nr || '—')} tot ${dnl(b.docs.id_geldig) || '—'} · rijbewijs ${esc(b.docs.rb_nr || '—')} (${esc(b.docs.rb_cat || '?')}) tot ${dnl(b.docs.rb_geldig) || '—'}${b.docs.rb_sinds ? ', B sinds ' + dnl(b.docs.rb_sinds) : ''} · geboren ${dnl(b.docs.geboorte) || '—'}
+          ${Object.keys(b.docs.bestanden || {}).map(s => `<button class="btn q sm" type="button" data-zie="${esc(b.docs.bestanden[s])}">${{ idvoor: 'ID voor', idachter: 'ID achter', rbvoor: 'Rijbewijs voor', rbachter: 'Rijbewijs achter' }[s] || s}</button>`).join(' ')}</p>` : ''}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          ${b.link ? `<button class="btn q sm" type="button" data-kop="${esc(abs(b.link))}">Link kopiëren</button><a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Dag ' + (b.voornaam || '') + ', je bent opgegeven als bestuurder van ' + (c.wagen || 'een Move2Green-wagen') + '. Laad hier je identiteitskaart en rijbewijs op: ' + abs(b.link))}">WhatsApp</a>` : ''}
+          ${beheer && !['goedgekeurd', 'goedgekeurd_manueel'].includes(b.status) ? `<button class="btn q sm" type="button" data-keur="1" data-p="${esc(c.path)}" data-b="${b.id}">Toch toelaten</button>` : ''}
+          ${beheer && b.status !== 'afgekeurd' ? `<button class="btn q sm" type="button" data-keur="0" data-p="${esc(c.path)}" data-b="${b.id}">Niet toelaten</button>` : ''}
+          <button class="btn q sm" type="button" data-weg="${b.id}" data-p="${esc(c.path)}">Verwijderen</button></div></div>`; }).join('')}
+      ${B.length < 2 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line,#EAE7E4)">${!B.length && !beheer ? `<button class="btn p sm" type="button" data-zelf="${esc(c.path)}">Ik rijd zelf</button>` : ''}<button class="btn ${B.length ? 'q' : beheer ? 'p' : 'q'} sm" type="button" data-nieuw="${esc(c.path)}">+ ${B.length ? 'Tweede bestuurder' : 'Bestuurder'} opgeven</button></div>` : '<p class="note" style="margin:8px 0 0">Maximum 2 bestuurders bereikt.</p>'}`;
+  }
+  function nieuwDlg(pad, klaar) {
+    document.getElementById('m2gBst')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gBst'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="card" style="max-width:460px;width:100%"><h3 style="margin:0 0 6px">Bestuurder opgeven</h3><p class="note" style="margin:0 0 10px">${REGEL}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fld" style="margin:0"><label for="bV">Voornaam</label><input id="bV"></div><div class="fld" style="margin:0"><label for="bN">Naam</label><input id="bN"></div>
+      <div class="fld" style="margin:0"><label for="bE">E-mail</label><input id="bE" type="email"></div><div class="fld" style="margin:0"><label for="bG">Gsm</label><input id="bG" type="tel"></div></div>
+      <p class="note" style="margin:10px 0">De bestuurder krijgt een persoonlijke link om zijn identiteitskaart en rijbewijs op te laden. Een account is niet nodig.</p>
+      <p id="bM" role="alert" style="color:#c62828;min-height:1.2em;margin:0 0 6px"></p><div id="bR"></div>
+      <div style="display:flex;gap:8px"><button class="btn p" type="button" id="bOk">Opgeven</button><button class="btn q" type="button" data-x="1">Sluiten</button></div></div>`;
+    document.body.appendChild(d); const C = d.firstElementChild, v = id => C.querySelector('#' + id).value;
+    C.querySelector('[data-x]').onclick = () => { d.remove(); klaar(); };
+    C.querySelector('#bOk').onclick = async e => { C.querySelector('#bM').textContent = ''; e.target.disabled = true;
+      try { const r = await W().rpc('m2g_bestuurder_toevoegen', { p_aanvraag: pad, p_voornaam: v('bV'), p_naam: v('bN'), p_email: v('bE'), p_gsm: v('bG'), p_ikzelf: false });
+        C.querySelector('#bR').innerHTML = r.link ? `<div style="background:#E6F5E8;border-radius:12px;padding:10px 12px;margin-bottom:10px"><b>Opgegeven ✓</b> Stuur deze link naar ${esc(v('bV'))}:<br><input readonly value="${esc(abs(r.link))}" style="width:100%;margin-top:6px" onclick="this.select()"><div style="display:flex;gap:6px;margin-top:6px"><button class="btn q sm" type="button" data-kop="${esc(abs(r.link))}">Kopiëren</button><a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/${esc(v('bG').replace(/\D/g, ''))}?text=${encodeURIComponent('Dag ' + v('bV') + ', laad hier je identiteitskaart en rijbewijs op voor je Move2Green-wagen: ' + abs(r.link))}">WhatsApp</a></div></div>` : '<div style="background:#E6F5E8;border-radius:12px;padding:10px 12px;margin-bottom:10px"><b>✓ Deze bestuurder is al gekend en zijn documenten zijn geldig.</b></div>';
+        e.target.remove(); }
+      catch (err) { C.querySelector('#bM').textContent = err.message; e.target.disabled = false; } };
+    C.addEventListener('click', async e => { const b = e.target.closest('[data-kop]'); if (b) { try { await navigator.clipboard.writeText(b.dataset.kop); b.textContent = 'Gekopieerd ✓'; } catch { } } });
+  }
+  async function acties(e, her) {
+    const t = e.target.closest('button'); if (!t) return;
+    try {
+      if (t.dataset.kop) { await navigator.clipboard.writeText(t.dataset.kop).catch(() => prompt('Kopieer de link:', t.dataset.kop)); t.textContent = 'Gekopieerd ✓'; return; }
+      if (t.dataset.nieuw) return nieuwDlg(t.dataset.nieuw, her);
+      if (t.dataset.zelf) { await W().rpc('m2g_bestuurder_toevoegen', { p_aanvraag: t.dataset.zelf, p_voornaam: '', p_naam: '', p_email: '', p_gsm: '', p_ikzelf: true }); return her(); }
+      if (t.dataset.weg) { if (!confirm('Deze bestuurder van het contract halen? Hij mag dan niet meer met de wagen rijden.')) return; await W().rpc('m2g_bestuurder_weg', { p_aanvraag: t.dataset.p, p_b: t.dataset.weg }); return her(); }
+      if (t.dataset.keur) { const ok = t.dataset.keur === '1'; const r = prompt(ok ? 'Waarom toch toelaten? (bv. documenten zelf gecontroleerd aan de balie)' : 'Waarom niet toelaten? (de huurder ziet dit)', ''); if (!r) return;
+        await W().rpc('m2g_bestuurder_keur', { p_aanvraag: t.dataset.p, p_b: t.dataset.b, p_ok: ok, p_reden: r }); return her(); }
+      if (t.dataset.zie) { const { data: { session } } = await W().sb.auth.getSession();
+        const r = await fetch(W().SB + '/functions/v1/m2g-bestuurder', { method: 'POST', headers: { 'content-type': 'application/json', apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : '') }, body: JSON.stringify({ actie: 'bekijk', pad: t.dataset.zie }) });
+        const j = await r.json(); if (j.url) window.open(j.url, '_blank', 'noopener'); else alert(j.fout || 'Niet beschikbaar'); return; }
+    } catch (err) { alert(err.message); }
+  }
+
+  /* klantzone */
+  async function vul(forceer) {
+    if (location.hash !== '#klantzone') return;
+    const st = await W().ready; if (!st.user || (st.admin && !window.M2G_ALS_KLANT) || st.personeel) return;
+    const app = document.getElementById('m2gApp'); if (!app) return;
+    let el = app.querySelector('#m2gBstK'); if (el && !forceer) return;
+    let L = []; try { L = await W().rpc('m2g_mijn_contracten_bestuurders'); } catch { return; }
+    if (!L.length) { el && el.remove(); return; }
+    if (!el) { el = document.createElement('section'); el.id = 'm2gBstK'; el.className = 'wrap'; el.style.cssText = 'padding-top:6px';
+      const ref = app.querySelector('#m2gTwkK') || app.querySelector('#m2gHuur') || app.querySelector('#m2gDocs') || app.querySelector('.m-foot'); if (ref) app.insertBefore(el, ref); else app.appendChild(el); }
+    el.innerHTML = `<h2>Bestuurders</h2><p class="note" style="margin:-6px 0 10px">${REGEL}</p>${L.map(c => `<div class="card" style="margin-bottom:10px"><b>${esc(c.wagen || 'Wagen')}</b>${c.plaat ? ' · ' + esc(c.plaat) : ''} <span class="note">${esc(c.nummer || '')}</span>${rijen(c, false)}</div>`).join('')}`;
+    el.onclick = e => acties(e, () => vul(true));
+  }
+  const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true }); vul(); };
+  addEventListener('hashchange', () => vul());
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
+
+  /* beheer */
+  async function dlg() {
+    document.getElementById('m2gBstB')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gBstB'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="max-width:900px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild; let zoek = window.M2G_BST_Z || '', filt = window.M2G_BST_F || 'aandacht';
+    const laad = async () => {
+      let L = []; try { L = await W().rpc('m2g_bestuurders_overzicht'); } catch (e) { C.innerHTML = '<p>Geen toegang.</p>'; return; }
+      const ok = c => (c.bestuurders || []).some(b => ['goedgekeurd', 'goedgekeurd_manueel'].includes(b.status));
+      const aand = c => !ok(c) || (c.bestuurders || []).some(b => !['goedgekeurd', 'goedgekeurd_manueel'].includes(b.status) || (b.controle && (b.controle.let || []).length));
+      const LF = L.filter(c => (filt === 'alle' || aand(c)) && (!zoek || JSON.stringify([c.nummer, c.plaat, c.klant, c.wagen, (c.bestuurders || []).map(b => b.voornaam + ' ' + b.naam)]).toLowerCase().includes(zoek.toLowerCase())));
+      C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">🪪 Bestuurders</h3><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
+        <p class="note" style="margin:6px 0 10px">Per contract maximum 2 vooraf opgegeven bestuurders, met identiteitskaart en rijbewijs geldig tot het einde van de huur. Nieuwe contracten kunnen pas afgeleverd worden met een toegelaten bestuurder.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><input id="bz" placeholder="Zoek op nummerplaat, klant of naam" value="${esc(zoek)}" style="flex:1;min-width:200px"><button class="btn ${filt === 'aandacht' ? 'p' : 'q'} sm" type="button" data-f="aandacht">Aandacht nodig (${L.filter(aand).length})</button><button class="btn ${filt === 'alle' ? 'p' : 'q'} sm" type="button" data-f="alle">Alle (${L.length})</button></div>
+        ${LF.slice(0, 80).map(c => `<div class="card" style="margin:0 0 8px;padding:10px 12px"><b>${esc(c.klant || '')}</b> · ${esc(c.wagen || '')} ${c.plaat ? '· ' + esc(c.plaat) : ''} <span class="note">${esc(c.nummer || '')} · ${esc(c.formule || '')}</span>${rijen(c, true)}</div>`).join('') || '<p class="note">Niets in deze lijst. 👍</p>'}`;
+      C.querySelector('#bz').onchange = e => { zoek = window.M2G_BST_Z = e.target.value; laad(); };
+    };
+    C.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.x) return d.remove(); if (t.dataset.f) { filt = window.M2G_BST_F = t.dataset.f; return laad(); } acties(e, laad); });
+    laad();
+  }
+  window.M2G_BESTUURDERS_DLG = dlg;
 })();
 
 </script>

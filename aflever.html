@@ -1743,7 +1743,21 @@ function sigModal(which){
 /* ---------- finish ---------- */
 async function finishForm(){
   const f=cur.form;
-  if(f.kind==='aflever'&&window.M2G_WEB){try{const c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f});if(c&&c.ok===false){const adm=window.M2G_WEB.st&&window.M2G_WEB.st.admin;
+  if(f.kind==='aflever'&&window.M2G_WEB){try{let c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f});
+    if(c&&c.ok===false&&c.soort==='kies'){const L=(c.bestuurders||[]).filter(b=>/goedgekeurd/.test(b.status));const keuze=prompt('🪪 Welke toegelaten bestuurder neemt de wagen mee?
+Controleer identiteitskaart en rijbewijs: de persoon moet dezelfde zijn.
+
+'+L.map((b,i)=>(i+1)+'. '+b.naam+(b.geboorte?' (°'+String(b.geboorte).split('-').reverse().join('/')+')':'')+(b.rol==='hoofd'?' · hoofdbestuurder':' · extra bestuurder')).join('
+')+'
+
+Typ het nummer. Komt er iemand anders? Annuleer: die persoon moet eerst als bestuurder opgegeven en gecontroleerd worden.','1');const b=L[(+keuze||0)-1];if(!b)return;
+      f.bestuurderCheck={id:b.id,naam:b.naam,door:currentStaff(),op:new Date().toISOString()};f.bestuurder=f.bestuurder||{};if(!f.bestuurder.naam)f.bestuurder.naam=b.naam;await saveFormNow();c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f})}
+    if(c&&c.ok===false&&c.soort==='bestuurder'){alert('⛔ Afleveren geblokkeerd
+
+'+c.reden+'
+
+De huurder geeft de bestuurder(s) op in zijn klantzone (Bestuurders), of jullie doen het via Beheer › 🪪 Bestuurders.');return}
+    if(c&&c.ok===false){const adm=window.M2G_WEB.st&&window.M2G_WEB.st.admin;
     if(!adm){alert('⛔ Afleveren geblokkeerd
 
 '+c.reden+'
