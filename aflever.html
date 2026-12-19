@@ -375,8 +375,11 @@ window.M2G_WEB = (() => {
   const qSnap = rows => { const docs = rows.map(r => docSnap(r.path, r)); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false } }; };
   const luisteraars = new Set();
   const opnieuw = () => { for (const l of luisteraars) l(); };
-  function poll(fire) { let stop = false, laatst = ''; const run = async () => { if (stop) return; await fire(h => { if (h === laatst) return false; laatst = h; return true; }); };
-    run(); const iv = setInterval(run, 15000); luisteraars.add(run); return () => { stop = true; clearInterval(iv); luisteraars.delete(run); }; }
+  /* verversen: elke 30 s (gespreid), nooit twee keer tegelijk, en niet zolang het tabblad verborgen is */
+  if (!window.__m2gZicht) { window.__m2gZicht = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) opnieuw(); }); }
+  function poll(fire) { let stop = false, laatst = '', bezig = false; const run = async (geforceerd) => { if (stop || bezig) return; if (document.hidden && geforceerd !== true) return; bezig = true; try { await fire(h => { if (h === laatst) return false; laatst = h; return true; }); } finally { bezig = false; } };
+    run(true); let iv = null; const t0 = setTimeout(() => { run(); iv = setInterval(run, 30000); }, 5000 + Math.random() * 25000);
+    luisteraars.add(run); return () => { stop = true; clearTimeout(t0); clearInterval(iv); luisteraars.delete(run); }; }
   const nieuwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   function docRef(path) {
     path = String(path).replace(/^\/+|\/+$/g, '');
