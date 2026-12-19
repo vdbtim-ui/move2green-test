@@ -3439,7 +3439,7 @@ function admDlg(){
  const [u,id]=S.adm;const a=(S.all[u]||[]).find(x=>x.id===id);if(!a)return '';
  const k=a.klant||{},c=carById(a.carId);
  const docs=['idvoor','idachter','rbvoor','rbachter'].filter(x=>k[x]);
- const dm=docMissing(k),docW=a.formule!=='verkoop'&&dm.length?`<div class="msg w" style="margin:0 0 12px"><strong>Documenten onvolledig.</strong> Nog nodig: ${esc(dm.join(', '))}. Vraag ze op bij de levering en laad ze in bij het afleverformulier. Deze melding verdwijnt vanzelf zodra alles er is.</div>`:'';
+ const dm=docMissing(k),docW=a.formule!=='verkoop'&&dm.length?`<div class="msg w" style="margin:0 0 12px"><strong>Documenten onvolledig.</strong> Nog nodig: ${esc(dm.join(', '))}. De medewerker neemt ze bij de levering op in het afleverdocument (nummers invullen of de kaarten fotograferen). Bij het afronden komen ze automatisch in de klantfiche hieronder en verdwijnt deze melding. Zonder nummers en geldige data kan de wagen niet meegegeven worden.</div>`:'';
  const chk=a.check||{},lockSt=['voorstel','getekend','goedgekeurd','actief'].includes(a.status),lock=lockSt&&!(S.admEdit||{})[a.id],bpA=betaalPlan(a);
  const acts=[];
  if(a.status==='aangevraagd')acts.push('<button class="btn q" data-act="beoordeel">Start beoordeling</button>');
@@ -3452,8 +3452,7 @@ function admDlg(){
  return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Aanvraag"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">${esc([k.voornaam,k.naam].join(' '))} · ${esc(a.nummer)}</h2><button class="btn sm q" id="admClose">Sluiten</button></div>
  ${docW}${(()=>{const st=a.start||k.start;if(!st||a.formule==='verkoop'||!AG_ACTIEF.includes(a.status))return '';const cf=conflicten(a.carId,st,periodeEinde(st,a.formule,a.periode,a.looptijd),'a:'+a.uid+'|'+a.id);return cf.length?`<div class="card" style="border-color:#c62828;background:#fdecea;margin:10px 0"><strong>Let op: dubbele boeking.</strong> ${esc(label(c))} is in deze periode (${dnl(st)} – ${dnl(periodeEinde(st,a.formule,a.periode,a.looptijd))}) al bezet: ${cf.map(x=>esc(AG_SOORT[x.soort].n.toLowerCase()+' '+x.titel+' '+dnl(x.van)+'–'+dnl(x.tot))).join('; ')}. Pas de startdatum aan of kies een andere wagen. <button class="btn sm q" data-bt="agenda">Agenda bekijken</button></div>`:''})()}
  <p><span class="m-tag">${esc(STAT[a.status])}</span> ${F[a.formule]?.n} · ${esc(ontdubbel(a.wagen))}</p>
- <div class="m-g2"><div><h3>Klant</h3><dl class="kv">${[['Type',k.type||'particulier'],['Bedrijf',k.bedrijf],['Btw',k.btw?k.btw+(btwCheck(k.btw).ok?'':' (klopt niet!)'):''],['E-mail',k.email],['Telefoon',k.tel],['Geboren',dnl(k.geboorte)],['Nationaliteit',k.nationaliteit],['Adres',[k.straat,k.postcode,k.gemeente,k.land].filter(Boolean).join(', ')],[k.idsoort||'ID',(k.idnr||'')+' · tot '+dnl(k.idgeldig)],['Rijbewijs',(k.rbnr||'')+' · '+(k.rbcat||'')+' · tot '+dnl(k.rbgeldig)],['Rijbewijs sinds',dnl(k.rbsinds)],['Gewenste start',k.start?dnl(k.start)+(k.uur?' om '+k.uur:''):''],['Opmerking',k.opm]].filter(x=>x[1]).map(x=>`<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
- <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${docs.map(x=>`<a href="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(k[x])}" target="_blank" rel="noopener"><img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(k[x])}" alt="${x}" style="height:64px;border-radius:6px"></a>`).join('')||'<span class="muted">Geen documenten opgeladen.</span>'}</div></div>
+ <div class="m-g2"><div>${window.M2G_KLANTFICHE?M2G_KLANTFICHE(a,{bewerk:['beheerder','administratie',undefined,null].includes(window.M2G_ROL)}):''}</div>
  <div><h3>Controle</h3>${k.btw&&btwCheck(k.btw).be?`<p style="margin:0 0 10px"><a class="btn sm q" href="${esc(kboLink(btwCheck(k.btw).nr))}" target="_blank" rel="noopener">Bekijk ${esc(btwCheck(k.btw).fmt)} in de KBO</a><br><span class="hint">Kijk naar "Status" (moet Actief zijn) en "Rechtstoestand" (Normale toestand; anders staat er bv. faillissement of gerechtelijke reorganisatie).</span></p>`:''}<fieldset class="adm-lock" ${lock?'disabled':''}>${[['id','Identiteit gecontroleerd'],['rb','Rijbewijs geldig en lang genoeg in bezit'],['krediet','Kredietwaardigheid / referenties nagekeken'],['bedrijf','Bedrijf en btw-nummer nagekeken (actief, geen faillissement of reorganisatie)']].map(([x,l])=>`<label style="display:flex;gap:8px;font-weight:500;margin-bottom:6px"><input type="checkbox" data-chk="${x}" ${chk[x]?'checked':''} style="width:20px;min-height:20px">${l}</label>`).join('')}
  <div class="m-g2" style="margin-top:10px"><div class="fld"><label for="a_xw">Extra waarborg (€)</label><span class="note" style="display:block;margin:-2px 0 4px">Bovenop de standaard ${eur(a.waarborg||0,0)}, alleen indien van toepassing.</span><input id="a_xw" data-a="extraWaarborg" data-keep="1" type="number" min="0" step="100" value="${esc(a.extraWaarborg||0)}"></div>${KT(a.formule)||a.formule==='verkoop'?'':`<div class="fld"><label for="a_xv">Extra voorschot (€)</label><input id="a_xv" data-a="extraVoorschot" data-keep="1" type="number" min="0" step="100" value="${esc(a.extraVoorschot||0)}"><span class="note">Verlaagt de maandprijs (RentRight en koopoptie).</span></div>`}<div class="fld"><label for="a_st">Startdatum contract</label><span class="note" style="display:block;margin:-2px 0 4px">Voorkeur van de klant: <b>${k.start?dnl(k.start)+(k.uur?' om '+k.uur:''):'–'}</b></span><input id="a_st" data-a="start" data-keep="1" type="date" value="${esc(a.start||k.start||'')}"></div><div class="fld"><label for="a_vl">Vroegste afleverdatum</label><span class="note" style="display:block;margin:-2px 0 4px">Vanaf wanneer de wagen klaarstaat. De klant kiest daarna zelf een tijdslot.</span><input id="a_vl" data-a="vroegsteLevering" data-keep="1" type="date" min="${today()}" value="${esc(a.vroegsteLevering||'')}"></div><div class="fld"><label>Km-stand bij levering</label><div class="note" style="padding-top:6px">${a.kmLevering!=null?fmt(+a.kmLevering,0)+' km · ':''}komt automatisch uit het afleverformulier</div></div></div>
  <div class="fld"><label for="a_bv">Bijzondere voorwaarden in het contract</label><textarea id="a_bv" data-a="voorwaardenExtra" data-keep="1" rows="2">${esc(a.voorwaardenExtra||'')}</textarea></div>
@@ -6291,6 +6290,138 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     d.addEventListener('click', e => { if (e.target === d) d.remove(); });
   }
   window.M2G_AFREKENING = dlg; window.M2G_AFREKENING_KIES = kiesContract;
+})();
+
+/* Move2Green – vaste klantfiche (label | waarde), overal dezelfde opbouw.
+   Secties: Klant · Contact · Identiteitskaart · Rijbewijs · Aanvraag.
+   Lege velden: grijs "—". Verplicht maar ontbrekend: rood "ontbreekt".
+   Ontbrekende documentgegevens worden bij de levering op het afleverdocument opgenomen
+   en komen daarna automatisch in deze fiche. */
+(function () {
+  const FOTO = 'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/';
+  const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const d = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : (s || ''); };
+  const vandaag = () => new Date().toISOString().slice(0, 10);
+  const plus = (n) => { const t = new Date(); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); };
+
+  const css = `
+.kf{border:1px solid var(--line,#e3e6ea);border-radius:12px;overflow:hidden;background:var(--card,#fff)}
+.kf h4{margin:0;padding:9px 14px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut,#667085);background:var(--soft,#f5f6f8);border-top:1px solid var(--line,#e3e6ea);display:flex;align-items:center;gap:8px}
+.kf h4:first-child{border-top:0}
+.kf h4 .kf-st{margin-left:auto;text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:600;border-radius:999px;padding:2px 10px}
+.kf-ok{background:#e6f4ea;color:#1e6b34}.kf-w{background:#fff4d6;color:#7a5a00}.kf-x{background:#fdecea;color:#a12a1f}
+.kf-r{display:grid;grid-template-columns:minmax(120px,38%) minmax(0,1fr);gap:10px;padding:8px 14px;border-top:1px solid var(--line,#eef0f2);font-size:14.5px;align-items:baseline}
+.kf h4+.kf-r{border-top:0}
+.kf-r>span:first-child{color:var(--mut,#667085)}
+.kf-r>span:last-child{overflow-wrap:anywhere;font-weight:500}.kf-r a{color:inherit;text-decoration:underline;text-decoration-color:var(--mut,#98a2b3)}
+.kf-leeg{color:var(--mut,#98a2b3);font-weight:400}
+.kf-mis{color:#c62828;font-weight:700}
+.kf-docs{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px 12px}
+.kf-docs a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:inherit;text-decoration:none}
+.kf-docs img{height:64px;width:96px;object-fit:cover;border-radius:6px;border:1px solid var(--line,#e3e6ea)}
+.kf-docs .kf-geen{height:64px;width:96px;border-radius:6px;border:1.5px dashed #e0a3a0;display:flex;align-items:center;justify-content:center;color:#c62828;font-size:11.5px;text-align:center;padding:4px}
+.kf-noot{margin:0;padding:9px 14px;font-size:13px;background:#fff4d6;color:#5b4300;border-top:1px solid #f3e2ad}
+.kf-kop{display:flex;align-items:center;gap:10px;padding:12px 14px}
+.kf-kop b{font-size:17px}
+.kf-kop .btn{margin-left:auto}
+@media (max-width:560px){.kf-r{grid-template-columns:1fr;gap:1px}.kf-r>span:first-child{font-size:12.5px}}
+`;
+  if (!document.getElementById('kf-css')) { const st = document.createElement('style'); st.id = 'kf-css'; st.textContent = css; document.head.appendChild(st); }
+
+  const waarde = (v, verplicht) => {
+    const s = String(v ?? '').trim();
+    if (s) return e(s);
+    return verplicht ? '<span class="kf-mis">ontbreekt</span>' : '<span class="kf-leeg">—</span>';
+  };
+  const rij = (l, v, verplicht, html) => `<div class="kf-r"><span>${e(l)}</span><span>${html != null ? html : waarde(v, verplicht)}</span></div>`;
+  const geldig = (dt, verplicht) => {
+    if (!dt) return verplicht ? '<span class="kf-mis">ontbreekt</span>' : '<span class="kf-leeg">—</span>';
+    if (dt < vandaag()) return `<span class="kf-mis">${e(d(dt))} · verlopen</span>`;
+    if (dt <= plus(60)) return `${e(d(dt))} <span class="kf-st kf-w" style="border-radius:999px;padding:1px 8px;font-size:12px">vervalt binnenkort</span>`;
+    return e(d(dt));
+  };
+  const status = (nr, dt, foto1, foto2) => {
+    if (!nr || !dt) return ['kf-x', 'onvolledig'];
+    if (dt < vandaag()) return ['kf-x', 'verlopen'];
+    if (dt <= plus(60)) return ['kf-w', 'vervalt binnenkort'];
+    if (!foto1 || !foto2) return ['kf-w', 'foto ontbreekt'];
+    return ['kf-ok', 'in orde'];
+  };
+  const foto = (pad, label) => pad
+    ? `<a href="${FOTO + e(pad)}" target="_blank" rel="noopener" title="${e(label)} openen"><img src="${FOTO + e(pad)}" alt="${e(label)}" loading="lazy"><span>${e(label)}</span></a>`
+    : `<a><span class="kf-geen">${e(label)}<br>ontbreekt</span><span>&nbsp;</span></a>`;
+
+  /* a = aanvraag; o = { verplicht: true/false, bewerk: true/false } */
+  window.M2G_KLANTFICHE = function (a, o = {}) {
+    const k = a.klant || {}, mag = o.bewerk !== false;
+    const ver = o.verplicht !== false && a.formule !== 'verkoop';
+    const naam = [k.voornaam, k.naam].filter(Boolean).join(' ').replace(/^(\S+)\s+\1\b/i, '$1');
+    const sid = status(k.idnr, k.idgeldig, k.idvoor, k.idachter), srb = status(k.rbnr, k.rbgeldig, k.rbvoor, k.rbachter);
+    const btwOk = k.btw && typeof btwCheck === 'function' ? btwCheck(k.btw) : null;
+    return `<div class="kf">
+<div class="kf-kop"><b>${e(naam || 'Klant')}</b>${k.bedrijf ? `<span class="muted">${e(k.bedrijf)}</span>` : ''}${mag ? `<button class="btn sm q" data-kfedit="${e(a.uid + '|' + a.id)}">✏️ Gegevens aanpassen</button>` : ''}</div>
+<h4>Klant</h4>
+${rij('Klantnummer BBT', a.bbt && a.bbt.klantnr)}
+${rij('Type', k.type === 'bedrijf' ? 'Bedrijf' : 'Particulier')}
+${k.type === 'bedrijf' || k.bedrijf ? rij('Bedrijfsnaam', k.bedrijf, true) : ''}
+${k.type === 'bedrijf' || k.btw ? rij('Btw-nummer', k.btw, k.type === 'bedrijf', k.btw ? e(k.btw) + (btwOk && !btwOk.ok ? ' <span class="kf-mis">· klopt niet</span>' : '') : null) : ''}
+${rij('Voornaam en naam', naam, true)}
+${rij('Geboortedatum', d(k.geboorte))}
+${rij('Nationaliteit', k.nationaliteit)}
+${rij('Straat en nummer', k.straat, true)}
+${rij('Postcode', k.postcode, true)}
+${rij('Gemeente', k.gemeente, true)}
+${rij('Land', k.land || 'België')}
+<h4>Contact</h4>
+${rij('E-mail', k.email, true, k.email ? `<a href="mailto:${e(k.email)}">${e(k.email)}</a>` : null)}
+${rij('Gsm', k.tel || k.gsm, true, (k.tel || k.gsm) ? `<a href="tel:${e(String(k.tel || k.gsm).replace(/\s/g, ''))}">${e(k.tel || k.gsm)}</a>` : null)}
+<h4>Identiteitskaart <span class="kf-st ${sid[0]}">${sid[1]}</span></h4>
+${rij('Soort document', k.idsoort || 'Identiteitskaart')}
+${rij('Documentnummer', k.idnr, ver)}
+${rij('Geldig tot', '', false, geldig(k.idgeldig, ver))}
+<div class="kf-docs">${foto(k.idvoor, 'Voorkant')}${foto(k.idachter, 'Achterkant')}</div>
+<h4>Rijbewijs <span class="kf-st ${srb[0]}">${srb[1]}</span></h4>
+${rij('Rijbewijsnummer', k.rbnr, ver)}
+${rij('Categorieën', k.rbcat)}
+${rij('In bezit sinds', d(k.rbsinds))}
+${rij('Geldig tot', '', false, geldig(k.rbgeldig, ver))}
+<div class="kf-docs">${foto(k.rbvoor, 'Voorkant')}${foto(k.rbachter, 'Achterkant')}</div>
+<h4>Aanvraag</h4>
+${rij('Nummer', a.nummer)}
+${rij('Formule', (typeof F !== 'undefined' && F[a.formule] && F[a.formule].n) || a.formule)}
+${rij('Wagen', typeof ontdubbel === 'function' ? ontdubbel(a.wagen) : a.wagen)}
+${rij('Nummerplaat', a.plaat)}
+${rij('Gewenste start', k.start ? d(k.start) + (k.uur ? ' om ' + k.uur : '') : '')}
+${k.opm ? rij('Opmerking klant', k.opm) : ''}
+</div>`;
+  };
+
+  /* bewerken (beheerder en administratie) */
+  const VELDEN = [
+    ['voornaam', 'Voornaam'], ['naam', 'Naam'], ['geboorte', 'Geboortedatum', 'date'], ['nationaliteit', 'Nationaliteit'],
+    ['straat', 'Straat en nummer'], ['postcode', 'Postcode'], ['gemeente', 'Gemeente'], ['land', 'Land'],
+    ['email', 'E-mail'], ['tel', 'Gsm'],
+    ['idnr', 'Nummer identiteitskaart'], ['idgeldig', 'Identiteitskaart geldig tot', 'date'],
+    ['rbnr', 'Rijbewijsnummer'], ['rbgeldig', 'Rijbewijs geldig tot', 'date'], ['rbsinds', 'Rijbewijs in bezit sinds', 'date'], ['rbcat', 'Categorieën rijbewijs']
+  ];
+  document.addEventListener('click', async ev => {
+    const b = ev.target.closest && ev.target.closest('[data-kfedit]'); if (!b) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const rol = window.M2G_ROL; if (rol && !['beheerder', 'administratie'].includes(rol)) { M2G_UI.melding('Enkel kantoor (administratie) en de beheerder kunnen klantgegevens aanpassen.'); return; }
+    const [u, id] = b.dataset.kfedit.split('|');
+    const a = (S.all[u] || []).find(x => x.id === id); if (!a) return;
+    const k = a.klant || {};
+    const r = await M2G_UI.vraag({
+      titel: 'Klantgegevens aanpassen', tekst: 'Neem nummers en data letterlijk over van de documenten. Het rijksregisternummer wordt nooit bewaard.', ok: 'Bewaren',
+      velden: VELDEN.map(([kk, l, t]) => ({ k: kk, label: l, type: t || 'text', waarde: kk === 'tel' ? (k.tel || k.gsm || '') : (k[kk] || '') }))
+    });
+    if (!r) return;
+    const nk = { ...k }, gewijzigd = [];
+    for (const [kk, l] of VELDEN) { let v = String(r[kk] ?? '').trim(); if (['idnr', 'rbnr'].includes(kk)) v = v.toUpperCase(); if ((k[kk] || '') !== v) { nk[kk] = v; gewijzigd.push(l.toLowerCase()); } }
+    if (!gewijzigd.length) { toast('Niets gewijzigd.'); return; }
+    try { await saveAanvraag(a, { klant: nk }, 'Klantgegevens aangepast: ' + gewijzigd.join(', ')); toast('Klantgegevens bewaard.'); render(); }
+    catch (er) { M2G_UI.melding('Bewaren lukte niet: ' + (er.message || er)); }
+  }, true);
 })();
 
 </script>
