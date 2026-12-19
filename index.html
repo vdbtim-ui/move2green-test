@@ -4277,6 +4277,8 @@ render();
       : '<button type="button" class="btn q sm" data-xv="1">Verzekeringsdocumenten opladen</button>';
     rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn p sm" data-xi="1">Innames te controleren <span data-xin></span></button>');
     rij.querySelector('[data-xi]').onclick = () => window.M2G_INNAMES_DLG && window.M2G_INNAMES_DLG();
+    rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button>');
+    rij.querySelector('[data-xp]').onclick = () => window.M2G_PRULLENBAK_DLG && window.M2G_PRULLENBAK_DLG();
     window.M2G_INNAMES_BADGE && window.M2G_INNAMES_BADGE();
     rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
     const v = rij.querySelector('[data-xv]'); if (v) v.onclick = verzBeheer;
@@ -4602,6 +4604,33 @@ render();
     if (openId) detail(openId); else lijst();
   }
   window.M2G_INNAMES_DLG = dlg;
+})();
+/* Beheer: prullenbak (alles wat gewist werd, 30 dagen terug te zetten) */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tijd = s => s ? new Date(s).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const SOORT = { cars: 'Wagen', dossiers: 'Klant of aanvraag', forms: 'Aflever- of innamedocument', offertes: 'Offerte', klanten: 'Klant', berichten: 'Bericht', gesprekken: 'Chatgesprek', innames: 'Inname', uitnodigingen: 'Leveringsuitnodiging', vehicles: 'Wagen (aflever)', photos: "Foto's", settings: 'Instelling', deals: 'Deal' };
+  async function dlg() {
+    document.getElementById('m2gPbDlg')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gPbDlg'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="max-width:760px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>';
+    document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d) d.remove(); });
+    const card = d.querySelector('.card');
+    const teken = async () => {
+      let L = []; try { L = await W().rpc('m2g_prullenbak') || []; } catch (e) { card.innerHTML = '<p>Alleen de beheerder ziet de prullenbak.</p>'; return; }
+      card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">Prullenbak</h3><button class="btn q sm" data-x>Sluiten</button></div>
+        <p class="note" style="margin:6px 0 12px">Alles wat gewist wordt, komt eerst hier. Je kan het 30 dagen terugzetten. Daarna verdwijnt het definitief. Medewerkers kunnen niets wissen.</p>
+        ${L.length ? L.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line,#EAE7E4);flex-wrap:wrap">
+          <span><b>${esc(x.label)}</b><br><span class="note">${esc(SOORT[x.soort] || x.soort)} · gewist ${tijd(x.op)} door ${esc(x.door || 'onbekend')} · verdwijnt op ${tijd(x.weg_op).slice(0, 10)}</span></span>
+          <span style="display:flex;gap:6px">${x.bestaat ? '<span class="note">staat er al opnieuw</span>' : `<button class="btn p sm" data-terug="${x.nr}">Terugzetten</button>`}<button class="btn q sm" data-weg="${x.nr}">Definitief wissen</button></span></div>`).join('') : '<p class="note">De prullenbak is leeg.</p>'}`;
+      card.querySelector('[data-x]').onclick = () => d.remove();
+      card.querySelectorAll('[data-terug]').forEach(b => b.onclick = async () => { b.disabled = true; try { await W().rpc('m2g_prullenbak_terug', { p_nr: +b.dataset.terug }); window.toast && window.toast('Teruggezet.'); } catch (e) { alert('Dat lukte niet: ' + e.message); } teken(); });
+      card.querySelectorAll('[data-weg]').forEach(b => b.onclick = async () => { if (!confirm('Definitief wissen? Dit kan niet ongedaan gemaakt worden.')) return; try { await W().rpc('m2g_prullenbak_weg', { p_nr: +b.dataset.weg }); } catch (e) { alert('Dat lukte niet: ' + e.message); } teken(); });
+    };
+    teken();
+  }
+  window.M2G_PRULLENBAK_DLG = dlg;
 })();
 
 </script>
