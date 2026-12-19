@@ -3986,43 +3986,112 @@ render();
       } catch (x) { melding(M, 'Er ging iets mis. Probeer opnieuw.'); }
     };
   }
-  /* ---------- discreet plugje rechtsonder: AI-assistent, verzekeringsdocumenten en hulp onderweg ---------- */
-  let CHAT = []; try { CHAT = JSON.parse(sessionStorage.getItem('m2gChat') || '[]'); } catch (e) { }
-  const bewaarChat = () => { try { sessionStorage.setItem('m2gChat', JSON.stringify(CHAT.slice(-20))); } catch (e) { } };
+  /* ---------- chat rechtsonder (zoals WhatsApp): assistent + Move2Green leest mee en antwoordt ---------- */
+  const tijd = op => { try { return new Date(op).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+  const LINK_OK = h => /^#(aanbod|klantzone|verzekering|hulp|login|wagen-[A-Za-z0-9_-]{1,40})$/.test(h) || /^(aflever|levering)\.html#[A-Za-z0-9_.=%-]{8,120}$/.test(h);
+  function bubbelHTML(t) {
+    const knoppen = []; let tx = esc(String(t || '')).replace(/\[\[([^\]|]{1,60})\|([^\]\s]{1,140})\]\]/g, (m, l, h) => { const hh = h.replace(/&amp;/g, '&'); if (LINK_OK(hh)) knoppen.push([l, hh]); return ''; });
+    tx = tx.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|\n)#+\s*/g, '$1').trim();
+    return tx + (knoppen.length ? `<div class="kn">${knoppen.map(([l, h]) => `<button type="button" data-ga="${esc(h)}">${l}</button>`).join('')}</div>` : '');
+  }
+  function gaNaar(h) {
+    if (h === '#login') { W().login(W().st.user ? 'aan' : 'nieuw', location.href); return; }
+    if (h === '#verzekering') return verzDlg();
+    if (h === '#hulp') return hulpDlg();
+    if (h.startsWith('#')) { location.hash = h.slice(1); const p = document.getElementById('m2gPanel'); if (p && innerWidth < 700) p.remove(); return; }
+    location.href = BASIS + h;
+  }
+  const CHAT_CSS = `#m2gPlug{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:#110F0D;color:#fff;padding:10px 14px 10px 12px;font:600 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}#m2gPlug .d{width:8px;height:8px;border-radius:50%;background:#37B63F}#m2gPlug .n{background:#E5483B;color:#fff;border-radius:999px;font-size:12px;padding:1px 7px}
+  #m2gPanel{position:fixed;right:16px;bottom:72px;z-index:71;width:min(390px,calc(100vw - 24px));height:min(600px,calc(100vh - 96px));background:#EFEAE2;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;overflow:hidden;font:15px/1.4 Inter,Arial,sans-serif;color:#110F0D}
+  @media(max-width:600px){#m2gPanel{right:0;left:0;bottom:0;width:100%;height:calc(100% - 40px);border-radius:16px 16px 0 0}}
+  #m2gPanel .hd{background:#110F0D;color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px}#m2gPanel .av{width:38px;height:38px;border-radius:50%;background:#37B63F;display:flex;align-items:center;justify-content:center;font-weight:700;color:#110F0D}
+  #m2gPanel .hd small{display:block;opacity:.75;font-size:12px}#m2gPanel .hd button{margin-left:auto;border:0;background:none;color:#fff;font-size:22px;cursor:pointer}
+  #m2gMsgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px}#m2gMsgs .m{max-width:84%;padding:7px 10px 5px;border-radius:10px;white-space:pre-wrap;word-wrap:break-word;box-shadow:0 1px .5px rgba(0,0,0,.13)}
+  #m2gMsgs .k{align-self:flex-end;background:#D9FDD3;border-top-right-radius:2px}#m2gMsgs .b,#m2gMsgs .t{align-self:flex-start;background:#fff;border-top-left-radius:2px}#m2gMsgs .wie{font-size:12px;font-weight:700;color:#23862B;margin-bottom:2px}#m2gMsgs .b .wie{color:#6B6660}
+  #m2gMsgs .tm{font-size:11px;color:#8A857F;text-align:right;margin-top:2px}#m2gMsgs .kn{display:flex;flex-direction:column;gap:6px;margin-top:8px}#m2gMsgs .kn button,#m2gQ button{border:1px solid #37B63F;background:#fff;color:#1E7B25;border-radius:999px;padding:7px 12px;font:600 14px Inter,Arial,sans-serif;cursor:pointer;text-align:center}
+  #m2gMsgs .sys{align-self:center;background:#FFF5C4;font-size:13px;padding:5px 10px;border-radius:8px;box-shadow:none}#m2gQ{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 8px}
+  #m2gChatF{display:flex;gap:8px;padding:8px 10px;background:#F0F0F0}#m2gChatF input{flex:1;min-height:44px;border:0;border-radius:999px;padding:0 16px;font:inherit}#m2gChatF button{width:46px;height:46px;border:0;border-radius:50%;background:#37B63F;font-size:18px;cursor:pointer}`;
+  let GESPREK = null; try { GESPREK = JSON.parse(localStorage.getItem('m2gGesprek') || 'null'); } catch (e) { }
+  let STAND = { status: 'nieuw', berichten: [] }, POLL = null, GEZIEN = 0; try { GEZIEN = +localStorage.getItem('m2gGezien') || 0; } catch (e) { }
+  const gesprek = () => { if (!GESPREK) { GESPREK = { id: 'g' + Date.now().toString(36) + hex(4), code: hex(16) }; try { localStorage.setItem('m2gGesprek', JSON.stringify(GESPREK)); } catch (e) { } } return GESPREK; };
+  async function chatCall(body) {
+    const { data: { session } } = await W().sb.auth.getSession();
+    const r = await fetch(W().SB + '/functions/v1/m2g-chat', { method: 'POST', headers: { apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : W().KEY), 'content-type': 'application/json' }, body: JSON.stringify({ ...gesprek(), pagina: location.hash, ...body }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.fout || 'De chat is even niet bereikbaar.'); return j;
+  }
+  function badge() { const b = document.getElementById('m2gPlug'); if (!b) return; const nieuw = (STAND.berichten || []).filter(x => x.rol === 'team' && +new Date(x.op) > GEZIEN).length; b.querySelector('.n')?.remove(); if (nieuw && !document.getElementById('m2gPanel')) b.insertAdjacentHTML('beforeend', `<span class="n">${nieuw}</span>`); }
+  async function poll() { if (!GESPREK) return; try { const j = await chatCall({ actie: 'poll' }); const was = (STAND.berichten || []).length; STAND = j; if (document.getElementById('m2gPanel') && (j.berichten || []).length !== was) toonChat(); badge(); } catch (e) { } }
   function navKnop() {
     if (document.getElementById('m2gPlug')) return;
-    const st = document.createElement('style'); st.textContent = `#m2gPlug{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:#110F0D;color:#fff;padding:10px 14px 10px 12px;font:600 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer;opacity:.92}#m2gPlug:hover{opacity:1}#m2gPlug span.d{width:8px;height:8px;border-radius:50%;background:#37B63F}
-      #m2gPanel{position:fixed;right:16px;bottom:72px;z-index:71;width:min(380px,calc(100vw - 32px));height:min(560px,calc(100vh - 100px));background:#fff;border:1px solid #E4E1DC;border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden;font:15px/1.45 Inter,Arial,sans-serif;color:#110F0D}
-      #m2gPanel header{padding:14px 16px 10px;border-bottom:1px solid #EEE}#m2gPanel .ln{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#m2gPanel .ln button{border:1px solid #E4E1DC;background:#F6F4F1;border-radius:999px;padding:5px 10px;font:500 13px Inter,Arial,sans-serif;cursor:pointer;color:#110F0D}
-      #m2gMsgs{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}#m2gMsgs .m{max-width:86%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}#m2gMsgs .k{align-self:flex-end;background:#110F0D;color:#fff;border-bottom-right-radius:4px}#m2gMsgs .b{align-self:flex-start;background:#F1EFEC;border-bottom-left-radius:4px}
-      #m2gChatF{display:flex;gap:8px;padding:10px;border-top:1px solid #EEE}#m2gChatF input{flex:1;min-height:42px;border:1px solid #E4E1DC;border-radius:999px;padding:0 14px;font:inherit}#m2gChatF button{min-height:42px;border:0;border-radius:999px;background:#37B63F;padding:0 16px;font:600 14px Inter,Arial,sans-serif;cursor:pointer}`;
-    document.head.appendChild(st);
-    const b = document.createElement('button'); b.id = 'm2gPlug'; b.type = 'button'; b.setAttribute('aria-label', 'Vragen? Chat met onze assistent'); b.innerHTML = '<span class="d"></span>Vragen?';
-    b.onclick = () => { const p = document.getElementById('m2gPanel'); if (p) p.remove(); else paneel(); };
+    const st = document.createElement('style'); st.textContent = CHAT_CSS; document.head.appendChild(st);
+    const b = document.createElement('button'); b.id = 'm2gPlug'; b.type = 'button'; b.setAttribute('aria-label', 'Vragen? Chat met Move2Green'); b.innerHTML = '<span class="d"></span>Vragen?';
+    b.onclick = () => { const p = document.getElementById('m2gPanel'); if (p) { p.remove(); badge(); } else paneel(); };
     document.body.appendChild(b);
+    if (GESPREK) { poll(); setInterval(() => { if (!document.getElementById('m2gPanel') && ['wacht', 'team'].includes(STAND.status)) poll(); }, 60000); }
+  }
+  function toonChat() {
+    const M = document.getElementById('m2gMsgs'); if (!M) return;
+    const B = STAND.berichten || [];
+    M.innerHTML = `<div class="m b"><div class="wie">Assistent Move2Green</div>Hallo! Ik help je graag verder met huren, kopen, RentRight, je documenten of hulp onderweg. Waarmee kan ik je helpen?</div>` +
+      B.map(x => x.rol === 'klant' ? `<div class="m k">${esc(x.tekst)}<div class="tm">${tijd(x.op)}</div></div>`
+        : `<div class="m ${x.rol === 'team' ? 't' : 'b'}"><div class="wie">${x.rol === 'team' ? esc(x.door || 'Move2Green') + ' · Move2Green' : 'Assistent'}</div>${bubbelHTML(x.tekst)}<div class="tm">${tijd(x.op)}</div></div>`).join('') +
+      (STAND.status === 'wacht' ? '<div class="m sys">Een medewerker van Move2Green antwoordt hier zo snel mogelijk.</div>' : STAND.hulp && STAND.status === 'bot' ? '<div class="m sys">Move2Green is verwittigd en leest mee.</div>' : '');
+    const Q = document.getElementById('m2gQ'); if (Q) Q.style.display = B.length ? 'none' : 'flex';
+    M.querySelectorAll('[data-ga]').forEach(k => k.onclick = () => gaNaar(k.dataset.ga));
+    M.scrollTop = M.scrollHeight;
+    GEZIEN = Date.now(); try { localStorage.setItem('m2gGezien', GEZIEN); } catch (e) { }
+  }
+  async function stuur(tekst, actie) {
+    const I = document.getElementById('m2gChatI');
+    if (!actie) STAND.berichten = [...(STAND.berichten || []), { rol: 'klant', tekst, op: new Date().toISOString() }];
+    toonChat(); const M = document.getElementById('m2gMsgs'); if (M && STAND.status !== 'team' && STAND.status !== 'wacht') { M.insertAdjacentHTML('beforeend', '<div class="m b" id="m2gTyp"><div class="wie">Assistent</div>aan het typen…</div>'); M.scrollTop = M.scrollHeight; }
+    try { STAND = await chatCall(actie ? { actie } : { tekst }); } catch (e) { STAND.berichten.push({ rol: 'bot', tekst: e.message + ' Je kan ons ook bereiken via WhatsApp: +32 498 54 65 06.', op: new Date().toISOString() }); }
+    toonChat(); if (I) I.focus();
   }
   function paneel() {
-    const p = document.createElement('div'); p.id = 'm2gPanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Move2Green assistent');
-    p.innerHTML = `<header><div style="display:flex;justify-content:space-between;align-items:center"><b>Move2Green assistent</b><button type="button" data-pc="x" aria-label="Sluiten" style="border:0;background:none;font-size:20px;cursor:pointer">×</button></div>
-      <div class="ln"><button type="button" data-pc="verz">Verzekeringsdocumenten</button><button type="button" data-pc="hulp">Hulp onderweg</button><button type="button" data-pc="tel">Bel ons</button></div></header>
-      <div id="m2gMsgs" aria-live="polite"></div><form id="m2gChatF"><input id="m2gChatI" placeholder="Stel je vraag…" autocomplete="off" maxlength="1500" aria-label="Je vraag"><button type="submit">Stuur</button></form>`;
-    document.body.appendChild(p);
-    const M = p.querySelector('#m2gMsgs');
-    const toon = () => { M.innerHTML = `<div class="m b">Hallo! Ik ben de assistent van Move2Green. Vraag me gerust iets over ons aanbod, de prijzen, huren, RentRight of wat je moet doen bij pech of een ongeval.</div>` + CHAT.map(x => `<div class="m ${x.rol === 'bot' ? 'b' : 'k'}">${esc(x.tekst).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|\n)#+\s*/g, '$1')}</div>`).join(''); M.scrollTop = M.scrollHeight; };
-    toon();
-    p.querySelector('[data-pc="x"]').onclick = () => p.remove();
-    p.querySelector('[data-pc="verz"]').onclick = () => { p.remove(); verzDlg(); };
-    p.querySelector('[data-pc="hulp"]').onclick = () => { p.remove(); hulpDlg(); };
-    p.querySelector('[data-pc="tel"]').onclick = () => { location.href = 'tel:+32498546506'; };
-    p.querySelector('#m2gChatF').onsubmit = async e => {
-      e.preventDefault(); const I = p.querySelector('#m2gChatI'), v = I.value.trim(); if (!v) return; I.value = '';
-      CHAT.push({ rol: 'klant', tekst: v }); toon(); M.insertAdjacentHTML('beforeend', '<div class="m b" id="m2gTyp">…</div>'); M.scrollTop = M.scrollHeight;
-      let t;
-      try { const r = await fetch(W().SB + '/functions/v1/m2g-chat', { method: 'POST', headers: { apikey: W().KEY, 'content-type': 'application/json' }, body: JSON.stringify({ berichten: CHAT.slice(-12) }) }); const j = await r.json().catch(() => ({})); t = r.ok ? j.tekst : (j.fout || 'De assistent is even niet bereikbaar. Bel of mail ons gerust: 0498 54 65 06 · info@move2green.be.'); }
-      catch (x) { t = 'De assistent is even niet bereikbaar. Bel of mail ons gerust: 0498 54 65 06 · info@move2green.be.'; }
-      CHAT.push({ rol: 'bot', tekst: t }); bewaarChat(); toon(); I.focus();
-    };
+    const p = document.createElement('div'); p.id = 'm2gPanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Chat met Move2Green');
+    p.innerHTML = `<div class="hd"><div class="av">M2</div><div><b>Move2Green</b><small>Assistent · Tim leest mee</small></div><button type="button" data-pc="x" aria-label="Sluiten">×</button></div>
+      <div id="m2gMsgs" aria-live="polite"></div>
+      <div id="m2gQ">${[['Ik heb een ongeval'], ['Glasbreuk of platte band'], ['Ik wil een wagen huren'], ['Ik wil een wagen kopen'], ['Wat is RentRight?'], ['Mijn documenten'], ['Spreek met Tim', 'mens']].map(([t, a]) => `<button type="button" data-q="${esc(t)}"${a ? ' data-qa="' + a + '"' : ''}>${esc(t)}</button>`).join('')}</div>
+      <form id="m2gChatF"><input id="m2gChatI" placeholder="Typ een bericht" autocomplete="off" maxlength="1500" aria-label="Je bericht"><button type="submit" aria-label="Versturen">➤</button></form>`;
+    document.body.appendChild(p); badge();
+    p.querySelector('[data-pc="x"]').onclick = () => { p.remove(); clearInterval(POLL); badge(); };
+    p.querySelectorAll('[data-q]').forEach(q => q.onclick = () => q.dataset.qa ? stuur(null, q.dataset.qa) : stuur(q.dataset.q));
+    p.querySelector('#m2gChatF').onsubmit = e => { e.preventDefault(); const I = p.querySelector('#m2gChatI'), v = I.value.trim(); if (!v) return; I.value = ''; stuur(v); };
+    toonChat(); if (GESPREK) poll();
+    clearInterval(POLL); POLL = setInterval(() => { if (document.getElementById('m2gPanel')) poll(); else clearInterval(POLL); }, 6000);
     setTimeout(() => p.querySelector('#m2gChatI').focus(), 50);
+  }
+
+  /* ---------- Berichten voor Move2Green (beheer): alle chats, zelf antwoorden ---------- */
+  let INBOX = [];
+  async function inboxLaad() { try { INBOX = (await rpc('m2g_gesprekken', {})) || []; } catch (e) { INBOX = []; } const n = INBOX.filter(g => g.status === 'wacht' || (g.hulp && g.status !== 'gesloten') || (g.status === 'team' && g.ongelezen)).length; const k = document.getElementById('m2gInboxBtn'); if (k) k.innerHTML = 'Berichten' + (n ? ` <span class="n">${n}</span>` : ''); return INBOX; }
+  function inboxKnop() {
+    if (document.getElementById('m2gInboxBtn')) return;
+    const b = document.createElement('button'); b.id = 'm2gInboxBtn'; b.type = 'button'; b.textContent = 'Berichten';
+    b.style.cssText = 'position:fixed;right:132px;bottom:16px;z-index:70;border:0;border-radius:999px;background:#37B63F;color:#110F0D;padding:10px 14px;font:700 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer';
+    b.onclick = () => inboxDlg();
+    document.body.appendChild(b); inboxLaad(); setInterval(inboxLaad, 20000);
+  }
+  async function inboxDlg(openId) {
+    await inboxLaad();
+    const lbl = { bot: 'Assistent', wacht: 'Wacht op jou', team: 'Jij antwoordt', gesloten: 'Gesloten' };
+    const naam = g => g.naam || g.email || 'Bezoeker ' + String(g.id).slice(-4);
+    const c = dlg(`<h2 style="margin:0 0 10px">Berichten</h2><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;min-height:420px"><div id="ibL" style="border-right:1px solid var(--line);overflow:auto;max-height:60vh">${INBOX.length ? INBOX.map(g => { const l = (g.berichten || []).slice(-1)[0] || {}; return `<button type="button" data-ib="${esc(g.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:${g.status === 'wacht' || g.hulp ? '#FFF5C4' : 'none'};padding:10px;cursor:pointer"><b>${esc(naam(g))}</b> <span class="note">${tijd(g.laatste)}</span><br><span class="note">${g.hulp && g.status === 'bot' ? '⚠ Hulp gevraagd' : esc(lbl[g.status] || '')} · ${esc(String(l.tekst || '').slice(0, 60))}</span></button>`; }).join('') : '<p class="note">Nog geen berichten.</p>'}</div><div id="ibG"><p class="note">Kies een gesprek.</p></div></div>`, 900);
+    const open = async id => {
+      const g = INBOX.find(x => x.id === id); if (!g) return; const G = c.querySelector('#ibG');
+      G.innerHTML = `<p style="margin:0 0 6px"><b>${esc(naam(g))}</b>${g.email ? ' · ' + esc(g.email) : ''} <span class="note">${g.uid ? '(aangemeld)' : '(niet aangemeld)'} · ${esc(lbl[g.status] || '')}</span></p>
+        <div style="background:#EFEAE2;border-radius:12px;padding:10px;height:320px;overflow:auto;display:flex;flex-direction:column;gap:6px" id="ibM">${(g.berichten || []).map(x => `<div style="max-width:84%;padding:6px 10px;border-radius:10px;white-space:pre-wrap;${x.rol === 'klant' ? 'align-self:flex-start;background:#fff' : 'align-self:flex-end;background:' + (x.rol === 'team' ? '#D9FDD3' : '#F1F1F1')}"><div class="note" style="font-weight:700">${x.rol === 'klant' ? 'Klant' : x.rol === 'team' ? esc(x.door || 'Move2Green') : 'Assistent'} · ${tijd(x.op)}</div>${esc(x.tekst).replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '[$1]')}</div>`).join('')}</div>
+        <form id="ibF" style="display:flex;gap:8px;margin-top:8px"><input id="ibI" placeholder="Typ je antwoord…" style="flex:1;min-height:44px;border:1px solid var(--line);border-radius:999px;padding:0 14px"><button class="btn p" type="submit">Stuur</button></form>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${g.status !== 'team' ? '<button type="button" class="btn q sm" data-ia="overnemen">Ik neem over</button>' : ''}${g.status !== 'bot' ? '<button type="button" class="btn q sm" data-ia="bot">Terug naar de assistent</button>' : ''}<button type="button" class="btn q sm" data-ia="sluit">Gesprek sluiten</button></div>`;
+      const M = G.querySelector('#ibM'); M.scrollTop = M.scrollHeight;
+      if (g.ongelezen) rpc('m2g_gesprek_team', { p_id: id, p_actie: 'gelezen', p_tekst: null, p_naam: null }).catch(() => { });
+      G.querySelector('#ibF').onsubmit = async e => { e.preventDefault(); const v = G.querySelector('#ibI').value.trim(); if (!v) return; try { await rpc('m2g_gesprek_team', { p_id: id, p_actie: 'antwoord', p_tekst: v, p_naam: 'Tim' }); } catch (x) { alert('Versturen mislukt.'); return; } await inboxLaad(); open(id); };
+      G.querySelectorAll('[data-ia]').forEach(k => k.onclick = async () => { await rpc('m2g_gesprek_team', { p_id: id, p_actie: k.dataset.ia, p_tekst: null, p_naam: null }); inboxDlg(id); });
+      setTimeout(() => G.querySelector('#ibI').focus(), 30);
+    };
+    c.querySelectorAll('[data-ib]').forEach(b => b.onclick = () => open(b.dataset.ib));
+    if (openId) open(openId);
   }
   if (location.hash === '#verzekering') (async () => { try { await W().ready; } catch (e) { } setTimeout(() => verzDlg(), 300); })();
   if (location.hash === '#hulp') setTimeout(() => hulpDlg(), 600);
@@ -4176,6 +4245,7 @@ render();
     if (app) new MutationObserver(() => beheerKnoppen()).observe(app, { childList: true, subtree: true });
     try { await W().ready; } catch (e) { }
     beheerKnoppen();
+    if (W().st.admin) inboxKnop();
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
