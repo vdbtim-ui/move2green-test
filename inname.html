@@ -164,8 +164,8 @@ const {data:{session}}=await sb.auth.getSession();
 if(!session){app.innerHTML=`<div class="card"><h2>Even aanmelden</h2><p>Je inname-document is persoonlijk. Meld je aan met het account waarmee je huurt.</p><a class="btn p" href="${BASE}index.html#login=aan&terug=${encodeURIComponent(location.href)}">Aanmelden</a></div>`;return}
 const call=async(body,q)=>{const {data:{session:s}}=await sb.auth.getSession();const r=await fetch(FN+(q||''),{method:'POST',headers:{apikey:KEY,authorization:'Bearer '+s.access_token,...(body instanceof Blob?{'content-type':body.type}:{'content-type':'application/json'})},body:body instanceof Blob?body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.fout||'Er liep iets mis.');return j};
 let D;try{D=await call({actie:'get',id:ID,code:CODE})}catch(e){app.innerHTML=`<div class="card"><h2>Niet beschikbaar</h2><p>${esc(e.message)}</p><a class="btn s" href="${BASE}index.html#klantzone">Naar je klantzone</a></div>`;return}
-const I=D.invul||{};let F=D.fotos||{};
-const SLOTS=[['voor','Voorkant, met nummerplaat',1],['achter','Achterkant, met nummerplaat',1],['links','Linkerkant',1],['rechts','Rechterkant',1],['int_voor','Interieur voor',1],['int_achter','Interieur achter en koffer',1],['dashboard','Dashboard: kilometerstand en batterij',1],['kabel_t2','Laadkabel type 2 (zonder transformator)',1],['kabel_transfo','Laadkabel met transformator en stekker',1],['schade','Schade (als er schade is)',0],['extra','Andere foto\'s',0]];
+const I=D.invul||{};let F=D.fotos||{};let AI=I.ai_dashboard||null;
+const SLOTS=[['voor','Voorkant, met nummerplaat',1],['achter','Achterkant, met nummerplaat',1],['links','Linkerkant',1],['rechts','Rechterkant',1],['int_bestuurder_voor','Interieur voor, kant bestuurder',1],['int_passagier_voor','Interieur voor, kant passagier',1],['int_bestuurder_achter','Interieur achter, kant bestuurder',1],['int_passagier_achter','Interieur achter, kant passagier',1],['koffer','Koffer',0],['dashboard','Dashboard: kilometerstand en batterij (scherp, met de kilometerteller leesbaar)',1],['kabel_t2','Laadkabel type 2',1],['kabel_transfo','Laadkabel met adapter en 230V-stekker',1],['schade','Schade (als er schade is)',0],['extra','Andere foto\'s',0]];
 const kop=`<h1>Inname-<span>document</span></h1><p class="muted" style="margin:0">${esc(D.wagen||'')} ${D.plaat?'<span class="plate">'+esc(D.plaat)+'</span>':''}${D.datum?' · terugbrengen op '+dnl(D.datum):''}</p>`;
 
 if(D.status!=='aangemeld'){
@@ -176,7 +176,7 @@ if(D.status!=='aangemeld'){
 app.innerHTML=kop+`
 <div class="card"><h2>Zo breng je de wagen terug</h2><ul class="chk">
 <li>Batterij minstens 60% geladen</li><li>Gewassen buiten en gepoetst binnen</li><li>Alle documenten terug in de wagen (boorddocumenten, verzekeringsattest)</li>
-<li>Beide laadkabels terug in de wagen: de type 2-laadkabel en de laadkabel met transformator en stekker</li><li>Sleutel afgeven aan een medewerker, of na de kantooruren in de sleutelkluis</li></ul>
+<li>Beide laadkabels terug in de wagen: de laadkabel type 2 en de laadkabel met adapter en 230V-stekker</li><li>Sleutel afgeven aan een medewerker, of na de kantooruren in de sleutelkluis</li></ul>
 <p class="note" style="margin:8px 0 0">Vul dit document in als de wagen klaarstaat. Je ingevulde gegevens worden bewaard: je kan later verdergaan.</p></div>
 
 <div class="card"><h2>1. Kilometers en batterij</h2>
@@ -185,7 +185,7 @@ app.innerHTML=kop+`
 </div>
 
 <div class="card"><h2>2. Controle</h2>
-${[['gewassen','De wagen is buiten gewassen'],['gepoetst','De wagen is binnen gepoetst'],['documenten','Alle documenten liggen terug in de wagen *'],['kabelT2','De type 2-laadkabel (zonder transformator) ligt terug in de wagen *'],['kabelTransfo','De laadkabel met transformator en stekker ligt terug in de wagen *']].map(([k,t])=>`<label class="tick"><input type="checkbox" data-c="${k}" ${I[k]?'checked':''}><span>${t}</span></label>`).join('')}
+${[['gewassen','De wagen is buiten gewassen'],['gepoetst','De wagen is binnen gepoetst'],['documenten','Alle documenten liggen terug in de wagen *'],['kabelT2','De laadkabel type 2 ligt terug in de wagen *'],['kabelTransfo','De laadkabel met adapter en 230V-stekker ligt terug in de wagen *']].map(([k,t])=>`<label class="tick"><input type="checkbox" data-c="${k}" ${I[k]?'checked':''}><span>${t}</span></label>`).join('')}
 </div>
 
 <div class="card"><h2>3. Foto's</h2><p class="note" style="margin-top:0">Neem duidelijke foto's bij daglicht. Velden met <b style="color:var(--r)">*</b> zijn verplicht, ook de foto's van beide laadkabels.</p>
@@ -207,17 +207,22 @@ const lees=()=>({km:$('#km').value?Number($('#km').value):null,batterij:Number($
   sleutel:(app.querySelector('input[name=sl]:checked')||{}).value||'',...Object.fromEntries([...app.querySelectorAll('[data-c]')].map(x=>[x.dataset.c,x.checked]))});
 let tm=null;const bewaar=()=>{clearTimeout(tm);tm=setTimeout(async()=>{const {error}=await sb.rpc('m2g_inname_bewaar',{p_id:ID,p_code:CODE,p_invul:lees(),p_indienen:false});$('#bew').textContent=error?'Bewaren lukte niet: '+error.message:'Bewaard ✓'},600)};
 const batUpd=()=>{const v=+$('#bat').value;$('#batv').textContent=v+'%';$('#batw').hidden=v>=60};batUpd();
-app.addEventListener('input',e=>{if(e.target.id==='bat')batUpd();if(e.target.closest('.card')&&e.target.type!=='file')bewaar()});
+app.addEventListener('input',e=>{if(e.target.id==='bat')batUpd();if(e.target.id==='km'&&AI)tekenSlots();if(e.target.closest('.card')&&e.target.type!=='file')bewaar()});
 app.addEventListener('change',e=>{if(e.target.type==='radio'||e.target.type==='checkbox')bewaar()});
 
-const tekenSlots=()=>{$('#slots').innerHTML=SLOTS.map(([k,t,v])=>{const L=F[k]||[];return `<div class="slot${L.length?' ok':''}" data-s="${k}"><div class="t">${esc(t)}${v?' <i>*</i>':''}</div><div class="th">${L.map(f=>`<div><img src="${esc(f.url)}" alt=""><button type="button" data-weg="${esc(f.pad)}" aria-label="Foto verwijderen">×</button></div>`).join('')}</div><label class="add">${L.length?'+ Nog een foto':'📷 Foto nemen'}<input type="file" accept="image/*" capture="environment" ${k==='schade'||k==='extra'?'multiple':''}></label></div>`}).join('')};
+const tekenSlots=()=>{$('#slots').innerHTML=SLOTS.map(([k,t,v])=>{const L=F[k]||[];return `<div class="slot${L.length?' ok':''}" data-s="${k}"><div class="t">${esc(t)}${v?' <i>*</i>':''}</div><div class="th">${L.map(f=>`<div><img src="${esc(f.url)}" alt=""><button type="button" data-weg="${esc(f.pad)}" aria-label="Foto verwijderen">×</button></div>`).join('')}</div>${k==='dashboard'?aiBox():''}<label class="add">${L.length?'+ Nog een foto':'📷 Foto nemen'}<input type="file" accept="image/*" capture="environment" ${k==='schade'||k==='extra'?'multiple':''}></label></div>`}).join('')};
+const aiBox=()=>{if(!AI)return '';const kmIn=+($('#km')&&$('#km').value)||0;
+  if(AI.zelfdeWagen==='nee'||AI.merkModelPast==='nee')return `<div class="warn" style="display:block;margin:6px 0;color:#B3261E;background:#FDECEA">Deze foto lijkt niet van ${esc(D.wagen||'deze wagen')} te komen${AI.reden?': '+esc(AI.reden):''}. Neem een nieuwe foto van het dashboard van deze wagen.</div>`;
+  if(!AI.km)return `<div class="warn" style="display:block;margin:6px 0">De kilometerstand is niet goed leesbaar op deze foto. Neem een scherpere foto van de kilometerteller.</div>`;
+  const verschil=kmIn&&Math.abs(kmIn-AI.km)>50;
+  return `<div style="font-size:13px;margin:6px 0;padding:6px 9px;border-radius:10px;background:${verschil?'#FFF4E0':'#F1FAF1'};color:${verschil?'#8a5300':'#1E7B2E'}">Gelezen op de foto: <b>${AI.km.toLocaleString('nl-BE')} km</b>${AI.batterij!=null?' · batterij '+AI.batterij+'%':''}${verschil?'<br>Dit verschilt van de kilometerstand die je invulde. Kijk het even na.':''}</div>`};
 tekenSlots();
 const verklein=f=>new Promise((ok,nok)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const s=Math.min(1,1800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):nok(new Error('foto')),'image/jpeg',.82)};im.onerror=()=>{URL.revokeObjectURL(u);ok(f)};im.src=u});
 $('#slots').addEventListener('change',async e=>{const inp=e.target;if(inp.type!=='file'||!inp.files.length)return;const s=inp.closest('[data-s]').dataset.s,lab=inp.closest('label');lab.firstChild.textContent='Opladen…';
-  try{for(const f of inp.files){const b=await verklein(f);const j=await call(b,`?actie=foto&id=${ID}&code=${CODE}&slot=${s}`);F=j.fotos}}catch(err){M2G_UI.melding(err.message)}tekenSlots()});
-$('#slots').addEventListener('click',async e=>{const b=e.target.closest('[data-weg]');if(!b)return;const s=b.closest('[data-s]').dataset.s;try{const j=await call({actie:'weg',id:ID,code:CODE,slot:s,pad:b.dataset.weg});F=j.fotos;tekenSlots()}catch(err){M2G_UI.melding(err.message)}});
+  try{for(const f of inp.files){const b=await verklein(f);const j=await call(b,`?actie=foto&id=${ID}&code=${CODE}&slot=${s}`);F=j.fotos;if(s==='dashboard'){AI=j.ai||null;if(AI&&AI.km&&!$('#km').value&&AI.zelfdeWagen!=='nee'&&AI.merkModelPast!=='nee'){$('#km').value=AI.km;if(AI.batterij!=null){$('#bat').value=AI.batterij;batUpd()}bewaar()}}}}catch(err){M2G_UI.melding(err.message)}tekenSlots()});
+$('#slots').addEventListener('click',async e=>{const b=e.target.closest('[data-weg]');if(!b)return;const s=b.closest('[data-s]').dataset.s;try{const j=await call({actie:'weg',id:ID,code:CODE,slot:s,pad:b.dataset.weg});F=j.fotos;if(s==='dashboard'&&'ai' in j)AI=j.ai;tekenSlots()}catch(err){M2G_UI.melding(err.message)}});
 
-const NAAM={voor:'foto voorkant',achter:'foto achterkant',links:'foto linkerkant',rechts:'foto rechterkant',int_voor:'foto interieur voor',int_achter:'foto interieur achter',dashboard:'foto dashboard',kabel_t2:'foto type 2-laadkabel',kabel_transfo:'foto laadkabel met transformator',km:'kilometerstand',batterij:'batterij',laadkabels:'bevestiging beide laadkabels',documenten:'bevestiging documenten',sleutel:'sleutel'};
+const NAAM={voor:'foto voorkant',achter:'foto achterkant',links:'foto linkerkant',rechts:'foto rechterkant',int_bestuurder_voor:'foto interieur voor (kant bestuurder)',int_passagier_voor:'foto interieur voor (kant passagier)',int_bestuurder_achter:'foto interieur achter (kant bestuurder)',int_passagier_achter:'foto interieur achter (kant passagier)',dashboard:'foto dashboard',kabel_t2:'foto type 2-laadkabel',kabel_transfo:'foto laadkabel met adapter en 230V-stekker',km:'kilometerstand',dashboard_andere_wagen:'een dashboardfoto van deze wagen (de huidige foto lijkt van een andere wagen)',batterij:'batterij',laadkabels:'bevestiging beide laadkabels',documenten:'bevestiging documenten',sleutel:'sleutel'};
 $('#dien').onclick=async()=>{const b=$('#dien');b.disabled=true;$('#fout').textContent='';clearTimeout(tm);
   const {data,error}=await sb.rpc('m2g_inname_bewaar',{p_id:ID,p_code:CODE,p_invul:lees(),p_indienen:true});b.disabled=false;
   if(error){$('#fout').textContent=error.message;return}
