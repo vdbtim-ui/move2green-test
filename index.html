@@ -4031,7 +4031,7 @@ render();
   async function poll() { if (!GESPREK) return; try { const j = await chatCall({ actie: 'poll' }); const was = (STAND.berichten || []).length; STAND = j; if (document.getElementById('m2gPanel') && (j.berichten || []).length !== was) toonChat(); badge(); } catch (e) { } }
   function navKnop() {
     if (document.getElementById('m2gPlug')) return;
-    const st = document.createElement('style'); st.textContent = CHAT_CSS; document.head.appendChild(st);
+    if (!document.getElementById('m2gChatCss')) { const st = document.createElement('style'); st.id = 'm2gChatCss'; st.textContent = CHAT_CSS; document.head.appendChild(st); }
     const b = document.createElement('button'); b.id = 'm2gPlug'; b.type = 'button'; b.setAttribute('aria-label', 'Vragen? Chat met Move2Green'); b.innerHTML = '<span class="d"></span>Vragen?';
     b.onclick = () => { const p = document.getElementById('m2gPanel'); if (p) { p.remove(); badge(); } else paneel(); };
     document.body.appendChild(b);
@@ -4077,7 +4077,7 @@ render();
   function inboxKnop() {
     if (document.getElementById('m2gInboxBtn')) return;
     const b = document.createElement('button'); b.id = 'm2gInboxBtn'; b.type = 'button'; b.textContent = 'Berichten';
-    b.style.cssText = 'position:fixed;right:132px;bottom:16px;z-index:70;border:0;border-radius:999px;background:#37B63F;color:#110F0D;padding:10px 14px;font:700 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer';
+    b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:70;border:0;border-radius:999px;background:#37B63F;color:#110F0D;padding:10px 14px;font:700 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer';
     b.onclick = () => inboxDlg();
     document.body.appendChild(b); inboxLaad(); setInterval(inboxLaad, 20000);
   }
@@ -4085,7 +4085,7 @@ render();
     await inboxLaad();
     const lbl = { bot: 'Assistent', wacht: 'Wacht op jou', team: 'Jij antwoordt', gesloten: 'Gesloten' };
     const naam = g => g.naam || g.email || 'Bezoeker ' + String(g.id).slice(-4);
-    const c = dlg(`<h2 style="margin:0 0 10px">Berichten</h2><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;min-height:420px"><div id="ibL" style="border-right:1px solid var(--line);overflow:auto;max-height:60vh">${INBOX.length ? INBOX.map(g => { const l = (g.berichten || []).slice(-1)[0] || {}; return `<button type="button" data-ib="${esc(g.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:${g.status === 'wacht' || g.hulp ? '#FFF5C4' : 'none'};padding:10px;cursor:pointer"><b>${esc(naam(g))}</b> <span class="note">${tijd(g.laatste)}</span><br><span class="note">${g.hulp && g.status === 'bot' ? '⚠ Hulp gevraagd' : esc(lbl[g.status] || '')} · ${esc(String(l.tekst || '').slice(0, 60))}</span></button>`; }).join('') : '<p class="note">Nog geen berichten.</p>'}</div><div id="ibG"><p class="note">Kies een gesprek.</p></div></div>`, 900);
+    const c = dlg(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 40px 10px 0"><h2 style="margin:0">Berichten</h2><button type="button" class="btn q sm" id="ibTest">Chat testen als klant</button></div><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;min-height:420px"><div id="ibL" style="border-right:1px solid var(--line);overflow:auto;max-height:60vh">${INBOX.length ? INBOX.map(g => { const l = (g.berichten || []).slice(-1)[0] || {}; return `<button type="button" data-ib="${esc(g.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:${g.status === 'wacht' || g.hulp ? '#FFF5C4' : 'none'};padding:10px;cursor:pointer"><b>${esc(naam(g))}</b> <span class="note">${tijd(g.laatste)}</span><br><span class="note">${g.hulp && g.status === 'bot' ? '⚠ Hulp gevraagd' : esc(lbl[g.status] || '')} · ${esc(String(l.tekst || '').slice(0, 60))}</span></button>`; }).join('') : '<p class="note">Nog geen berichten.</p>'}</div><div id="ibG"><p class="note">Kies een gesprek.</p></div></div>`, 900);
     const open = async id => {
       const g = INBOX.find(x => x.id === id); if (!g) return; const G = c.querySelector('#ibG');
       G.innerHTML = `<p style="margin:0 0 6px"><b>${esc(naam(g))}</b>${g.email ? ' · ' + esc(g.email) : ''} <span class="note">${g.uid ? '(aangemeld)' : '(niet aangemeld)'} · ${esc(lbl[g.status] || '')}</span></p>
@@ -4099,6 +4099,7 @@ render();
       setTimeout(() => G.querySelector('#ibI').focus(), 30);
     };
     c.querySelectorAll('[data-ib]').forEach(b => b.onclick = () => open(b.dataset.ib));
+    c.querySelector('#ibTest').onclick = () => { sluit(); if (!document.getElementById('m2gChatCss')) { const st = document.createElement('style'); st.id = 'm2gChatCss'; st.textContent = CHAT_CSS; document.head.appendChild(st); } if (!document.getElementById('m2gPanel')) paneel(); };
     if (openId) open(openId);
   }
   if (location.hash === '#verzekering') (async () => { try { await W().ready; } catch (e) { } setTimeout(() => verzDlg(), 300); })();
@@ -4248,12 +4249,11 @@ render();
   }
 
   async function start() {
-    navKnop();
     const app = document.getElementById('m2gApp');
     if (app) new MutationObserver(() => beheerKnoppen()).observe(app, { childList: true, subtree: true });
-    try { await W().ready; } catch (e) { }
+    try { await metTijd(W().ready, 4000, null); } catch (e) { }
     beheerKnoppen();
-    if (W().st.admin) inboxKnop();
+    if (W().st.admin) inboxKnop(); else navKnop(); // beheerder: één knop (Berichten); klant: Vragen?
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
