@@ -471,9 +471,9 @@ async function uitnodigingKaart(code) {
   if (!u || !u.geldig) { try { sessionStorage.removeItem('m2gTeamCode'); } catch (e) { } m2gKaart('<p>Deze uitnodiging is niet (meer) geldig. Vraag Move2Green om een nieuwe link.</p>'); return; }
   const wat = u.rol === 'extern' ? 'het aflever- en innamedocument: een wagen ontvangen of afgeven en de klant laten aftekenen' : u.rol === 'werkplaats' ? 'aflever &amp; inname, de innames en de voorraad' : 'de administratie in Beheer';
   m2gKaart(`<p><b>Je bent uitgenodigd door Move2Green</b>${u.filiaal ? ' (' + esc(u.filiaal) + ')' : ''}.</p><p>Je krijgt toegang tot ${wat}.</p>
-    <p class="muted">Maak een account met je e-mailadres en een wachtwoord. Heb je al een account bij Move2Green? Meld je dan aan.</p>
+    <p class="muted">${u.email ? 'De uitnodiging is voor <b>' + esc(u.email) + '</b>. ' : ''}${u.bestaat ? 'Je hebt al een account: meld je aan met dat adres.' : 'Maak je account met dat e-mailadres en kies zelf een wachtwoord.'}</p>
     <button class="btn primary" type="button" id="m2gUReg" style="width:100%;margin-bottom:8px">Account maken</button><button class="btn" type="button" id="m2gUAan" style="width:100%">Ik heb al een account: aanmelden</button>`);
-  $('#m2gUReg').onclick = () => registreer('');
+  const rb = $('#m2gUReg'); if (u.bestaat) { rb.remove(); } else rb.onclick = () => registreer('', code, u.email);
   $('#m2gUAan').onclick = () => aanmelden({ naam: '', hint: '' });
 }
 function m2gKaart(inhoud) { $('#app').innerHTML = `<div class="wrap"><div class="card" style="max-width:560px;margin:30px auto"><img src="${LOGO}" alt="Move2Green" style="height:40px"><h2 style="margin:10px 0 6px">Aflever &amp; inname</h2>${inhoud}</div></div>`; }
@@ -481,15 +481,14 @@ async function wieBenJij(st) {
   const mw = st.mw;
   if (st.user && mw && mw.status === 'wacht') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je registratie is goed ontvangen. Ze <b>wacht op goedkeuring</b> door Move2Green. Zodra ze goedgekeurd is, kun je hier wagens binnen en buiten melden.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
   if (st.user && mw && mw.status === 'geweigerd') { m2gKaart(`<p>Je registratie werd niet goedgekeurd. Neem contact op met Move2Green.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
-  if (st.user) { m2gKaart(`<p>Je bent aangemeld als <b>${esc(st.user.email || '')}</b>. Dat is geen medewerkersaccount, daarom zie je de aflever- en innamedocumenten niet.</p><p><button class="btn primary" type="button" id="m2gWissel" style="width:100%">Wissel van account</button></p><p class="muted" style="margin:0 0 6px">Of registreer dit account als medewerker:</p><p><button class="btn primary" type="button" id="m2gReg">Registreren als medewerker</button> <button class="btn" type="button" id="m2gUit">Afmelden</button></p>`); { const w = document.getElementById('m2gWissel'); if (w) w.onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.replace(location.pathname); }; } $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; $('#m2gReg').onclick = () => registreer(st.user.email); return; }
+  if (st.user) { m2gKaart(`<p>Je bent aangemeld als <b>${esc(st.user.email || '')}</b>. Dat is geen medewerkersaccount, daarom zie je de aflever- en innamedocumenten niet.</p><p><button class="btn primary" type="button" id="m2gWissel" style="width:100%">Wissel van account</button></p>`); { const w = document.getElementById('m2gWissel'); if (w) w.onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.replace(location.pathname); }; } $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; $('#m2gReg').onclick = () => registreer(st.user.email); return; }
   let team = []; try { team = await M2G_WEB.rpc('m2g_team') || []; } catch (e) {}
   m2gKaart(`<p style="margin:0 0 10px"><b>Wie ben jij?</b> Kies je naam. Zo weten we altijd wie een wagen ontving of meegaf.</p>
     <div class="list" style="margin:0 0 12px">${team.map((t, i) => `<button class="litem" type="button" data-wie="${i}"><div class="grow"><b>${esc(t.naam)}</b> <span class="muted">${esc(t.hint || '')}</span></div>›</button>`).join('') || '<div class="muted">Nog geen medewerkers.</div>'}</div>
     <button class="btn primary" type="button" id="m2gAl" style="width:100%;margin-bottom:8px">Ik heb al een account: aanmelden</button>
-    <button class="btn" type="button" id="m2gNieuw" style="width:100%">Ik sta er niet bij: registreren</button>`);
+    <p class="muted" style="margin:10px 0 0">Nog geen account? Toegang krijg je alleen met een uitnodiging van Move2Green.</p>`);
   $('#m2gAl').onclick = () => aanmelden({ naam: '', hint: '' });
   document.querySelectorAll('[data-wie]').forEach(b => b.onclick = () => aanmelden(team[+b.dataset.wie]));
-  $('#m2gNieuw').onclick = () => registreer('');
 }
 function aanmelden(t) {
   let em = ''; try { em = localStorage.getItem('m2g:mail:' + t.naam) || ''; } catch (e) {}
@@ -507,11 +506,11 @@ function aanmelden(t) {
     location.reload(); };
   setTimeout(() => (em ? $('#aP') : $('#aE')).focus(), 50);
 }
-function registreer(mailVast) {
-  const b = openModal(`<h3>Registreren als medewerker</h3><p class="muted" style="margin-top:0">Na je registratie keurt Move2Green je account goed. Daarna kun je wagens binnen en buiten melden.</p>
+function registreer(mailVast, code, mail0) {
+  const b = openModal(`<h3>Je account maken</h3><p class="muted" style="margin-top:0">Je bent uitgenodigd door Move2Green. Kies een wachtwoord van minstens 8 tekens.</p>
     <div class="field"><label>Voornaam</label><input id="rV" autocomplete="given-name"></div>
     <div class="field"><label>Naam</label><input id="rN" autocomplete="family-name"></div>
-    ${mailVast ? '' : '<div class="field"><label>E-mail</label><input id="rE" type="email" autocomplete="email"></div><div class="field"><label>Wachtwoord (minstens 8 tekens)</label><input id="rP" type="password" autocomplete="new-password"></div>'}
+    ${mailVast ? '' : '<div class="field"><label>E-mail</label><input id="rE" type="email" autocomplete="email" value="' + esc(mail0 || '') + '"' + (mail0 ? ' readonly' : '') + '></div><div class="field"><label>Wachtwoord (minstens 8 tekens)</label><input id="rP" type="password" autocomplete="new-password"></div>'}
     <p id="rM" class="muted" style="min-height:1.2em"></p>
     <div class="mfoot"><button class="btn" type="button" data-a="no">Annuleren</button><button class="btn primary" type="button" data-a="ok">Registreren</button></div>`);
   b.onclick = async e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; if (a === 'no') return closeModal();
@@ -521,9 +520,9 @@ function registreer(mailVast) {
     if (mailVast) { try { await M2G_WEB.rpc('m2g_word_medewerker', { p_voornaam: v, p_naam: n }); location.reload(); } catch (x) { M.textContent = 'Registreren lukte niet: ' + x.message; } return; }
     const mail = $('#rE').value.trim(), pw = $('#rP').value;
     try {
-      const r = await fetch(M2G_WEB.SB + '/functions/v1/m2g-registreer', { method: 'POST', headers: { apikey: M2G_WEB.KEY, 'content-type': 'application/json' }, body: JSON.stringify({ voornaam: v, naam: n, email: mail, wachtwoord: pw }) });
+      const r = await fetch(M2G_WEB.SB + '/functions/v1/m2g-registreer', { method: 'POST', headers: { apikey: M2G_WEB.KEY, 'content-type': 'application/json' }, body: JSON.stringify({ voornaam: v, naam: n, email: mail, wachtwoord: pw, uitnodiging: code || '' }) });
       const j = await r.json(); if (!r.ok) { M.textContent = j.fout || 'Registreren lukte niet.'; return; }
-      await M2G_WEB.sb.auth.signInWithPassword({ email: mail, password: pw }); location.reload();
+      try { sessionStorage.removeItem('m2gTeamCode'); } catch (x) { } await M2G_WEB.sb.auth.signInWithPassword({ email: mail, password: pw }); location.reload();
     } catch (x) { M.textContent = 'Registreren lukte niet.'; } };
 }
 /* beheerder: medewerkers goedkeuren */
