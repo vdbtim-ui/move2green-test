@@ -3988,7 +3988,8 @@ render();
   }
   /* ---------- chat rechtsonder (zoals WhatsApp): assistent + Move2Green leest mee en antwoordt ---------- */
   const tijd = op => { try { return new Date(op).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
-  const LINK_OK = h => /^tel:\+?[0-9 ]{6,20}$/.test(h) || /^#(aanbod|klantzone|verzekering|hulp|login|wagen-[A-Za-z0-9_-]{1,40})$/.test(h) || /^(aflever|levering)\.html#[A-Za-z0-9_.=%-]{8,120}$/.test(h);
+  const LADEN_PDF = 'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/e7880e7c9f159b6fd8a5b1daaabc270b';
+  const LINK_OK = h => /^https:\/\/move2green\.evc-net\.com\/(Login\/Login|Register\/Company|Register\/NonCompany)$/.test(h) || h === '#laadpas-handleiding' || /^tel:\+?[0-9 ]{6,20}$/.test(h) || /^#(aanbod|klantzone|verzekering|hulp|login|wagen-[A-Za-z0-9_-]{1,40})$/.test(h) || /^(aflever|levering)\.html#[A-Za-z0-9_.=%-]{8,120}$/.test(h);
   function bubbelHTML(t) {
     const knoppen = []; let tx = esc(String(t || '')).replace(/\[\[([^\]|]{1,60})\|([^\]\s]{1,140})\]\]/g, (m, l, h) => { const hh = h.replace(/&amp;/g, '&'); if (LINK_OK(hh)) knoppen.push([l, hh]); return ''; });
     tx = tx.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|\n)#+\s*/g, '$1').trim();
@@ -3998,11 +3999,13 @@ render();
     if (h === '#login') { W().login(W().st.user ? 'aan' : 'nieuw', location.href); return; }
     if (h === '#verzekering') return verzDlg();
     if (h === '#hulp') return hulpDlg();
+    if (h === '#laadpas-handleiding') { window.open(LADEN_PDF, '_blank', 'noopener'); return; }
+    if (h.startsWith('https://')) { window.open(h, '_blank', 'noopener'); return; }
     if (h.startsWith('tel:')) { location.href = 'tel:' + h.slice(4).replace(/ /g, ''); return; }
     if (h.startsWith('#')) { location.hash = h.slice(1); const p = document.getElementById('m2gPanel'); if (p && innerWidth < 700) p.remove(); return; }
     location.href = BASIS + h;
   }
-  const CHAT_CSS = `#m2gChat{display:none!important}#m2gPlug{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:#110F0D;color:#fff;padding:10px 14px 10px 12px;font:600 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}#m2gPlug .d{width:8px;height:8px;border-radius:50%;background:#37B63F}#m2gPlug .n{background:#E5483B;color:#fff;border-radius:999px;font-size:12px;padding:1px 7px}
+  const CHAT_CSS = `#m2gChat{display:none!important}#m2gUitn{position:fixed;right:16px;bottom:70px;z-index:70;max-width:260px;background:#fff;color:#110F0D;border-radius:16px 16px 4px 16px;padding:12px 32px 12px 14px;font:14px/1.4 Inter,Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.16);cursor:pointer;animation:m2gIn .35s ease-out}#m2gUitn b{display:block;margin-bottom:2px}#m2gUitn button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:16px;color:#8A857F;cursor:pointer}@keyframes m2gIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}#m2gPlug{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:#110F0D;color:#fff;padding:10px 14px 10px 12px;font:600 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}#m2gPlug .d{width:8px;height:8px;border-radius:50%;background:#37B63F}#m2gPlug .n{background:#E5483B;color:#fff;border-radius:999px;font-size:12px;padding:1px 7px}
   #m2gPanel{position:fixed;right:16px;bottom:72px;z-index:71;width:min(390px,calc(100vw - 24px));height:min(600px,calc(100vh - 96px));background:#EFEAE2;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;overflow:hidden;font:15px/1.4 Inter,Arial,sans-serif;color:#110F0D}
   @media(max-width:600px){#m2gPanel{right:0;left:0;bottom:0;width:100%;height:calc(100% - 40px);border-radius:16px 16px 0 0}}
   #m2gPanel .hd{background:#110F0D;color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px}#m2gPanel .av{width:38px;height:38px;border-radius:50%;background:#37B63F;display:flex;align-items:center;justify-content:center;font-weight:700;color:#110F0D}
@@ -4036,6 +4039,16 @@ render();
     const b = document.createElement('button'); b.id = 'm2gPlug'; b.type = 'button'; b.setAttribute('aria-label', 'Vragen? Chat met Move2Green'); b.innerHTML = '<span class="d"></span>Vragen?';
     b.onclick = () => { const p = document.getElementById('m2gPanel'); if (p) { p.remove(); badge(); } else paneel(); };
     document.body.appendChild(b);
+    let gezien = false; try { gezien = sessionStorage.getItem('m2gUitnGezien') === '1'; } catch (e) { }
+    if (!gezien) setTimeout(() => {
+      if (document.getElementById('m2gPanel') || document.getElementById('m2gUitn')) return;
+      const u = document.createElement('div'); u.id = 'm2gUitn'; u.setAttribute('role', 'status');
+      u.innerHTML = '<button type="button" aria-label="Sluiten">×</button><b>Hallo! 👋</b>Ik ben de chat van Move2Green. Vragen over huren, je laadpas of hulp onderweg? Ik help je graag.';
+      const weg = () => { u.remove(); try { sessionStorage.setItem('m2gUitnGezien', '1'); } catch (e) { } };
+      u.querySelector('button').onclick = e => { e.stopPropagation(); weg(); };
+      u.onclick = () => { weg(); if (!document.getElementById('m2gPanel')) paneel(); };
+      document.body.appendChild(u); setTimeout(() => { if (document.getElementById('m2gUitn')) weg(); }, 15000);
+    }, 4000);
     if (GESPREK) { poll(); setInterval(() => { if (!document.getElementById('m2gPanel') && ['wacht', 'team'].includes(STAND.status)) poll(); }, 60000); }
   }
   function toonChat() {
@@ -4061,8 +4074,9 @@ render();
     const p = document.createElement('div'); p.id = 'm2gPanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Chat met Move2Green');
     p.innerHTML = `<div class="hd"><div class="av">M2</div><div><b>Move2Green</b><small>Assistent · Tim leest mee</small></div><button type="button" data-pc="x" aria-label="Sluiten">×</button></div>
       <div id="m2gMsgs" aria-live="polite"></div>
-      <div id="m2gQ">${[['Ik wil een wagen huren'], ['Hoe werkt huurkorting?'], ['Verschil renting en huurkoop?'], ['Wat is RentRight?'], ['Ik heb een ongeval'], ['Glasbreuk of platte band'], ['Mijn documenten'], ['Spreek met Tim', 'mens']].map(([t, a]) => `<button type="button" data-q="${esc(t)}"${a ? ' data-qa="' + a + '"' : ''}>${esc(t)}</button>`).join('')}</div>
+      <div id="m2gQ">${[['Ik wil een wagen huren'], ['Vraag over mijn laadpas'], ['Hoe werkt huurkorting?'], ['Verschil renting en huurkoop?'], ['Wat is RentRight?'], ['Ik heb een ongeval'], ['Glasbreuk of platte band'], ['Mijn documenten'], ['Spreek met Tim', 'mens']].map(([t, a]) => `<button type="button" data-q="${esc(t)}"${a ? ' data-qa="' + a + '"' : ''}>${esc(t)}</button>`).join('')}</div>
       <form id="m2gChatF"><input id="m2gChatI" placeholder="Typ een bericht" autocomplete="off" maxlength="1500" aria-label="Je bericht"><button type="submit" aria-label="Versturen">➤</button></form>`;
+    document.getElementById('m2gUitn')?.remove(); try { sessionStorage.setItem('m2gUitnGezien', '1'); } catch (e) { }
     document.body.appendChild(p); badge();
     p.querySelector('[data-pc="x"]').onclick = () => { p.remove(); clearInterval(POLL); badge(); };
     p.querySelectorAll('[data-q]').forEach(q => q.onclick = () => q.dataset.qa ? stuur(null, q.dataset.qa) : stuur(q.dataset.q));
