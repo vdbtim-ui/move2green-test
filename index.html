@@ -4304,7 +4304,7 @@ render();
     else if (want === 'rentright') rij.innerHTML = '<button type="button" class="btn p sm" data-xrk="1">👁 Bekijk als klant</button><button type="button" class="btn q sm" data-xrz="1">Wat ziet de klant?</button>';
     else rij.innerHTML = '';
     if (st.admin || st.rol === 'administratie') rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn q sm" data-xbel="1" title="Nieuwe bedrijfsaccounts">🔔</button><button type="button" class="btn q sm" data-xbedr="1">🏢 Bedrijven</button><button type="button" class="btn q sm" data-xtwk="1">💶 Betalingen</button>');
-    if (st.admin) rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xport="1">👁 Klantportaal bekijken</button><button type="button" class="btn q sm" data-xacc="1">🔑 Alle accounts</button><button type="button" class="btn q sm" data-xpers="1">👥 Personeel</button><button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button>');
+    if (st.admin) rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xport="1">👁 Klantportaal bekijken</button><button type="button" class="btn q sm" data-xacc="1">🔑 Alle accounts</button><button type="button" class="btn q sm" data-xpers="1">👥 Personeel</button><button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button><button type="button" class="btn q sm" data-xrev="1">⭐ Reviews</button>');
     rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
     const on2 = (sel, f) => { const b = rij.querySelector(sel); if (b) b.onclick = f; };
     on2('[data-xv]', verzBeheer);
@@ -4317,6 +4317,7 @@ render();
     on2('[data-xbel]', () => window.M2G_BEDRIJVEN_DLG && window.M2G_BEDRIJVEN_DLG());
     on2('[data-xbedr]', () => window.M2G_BEDRIJVEN_DLG && window.M2G_BEDRIJVEN_DLG());
     on2('[data-xport]', () => window.M2G_PORTAAL_KIES && window.M2G_PORTAAL_KIES());
+    on2('[data-xrev]', () => window.M2G_REVIEWS_DLG && window.M2G_REVIEWS_DLG());
     on2('[data-xtwk]', () => window.M2G_TWIKEY_DLG && window.M2G_TWIKEY_DLG());
     on2('[data-xacc]', () => window.M2G_ACCOUNTS_DLG && window.M2G_ACCOUNTS_DLG());
     tabs.after(rij);
@@ -5251,6 +5252,96 @@ render();
   }
   const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true }); vul(); };
   addEventListener('hashchange', vul);
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
+})();
+
+/* Reviews: "Wat klanten zeggen" op de homepage, met echte reviews die de beheerder zelf invult (Google, AutoScout24, …).
+   Bewaard in settings/main.reviews = { bronnen:[{naam,url,score,aantal,label}], items:[{naam,bron,sterren,datum,tekst,url,toon}] } */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const W = () => window.M2G_WEB;
+  const veiligUrl = u => /^https:\/\//i.test(String(u || '')) ? u : '';
+  const ster = n => { n = Math.max(0, Math.min(5, Number(n) || 0)); const v = Math.round(n * 2) / 2; let h = ''; for (let i = 1; i <= 5; i++) h += `<span style="color:${i <= v ? '#F5B301' : (i - 0.5 === v ? '#F5B301' : '#D9D5D0')}">${i - 0.5 === v ? '⯪' : '★'}</span>`; return `<span aria-label="${n} op 5 sterren" style="letter-spacing:1px">${h}</span>`; };
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  let R = null;
+  const laad = async () => { try { const P = await W().publiek(); R = (P && P.main && P.main.reviews) || null; } catch { R = null; } };
+
+  function html() {
+    const items = ((R && R.items) || []).filter(i => i.toon !== false && i.tekst);
+    const bronnen = ((R && R.bronnen) || []).filter(b => b.naam);
+    if (!items.length && !bronnen.length) return '';
+    const met = items.filter(i => Number(i.sterren) > 0);
+    const gem = met.length ? met.reduce((a, i) => a + Number(i.sterren), 0) / met.length : 0;
+    return `<section class="wrap" id="m2gRev" style="padding:28px 0 8px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      <div><span class="m-pill">Klanten die je voor gingen</span><h2 style="margin:8px 0 0">Wat klanten zeggen</h2></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${bronnen.map(b => `<a ${veiligUrl(b.url) ? `href="${esc(b.url)}" target="_blank" rel="noopener"` : ''} class="card" style="padding:10px 14px;margin:0;text-decoration:none;color:inherit;display:block"><b>${esc(b.naam)}</b><br>${Number(b.score) > 0 ? ster(b.score) + ' <b>' + Number(b.score).toLocaleString('nl-BE', { maximumFractionDigits: 1 }) + '</b>' : ''}${b.label ? ' <span class="note">' + esc(b.label) + '</span>' : ''}${Number(b.aantal) > 0 ? '<br><span class="note">' + Number(b.aantal) + ' reviews' + (veiligUrl(b.url) ? ' · lees alles ›' : '') + '</span>' : ''}</a>`).join('')}
+      ${!bronnen.length && met.length ? `<div class="card" style="padding:10px 14px;margin:0">${ster(gem)} <b>${gem.toLocaleString('nl-BE', { maximumFractionDigits: 1 })}</b><br><span class="note">${met.length} reviews</span></div>` : ''}</div></div>
+      ${items.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">${items.slice(0, 9).map(i => `<figure class="card" style="margin:0;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">${Number(i.sterren) > 0 ? ster(i.sterren) : '<span></span>'}<span class="note">${esc(i.bron || '')}</span></div>
+        <blockquote style="margin:0;white-space:pre-line">“${esc(i.tekst)}”</blockquote>
+        <figcaption class="note" style="margin-top:auto"><b>${esc(i.naam || 'Klant')}</b>${i.datum ? ' · ' + dnl(i.datum) : ''}${veiligUrl(i.url) ? ` · <a href="${esc(i.url)}" target="_blank" rel="noopener">bron</a>` : ''}</figcaption></figure>`).join('')}</div>` : ''}
+    </section>`;
+  }
+  async function vul() {
+    const app = document.getElementById('m2gApp'); if (!app) return;
+    const hero = app.querySelector('.m-hero2'); if (!hero) return;
+    const nxt = hero.nextElementSibling; if (nxt && nxt.id === 'm2gRev') return;
+    if (R === null) await laad();
+    app.querySelector('#m2gRev')?.remove();
+    const h = html(); if (!h) return;
+    const tmp = document.createElement('div'); tmp.innerHTML = h;
+    const sec = tmp.firstElementChild;
+    // na de formulekaarten en de wagenlijst zou te laag zijn: direct onder de hero
+    hero.after(sec);
+  }
+
+  /* ---- beheer: reviews invullen ---- */
+  async function dlg() {
+    await laad();
+    const D = JSON.parse(JSON.stringify(R || { bronnen: [], items: [] }));
+    D.bronnen = D.bronnen || []; D.items = D.items || [];
+    if (!D.bronnen.length) D.bronnen = [{ naam: 'Google', url: '', score: '', aantal: '', label: '' }, { naam: 'AutoScout24', url: 'https://www.autoscout24.be/nl/verkopers/move2green/reviews', score: '', aantal: '', label: '' }];
+    document.getElementById('m2gRevDlg')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gRevDlg'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="max-width:860px;width:100%;max-height:92vh;overflow:auto"></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild;
+    const inp = (k, i, f, v, ph = '', t = 'text', w = '') => `<input data-k="${k}" data-i="${i}" data-f="${f}" type="${t}" value="${esc(v ?? '')}" placeholder="${esc(ph)}" style="${w}">`;
+    const teken = () => {
+      C.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">⭐ Reviews op de website</h3><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
+      <p class="note" style="margin:6px 0 12px">Enkel echte reviews, letterlijk overgenomen met naam en bron. Ze verschijnen op de homepage onder "Wat klanten zeggen".</p>
+      <h4 style="margin:10px 0 6px">Kanalen (score en aantal zoals op het kanaal zelf)</h4>
+      ${D.bronnen.map((b, i) => `<div style="display:grid;grid-template-columns:1.1fr 2.4fr .7fr .7fr 1.3fr auto;gap:6px;margin-bottom:6px">${inp('b', i, 'naam', b.naam, 'Kanaal')}${inp('b', i, 'url', b.url, 'https://… link naar de reviews')}${inp('b', i, 'score', b.score, 'Score', 'number', '')}${inp('b', i, 'aantal', b.aantal, 'Aantal', 'number')}${inp('b', i, 'label', b.label, 'bv. 100% erg tevreden')}<button class="btn q sm" type="button" data-wegb="${i}" aria-label="Kanaal verwijderen">✕</button></div>`).join('')}
+      <button class="btn q sm" type="button" data-plusb="1">+ Kanaal</button>
+      <h4 style="margin:16px 0 6px">Reviews (${D.items.length})</h4>
+      ${D.items.map((r, i) => `<div class="card" style="padding:10px;margin:0 0 8px"><div style="display:grid;grid-template-columns:1.2fr 1fr .6fr 1fr auto;gap:6px">${inp('r', i, 'naam', r.naam, 'Naam (zoals op het kanaal)')}${inp('r', i, 'bron', r.bron, 'Google / AutoScout24…')}${inp('r', i, 'sterren', r.sterren, '1–5', 'number')}${inp('r', i, 'datum', r.datum, '', 'date')}<button class="btn q sm" type="button" data-wegr="${i}" aria-label="Review verwijderen">✕</button></div>
+        <textarea data-k="r" data-i="${i}" data-f="tekst" rows="3" style="width:100%;margin-top:6px" placeholder="Plak hier de tekst van de review, letterlijk">${esc(r.tekst || '')}</textarea>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${inp('r', i, 'url', r.url, 'https://… link naar deze review (optioneel)', 'text', 'flex:1')}<label style="white-space:nowrap"><input type="checkbox" data-k="r" data-i="${i}" data-f="toon" ${r.toon === false ? '' : 'checked'}> Tonen</label></div></div>`).join('')}
+      <button class="btn q sm" type="button" data-plusr="1">+ Review toevoegen</button>
+      <p id="revM" role="status" class="note" style="min-height:1.2em;margin:12px 0 6px"></p>
+      <button class="btn p" type="button" data-bew="1">Bewaren en tonen op de website</button>`;
+    };
+    teken();
+    C.addEventListener('input', e => { const t = e.target; if (!t.dataset.k) return; const L = t.dataset.k === 'b' ? D.bronnen : D.items; L[+t.dataset.i][t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value; });
+    C.addEventListener('change', e => { const t = e.target; if (t.type === 'checkbox' && t.dataset.k) D.items[+t.dataset.i].toon = t.checked; });
+    C.addEventListener('click', async e => {
+      const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.x) return d.remove();
+      if (t.dataset.plusb) { D.bronnen.push({ naam: '', url: '', score: '', aantal: '', label: '' }); return teken(); }
+      if (t.dataset.plusr) { D.items.unshift({ naam: '', bron: 'Google', sterren: 5, datum: '', tekst: '', url: '', toon: true }); return teken(); }
+      if (t.dataset.wegb) { D.bronnen.splice(+t.dataset.wegb, 1); return teken(); }
+      if (t.dataset.wegr) { if (confirm('Deze review van de website halen?')) { D.items.splice(+t.dataset.wegr, 1); teken(); } return; }
+      if (t.dataset.bew) {
+        const M = C.querySelector('#revM');
+        const schoon = { bronnen: D.bronnen.filter(b => b.naam).map(b => ({ naam: String(b.naam).slice(0, 40), url: veiligUrl(b.url), score: Math.min(5, Math.max(0, Number(b.score) || 0)), aantal: Math.max(0, parseInt(b.aantal) || 0), label: String(b.label || '').slice(0, 40) })),
+          items: D.items.filter(r => r.tekst && r.tekst.trim()).map(r => ({ naam: String(r.naam || '').slice(0, 60), bron: String(r.bron || '').slice(0, 30), sterren: Math.min(5, Math.max(0, Number(r.sterren) || 0)), datum: r.datum || '', tekst: String(r.tekst).trim().slice(0, 1500), url: veiligUrl(r.url), toon: r.toon !== false })) };
+        try { await W().rpc('m2g_patch', { p_path: 'settings/main', p_patch: { reviews: schoon } }); R = schoon; M.textContent = 'Bewaard ✓ De reviews staan op de homepage.'; document.getElementById('m2gRev')?.remove(); vul(); }
+        catch (err) { M.textContent = 'Bewaren lukte niet: ' + err.message; }
+      }
+    });
+  }
+  window.M2G_REVIEWS_DLG = dlg;
+
+  const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true, subtree: true }); vul(); };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
 
