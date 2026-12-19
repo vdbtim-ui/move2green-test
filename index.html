@@ -1432,7 +1432,7 @@ async function saveAanvraag(a,patch,log){
 /* ---------- router ---------- */
 function route(){return location.hash.slice(1)}
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
-window.M2G_S=S;let rT=0;function render(){cancelAnimationFrame(rT);rT=requestAnimationFrame(draw)}
+window.M2G_S=S;window.M2G_RENDER=()=>render();let rT=0;function render(){cancelAnimationFrame(rT);rT=requestAnimationFrame(draw)}
 const MINE=h=>/^(aanbod|formules|wagen-|aanvragen$|klantzone|inname|beheer|huurkorting|hk-|verkoop$|dealer$|dealer-uitnodiging-|inleveren-)/.test(h);
 window.M2G_ROUTE=MINE;
 function draw(){
@@ -1503,17 +1503,18 @@ function vAanbod(){
  const pub=S.cars.filter(c=>c.gepubliceerd&&c.status!=='inkoop'&&c.status!=='verkocht');
  const HKV=!!(S.set.hkOnline||S.owner),G=(S.groep==='hk'&&!HKV)?'alle':(S.groep||'alle'),inG=G==='alle'?pub:G==='hk'?[]:pub.filter(c=>inGroep(c,G)),FL=(G==='alle'?ORDER:G==='hk'?[]:GROEP[G].f).filter(k=>(k!=='renting'||!pub.every(c=>!(c.formules||{}).renting||(c.formules||{}).rentright))&&(k!=='maand'||!pub.every(c=>!(c.formules||{}).maand||(c.formules||{}).kort)));
  const list=S.filter==='alle'||!FL.includes(S.filter)?inG:inG.filter(c=>(c.formules||{})[S.filter]||(S.filter==='rentright'&&(c.formules||{}).renting)||(S.filter==='kort'&&(c.formules||{}).maand));
+ const WN=window.M2G_WN&&!S.wnAlles?window.M2G_WN:null,binnen=c=>{const l=lowest(c);return !!(l.maand&&l.maand<=WN.budget)},list2=WN?list.filter(binnen):list;
  const st=S.carsLoaded===true?'':S.carsLoaded==='traag'?'<div class="msg w">Het aanbod laadt trager dan normaal.</div>':S.carsLoaded==='geen'?'<div class="msg w">De database is niet bereikbaar in deze weergave.</div>':S.carsLoaded==='fout'?'<div class="msg w">Het aanbod kon niet geladen worden.</div>':'<p class="note">Aanbod laden…</p>';
  return `<section class="m-hero m-hero2"><div class="mh-l"><span class="m-pill">Move2Green · elektrisch &amp; zorgeloos</span><h1>Elektrisch rijden. <span style="white-space:nowrap">Op jouw maat.</span></h1><p class="mh-sub">Jouw wagen. Jouw termijn. Jouw vrijheid.</p><p>Een paar dagen, een paar maanden of meerdere jaren: bij Move2Green kies je zelf hoe, wanneer en hoelang je elektrisch rijdt. Van flexibele verhuur tot aankoop en slimme laadoplossingen.</p><div class="mh-cta"><button type="button" class="btn p" data-grp="direct">Huren per dag, week of maand</button><button type="button" class="btn q" data-grp="alle">Bekijk alle wagens</button></div><div class="mh-usp"><span>✓ All-in: verzekering, onderhoud, banden en taksen</span><span>✓ Geen verrassingen achteraf</span><span>✓ Ook voor jaren: RentRight wordt elk jaar goedkoper</span></div></div><div class="mh-r" aria-label="Zo werkt het"><b class="mh-t">Zo werkt het</b><div class="mh-s"><i>1</i><div><b>Kies</b><span>je elektrische wagen en ziet meteen je prijs</span></div></div><div class="mh-s"><i>2</i><div><b>Boek</b><span>online, in een paar minuten</span></div></div><div class="mh-s"><i>3</i><div><b>Pick up</b><span>in Destelbergen en rij weg</span></div></div><p class="mh-f">Book &amp; pick up. Zo simpel is elektrisch rijden.</p></div></section>
  <div class="m-groep" role="tablist" aria-label="Soort aanbod"><button type="button" role="tab" aria-selected="${G==='alle'}" class="${G==='alle'?'on':''}" data-grp="alle"><b>Alle wagens</b><span>Huren, RentRight of kopen</span>${grpLive('alle',pub)}</button>${Object.entries(GROEP).map(([k,g])=>`<button type="button" role="tab" aria-selected="${G===k}" class="${G===k?'on':''}" data-grp="${k}"><b>${g.n}</b><span>${g.s}</span>${grpLive(k,pub)}</button>`).join('')}${HKV?`<button type="button" role="tab" aria-selected="${G==='hk'}" class="${G==='hk'?'on':''}" data-grp="hk"><b>Kopen met huurkorting</b><span>Eerst 3, 6, 9 of 12 maanden verhuurd, daarna gekocht</span></button>`:''}</div>
- ${G==='hk'?'':`<div class="m-filter" role="group" aria-label="Filter op formule"><button type="button" class="m-chip ${S.filter==='alle'||!FL.includes(S.filter)?'on':''}" data-f="alle">${G==='alle'?'Alle formules':'Alles in '+GROEP[G].n.toLowerCase()}</button>${FL.map(k=>`<button type="button" class="m-chip ${S.filter===k?'on':''}" data-f="${k}">${F[k].n}</button>`).join('')}${(S.set.hkOnline||S.owner)&&G==='koop'?`<button type="button" class="m-chip m-chip-hk" data-hkgo="koop">Kopen met huurkorting →</button>`:''}${btwSw()}<span class="note" style="margin-left:auto">${list.length} wagen${list.length===1?'':'s'}</span></div>`}
+ ${G==='hk'?'':`<div class="m-filter" role="group" aria-label="Filter op formule"><button type="button" class="m-chip ${S.filter==='alle'||!FL.includes(S.filter)?'on':''}" data-f="alle">${G==='alle'?'Alle formules':'Alles in '+GROEP[G].n.toLowerCase()}</button>${FL.map(k=>`<button type="button" class="m-chip ${S.filter===k?'on':''}" data-f="${k}">${F[k].n}</button>`).join('')}${(S.set.hkOnline||S.owner)&&G==='koop'?`<button type="button" class="m-chip m-chip-hk" data-hkgo="koop">Kopen met huurkorting →</button>`:''}${btwSw()}<span class="note" style="margin-left:auto">${list2.length} wagen${list2.length===1?'':'s'}</span></div>`}
  ${S.set.hkOnline&&G!=='hk'?`<a href="#huurkorting" class="hk-banner"><b>Nieuw: droomwagen met huurkorting</b><span>Laat je nieuwe wagen eerst 3 tot 12 maanden verhuren en koop hem daarna met een flinke korting. →</span></a>`:''}
  ${(()=>{if(!(S.set.hkOnline||S.owner))return '';const HL=(S.deals||[]).filter(hkWeb),TH=HL.filter(d=>hkSt(d)==='tehuur'),KO=HL.filter(d=>hkSt(d)==='aanbod'&&hkGo(d).ok);let h='';
   if(TH.length&&(G==='alle'||G==='direct'))h+=`<section class="hk-uit"><div class="hk-uit-h"><span class="hk-uit-b">Uitgelicht · nu te huur</span><h2>Rij 3 tot 12 maanden in een nieuwe wagen, aan een vaste prijs</h2><p>Deze wagens zijn al verkocht en worden eerst verhuurd. Alles inbegrepen behalve laden. Start binnenkort: wees er snel bij.</p></div><div class="m-cars">${TH.map(hkKaart).join('')}</div></section>`;
   if(G==='hk'){h+=`<section class="hk-uit hk-uit-k"><div class="hk-uit-h"><span class="hk-uit-b">Kopen met huurkorting</span><h2>Kies uw droomwagen en uw korting</h2><p>U kiest de wagen en hoe lang wij hem eerst verhuren: 3, 6, 9 of 12 maanden. Elke maand huur gaat van uw prijs af. Daarna krijgt u hem nagekeken, gepoetst en schadevrij, met minstens 24 maanden garantie.</p></div>${KO.length?`<div class="m-cars">${KO.map(hkKaart).join('')}</div>`:'<div class="empty">Er staan nog geen wagens met huurkorting online.</div>'}<p style="margin-top:14px"><a class="btn" href="#huurkorting">Alles over kopen met huurkorting →</a></p></section>`;if(TH.length)h+=`<section class="hk-uit"><div class="hk-uit-h"><span class="hk-uit-b">Nu te huur</span><h2>Rij 3 tot 12 maanden in een nieuwe wagen</h2></div><div class="m-cars">${TH.map(hkKaart).join('')}</div></section>`;return h}
   if(KO.length&&G==='koop')h+=`<section class="hk-uit hk-uit-k"><div class="hk-uit-h"><span class="hk-uit-b">Kopen met huurkorting</span><h2>Kies uw korting: hoe langer eerst verhuurd, hoe goedkoper</h2></div><div class="m-cars">${KO.map(hkKaart).join('')}</div></section>`;
   return h})()}
- ${G==='hk'?'':`${st}<div class="m-cars">${list.map(carCard).join('')||(S.carsLoaded===true?'<div class="empty">Er staan nog geen wagens online voor deze formule.</div>':'')}</div>`}
+ ${window.M2G_WN?`<div class="wn-band"><div><b>Werkgeversaanbod ${esc(window.M2G_WN.naam||'')}</b><span>${S.wnAlles?'Je ziet nu alle wagens. Je werkgever keurt enkel wagens binnen je budget goed.':'Je ziet enkel wagens binnen je budget van '+eur(window.M2G_WN.budget,0)+' per maand excl. btw'+(window.M2G_WN.maxKm?', tot '+fmt(window.M2G_WN.maxKm,0)+' km per jaar':'')+'. Je keuze gaat ter goedkeuring naar je werkgever.'}</span></div><button type="button" class="btn q" data-wnalles="1">${S.wnAlles?'Enkel binnen mijn budget':'Toon alle wagens'}</button></div>`:''}${G==='hk'?'':`${st}<div class="m-cars">${list2.map(carCard).join('')||(S.carsLoaded===true?'<div class="empty">Er staan nog geen wagens online voor deze formule.</div>':'')}</div>`}
  <section class="m-how"><h2>${S.set.hkOnline||S.owner?'Vijf':'Vier'} manieren om met ons te rijden</h2><div class="m-g3">${WEB_ORDER.map(k=>{const g=HOW_GO[k]||['alle','alle'];return `<a class="card m-howc" href="#aanbod" data-gof="${g[0]}|${g[1]}"><h3>${F[k].n}</h3><p class="note" style="margin:4px 0 8px">${F[k].s}</p><p style="margin:0">${F[k].u}</p><b class="m-howgo">Bekijk de wagens →</b></a>`}).join('')}${S.set.hkOnline||S.owner?`<a class="card m-howc" href="#huurkorting" style="border-color:#37B63F"><h3>Kopen met huurkorting</h3><p class="note" style="margin:4px 0 8px">Verhuurd en daarna gekocht · 3, 6, 9 of 12 maanden</p><p style="margin:0">U kiest uw droomwagen en uw korting. Wij verhuren hem eerst en elke maand huur gaat van uw prijs af. Daarna krijgt u hem schadevrij en met minstens 24 maanden garantie. <b style="color:#23862B">Bekijk het aanbod →</b></p></a>`:''}</div></section>${siteFoot()}`;
 }
 function vFormules(){return vAanbod()}
@@ -5107,13 +5108,14 @@ render();
     const d = dlgEl('m2gLidDlg', 620), card = d.querySelector('.card'), p = (lid && lid.persoon) || {};
     const C = B.contracten || [];
     card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">${lid ? esc(naamVan(lid)) : 'Medewerker toevoegen'}</h3><button class="btn q sm" data-x>Sluiten</button></div>
-      <p class="note">Facturen van medewerkers gaan altijd naar ${esc((B.gegevens || {}).naam || 'het bedrijf')}.</p>
+      <p class="note">Facturen van medewerkers gaan altijd naar ${esc((B.gegevens || {}).naam || 'het bedrijf')}. Geef je een budget op, dan ziet de medewerker na het inloggen enkel wagens binnen dat budget en wordt zijn keuze automatisch aan het bedrijf gekoppeld.</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div class="fld" style="margin:0"><label for="lR">Rol</label><select id="lR"><option value="bestuurder"${(lid || {}).rol !== 'beheerder' ? ' selected' : ''}>Bestuurder: ziet alleen zijn wagen</option><option value="beheerder"${(lid || {}).rol === 'beheerder' ? ' selected' : ''}>Beheerder: ziet alles van het bedrijf</option></select></div>
+        <div class="fld" style="margin:0"><label for="lR">Rol</label><select id="lR"><option value="bestuurder"${(lid || {}).rol !== 'beheerder' ? ' selected' : ''}>Medewerker / bestuurder: ziet alleen zijn eigen wagen</option><option value="beheerder"${(lid || {}).rol === 'beheerder' ? ' selected' : ''}>Beheerder (bv. HR): ziet alles van het bedrijf</option></select></div>
         <div class="fld" style="margin:0"><label for="lA">Aanhef</label><select id="lA">${['', 'Dhr.', 'Mevr.'].map(x => `<option${p.aanhef === x ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
         ${fld('lV', 'Voornaam *', p.voornaam)}${fld('lN', 'Achternaam *', p.achternaam)}
         ${fld('lE', 'E-mailadres (voor de uitnodiging)', (lid || {}).email, 'email', 'naam@bedrijf.be')}${fld('lT', 'Telefoon', p.tel, 'tel')}
         ${fld('lK', 'Kostenplaats', p.kostenplaats)}${fld('lC', 'Klantreferentie', p.klantref)}
+        ${fld('lBu', 'Budget per maand (€ excl. btw)', ((lid && lid.keuze) || {}).budget || '', 'number', 'bv. 650')}${fld('lKm', 'Max. km per jaar (optioneel)', ((lid && lid.keuze) || {}).maxKm || '', 'number', 'bv. 25000')}
         ${fld('lP', 'Nummerplaat', p.kenteken)}<div class="fld" style="margin:0"><label for="lL">Taal</label><select id="lL">${['Nederlands', 'Frans', 'Engels', 'Duits'].map(x => `<option${(p.taal || 'Nederlands') === x ? ' selected' : ''}>${x}</option>`).join('')}</select></div></div>
       ${C.length ? `<div class="fld"><label>Wagens van deze bestuurder</label>${C.map(a => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-w="${esc(a.path)}" ${(lid && (lid.wagens || []).includes(a.path)) ? 'checked' : ''} style="width:20px;height:20px">${esc(a.wagen || '')} ${a.plaat ? '· ' + esc(a.plaat) : ''}</label>`).join('')}</div>` : ''}
       ${lid && lid.uid ? `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="lB" ${lid.status === 'geblokkeerd' ? 'checked' : ''} style="width:20px;height:20px"> Geblokkeerd (kan niet meer inloggen bij jullie wagens)</label>` : ''}
@@ -5124,7 +5126,7 @@ render();
     card.querySelector('[data-ok]').onclick = async () => {
       const v = id => (card.querySelector('#' + id) || {}).value || '', M = card.querySelector('#lM'); M.textContent = '';
       if (!v('lV').trim() || !v('lN').trim()) { M.textContent = 'Vul voornaam en achternaam in.'; return; }
-      const data = { rol: v('lR'), email: v('lE').trim(), persoon: { aanhef: v('lA'), voornaam: v('lV').trim(), achternaam: v('lN').trim(), tel: v('lT'), kostenplaats: v('lK'), klantref: v('lC'), kenteken: v('lP'), taal: v('lL') } };
+      const data = { rol: v('lR'), email: v('lE').trim(), keuze: { budget: v('lBu').trim(), maxKm: v('lKm').trim() }, persoon: { aanhef: v('lA'), voornaam: v('lV').trim(), achternaam: v('lN').trim(), tel: v('lT'), kostenplaats: v('lK'), klantref: v('lC'), kenteken: v('lP'), taal: v('lL') } };
       const bl = card.querySelector('#lB'); if (bl) data.status = bl.checked ? 'geblokkeerd' : 'actief';
       try {
         const r = await W().rpc('m2g_bedrijf_lid', { p_bedrijf: B.id, p_lid: lid ? lid.id : null, p_data: data });
@@ -6716,7 +6718,7 @@ ${k.opm ? rij('Opmerking klant', e(k.opm)) : ''}
 </tbody></table>
 <div class="d2-div"></div>
 <div class="d2-row btw"><h3>Werkgever</h3>${a.bedrijf ? badge('d2-ok', 'Via werkgever') : badge('d2-n', 'Niet via werkgever')}</div>
-${a.bedrijf ? `<table><tbody>${rij('Bedrijf', e(a.bedrijfNaam || k.bedrijf || a.bedrijf))}${rij('Ondertekening', wgStatus(a))}</tbody></table><div class="d2-row" style="gap:8px;flex-wrap:wrap"><button type="button" class="d2-btn" data-d2wg="teken">Contract naar werkgever sturen</button><button type="button" class="d2-btn" data-d2wg="los">Ontkoppelen</button></div>`
+${a.bedrijf ? `<table><tbody>${rij('Bedrijf', e(a.bedrijfNaam || k.bedrijf || a.bedrijf))}${a.werknemer && +a.werknemer.budget ? rij('Budget medewerker', e(eu(+a.werknemer.budget)) + ' per maand excl. btw ' + (+a.prijs ? (+a.prijs <= +a.werknemer.budget ? badge('d2-ok', 'binnen budget') : badge('d2-x', 'boven budget')) : '')) : ''}${a.werknemer && +a.werknemer.maxKm ? rij('Max. km per jaar', e(getal(+a.werknemer.maxKm))) : ''}${rij('Ondertekening', wgStatus(a))}</tbody></table><div class="d2-row" style="gap:8px;flex-wrap:wrap"><button type="button" class="d2-btn" data-d2wg="teken">Contract naar werkgever sturen</button><button type="button" class="d2-btn" data-d2wg="los">Ontkoppelen</button></div>`
   : `<span class="d2-cap">Werkt deze klant voor een bedrijf dat de wagen voorziet (bv. een personeelslid dat binnen haar budget een wagen koos)? Koppel ze aan de werkgever. Daarna stuur je het contract met één klik ter ondertekening naar HR of de CEO.</span><div><button type="button" class="d2-btn" data-d2wg="koppel">Koppelen aan werkgever</button></div>`}
 </section>
 
@@ -7129,6 +7131,27 @@ ${B} .btn{border-radius:10px}
 `; };
   const css = '@media (prefers-color-scheme:dark){' + bouw(':root:not([data-theme=light]) ') + '}' + bouw(':root[data-theme=dark] ');
   if (!document.getElementById('m2g-kader-css')) { const st = document.createElement('style'); st.id = 'm2g-kader-css'; st.textContent = css; document.head.appendChild(st); }
+})();
+
+/* Move2Green – medewerker met personeelsbudget: na het inloggen enkel wagens binnen het budget van de werkgever */
+(function () {
+  window.M2G_WN = null;
+  async function laad() {
+    try {
+      const W = window.M2G_WEB; if (!W || !W.sb) return;
+      const { data: { session } } = await W.sb.auth.getSession();
+      if (!session) { if (window.M2G_WN) { window.M2G_WN = null; window.M2G_S && typeof window.M2G_RENDER === 'function' && window.M2G_RENDER(); } return; }
+      const L = (await W.rpc('m2g_mijn_bedrijven')) || [];
+      const b = L.find(x => x.status === 'actief' && x.keuze && +x.keuze.budget > 0);
+      const nieuw = b ? { bedrijf: b.id, naam: b.naam, budget: +b.keuze.budget, maxKm: +b.keuze.maxKm || null } : null;
+      if (JSON.stringify(nieuw) !== JSON.stringify(window.M2G_WN)) { window.M2G_WN = nieuw; typeof window.M2G_RENDER === 'function' && window.M2G_RENDER(); }
+    } catch (_) {}
+  }
+  let n = 0; const t = setInterval(() => { if (window.M2G_WEB && window.M2G_WEB.sb) { clearInterval(t); laad(); try { window.M2G_WEB.sb.auth.onAuthStateChange(() => setTimeout(laad, 400)); } catch (_) {} } else if (++n > 60) clearInterval(t); }, 500);
+})();
+(function () {
+  const st = document.createElement('style'); st.textContent = `.wn-band{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 16px;padding:16px 18px;border-radius:16px;border:1px solid rgba(55,182,63,.45);background:radial-gradient(80% 120% at 0% 0%,rgba(55,182,63,.18),transparent 70%),rgba(55,182,63,.06)}.wn-band b{display:block;font:700 17px "Space Grotesk",Inter,sans-serif}.wn-band span{display:block;font-size:14.5px;opacity:.85;margin-top:2px}`; document.head.appendChild(st);
+  document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-wnalles]'); if (!b) return; ev.preventDefault(); const S = window.M2G_S; if (S) { S.wnAlles = !S.wnAlles; window.M2G_RENDER && window.M2G_RENDER(); } }, true);
 })();
 
 </script>
