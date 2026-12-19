@@ -183,6 +183,108 @@ h3.sec{margin:22px 0 4px;font-size:17px}
 </head>
 <body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script>
 <script>
+/* Move2Green – vaste vensters voor het hele platform (in plaats van de browser-pop-ups).
+   M2G_UI.melding(tekst, {titel, soort})            → Promise<void>
+   M2G_UI.bevestig(tekst, {titel, ok, gevaar})      → Promise<boolean>
+   M2G_UI.invoer(tekst, standaard, {titel, type})   → Promise<string|null>
+   M2G_UI.vraag({titel, tekst, velden, ok})         → Promise<object|null>
+   M2G_UI.kies(tekst, opties, {titel})              → Promise<waarde|null>
+   Overal dezelfde opbouw: titel, uitleg, velden, knoppen rechts onderaan (Annuleren · hoofdactie). Enter = bevestigen, Esc = annuleren. */
+(function () {
+  if (window.M2G_UI) return;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const css = `.m2gui-bg{position:fixed;inset:0;z-index:2147483000;background:rgba(17,15,13,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m2gui{background:#fff;color:#110F0D;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.25);width:100%;max-width:460px;max-height:90vh;overflow:auto;padding:20px 20px 16px}
+.m2gui h3{margin:0 0 6px;font-size:18px;font-weight:700;line-height:1.3}
+.m2gui .m2gui-t{margin:0 0 14px;font-size:14.5px;line-height:1.5;color:#3d3a37;white-space:pre-line}
+.m2gui .m2gui-f{margin:0 0 12px}.m2gui label{display:block;font-size:13px;font-weight:600;margin:0 0 4px;color:#3d3a37}
+.m2gui input,.m2gui select,.m2gui textarea{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:10px 12px;border:1.5px solid #D9D4CF;border-radius:10px;background:#fff;color:#110F0D}
+.m2gui textarea{min-height:84px;resize:vertical}.m2gui input:focus,.m2gui select:focus,.m2gui textarea:focus{outline:none;border-color:#37B63F;box-shadow:0 0 0 3px rgba(55,182,63,.18)}
+.m2gui .m2gui-h{font-size:12.5px;color:#6b6661;margin-top:4px}.m2gui .m2gui-err{color:#B3261E;font-size:13px;margin:0 0 10px;display:none}
+.m2gui .m2gui-k{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+.m2gui button{font:inherit;font-size:15px;font-weight:600;border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer;border:1.5px solid #D9D4CF;background:#fff;color:#110F0D}
+.m2gui button.p{background:#37B63F;border-color:#37B63F;color:#fff}.m2gui button.g{background:#B3261E;border-color:#B3261E;color:#fff}
+.m2gui .m2gui-o{display:block;width:100%;text-align:left;border-radius:12px;margin:0 0 8px;padding:10px 14px;font-weight:600}.m2gui .m2gui-o small{display:block;font-weight:400;color:#6b6661;font-size:13px;margin-top:2px}
+.m2gui .m2gui-o:hover,.m2gui .m2gui-o:focus{border-color:#37B63F;outline:none}
+.m2gui .m2gui-i{display:flex;gap:10px;align-items:flex-start}.m2gui .m2gui-ic{flex:0 0 34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700}
+@media (max-width:520px){.m2gui-bg{align-items:flex-end;padding:0}.m2gui{border-radius:18px 18px 0 0;max-width:none}.m2gui .m2gui-k button{flex:1}}`;
+  const stijl = () => { if (document.getElementById('m2gui-css')) return; const s = document.createElement('style'); s.id = 'm2gui-css'; s.textContent = css; document.head.appendChild(s); };
+  const SOORT = { fout: ['!', '#B3261E', '#FDECEA'], ok: ['✓', '#1E7B2E', '#E6F5E8'], info: ['i', '#1D4E89', '#E6EEF8'], let: ['!', '#B26A00', '#FFF4E0'] };
+
+  function venster(html, opzet) {
+    stijl();
+    return new Promise(klaar => {
+      const vorig = document.activeElement, bg = document.createElement('div'); bg.className = 'm2gui-bg';
+      bg.innerHTML = `<div class="m2gui" role="dialog" aria-modal="true">${html}</div>`;
+      document.body.appendChild(bg);
+      const d = bg.firstElementChild;
+      const sluit = w => { bg.remove(); document.removeEventListener('keydown', toets, true); try { vorig && vorig.focus && vorig.focus(); } catch (e) {} klaar(w); };
+      const toets = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sluit(opzet.annuleer()); } else if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON') { e.preventDefault(); opzet.ok(sluit, d); } };
+      document.addEventListener('keydown', toets, true);
+      bg.addEventListener('mousedown', e => { if (e.target === bg) sluit(opzet.annuleer()); });
+      d.querySelector('[data-a="x"]')?.addEventListener('click', () => sluit(opzet.annuleer()));
+      d.querySelector('[data-a="ok"]')?.addEventListener('click', () => opzet.ok(sluit, d));
+      opzet.start && opzet.start(d, sluit);
+      setTimeout(() => (d.querySelector('input,select,textarea') || d.querySelector('[data-a="ok"]') || d.querySelector('button'))?.focus(), 30);
+    });
+  }
+  const tekst = t => t ? `<p class="m2gui-t">${esc(t)}</p>` : '';
+
+  function melding(t, o = {}) {
+    if (typeof o === 'string') o = { titel: o };
+    const s = SOORT[o.soort] || (/^(⛔|⚠)/.test(String(t)) || /lukte niet|mislukt|fout|geblokkeerd/i.test(String(o.titel || t)) ? SOORT.fout : SOORT.info);
+    const tt = String(t ?? '').replace(/^(⛔|⚠️?|✅)\s*/, '');
+    return venster(`<div class="m2gui-i"><span class="m2gui-ic" style="color:${s[1]};background:${s[2]}">${s[0]}</span><div style="flex:1">${o.titel ? `<h3>${esc(o.titel)}</h3>` : ''}${tekst(tt)}</div></div>
+      <div class="m2gui-k"><button type="button" class="p" data-a="ok">${esc(o.ok || 'OK')}</button></div>`, { ok: z => z(), annuleer: () => undefined });
+  }
+  function bevestig(t, o = {}) {
+    return venster(`${o.titel ? `<h3>${esc(o.titel)}</h3>` : ''}${tekst(t)}
+      <div class="m2gui-k"><button type="button" data-a="x">${esc(o.annuleer || 'Annuleren')}</button><button type="button" class="${o.gevaar ? 'g' : 'p'}" data-a="ok">${esc(o.ok || 'Bevestigen')}</button></div>`,
+      { ok: z => z(true), annuleer: () => false });
+  }
+  function veld(v, i) {
+    const id = 'm2gui-v' + i, w = v.waarde ?? '', at = `id="${id}" data-k="${esc(v.k)}" ${v.verplicht ? 'required' : ''} ${v.placeholder ? `placeholder="${esc(v.placeholder)}"` : ''}`;
+    let inp;
+    if (v.type === 'textarea') inp = `<textarea ${at}>${esc(w)}</textarea>`;
+    else if (v.type === 'select') inp = `<select ${at}>${(v.opties || []).map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(ov)}" ${String(ov) === String(w) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`;
+    else if (v.type === 'datetime') { const [dd, uu] = String(w || '').split('T'); inp = `<div style="display:grid;grid-template-columns:1.3fr 1fr;gap:8px"><input ${at} type="date" value="${esc(dd || '')}"><input id="${id}u" data-k2="${esc(v.k)}" type="time" value="${esc((uu || '').slice(0, 5))}"></div>`; }
+    else inp = `<input ${at} type="${v.type === 'bedrag' ? 'text' : esc(v.type || 'text')}" ${v.type === 'bedrag' ? 'inputmode="decimal"' : ''} value="${esc(w)}" autocomplete="off">`;
+    return `<div class="m2gui-f"><label for="${id}">${esc(v.label || '')}${v.verplicht ? '' : ' <span style="font-weight:400;color:#8a847e">(optioneel)</span>'}</label>${inp}${v.hint ? `<div class="m2gui-h">${esc(v.hint)}</div>` : ''}</div>`;
+  }
+  const getal = s => { s = String(s ?? '').trim().replace(/[€\s]/g, ''); if (!s) return NaN; return parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s); };
+  function vraag(o = {}) {
+    const V = (o.velden || []).map(v => ({ verplicht: true, ...v }));
+    return venster(`${o.titel ? `<h3>${esc(o.titel)}</h3>` : ''}${tekst(o.tekst)}${V.map(veld).join('')}<p class="m2gui-err" role="alert"></p>
+      <div class="m2gui-k"><button type="button" data-a="x">${esc(o.annuleer || 'Annuleren')}</button><button type="button" class="${o.gevaar ? 'g' : 'p'}" data-a="ok">${esc(o.ok || 'Opslaan')}</button></div>`, {
+      annuleer: () => null,
+      ok: (z, d) => {
+        const uit = {}, err = d.querySelector('.m2gui-err');
+        for (const v of V) {
+          const el = d.querySelector(`[data-k="${CSS.escape(v.k)}"]`); let w = el ? el.value.trim() : '';
+          if (v.type === 'datetime') { const u = d.querySelector(`[data-k2="${CSS.escape(v.k)}"]`).value; w = w && u ? w + 'T' + u : ''; }
+          if (v.verplicht && !w) { err.textContent = `Vul “${v.label}” in.`; err.style.display = 'block'; el && el.focus(); return; }
+          if (v.type === 'bedrag' && w) { const n = getal(w); if (!(n >= 0)) { err.textContent = `“${v.label}” is geen geldig bedrag.`; err.style.display = 'block'; el.focus(); return; } w = n; }
+          if (v.min && typeof w === 'string' && w.length < v.min) { err.textContent = `“${v.label}”: minstens ${v.min} tekens.`; err.style.display = 'block'; el.focus(); return; }
+          uit[v.k] = w;
+        }
+        z(uit);
+      }
+    });
+  }
+  async function invoer(t, standaard = '', o = {}) {
+    const r = await vraag({ titel: o.titel || '', tekst: t, ok: o.ok || 'OK', velden: [{ k: 'w', label: o.label || 'Antwoord', type: o.type || 'text', waarde: standaard ?? '', verplicht: true, hint: o.hint }] });
+    return r ? String(r.w) : null;
+  }
+  function kies(t, opties = [], o = {}) {
+    return venster(`${o.titel ? `<h3>${esc(o.titel)}</h3>` : ''}${tekst(t)}${opties.map((x, i) => `<button type="button" class="m2gui-o" data-i="${i}">${esc(x.t)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</button>`).join('')}
+      <div class="m2gui-k"><button type="button" data-a="x">${esc(o.annuleer || 'Annuleren')}</button></div>`, {
+      annuleer: () => null, ok: () => {},
+      start: (d, z) => d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => z(opties[+b.dataset.i].v))
+    });
+  }
+  window.M2G_UI = { melding, bevestig, invoer, vraag, kies, getal };
+})();
+
 /* Move2Green op Supabase: koppelt het originele platform aan Supabase in plaats van aan Claude.
    - claude.use('db')     -> documenten in Supabase (m2g.docs), met de toegangsregels per gebruiker
    - claude.use('user')   -> de ingelogde gebruiker (Supabase Auth)
@@ -1748,28 +1850,28 @@ async function vraagOverdracht(f){
   if(f.overdracht)return true;
   const dag=f.kind==='aflever'?f.datum:f.datumInname;const nu=new Date();const hhmm=pad(nu.getHours())+':'+pad(nu.getMinutes());
   let uur=(f.overdrachtUur||'').trim();
-  if(!uur){uur=prompt('🕒 Om hoe laat '+(f.kind==='aflever'?'vertrekt de wagen met de klant':'werd de wagen binnengebracht')+'?\nDit uur wordt vastgelegd: zo is er bij boetes nooit discussie over wie met de wagen reed.',hhmm);if(uur===null)return false;uur=uur.trim().replace('u',':').replace('.',':')}
-  if(!/^\d{1,2}:\d{2}$/.test(uur)){alert('Geef het uur als UU:MM, bv. 14:30');return false}
+  if(!uur){uur=await M2G_UI.invoer('Dit uur wordt vastgelegd: zo is er bij boetes nooit discussie over wie met de wagen reed.',hhmm,{titel:f.kind==='aflever'?'Uur van vertrek met de klant':'Uur van binnenbrengen',label:'Uur',type:'time',ok:'Vastleggen'});if(uur===null)return false;uur=uur.trim().replace('u',':').replace('.',':')}
+  if(!/^\d{1,2}:\d{2}$/.test(uur)){M2G_UI.melding('Geef het uur als UU:MM, bv. 14:30');return false}
   const [h,m]=uur.split(':');const d=new Date((dag||todayISO())+'T'+pad(+h)+':'+m+':00');
-  if(isNaN(d)){alert('Datum of uur is niet geldig');return false}
-  if(d.getTime()>Date.now()+15*60000){alert('Het uur van overdracht ligt in de toekomst. Pas datum of uur aan.');return false}
+  if(isNaN(d)){M2G_UI.melding('Datum of uur is niet geldig');return false}
+  if(d.getTime()>Date.now()+15*60000){M2G_UI.melding('Het uur van overdracht ligt in de toekomst. Pas datum of uur aan.');return false}
   f.overdrachtUur=pad(+h)+':'+m;f.overdracht=d.toISOString();f.overdrachtAuto=false;return true}
 async function finishForm(){
   const f=cur.form;
   if(f.kind==='aflever'&&window.M2G_WEB){try{let c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f});
-    if(c&&c.ok===false&&c.soort==='kies'){const L=(c.bestuurders||[]).filter(b=>/goedgekeurd/.test(b.status));const keuze=prompt('🪪 Welke toegelaten bestuurder neemt de wagen mee?\nControleer identiteitskaart en rijbewijs: de persoon moet dezelfde zijn.\n\n'+L.map((b,i)=>(i+1)+'. '+b.naam+(b.geboorte?' (°'+String(b.geboorte).split('-').reverse().join('/')+')':'')+(b.rol==='hoofd'?' · hoofdbestuurder':' · extra bestuurder')).join('\n')+'\n\nTyp het nummer. Komt er iemand anders? Annuleer: die persoon moet eerst als bestuurder opgegeven en gecontroleerd worden.','1');const b=L[(+keuze||0)-1];if(!b)return;
+    if(c&&c.ok===false&&c.soort==='kies'){const L=(c.bestuurders||[]).filter(b=>/goedgekeurd/.test(b.status));const b=await M2G_UI.kies('Controleer identiteitskaart en rijbewijs: de persoon die de wagen meeneemt moet dezelfde zijn. Komt er iemand anders? Annuleer: die persoon moet eerst als bestuurder opgegeven en gecontroleerd worden.',L.map(b=>({v:b,t:b.naam,sub:[b.geboorte?'°'+String(b.geboorte).split('-').reverse().join('/'):'',b.rol==='hoofd'?'hoofdbestuurder':'extra bestuurder'].filter(Boolean).join(' · ')})),{titel:'Welke bestuurder neemt de wagen mee?'});if(!b)return;
       f.bestuurderCheck={id:b.id,naam:b.naam,door:currentStaff(),op:new Date().toISOString()};f.bestuurder=f.bestuurder||{};if(!f.bestuurder.naam)f.bestuurder.naam=b.naam;await saveFormNow();c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f})}
-    if(c&&c.ok===false&&c.soort==='bestuurder'){alert('⛔ Afleveren geblokkeerd\n\n'+c.reden+'\n\nDe huurder geeft de bestuurder(s) op in zijn klantzone (Bestuurders), of jullie doen het via Beheer › 🪪 Bestuurders.');return}
+    if(c&&c.ok===false&&c.soort==='bestuurder'){M2G_UI.melding(c.reden+'\n\nDe huurder geeft de bestuurder(s) op in zijn klantzone (Bestuurders), of jullie doen het via Beheer › 🪪 Bestuurders.',{titel:'Afleveren geblokkeerd',soort:'fout'});return}
     if(c&&c.ok===false){const adm=window.M2G_WEB.st&&window.M2G_WEB.st.admin;
-    if(!adm){alert('⛔ Afleveren geblokkeerd\n\n'+c.reden+'\n\nVraag de klant om eerst te betalen (link in zijn klantzone), of vraag de beheerder om een uitzondering.');return}
-    const r=prompt('⛔ '+c.reden+'\n\nAls beheerder kan je een uitzondering toestaan. Geef de reden (bv. betaling op rekening van leasingmaatschappij):');if(!r)return;
-    try{await window.M2G_WEB.rpc('m2g_aflever_uitzondering',{p_aanvraag:c.aanvraag,p_reden:r})}catch(e){alert('Uitzondering lukte niet: '+e.message);return}}}catch(e){}}
+    if(!adm){M2G_UI.melding(c.reden+'\n\nVraag de klant om eerst te betalen (link in zijn klantzone), of vraag de beheerder om een uitzondering.',{titel:'Afleveren geblokkeerd',soort:'fout'});return}
+    const r=await M2G_UI.invoer(c.reden+'\n\nAls beheerder kan je een uitzondering toestaan. Dit wordt gelogd.','',{titel:'Afleveren geblokkeerd',label:'Reden van de uitzondering',hint:'bv. betaling op rekening van de leasingmaatschappij',ok:'Uitzondering toestaan'});if(!r)return;
+    try{await window.M2G_WEB.rpc('m2g_aflever_uitzondering',{p_aanvraag:c.aanvraag,p_reden:r})}catch(e){M2G_UI.melding('Uitzondering lukte niet: '+e.message);return}}}catch(e){}}
   const miss=[];if(!f.bestuurder.naam)miss.push('naam bestuurder');if(!f.sigDriver&&!f.sigDriverNone)miss.push('handtekening bestuurder (of “Bestuurder tekent niet”)');if(!f.sigStaff)miss.push('handtekening innamelocatie');if(!Object.keys(f.around||{}).length)miss.push('rondom-foto\'s');
   if(!(await ask(miss.length?`Nog niet ingevuld: ${miss.join(', ')}. Toch afronden?`:'Formulier afronden? De schadestaat wordt opgeslagen bij het voertuig voor de volgende huurder.','Afronden')))return;
   if(!(await vraagOverdracht(f)))return;
   f.status='afgerond';f.finishedAt=Date.now();f.finishedBy=Store.uid||null;f.finishedByName=currentStaff();logEntry(f,'afgerond');
   try{await saveFormNow()}catch(e){f.status='concept';delete f.finishedAt;delete f.overdracht;f.log.pop();const m=String(e&&e.message||e);const i=m.indexOf('OVERDRACHT:');const j=m.indexOf('NIET_BETAALD:');
-    alert('⛔ Niet afgerond\n\n'+(i>=0?m.slice(i+11).trim():j>=0?m.slice(j+13).trim():m));try{await saveFormNow()}catch(_){};render();return}
+    M2G_UI.melding((i>=0?m.slice(i+11).trim():j>=0?m.slice(j+13).trim():m),{titel:'Niet afgerond',soort:'fout'});try{await saveFormNow()}catch(_){};render();return}
   if(f.aanvraag&&f.kind==='aflever'){try{const [u,i]=f.aanvraag.split('|'),pth='dossiers/'+u+'/aanvragen/'+i,a=await Store.get(pth);if(a&&a.status!=='afgesloten'){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;a.status='actief';a.kmLevering=km;a.geleverdOp=new Date().toISOString();a.afleverForm=f.id;a.log=[...(a.log||[]),{t:new Date().toISOString(),x:'Wagen afgeleverd via het afleverformulier'+(km?' · '+km+' km':'')}];await Store.set(pth,a);toast('Aanvraag '+(a.nummer||'')+' staat nu op "Contract loopt"',3500)}}catch(e){toast('Afgerond, maar de aanvraag kon niet bijgewerkt worden',4000)}}
   if(f.kind==='inname'){try{const v0=await Store.get('vehicles/'+f.vid),ds=await Store.list('deals'),pl=normPlate(v0&&v0.kenteken||'');const d=pl&&(ds||[]).find(x=>x.status==='lopend'&&[x.plaat,(x.dealer||{}).plaat].some(p=>p&&normPlate(p)===pl));if(d&&!(d.einde||{}).ingeleverd){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;await Store.set('deals/'+d.id,{...d,einde:{...(d.einde||{}),ingeleverd:{op:new Date().toISOString(),form:f.id,km,schades:(f.damages||[]).length}},gewijzigd:new Date().toISOString()});toast('Huurkorting: '+[d.merk,d.model].filter(Boolean).join(' ')+' is ingeleverd. De verkoopfase aan de koper start.',4500)}}catch(e){}}
   if(f.dealerLev&&f.kind==='aflever'){try{const wid=f.dealerLev.split('|')[1],pth='dealers/'+Store.uid+'/wagens/'+wid,w=await Store.get(pth);if(w){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;await Store.set(pth,{...w,geleverdOp:new Date().toISOString(),kmLevering:km,afleverForm:f.id});toast('Geleverd! Move2Green krijgt het meteen te zien.',3500);setTimeout(()=>{location.href='index.html#dealer'},2500)}}catch(e){toast('Afgerond, maar de status kon niet bijgewerkt worden',4000)}}

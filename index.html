@@ -25,6 +25,108 @@ button,input,select,textarea{font:inherit;color:inherit}
 </head>
 <body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:8px 12px">Testversie van de Move2Green-website · gegevens uit Supabase</div><script src="supabase.js"></script>
 <script>
+/* Move2Green – vaste vensters voor het hele platform (in plaats van de browser-pop-ups).
+   M2G_UI.melding(tekst, {titel, soort})            → Promise<void>
+   M2G_UI.bevestig(tekst, {titel, ok, gevaar})      → Promise<boolean>
+   M2G_UI.invoer(tekst, standaard, {titel, type})   → Promise<string|null>
+   M2G_UI.vraag({titel, tekst, velden, ok})         → Promise<object|null>
+   M2G_UI.kies(tekst, opties, {titel})              → Promise<waarde|null>
+   Overal dezelfde opbouw: titel, uitleg, velden, knoppen rechts onderaan (Annuleren · hoofdactie). Enter = bevestigen, Esc = annuleren. */
+(function () {
+  if (window.M2G_UI) return;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const css = `.m2gui-bg{position:fixed;inset:0;z-index:2147483000;background:rgba(17,15,13,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m2gui{background:#fff;color:#110F0D;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.25);width:100%;max-width:460px;max-height:90vh;overflow:auto;padding:20px 20px 16px}
+.m2gui h3{margin:0 0 6px;font-size:18px;font-weight:700;line-height:1.3}
+.m2gui .m2gui-t{margin:0 0 14px;font-size:14.5px;line-height:1.5;color:#3d3a37;white-space:pre-line}
+.m2gui .m2gui-f{margin:0 0 12px}.m2gui label{display:block;font-size:13px;font-weight:600;margin:0 0 4px;color:#3d3a37}
+.m2gui input,.m2gui select,.m2gui textarea{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:10px 12px;border:1.5px solid #D9D4CF;border-radius:10px;background:#fff;color:#110F0D}
+.m2gui textarea{min-height:84px;resize:vertical}.m2gui input:focus,.m2gui select:focus,.m2gui textarea:focus{outline:none;border-color:#37B63F;box-shadow:0 0 0 3px rgba(55,182,63,.18)}
+.m2gui .m2gui-h{font-size:12.5px;color:#6b6661;margin-top:4px}.m2gui .m2gui-err{color:#B3261E;font-size:13px;margin:0 0 10px;display:none}
+.m2gui .m2gui-k{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+.m2gui button{font:inherit;font-size:15px;font-weight:600;border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer;border:1.5px solid #D9D4CF;background:#fff;color:#110F0D}
+.m2gui button.p{background:#37B63F;border-color:#37B63F;color:#fff}.m2gui button.g{background:#B3261E;border-color:#B3261E;color:#fff}
+.m2gui .m2gui-o{display:block;width:100%;text-align:left;border-radius:12px;margin:0 0 8px;padding:10px 14px;font-weight:600}.m2gui .m2gui-o small{display:block;font-weight:400;color:#6b6661;font-size:13px;margin-top:2px}
+.m2gui .m2gui-o:hover,.m2gui .m2gui-o:focus{border-color:#37B63F;outline:none}
+.m2gui .m2gui-i{display:flex;gap:10px;align-items:flex-start}.m2gui .m2gui-ic{flex:0 0 34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700}
+@media (max-width:520px){.m2gui-bg{align-items:flex-end;padding:0}.m2gui{border-radius:18px 18px 0 0;max-width:none}.m2gui .m2gui-k button{flex:1}}`;
+  const stijl = () => { if (document.getElementById('m2gui-css')) return; const s = document.createElement('style'); s.id = 'm2gui-css'; s.textContent = css; document.head.appendChild(s); };
+  const SOORT = { fout: ['!', '#B3261E', '#FDECEA'], ok: ['✓', '#1E7B2E', '#E6F5E8'], info: ['i', '#1D4E89', '#E6EEF8'], let: ['!', '#B26A00', '#FFF4E0'] };
+
+  function venster(html, opzet) {
+    stijl();
+    return new Promise(klaar => {
+      const vorig = document.activeElement, bg = document.createElement('div'); bg.className = 'm2gui-bg';
+      bg.innerHTML = `<div class="m2gui" role="dialog" aria-modal="true">${html}</div>`;
+      document.body.appendChild(bg);
+      const d = bg.firstElementChild;
+      const sluit = w => { bg.remove(); document.removeEventListener('keydown', toets, true); try { vorig && vorig.focus && vorig.focus(); } catch (e) {} klaar(w); };
+      const toets = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sluit(opzet.annuleer()); } else if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON') { e.preventDefault(); opzet.ok(sluit, d); } };
+      document.addEventListener('keydown', toets, true);
+      bg.addEventListener('mousedown', e => { if (e.target === bg) sluit(opzet.annuleer()); });
+      d.querySelector('[data-a="x"]')?.addEventListener('click', () => sluit(opzet.annuleer()));
+      d.querySelector('[data-a="ok"]')?.addEventListener('click', () => opzet.ok(sluit, d));
+      opzet.start && opzet.start(d, sluit);
+      setTimeout(() => (d.querySelector('input,select,textarea') || d.querySelector('[data-a="ok"]') || d.querySelector('button'))?.focus(), 30);
+    });
+  }
+  const tekst = t => t ? `<p class="m2gui-t">${esc(t)}</p>` : '';
+
+  function melding(t, o = {}) {
+    if (typeof o === 'string') o = { titel: o };
+    const s = SOORT[o.soort] || (/^(⛔|⚠)/.test(String(t)) || /lukte niet|mislukt|fout|geblokkeerd/i.test(String(o.titel || t)) ? SOORT.fout : SOORT.info);
+    const tt = String(t ?? '').replace(/^(⛔|⚠️?|✅)\s*/, '');
+    return venster(`<div class="m2gui-i"><span class="m2gui-ic" style="color:${s[1]};background:${s[2]}">${s[0]}</span><div style="flex:1">${o.titel ? `<h3>${esc(o.titel)}</h3>` : ''}${tekst(tt)}</div></div>
+      <div class="m2gui-k"><button type="button" class="p" data-a="ok">${esc(o.ok || 'OK')}</button></div>`, { ok: z => z(), annuleer: () => undefined });
+  }
+  function bevestig(t, o = {}) {
+    return venster(`${o.titel ? `<h3>${esc(o.titel)}</h3>` : ''}${tekst(t)}
+      <div class="m2gui-k"><button type="button" data-a="x">${esc(o.annuleer || 'Annuleren')}</button><button type="button" class="${o.gevaar ? 'g' : 'p'}" data-a="ok">${esc(o.ok || 'Bevestigen')}</button></div>`,
+      { ok: z => z(true), annuleer: () => false });
+  }
+  function veld(v, i) {
+    const id = 'm2gui-v' + i, w = v.waarde ?? '', at = `id="${id}" data-k="${esc(v.k)}" ${v.verplicht ? 'required' : ''} ${v.placeholder ? `placeholder="${esc(v.placeholder)}"` : ''}`;
+    let inp;
+    if (v.type === 'textarea') inp = `<textarea ${at}>${esc(w)}</textarea>`;
+    else if (v.type === 'select') inp = `<select ${at}>${(v.opties || []).map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(ov)}" ${String(ov) === String(w) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`;
+    else if (v.type === 'datetime') { const [dd, uu] = String(w || '').split('T'); inp = `<div style="display:grid;grid-template-columns:1.3fr 1fr;gap:8px"><input ${at} type="date" value="${esc(dd || '')}"><input id="${id}u" data-k2="${esc(v.k)}" type="time" value="${esc((uu || '').slice(0, 5))}"></div>`; }
+    else inp = `<input ${at} type="${v.type === 'bedrag' ? 'text' : esc(v.type || 'text')}" ${v.type === 'bedrag' ? 'inputmode="decimal"' : ''} value="${esc(w)}" autocomplete="off">`;
+    return `<div class="m2gui-f"><label for="${id}">${esc(v.label || '')}${v.verplicht ? '' : ' <span style="font-weight:400;color:#8a847e">(optioneel)</span>'}</label>${inp}${v.hint ? `<div class="m2gui-h">${esc(v.hint)}</div>` : ''}</div>`;
+  }
+  const getal = s => { s = String(s ?? '').trim().replace(/[€\s]/g, ''); if (!s) return NaN; return parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s); };
+  function vraag(o = {}) {
+    const V = (o.velden || []).map(v => ({ verplicht: true, ...v }));
+    return venster(`${o.titel ? `<h3>${esc(o.titel)}</h3>` : ''}${tekst(o.tekst)}${V.map(veld).join('')}<p class="m2gui-err" role="alert"></p>
+      <div class="m2gui-k"><button type="button" data-a="x">${esc(o.annuleer || 'Annuleren')}</button><button type="button" class="${o.gevaar ? 'g' : 'p'}" data-a="ok">${esc(o.ok || 'Opslaan')}</button></div>`, {
+      annuleer: () => null,
+      ok: (z, d) => {
+        const uit = {}, err = d.querySelector('.m2gui-err');
+        for (const v of V) {
+          const el = d.querySelector(`[data-k="${CSS.escape(v.k)}"]`); let w = el ? el.value.trim() : '';
+          if (v.type === 'datetime') { const u = d.querySelector(`[data-k2="${CSS.escape(v.k)}"]`).value; w = w && u ? w + 'T' + u : ''; }
+          if (v.verplicht && !w) { err.textContent = `Vul “${v.label}” in.`; err.style.display = 'block'; el && el.focus(); return; }
+          if (v.type === 'bedrag' && w) { const n = getal(w); if (!(n >= 0)) { err.textContent = `“${v.label}” is geen geldig bedrag.`; err.style.display = 'block'; el.focus(); return; } w = n; }
+          if (v.min && typeof w === 'string' && w.length < v.min) { err.textContent = `“${v.label}”: minstens ${v.min} tekens.`; err.style.display = 'block'; el.focus(); return; }
+          uit[v.k] = w;
+        }
+        z(uit);
+      }
+    });
+  }
+  async function invoer(t, standaard = '', o = {}) {
+    const r = await vraag({ titel: o.titel || '', tekst: t, ok: o.ok || 'OK', velden: [{ k: 'w', label: o.label || 'Antwoord', type: o.type || 'text', waarde: standaard ?? '', verplicht: true, hint: o.hint }] });
+    return r ? String(r.w) : null;
+  }
+  function kies(t, opties = [], o = {}) {
+    return venster(`${o.titel ? `<h3>${esc(o.titel)}</h3>` : ''}${tekst(t)}${opties.map((x, i) => `<button type="button" class="m2gui-o" data-i="${i}">${esc(x.t)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</button>`).join('')}
+      <div class="m2gui-k"><button type="button" data-a="x">${esc(o.annuleer || 'Annuleren')}</button></div>`, {
+      annuleer: () => null, ok: () => {},
+      start: (d, z) => d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => z(opties[+b.dataset.i].v))
+    });
+  }
+  window.M2G_UI = { melding, bevestig, invoer, vraag, kies, getal };
+})();
+
 /* Move2Green op Supabase: koppelt het originele platform aan Supabase in plaats van aan Claude.
    - claude.use('db')     -> documenten in Supabase (m2g.docs), met de toegangsregels per gebruiker
    - claude.use('user')   -> de ingelogde gebruiker (Supabase Auth)
@@ -3982,7 +4084,7 @@ render();
   }
   function sluit() { const o = document.getElementById('m2gXdlg'); if (o) o.remove(); }
   const melding = (el, t, ok) => { if (el) { el.textContent = t; el.style.color = ok ? 'var(--g)' : '#C0392B'; } };
-  async function kopieer(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { prompt('Kopieer deze link:', t); return false; } }
+  async function kopieer(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { await M2G_UI.invoer('Kopieer deze link:', t); return false; } }
 
 
   /* ---------- Wat te doen bij ongeval, glasbreuk, pech, banden (volgens de huurvoorwaarden dec. 2026) ---------- */
@@ -4148,7 +4250,7 @@ render();
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${g.status !== 'team' ? '<button type="button" class="btn q sm" data-ia="overnemen">Ik neem over</button>' : ''}${g.status !== 'bot' ? '<button type="button" class="btn q sm" data-ia="bot">Terug naar de assistent</button>' : ''}<button type="button" class="btn q sm" data-ia="sluit">Gesprek sluiten</button></div>`;
       const M = G.querySelector('#ibM'); M.scrollTop = M.scrollHeight;
       if (g.ongelezen) rpc('m2g_gesprek_team', { p_id: id, p_actie: 'gelezen', p_tekst: null, p_naam: null }).catch(() => { });
-      G.querySelector('#ibF').onsubmit = async e => { e.preventDefault(); const v = G.querySelector('#ibI').value.trim(); if (!v) return; try { await rpc('m2g_gesprek_team', { p_id: id, p_actie: 'antwoord', p_tekst: v, p_naam: 'Tim' }); } catch (x) { alert('Versturen mislukt.'); return; } await inboxLaad(); open(id); };
+      G.querySelector('#ibF').onsubmit = async e => { e.preventDefault(); const v = G.querySelector('#ibI').value.trim(); if (!v) return; try { await rpc('m2g_gesprek_team', { p_id: id, p_actie: 'antwoord', p_tekst: v, p_naam: 'Tim' }); } catch (x) { M2G_UI.melding('Versturen mislukt.'); return; } await inboxLaad(); open(id); };
       G.querySelectorAll('[data-ia]').forEach(k => k.onclick = async () => { await rpc('m2g_gesprek_team', { p_id: id, p_actie: k.dataset.ia, p_tekst: null, p_naam: null }); inboxDlg(id); });
       setTimeout(() => G.querySelector('#ibI').focus(), 30);
     };
@@ -4206,8 +4308,8 @@ render();
       ${u.status !== 'geannuleerd' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><a class="btn q sm" href="${esc(mailto(u))}">Mail</a><button type="button" class="btn q sm" data-uk="${i}">Link kopiëren</button>${u.status === 'gekozen' ? `<button type="button" class="btn q sm" data-ur="${i}">Opnieuw laten kiezen</button>` : ''}<button type="button" class="btn q sm" data-ua="${i}">Annuleren</button></div>` : ''}</div>`).join('')}</div><p id="ulM" class="note"></p>`;
     const M = B.querySelector('#ulM');
     B.querySelectorAll('[data-uk]').forEach(b => b.onclick = async () => { await kopieer(link(L[+b.dataset.uk])); melding(M, 'Link gekopieerd.', true); });
-    B.querySelectorAll('[data-ur]').forEach(b => b.onclick = async () => { const u = L[+b.dataset.ur]; if (!confirm('Het gekozen moment van ' + u.klant + ' wissen? De klant kiest opnieuw via dezelfde link.')) return; await slotVrij(u); await rpc('m2g_patch', { p_path: 'uitnodigingen/' + u.id, p_patch: { status: 'open', keuze: null } }); toonLijst(B); });
-    B.querySelectorAll('[data-ua]').forEach(b => b.onclick = async () => { const u = L[+b.dataset.ua]; if (!confirm('Uitnodiging van ' + u.klant + ' annuleren? De link werkt dan niet meer.')) return; await slotVrij(u); await rpc('m2g_patch', { p_path: 'uitnodigingen/' + u.id, p_patch: { status: 'geannuleerd' } }); toonLijst(B); });
+    B.querySelectorAll('[data-ur]').forEach(b => b.onclick = async () => { const u = L[+b.dataset.ur]; if (!await M2G_UI.bevestig('Het gekozen moment van ' + u.klant + ' wissen? De klant kiest opnieuw via dezelfde link.')) return; await slotVrij(u); await rpc('m2g_patch', { p_path: 'uitnodigingen/' + u.id, p_patch: { status: 'open', keuze: null } }); toonLijst(B); });
+    B.querySelectorAll('[data-ua]').forEach(b => b.onclick = async () => { const u = L[+b.dataset.ua]; if (!await M2G_UI.bevestig('Uitnodiging van ' + u.klant + ' annuleren? De link werkt dan niet meer.')) return; await slotVrij(u); await rpc('m2g_patch', { p_path: 'uitnodigingen/' + u.id, p_patch: { status: 'geannuleerd' } }); toonLijst(B); });
   }
   async function toonBlok(B) {
     let inst, slots;
@@ -4240,7 +4342,7 @@ render();
         <p class="note">Deel deze link met niemand: wie hem heeft, ziet je planning. Lekt hij toch uit, maak dan een nieuwe link: de oude werkt dan niet meer.</p>`
         : `<p>Er is nog geen agenda-link. Maak er een aan om je planning in Outlook te zien.</p><button type="button" class="btn p" id="olN">Agenda-link maken</button><p id="olM" class="note"></p>`;
       const k = B.querySelector('#olK'); if (k) k.onclick = async () => { await kopieer(url()); melding(B.querySelector('#olM'), 'Gekopieerd.', true); };
-      B.querySelector('#olN').onclick = async () => { if (tok && !confirm('Nieuwe link maken? De huidige link in Outlook werkt dan niet meer.')) return; tok = hex(24); try { await rpc('m2g_put', { p_path: 'settings/agendaFeed', p_data: { token: tok, op: new Date().toISOString() } }); teken(); } catch (x) { melding(B.querySelector('#olM'), 'Opslaan mislukt.'); } };
+      B.querySelector('#olN').onclick = async () => { if (tok && !await M2G_UI.bevestig('Nieuwe link maken? De huidige link in Outlook werkt dan niet meer.')) return; tok = hex(24); try { await rpc('m2g_put', { p_path: 'settings/agendaFeed', p_data: { token: tok, op: new Date().toISOString() } }); teken(); } catch (x) { melding(B.querySelector('#olM'), 'Opslaan mislukt.'); } };
     };
     teken();
   }
@@ -4262,7 +4364,7 @@ render();
       const doc = pl => rows.find(r => r.path === 'verzDocs/' + pl);
       LB.querySelectorAll('[data-vcs]').forEach(b => b.onclick = async () => { const pl = b.dataset.vcs, code = LB.querySelector(`[data-vc="${pl}"]`).value.trim(); await rpc('m2g_patch', { p_path: 'verzDocs/' + pl, p_patch: { code } }); melding(M, code ? 'Code bewaard. De huurder kan nu ook ' + pl + ' + ' + code + ' gebruiken.' : 'Code gewist.', true); });
       LB.querySelectorAll('[data-vo]').forEach(b => b.onclick = async () => { const [pl, i] = b.dataset.vo.split('|'), d = doc(pl).data.docs[+i]; const { data } = await W().sb.storage.from('m2g-documenten').createSignedUrl(d.pad, 300); if (data && data.signedUrl) window.open(data.signedUrl, '_blank', 'noopener'); });
-      LB.querySelectorAll('[data-vd]').forEach(b => b.onclick = async () => { const [pl, i] = b.dataset.vd.split('|'), r = doc(pl), d = r.data.docs[+i]; if (!confirm('"' + d.naam + '" verwijderen?')) return; await W().sb.storage.from('m2g-documenten').remove([d.pad]); await rpc('m2g_patch', { p_path: 'verzDocs/' + pl, p_patch: { docs: r.data.docs.filter((_, j) => j !== +i) } }); laad(); });
+      LB.querySelectorAll('[data-vd]').forEach(b => b.onclick = async () => { const [pl, i] = b.dataset.vd.split('|'), r = doc(pl), d = r.data.docs[+i]; if (!await M2G_UI.bevestig('"' + d.naam + '" verwijderen?')) return; await W().sb.storage.from('m2g-documenten').remove([d.pad]); await rpc('m2g_patch', { p_path: 'verzDocs/' + pl, p_patch: { docs: r.data.docs.filter((_, j) => j !== +i) } }); laad(); });
       LB.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => verzDlg(b.dataset.vt, ''));
     };
     c.querySelector('#vbF').onsubmit = async e => {
@@ -4303,8 +4405,8 @@ render();
     else if (want === 'administratie') rij.innerHTML = kf;
     else if (want === 'rentright') rij.innerHTML = '<button type="button" class="btn p sm" data-xrk="1">👁 Bekijk als klant</button><button type="button" class="btn q sm" data-xrz="1">Wat ziet de klant?</button>';
     else rij.innerHTML = '';
-    if (st.admin || st.rol === 'administratie') rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn q sm" data-xbel="1" title="Nieuwe bedrijfsaccounts">🔔</button><button type="button" class="btn q sm" data-xbedr="1">🏢 Bedrijven</button><button type="button" class="btn q sm" data-xtwk="1">💶 Betalingen</button><button type="button" class="btn q sm" data-xbst="1">🪪 Bestuurders</button><button type="button" class="btn q sm" data-xboete="1">🔎 Boete op nummerplaat</button>');
-    if (st.admin) rij.insertAdjacentHTML('beforeend', '<button type="button" class="btn q sm" data-xport="1">👁 Klantportaal bekijken</button><button type="button" class="btn q sm" data-xacc="1">🔑 Alle accounts</button><button type="button" class="btn q sm" data-xpers="1">👥 Personeel</button><button type="button" class="btn q sm" data-xp="1">🗑 Prullenbak</button><button type="button" class="btn q sm" data-xrev="1">⭐ Reviews</button><button type="button" class="btn q sm" data-xmig="1">📥 Overzetten uit BBT</button>');
+    if (st.admin || st.rol === 'administratie') rij.insertAdjacentHTML('afterbegin', '<button type="button" class="btn p sm" data-xwerk="1">🧭 Werkoverzicht <span data-n style="display:none;margin-left:4px;min-width:20px;padding:0 6px;border-radius:99px;background:#B3261E;color:#fff;font-size:12px;line-height:20px"></span></button>');
+    if (st.admin || st.rol === 'administratie') setTimeout(() => window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(), 50);
     rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
     const on2 = (sel, f) => { const b = rij.querySelector(sel); if (b) b.onclick = f; };
     on2('[data-xv]', verzBeheer);
@@ -4318,6 +4420,7 @@ render();
     on2('[data-xbedr]', () => window.M2G_BEDRIJVEN_DLG && window.M2G_BEDRIJVEN_DLG());
     on2('[data-xport]', () => window.M2G_PORTAAL_KIES && window.M2G_PORTAAL_KIES());
     on2('[data-xbst]', () => window.M2G_BESTUURDERS_DLG && window.M2G_BESTUURDERS_DLG());
+    on2('[data-xwerk]', () => window.M2G_WERK_DLG && window.M2G_WERK_DLG());
     on2('[data-xboete]', () => window.M2G_BOETE_ZOEK && window.M2G_BOETE_ZOEK());
     on2('[data-xmig]', () => window.M2G_MIGRATIE_DLG && window.M2G_MIGRATIE_DLG());
     on2('[data-xrev]', () => window.M2G_REVIEWS_DLG && window.M2G_REVIEWS_DLG());
@@ -4642,8 +4745,8 @@ render();
       card.querySelector('[data-terug]').onclick = lijst;
       card.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
         const a = b.dataset.a, M = card.querySelector('#iM');
-        if (a === 'vrijgeven' && x.status !== 'ingediend' && !confirm('De klant heeft nog niet ingediend. Toch vrijgeven?')) return;
-        if (a === 'annuleren' && !confirm('Deze inname annuleren?')) return;
+        if (a === 'vrijgeven' && x.status !== 'ingediend' && !await M2G_UI.bevestig('De klant heeft nog niet ingediend. Toch vrijgeven?')) return;
+        if (a === 'annuleren' && !await M2G_UI.bevestig('Deze inname annuleren?')) return;
         b.disabled = true; M.textContent = '';
         try {
           await W().rpc('m2g_inname_controle', { p_id: x.id, p_actie: a, p_opm: card.querySelector('#iopm').value, p_km: card.querySelector('#ikm').value ? Number(card.querySelector('#ikm').value) : null, p_door: card.querySelector('#idoor').value });
@@ -4676,8 +4779,8 @@ render();
           <span><b>${esc(x.label)}</b><br><span class="note">${esc(SOORT[x.soort] || x.soort)} · gewist ${tijd(x.op)} door ${esc(x.door || 'onbekend')} · verdwijnt op ${tijd(x.weg_op).slice(0, 10)}</span></span>
           <span style="display:flex;gap:6px">${x.bestaat ? '<span class="note">staat er al opnieuw</span>' : `<button class="btn p sm" data-terug="${x.nr}">Terugzetten</button>`}<button class="btn q sm" data-weg="${x.nr}">Definitief wissen</button></span></div>`).join('') : '<p class="note">De prullenbak is leeg.</p>'}`;
       card.querySelector('[data-x]').onclick = () => d.remove();
-      card.querySelectorAll('[data-terug]').forEach(b => b.onclick = async () => { b.disabled = true; try { await W().rpc('m2g_prullenbak_terug', { p_nr: +b.dataset.terug }); window.toast && window.toast('Teruggezet.'); } catch (e) { alert('Dat lukte niet: ' + e.message); } teken(); });
-      card.querySelectorAll('[data-weg]').forEach(b => b.onclick = async () => { if (!confirm('Definitief wissen? Dit kan niet ongedaan gemaakt worden.')) return; try { await W().rpc('m2g_prullenbak_weg', { p_nr: +b.dataset.weg }); } catch (e) { alert('Dat lukte niet: ' + e.message); } teken(); });
+      card.querySelectorAll('[data-terug]').forEach(b => b.onclick = async () => { b.disabled = true; try { await W().rpc('m2g_prullenbak_terug', { p_nr: +b.dataset.terug }); window.toast && window.toast('Teruggezet.'); } catch (e) { M2G_UI.melding('Dat lukte niet: ' + e.message); } teken(); });
+      card.querySelectorAll('[data-weg]').forEach(b => b.onclick = async () => { if (!await M2G_UI.bevestig('Definitief wissen? Dit kan niet ongedaan gemaakt worden.')) return; try { await W().rpc('m2g_prullenbak_weg', { p_nr: +b.dataset.weg }); } catch (e) { M2G_UI.melding('Dat lukte niet: ' + e.message); } teken(); });
     };
     teken();
   }
@@ -4786,11 +4889,11 @@ render();
         ${U.length ? `<h4 style="margin:16px 0 6px">Uitnodigingen</h4>${U.map(u => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#EAE7E4);flex-wrap:wrap"><span><b>${esc(u.email || '')}</b> · ${esc(ROLKORT[u.rol])}${u.filiaal ? ' · ' + esc(u.filiaal) : ''}${u.notitie ? ' · ' + esc(u.notitie) : ''}<br><span class="note">${u.gebruikt ? 'Gebruikt door ' + esc(u.door || '') : u.ingetrokken ? 'Ingetrokken' : new Date(u.geldig_tot) < new Date() ? 'Verlopen' : 'Nog niet gebruikt · geldig tot ' + dnl(u.geldig_tot)}</span></span>
           ${!u.gebruikt && !u.ingetrokken && new Date(u.geldig_tot) > new Date() ? `<span style="display:flex;gap:6px"><button class="btn q sm" data-kopie="${esc(link(u.code))}">Link kopiëren</button><button class="btn q sm" data-trek="${esc(u.code)}">Intrekken</button></span>` : ''}</div>`).join('')}` : ''}`;
       card.querySelector('[data-x]').onclick = () => d.remove();
-      card.querySelector('[data-maak]').onclick = async () => { try { const em = card.querySelector('#puE').value.trim(); const c = await W().rpc('m2g_team_uitnodig', { p_rol: card.querySelector('#puR').value, p_email: em, p_filiaal: card.querySelector('#puF').value, p_notitie: card.querySelector('#puN').value, p_toegang_tot: card.querySelector('#puT').value || null }); window._m2gUitnMail = em; teken(link(c)); } catch (e) { alert(/e-mailadres|beheerder/.test(e.message) ? e.message : 'Dat lukte niet: ' + e.message); } };
-      card.querySelectorAll('[data-kopie]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.kopie); window.toast && window.toast('Link gekopieerd.'); } catch (e) { prompt('Kopieer de link:', b.dataset.kopie); } });
-      card.querySelectorAll('[data-trek]').forEach(b => b.onclick = async () => { if (!confirm('Deze uitnodiging intrekken?')) return; await W().rpc('m2g_team_uitnodiging_intrekken', { p_code: b.dataset.trek }).catch(() => { }); teken(); });
-      card.querySelectorAll('[data-rol]').forEach(s => s.onchange = async () => { try { await W().rpc('m2g_team_rol', { p_id: s.dataset.rol, p_rol: s.value }); window.toast && window.toast('Rol aangepast.'); } catch (e) { alert('Dat lukte niet: ' + e.message); } });
-      card.querySelectorAll('[data-keur]').forEach(b => b.onclick = async () => { const [id, st] = b.dataset.keur.split('|'); if (st === 'geweigerd' && !confirm('Toegang intrekken?')) return; try { await W().rpc('m2g_team_keur', { p_id: id, p_status: st }); } catch (e) { alert('Dat lukte niet: ' + e.message); } teken(); });
+      card.querySelector('[data-maak]').onclick = async () => { try { const em = card.querySelector('#puE').value.trim(); const c = await W().rpc('m2g_team_uitnodig', { p_rol: card.querySelector('#puR').value, p_email: em, p_filiaal: card.querySelector('#puF').value, p_notitie: card.querySelector('#puN').value, p_toegang_tot: card.querySelector('#puT').value || null }); window._m2gUitnMail = em; teken(link(c)); } catch (e) { M2G_UI.melding(/e-mailadres|beheerder/.test(e.message) ? e.message : 'Dat lukte niet: ' + e.message); } };
+      card.querySelectorAll('[data-kopie]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.kopie); window.toast && window.toast('Link gekopieerd.'); } catch (e) { await M2G_UI.invoer('Kopieer de link:', b.dataset.kopie); } });
+      card.querySelectorAll('[data-trek]').forEach(b => b.onclick = async () => { if (!await M2G_UI.bevestig('Deze uitnodiging intrekken?')) return; await W().rpc('m2g_team_uitnodiging_intrekken', { p_code: b.dataset.trek }).catch(() => { }); teken(); });
+      card.querySelectorAll('[data-rol]').forEach(s => s.onchange = async () => { try { await W().rpc('m2g_team_rol', { p_id: s.dataset.rol, p_rol: s.value }); window.toast && window.toast('Rol aangepast.'); } catch (e) { M2G_UI.melding('Dat lukte niet: ' + e.message); } });
+      card.querySelectorAll('[data-keur]').forEach(b => b.onclick = async () => { const [id, st] = b.dataset.keur.split('|'); if (st === 'geweigerd' && !await M2G_UI.bevestig('Toegang intrekken?')) return; try { await W().rpc('m2g_team_keur', { p_id: id, p_status: st }); } catch (e) { M2G_UI.melding('Dat lukte niet: ' + e.message); } teken(); });
     };
     card.innerHTML = '<p class="note">Laden…</p>'; teken();
   }
@@ -4825,7 +4928,7 @@ render();
       <button class="btn p" data-ok style="margin-top:12px">Opslaan</button>`;
     card.querySelector('[data-x]').onclick = () => d.remove();
     card.querySelector('[data-ok]').onclick = async () => { const v = {}; card.querySelectorAll('[data-t]').forEach(c => v[c.dataset.t] = c.checked);
-      try { await W().rpc('m2g_patch', { p_path: 'settings/main', p_patch: { rrToon: v } }); window.toast && window.toast('Opgeslagen.'); setTimeout(() => location.reload(), 600); } catch (e) { alert('Dat lukte niet: ' + e.message); } };
+      try { await W().rpc('m2g_patch', { p_path: 'settings/main', p_patch: { rrToon: v } }); window.toast && window.toast('Opgeslagen.'); setTimeout(() => location.reload(), 600); } catch (e) { M2G_UI.melding('Dat lukte niet: ' + e.message); } };
   };
 })();
 /* Beheerder: alle accounts en hun rechten */
@@ -4859,12 +4962,12 @@ render();
   const W = () => window.M2G_WEB;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const SCHRIJF = /^(m2g_put|m2g_patch|m2g_delete|m2g_terugbrengen|m2g_inname_bewaar|m2g_form_teken|m2g_uitn_kies|m2g_bericht_gelezen)$/;
-  const toast = t => window.toast ? window.toast(t, 3000) : alert(t);
+  const toast = t => window.toast ? window.toast(t, 3000) : M2G_UI.melding(t);
 
   async function start(klant) {
     const st = W().st; if (!st.admin) return;
-    let D; try { D = await W().rpc('m2g_klant_portaal', { p_uid: klant.uid, p_email: klant.email || null }); } catch (e) { alert('Dat lukte niet: ' + e.message); return; }
-    const S = window.M2G_S; if (!S) { alert('Het portaal kan hier niet getoond worden.'); return; }
+    let D; try { D = await W().rpc('m2g_klant_portaal', { p_uid: klant.uid, p_email: klant.email || null }); } catch (e) { M2G_UI.melding('Dat lukte niet: ' + e.message); return; }
+    const S = window.M2G_S; if (!S) { M2G_UI.melding('Het portaal kan hier niet getoond worden.'); return; }
     document.getElementById('m2gPortDlg')?.remove();
     window.M2G_ALS_KLANT = { ...klant, D };
     const huur = (D.aanvragen || []).filter(a => ['kort', 'maand'].includes(a.formule) && ['goedgekeurd', 'getekend', 'actief', 'lopend'].includes(a.status))
@@ -4925,7 +5028,7 @@ render();
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const eu = (n, d = 2) => '€ ' + (Math.round((+n || 0) * 100) / 100).toLocaleString('nl-BE', { minimumFractionDigits: d, maximumFractionDigits: d });
   const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
-  const toast = t => window.toast ? window.toast(t, 3500) : alert(t);
+  const toast = t => window.toast ? window.toast(t, 3500) : M2G_UI.melding(t);
   const basis = () => location.origin + location.pathname.replace(/[^/]*$/, '');
   const link = c => basis() + 'index.html#bedrijf=' + c;
   const FORM = { kort: 'Kort huren', maand: 'Maandhuur', rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop', verkoop: 'Aankoop' };
@@ -4936,7 +5039,7 @@ render();
   const naamVan = l => [((l.persoon || {}).voornaam), ((l.persoon || {}).achternaam)].filter(Boolean).join(' ') || l.email || 'Onbekend';
   const fld = (id, l, v, t = 'text', ph = '') => `<div class="fld" style="margin:0"><label for="${id}">${l}</label><input id="${id}" type="${t}" value="${esc(v ?? '')}" placeholder="${esc(ph)}"></div>`;
   const deelLink = (c, wie, bedrijf) => { const u = link(c); return `<div style="background:#F1FAF1;border-radius:12px;padding:10px;margin-top:8px"><b>Uitnodiging klaar.</b> Stuur deze link door. Ze werkt alleen voor ${esc(wie)} en 30 dagen lang.<input readonly value="${esc(u)}" style="width:100%;margin:6px 0" onclick="this.select()"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn q sm" data-kop="${esc(u)}">Kopiëren</button><a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Je bent uitgenodigd door ' + bedrijf + ' voor je wagen bij Move2Green. Maak je account aan en kies zelf je wachtwoord: ' + u)}">Doorsturen via WhatsApp</a></div></div>`; };
-  const kopKnoppen = el => el.querySelectorAll('[data-kop]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.kop); toast('Link gekopieerd.'); } catch (e) { prompt('Kopieer de link:', b.dataset.kop); } });
+  const kopKnoppen = el => el.querySelectorAll('[data-kop]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.kop); toast('Link gekopieerd.'); } catch (e) { await M2G_UI.invoer('Kopieer de link:', b.dataset.kop); } });
 
   /* ---------- per wagen: samenvatting (prijs nu, beloning, boetes) ---------- */
   function wagenInfo(a) {
@@ -5051,7 +5154,7 @@ render();
     };
     const detail = async id => {
       let B = { id: null, gegevens: { land: 'België', taal: 'Nederlands' }, beheerder: {}, leden: [], contracten: [], status: 'actief' };
-      if (id) try { B = await W().rpc('m2g_bedrijf', { p_id: id }); } catch (e) { alert(e.message); return; }
+      if (id) try { B = await W().rpc('m2g_bedrijf', { p_id: id }); } catch (e) { M2G_UI.melding(e.message); return; }
       const G = B.gegevens || {}, H = B.beheerder || {};
       const vrij = (typeof allAanvragen === 'function' ? allAanvragen() : []).filter(a => !a.bedrijf && (a.klant || {}).type === 'bedrijf');
       card.innerHTML = `<button class="btn q sm" data-terug>← Alle bedrijven</button>
@@ -5068,7 +5171,7 @@ render();
           ${vrij.length ? `<div class="fld" style="margin-top:10px"><label for="bgW">Contract van een bedrijfsklant koppelen</label><div style="display:flex;gap:8px"><select id="bgW" style="flex:1">${vrij.map(a => `<option value="dossiers/${esc(a.uid)}/aanvragen/${esc(a.id)}">${esc(((a.klant || {}).bedrijf || '') + ' · ' + (a.wagen || '') + ' · ' + (a.nummer || ''))}</option>`).join('')}</select><button class="btn q sm" data-koppel>Koppelen</button></div></div>` : ''}
           ${(B.log || []).length ? `<p class="note" style="margin-top:14px">${B.log.map(x => dnl(x.t) + ' – ' + esc(x.x)).join('<br>')}</p>` : ''}` : ''}`;
       card.querySelector('[data-terug]').onclick = lijst;
-      card.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { if (b.dataset.st !== 'actief' && !confirm('Zeker?')) return; try { await W().rpc('m2g_bedrijf_status', { p_id: id, p_status: b.dataset.st }); toast(b.dataset.st === 'actief' ? 'Goedgekeurd: de beheerder krijgt een welkomstbericht.' : 'Aangepast.'); badge(); detail(id); } catch (e) { alert(e.message); } });
+      card.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { if (b.dataset.st !== 'actief' && !await M2G_UI.bevestig('Zeker?')) return; try { await W().rpc('m2g_bedrijf_status', { p_id: id, p_status: b.dataset.st }); toast(b.dataset.st === 'actief' ? 'Goedgekeurd: de beheerder krijgt een welkomstbericht.' : 'Aangepast.'); badge(); detail(id); } catch (e) { M2G_UI.melding(e.message); } });
       card.querySelector('[data-bew]').onclick = async () => {
         const g = {}; BV.forEach(([k]) => g[k] = card.querySelector('#bg_' + k).value.trim()); g.info = card.querySelector('#bg_info').value; ['nieuwsbrief', 'akkoordAv', 'akkoordPrivacy', 'factuurAnders'].forEach(k => g[k] = card.querySelector('#bg_' + k).checked);
         const h = {}; PV.forEach(([k]) => h[k] = card.querySelector('#bh_' + k).value.trim());
@@ -5080,7 +5183,7 @@ render();
       const nl = card.querySelector('[data-nieuwlid]'); if (nl) nl.onclick = () => lidDlg(B, null, () => detail(id));
       card.querySelectorAll('[data-lid]').forEach(b => b.onclick = () => lidDlg(B, (B.leden || []).find(l => l.id === b.dataset.lid), () => detail(id)));
       card.querySelectorAll('[data-wagen]').forEach(b => b.onclick = () => { const a = (B.contracten || []).find(x => x.path === b.dataset.wagen); if (a) wagenDetail(a, (a.wagen || '') + ' · zoals de klant het ziet'); });
-      const kp = card.querySelector('[data-koppel]'); if (kp) kp.onclick = async () => { try { await W().rpc('m2g_bedrijf_wagen', { p_bedrijf: id, p_aanvraag: card.querySelector('#bgW').value, p_aan: true }); toast('Gekoppeld.'); detail(id); } catch (e) { alert(e.message); } };
+      const kp = card.querySelector('[data-koppel]'); if (kp) kp.onclick = async () => { try { await W().rpc('m2g_bedrijf_wagen', { p_bedrijf: id, p_aanvraag: card.querySelector('#bgW').value, p_aan: true }); toast('Gekoppeld.'); detail(id); } catch (e) { M2G_UI.melding(e.message); } };
     };
     if (openId) detail(openId); else lijst();
   }
@@ -5101,7 +5204,7 @@ render();
     const st = await W().ready;
     if (st.user) {
       try { const r = await W().rpc('m2g_bedrijf_aanvaard', { p_code: code }); sessionStorage.removeItem('m2gBedrijfCode'); toast('Welkom! Je bent gekoppeld als ' + (r.rol === 'beheerder' ? 'beheerder' : 'bestuurder') + '.'); location.hash = 'klantzone'; setTimeout(() => location.reload(), 800); }
-      catch (e) { sessionStorage.removeItem('m2gBedrijfCode'); alert(e.message); }
+      catch (e) { sessionStorage.removeItem('m2gBedrijfCode'); M2G_UI.melding(e.message); }
       return;
     }
     let u = null; try { u = await W().rpc('m2g_bedrijf_uitnodiging_info', { p_code: code }); } catch (e) { }
@@ -5157,7 +5260,8 @@ render();
   const fld = (id, l, v, t = 'text', ph = '') => `<div class="fld" style="margin:0"><label for="${id}">${l}</label><input id="${id}" type="${t}" value="${esc(v ?? '')}" placeholder="${esc(ph)}"></div>`;
 
   let O = null, tab = 'h';
-  async function hoofd() {
+  async function hoofd(o = {}) {
+    if (o.tab) tab = o.tab; if (o.filter) window.M2G_TWK_F = o.filter; if (o.vloot) window.M2G_VL_F = o.vloot;
     const d = dlgEl('m2gTwk', 1000), C = d.firstElementChild;
     C.innerHTML = '<p class="note">Laden…</p>';
     try { await W().rpc('m2g_hb_plan_nu').catch(() => 0); O = await W().rpc('m2g_twikey_overzicht'); } catch (e) { C.innerHTML = '<p>Geen toegang.</p>'; return; }
@@ -5221,38 +5325,38 @@ render();
       if (t.dataset.x) return d.remove();
       if (t.dataset.tab) { tab = t.dataset.tab; teken(); if (tab === 't') tickBeheer(C); if (tab === 'v') vloot(C); return; }
       if (t.dataset.pdf) return pdfOpen(t.dataset.pdf, t);
-      if (t.dataset.kop) { try { await navigator.clipboard.writeText(t.dataset.kop); t.textContent = 'Gekopieerd ✓'; } catch { prompt('Kopieer de link:', t.dataset.kop); } return; }
+      if (t.dataset.kop) { try { await navigator.clipboard.writeText(t.dataset.kop); t.textContent = 'Gekopieerd ✓'; } catch { await M2G_UI.invoer('Kopieer de link:', t.dataset.kop); } return; }
       if (t.dataset.nieuw) return formDlg(t.dataset.nieuw);
       const her = async () => { O = await W().rpc('m2g_twikey_overzicht'); teken(); };
-      if (t.dataset.aan) { const aan = t.dataset.aan === '1'; if (aan && !confirm('Automatische betaalverzoeken aanzetten? Alles wat nu op "Klaar om te versturen" staat, wordt binnen 15 minuten echt naar de klant gestuurd.')) return; try { await W().rpc('m2g_twikey_actief', { p_aan: aan }); await her(); } catch (err) { alert(err.message); } return; }
+      if (t.dataset.aan) { const aan = t.dataset.aan === '1'; if (aan && !await M2G_UI.bevestig('Automatische betaalverzoeken aanzetten? Alles wat nu op "Klaar om te versturen" staat, wordt binnen 15 minuten echt naar de klant gestuurd.')) return; try { await W().rpc('m2g_twikey_actief', { p_aan: aan }); await her(); } catch (err) { M2G_UI.melding(err.message); } return; }
       if (t.dataset.f) { window.M2G_TWK_F = t.dataset.f; tab = 'h'; return teken(); }
       if (t.dataset.fact) return factDlg((O.contracten || []).find(c => c.path === t.dataset.fact), her);
       if (t.dataset.hb && t.dataset.hb.startsWith('d_')) {
-        const a = t.dataset.hb.slice(2), reden = prompt(a === 'niet' ? 'Reden (bv. al gefactureerd op factuur …):' : 'Waarom is dit een andere boete dan die in BBT?', ''); if (!reden) return;
-        try { await W().rpc('m2g_post_dubbel', { p_id: +t.dataset.id, p_actie: a, p_reden: reden }); await her(); } catch (err) { alert('Dat lukte niet: ' + err.message); }
+        const a = t.dataset.hb.slice(2), reden = await M2G_UI.invoer(a === 'niet' ? 'Reden (bv. al gefactureerd op factuur …):' : 'Waarom is dit een andere boete dan die in BBT?', ''); if (!reden) return;
+        try { await W().rpc('m2g_post_dubbel', { p_id: +t.dataset.id, p_actie: a, p_reden: reden }); await her(); } catch (err) { M2G_UI.melding('Dat lukte niet: ' + err.message); }
         return;
       }
       if (t.dataset.hb && t.dataset.hb.startsWith('b_')) {
         const a = t.dataset.hb.slice(2), id = +t.dataset.id, h = (O.huur || []).find(x => x.id === id) || {};
         const vraag = { handhaven: 'Waarom blijft het bedrag verschuldigd? (de klant krijgt dit te zien)', bedrag: 'Waarom pas je het bedrag aan? (de klant krijgt dit te zien)', kwijtschelden: 'Waarom schelden we dit kwijt? (de klant krijgt dit te zien)', terugbetalen: 'Waarom betalen we terug? (de klant krijgt dit te zien)', terugbetaald: 'Hoe terugbetaald? (bv. overschrijving 20/12)' }[a];
-        const reden = prompt(vraag, a === 'terugbetaald' ? 'overschrijving' : ''); if (!reden) return;
+        const reden = await M2G_UI.invoer(vraag, a === 'terugbetaald' ? 'overschrijving' : ''); if (!reden) return;
         let bedrag = null;
-        if (a === 'bedrag' || a === 'terugbetalen') { const w = prompt(a === 'bedrag' ? 'Nieuw bedrag incl. btw:' : 'Bedrag terug te betalen (max ' + eur(h.bedrag) + '):', a === 'terugbetalen' ? String(h.bedrag).replace('.', ',') : ''); if (!w) return; bedrag = Number(w.replace(/\./g, '').replace(',', '.')); }
-        try { await W().rpc('m2g_post_beslis', { p_id: id, p_actie: a, p_reden: reden, p_bedrag: bedrag }); await her(); } catch (err) { alert('Dat lukte niet: ' + err.message); }
+        if (a === 'bedrag' || a === 'terugbetalen') { const w = await M2G_UI.invoer(a === 'bedrag' ? 'Nieuw bedrag, incl. btw.' : 'Maximaal ' + eur(h.bedrag) + '.', a === 'terugbetalen' ? String(h.bedrag).replace('.', ',') : '', { titel: a === 'bedrag' ? 'Bedrag wijzigen' : 'Terugbetalen', label: 'Bedrag (€)', type: 'bedrag' }); if (!w) return; bedrag = Number(w); }
+        try { await W().rpc('m2g_post_beslis', { p_id: id, p_actie: a, p_reden: reden, p_bedrag: bedrag }); await her(); } catch (err) { M2G_UI.melding('Dat lukte niet: ' + err.message); }
         return;
       }
       if (t.dataset.hb) {
         const a = t.dataset.hb, id = +t.dataset.id; let w = null;
-        if (a === 'bedrag') { w = prompt('Nieuw bedrag incl. btw (bv. 1250,00):'); if (!w) return; w = w.replace(/\./g, '').replace(',', '.'); }
-        if (a === 'betaald') { w = prompt('Hoe werd betaald? (bv. overschrijving 19/12)', 'overschrijving'); if (w === null) return; }
-        if (a === 'bbt') { w = prompt('BBT-factuurnummer (leeg = nog te factureren):', ''); if (w === null) return; }
-        if (a === 'pauze') { w = prompt('Waarom op pauze? (bv. klant betwist via chat, wachten op bewijs) Je ziet dit terug in de lijst Aandacht nodig.', ''); if (w === null) return; }
-        try { await W().rpc('m2g_hb_actie', { p_id: id, p_actie: a, p_waarde: w }); await her(); } catch (err) { alert('Dat lukte niet: ' + err.message); }
+        if (a === 'bedrag') { w = await M2G_UI.invoer('Nieuw bedrag, incl. btw.', '', { titel: 'Bedrag wijzigen', label: 'Bedrag (€)', type: 'bedrag' }); if (!w) return; }
+        if (a === 'betaald') { w = await M2G_UI.invoer('Hoe werd betaald? (bv. overschrijving 19/12)', 'overschrijving'); if (w === null) return; }
+        if (a === 'bbt') { w = await M2G_UI.invoer('BBT-factuurnummer (leeg = nog te factureren):', ''); if (w === null) return; }
+        if (a === 'pauze') { w = await M2G_UI.invoer('Waarom op pauze? (bv. klant betwist via chat, wachten op bewijs) Je ziet dit terug in de lijst Aandacht nodig.', ''); if (w === null) return; }
+        try { await W().rpc('m2g_hb_actie', { p_id: id, p_actie: a, p_waarde: w }); await her(); } catch (err) { M2G_UI.melding('Dat lukte niet: ' + err.message); }
         return;
       }
-      if (t.dataset.rr) { const dt = prompt('Datum van de mislukte of stopgezette domiciliëring (JJJJ-MM-DD):', new Date().toISOString().slice(0, 10)); if (!dt) return;
-        if (!confirm('Dit registreert een overtreding "Betaling niet via domiciliëring of mislukt" in het RentRight-contract. Doorgaan?')) return;
-        try { await W().rpc('m2g_rr_betaling_incident', { p_aanvraag: t.dataset.rr, p_datum: dt, p_tekst: t.dataset.rrt }); t.textContent = 'Geregistreerd ✓'; t.disabled = true; } catch (err) { alert('Dat lukte niet: ' + err.message); } return; }
+      if (t.dataset.rr) { const dt = await M2G_UI.invoer('Wanneer mislukte of stopte de domiciliëring?', new Date().toISOString().slice(0, 10), { titel: 'Domiciliëring mislukt', label: 'Datum', type: 'date' }); if (!dt) return;
+        if (!await M2G_UI.bevestig('Dit registreert een overtreding "Betaling niet via domiciliëring of mislukt" in het RentRight-contract. Doorgaan?')) return;
+        try { await W().rpc('m2g_rr_betaling_incident', { p_aanvraag: t.dataset.rr, p_datum: dt, p_tekst: t.dataset.rrt }); t.textContent = 'Geregistreerd ✓'; t.disabled = true; } catch (err) { M2G_UI.melding('Dat lukte niet: ' + err.message); } return; }
       if (t.dataset.ver) { const M = C.querySelector('#twM'); M.textContent = 'Bezig…'; try { const r = await fn({ actie: 'vernieuwen' }); O = await W().rpc('m2g_twikey_overzicht'); teken(); C.querySelector('#twM').textContent = `Verwerkt: ${r.nieuw || 0} nieuwe betaling(en) ingepland, ${r.verstuurd || 0} verstuurd, ${(r.mandaten || 0) + (r.links || 0)} statuswijziging(en).` + ((r.fouten || []).length ? ' Problemen: ' + r.fouten.join('; ') : ''); } catch (err) { M.textContent = 'Dat lukte niet: ' + err.message; } }
     });
   }
@@ -5290,7 +5394,7 @@ render();
     C.addEventListener('click', async e => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.x) { d.remove(); if (d.dataset.klaar) hoofd(); return; }
-      if (t.dataset.kop) { try { await navigator.clipboard.writeText(t.dataset.kop); t.textContent = 'Gekopieerd ✓'; } catch { prompt('Kopieer de link:', t.dataset.kop); } return; }
+      if (t.dataset.kop) { try { await navigator.clipboard.writeText(t.dataset.kop); t.textContent = 'Gekopieerd ✓'; } catch { await M2G_UI.invoer('Kopieer de link:', t.dataset.kop); } return; }
       if (t.id !== 'twOk') return;
       const F = $('twFM'); F.textContent = ''; t.disabled = true; t.textContent = 'Bezig…';
       const v = id => ($(id) ? $(id).value.trim() : '');
@@ -5317,7 +5421,7 @@ render();
     const w = window.open('', '_blank'); const oud = knopEl ? knopEl.textContent : ''; if (knopEl) knopEl.textContent = 'Laden…';
     try { const r = await bbtFn({ actie: 'pdf', nr }); const b = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)); const url = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
       if (w) w.location.href = url; else location.href = url; }
-    catch (e) { if (w) w.close(); alert('PDF lukte niet: ' + e.message); }
+    catch (e) { if (w) w.close(); M2G_UI.melding('PDF lukte niet: ' + e.message); }
     finally { if (knopEl) knopEl.textContent = oud; }
   }
   window.M2G_PDF = pdfOpen;
@@ -5348,14 +5452,14 @@ render();
           ${v.contract_id && /afgelopen|voorbij/.test(al(v).map(a => a[1]).join(' ')) ? `<button class="btn p sm" type="button" data-verl="${v.contract_id}" data-bedrag="${v.bedrag}">Extra periode laten factureren</button>` : ''}</div>` : ''}${v.contract_id ? `<div style="margin-top:6px"><button class="btn q sm" type="button" data-vvnieuw="${v.contract_id}" data-hp="${esc(v.plaat)}" data-kl="${esc(v.klant || '')}">🔁 Vervangwagen geven</button></div>` : ''}</div>`).join('') : '<p class="note">Niets in deze lijst. 👍</p>'}`;
     box.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { window.M2G_VL_F = b.dataset.vf; vloot(C); });
     box.querySelectorAll('[data-vvterug]').forEach(b => b.onclick = async () => {
-      const n = new Date(), p2 = x => String(x).padStart(2, '0'), v = prompt('Wanneer kwam de vervangwagen terug binnen? (DD/MM/JJJJ UU:MM)', `${p2(n.getDate())}/${p2(n.getMonth() + 1)}/${n.getFullYear()} ${p2(n.getHours())}:${p2(n.getMinutes())}`); if (!v) return;
-      const m = v.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/); if (!m) { alert('Gebruik DD/MM/JJJJ UU:MM'); return; }
-      try { await W().rpc('m2g_vervangwagen_terug', { p_id: +b.dataset.vvterug, p_op: new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).toISOString() }); vloot(C); } catch (err) { alert('Dat lukte niet: ' + err.message); } });
+      const lokaal = d => { const p2 = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+      const r = await M2G_UI.vraag({ titel: 'Vervangwagen terug binnen', tekst: 'Normaal staat hij automatisch terug zodra het innamedocument afgerond is. Gebruik dit enkel als er geen innamedocument komt.', ok: 'Terug melden', velden: [{ k: 'op', label: 'Teruggekomen op', type: 'datetime', waarde: lokaal(new Date()) }] }); if (!r) return;
+      try { await W().rpc('m2g_vervangwagen_terug', { p_id: +b.dataset.vvterug, p_op: new Date(r.op).toISOString() }); vloot(C); } catch (err) { M2G_UI.melding('Dat lukte niet: ' + err.message); } });
     box.querySelectorAll('[data-vvnieuw]').forEach(b => b.onclick = () => vvDlg(+b.dataset.vvnieuw, b.dataset.hp, b.dataset.kl, () => vloot(C)));
-    box.querySelector('[data-vsync]').onclick = async e => { e.target.textContent = 'Bezig…'; try { await bbtFn({ actie: 'sync' }); } catch (err) { alert(err.message); } vloot(C); };
+    box.querySelector('[data-vsync]').onclick = async e => { e.target.textContent = 'Bezig…'; try { await bbtFn({ actie: 'sync' }); } catch (err) { M2G_UI.melding(err.message); } vloot(C); };
     box.querySelectorAll('[data-verl]').forEach(b => b.onclick = async () => {
-      const van = prompt('De klant bracht de wagen niet binnen en verlengde niet. Vanaf welke datum moet de extra periode gefactureerd worden? (JJJJ-MM-DD)\nEr wordt in BBT een order klaargezet van ' + eur(b.dataset.bedrag) + ' incl. btw; jij factureert ze in BBT. Pas het contract in BBT ook aan als de huur verder loopt.', new Date().toISOString().slice(0, 10)); if (!van) return;
-      try { const r = await bbtFn({ actie: 'verlenging', contract: +b.dataset.verl, van }); b.textContent = 'Order ' + r.order + ' klaar in BBT ✓'; b.disabled = true; } catch (err) { alert('Dat lukte niet: ' + err.message); } });
+      const van = await M2G_UI.invoer('De klant bracht de wagen niet binnen en verlengde niet. In BBT wordt een order klaargezet van ' + eur(b.dataset.bedrag) + ' incl. btw; jij factureert ze in BBT. Pas het contract in BBT ook aan als de huur verder loopt.', new Date().toISOString().slice(0, 10), { titel: 'Extra periode laten factureren', label: 'Factureren vanaf', type: 'date', ok: 'Order klaarzetten' }); if (!van) return;
+      try { const r = await bbtFn({ actie: 'verlenging', contract: +b.dataset.verl, van }); b.textContent = 'Order ' + r.order + ' klaar in BBT ✓'; b.disabled = true; } catch (err) { M2G_UI.melding('Dat lukte niet: ' + err.message); } });
   }
   function vvDlg(contract, hoofd, klant, klaar) {
     const d = dlgEl('m2gVv', 480), C = d.firstElementChild, n = new Date(), p2 = x => String(x).padStart(2, '0');
@@ -5368,10 +5472,10 @@ render();
     C.querySelector('#vvR').setAttribute('list', 'vvRl'); C.insertAdjacentHTML('beforeend', '<datalist id="vvRl"><option value="Herstelling hoofdwagen"><option value="Onderhoud"><option value="Pech"><option value="Schade / carrosserie"></datalist>');
     C.querySelector('[data-x]').onclick = () => d.remove();
     C.querySelector('#vvOk').onclick = async e => {
-      const pl = C.querySelector('#vvP').value.trim(); if (!pl) { alert('Geef de nummerplaat van de vervangwagen.'); return; }
+      const pl = C.querySelector('#vvP').value.trim(); if (!pl) { M2G_UI.melding('Geef de nummerplaat van de vervangwagen.'); return; }
       e.target.disabled = true;
       try { await W().rpc('m2g_vervangwagen_toevoegen', { p_aanvraag: null, p_bbt_contract: contract, p_hoofd_plaat: hoofd, p_klant: klant, p_plaat: pl, p_van: new Date(C.querySelector('#vvD').value + 'T' + (C.querySelector('#vvU').value || '12:00') + ':00').toISOString(), p_tot: C.querySelector('#vvT').value || null, p_reden: C.querySelector('#vvR').value, p_notitie: null }); d.remove(); klaar(); }
-      catch (err) { e.target.disabled = false; alert('Dat lukte niet: ' + err.message); }
+      catch (err) { e.target.disabled = false; M2G_UI.melding('Dat lukte niet: ' + err.message); }
     };
   }
   function factDlg(c, klaar) {
@@ -5402,7 +5506,7 @@ render();
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn p sm" type="button" data-tant="${t.id}">Antwoord sturen</button><button class="btn q sm" type="button" data-tant="${t.id}" data-sl="1">Antwoorden en afhandelen</button></div></details>`).join('');
     box.querySelectorAll('details[data-tid]').forEach(x => x.addEventListener('toggle', () => { if (x.open) W().rpc('m2g_ticket_gelezen', { p_id: +x.dataset.tid }).catch(() => { }); }));
     box.querySelectorAll('[data-tant]').forEach(b => b.onclick = async () => { const id = +b.dataset.tant, tx = box.querySelector(`[data-ta="${id}"]`).value.trim(); if (!tx && !b.dataset.sl) return;
-      try { await W().rpc('m2g_ticket_bericht', { p_id: id, p_tekst: tx, p_sluiten: !!b.dataset.sl }); tickBeheer(C); } catch (err) { alert(err.message); } });
+      try { await W().rpc('m2g_ticket_bericht', { p_id: id, p_tekst: tx, p_sluiten: !!b.dataset.sl }); tickBeheer(C); } catch (err) { M2G_UI.melding(err.message); } });
   }
   window.M2G_TWIKEY_DLG = hoofd;
 
@@ -5471,7 +5575,7 @@ render();
       if (b.dataset.tvr) return ticketDlg(her, P.find(p => p.id === +b.dataset.tvr));
       if (b.dataset.tnew) return ticketDlg(her);
       if (b.dataset.kpdf) return window.M2G_PDF && window.M2G_PDF(b.dataset.kpdf, b);
-      if (b.dataset.kant) { const id = +b.dataset.kant, tx = el.querySelector(`[data-kta="${id}"]`).value.trim(); if (!tx) return; try { await W().rpc('m2g_ticket_bericht', { p_id: id, p_tekst: tx }); her(); } catch (err) { alert(err.message); } }
+      if (b.dataset.kant) { const id = +b.dataset.kant, tx = el.querySelector(`[data-kta="${id}"]`).value.trim(); if (!tx) return; try { await W().rpc('m2g_ticket_bericht', { p_id: id, p_tekst: tx }); her(); } catch (err) { M2G_UI.melding(err.message); } }
     };
     el.querySelectorAll('details[data-tk]').forEach(x => { if (x.open) W().rpc('m2g_ticket_gelezen', { p_id: +x.dataset.tk }).catch(() => { }); x.addEventListener('toggle', () => { if (x.open) W().rpc('m2g_ticket_gelezen', { p_id: +x.dataset.tk }).catch(() => { }); }); });
   }
@@ -5564,7 +5668,7 @@ render();
       if (t.dataset.plusb) { D.bronnen.push({ naam: '', url: '', score: '', aantal: '', label: '' }); return teken(); }
       if (t.dataset.plusr) { D.items.unshift({ naam: '', bron: 'Google', sterren: 5, datum: '', tekst: '', url: '', toon: true }); return teken(); }
       if (t.dataset.wegb) { D.bronnen.splice(+t.dataset.wegb, 1); return teken(); }
-      if (t.dataset.wegr) { if (confirm('Deze review van de website halen?')) { D.items.splice(+t.dataset.wegr, 1); teken(); } return; }
+      if (t.dataset.wegr) { if (await M2G_UI.bevestig('Deze review van de website halen?')) { D.items.splice(+t.dataset.wegr, 1); teken(); } return; }
       if (t.dataset.bew) {
         const M = C.querySelector('#revM');
         const schoon = { bronnen: D.bronnen.filter(b => b.naam).map(b => ({ naam: String(b.naam).slice(0, 40), url: veiligUrl(b.url), score: Math.min(5, Math.max(0, Number(b.score) || 0)), aantal: Math.max(0, parseInt(b.aantal) || 0), label: String(b.label || '').slice(0, 40) })),
@@ -5653,7 +5757,7 @@ render();
       if (!t.dataset.go) return;
       const p = { contracten: CT.filter(c => c.kies).map(c => ({ id: c.id, formule: c.formule, bedrijf: c.bedrijf, bestuurder: c.bestuurder ? { naam: c.bestuurder } : null })),
         incidenten: FA.filter(f => f.kies && f.c && (f.c.kies || f.c.al)).map(f => ({ contract: f.c.id, factuur: f.factuur, datum: f.datum, type: f.type, bedrag: f.bedrag, omschrijving: f.t })) };
-      if (!confirm(`${p.contracten.length} contracten en ${p.incidenten.length} meldingen overzetten?`)) return;
+      if (!await M2G_UI.bevestig(`${p.contracten.length} contracten en ${p.incidenten.length} meldingen overzetten?`)) return;
       t.disabled = true; t.textContent = 'Bezig…';
       try { const r = await W().rpc('m2g_migratie_uitvoeren', { p });
         C.querySelector('#migM').innerHTML = `<b style="color:#1E7B2E">Klaar ✓</b> ${r.contracten} contracten, ${r.bedrijven} nieuwe bedrijfsprofielen, ${r.bestuurders} bestuurders en ${r.incidenten} meldingen overgezet. Je vindt ze bij Lopende contracten en 🏢 Bedrijven.`;
@@ -5710,16 +5814,16 @@ render();
   async function acties(e, her) {
     const t = e.target.closest('button'); if (!t) return;
     try {
-      if (t.dataset.kop) { await navigator.clipboard.writeText(t.dataset.kop).catch(() => prompt('Kopieer de link:', t.dataset.kop)); t.textContent = 'Gekopieerd ✓'; return; }
+      if (t.dataset.kop) { await navigator.clipboard.writeText(t.dataset.kop).catch(async () => await M2G_UI.invoer('Kopieer de link:', t.dataset.kop)); t.textContent = 'Gekopieerd ✓'; return; }
       if (t.dataset.nieuw) return nieuwDlg(t.dataset.nieuw, her);
       if (t.dataset.zelf) { await W().rpc('m2g_bestuurder_toevoegen', { p_aanvraag: t.dataset.zelf, p_voornaam: '', p_naam: '', p_email: '', p_gsm: '', p_ikzelf: true }); return her(); }
-      if (t.dataset.weg) { if (!confirm('Deze bestuurder van het contract halen? Hij mag dan niet meer met de wagen rijden.')) return; await W().rpc('m2g_bestuurder_weg', { p_aanvraag: t.dataset.p, p_b: t.dataset.weg }); return her(); }
-      if (t.dataset.keur) { const ok = t.dataset.keur === '1'; const r = prompt(ok ? 'Waarom toch toelaten? (bv. documenten zelf gecontroleerd aan de balie)' : 'Waarom niet toelaten? (de huurder ziet dit)', ''); if (!r) return;
+      if (t.dataset.weg) { if (!await M2G_UI.bevestig('Deze bestuurder van het contract halen? Hij mag dan niet meer met de wagen rijden.')) return; await W().rpc('m2g_bestuurder_weg', { p_aanvraag: t.dataset.p, p_b: t.dataset.weg }); return her(); }
+      if (t.dataset.keur) { const ok = t.dataset.keur === '1'; const r = await M2G_UI.invoer(ok ? 'Waarom toch toelaten? (bv. documenten zelf gecontroleerd aan de balie)' : 'Waarom niet toelaten? (de huurder ziet dit)', ''); if (!r) return;
         await W().rpc('m2g_bestuurder_keur', { p_aanvraag: t.dataset.p, p_b: t.dataset.b, p_ok: ok, p_reden: r }); return her(); }
       if (t.dataset.zie) { const { data: { session } } = await W().sb.auth.getSession();
         const r = await fetch(W().SB + '/functions/v1/m2g-bestuurder', { method: 'POST', headers: { 'content-type': 'application/json', apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : '') }, body: JSON.stringify({ actie: 'bekijk', pad: t.dataset.zie }) });
-        const j = await r.json(); if (j.url) window.open(j.url, '_blank', 'noopener'); else alert(j.fout || 'Niet beschikbaar'); return; }
-    } catch (err) { alert(err.message); }
+        const j = await r.json(); if (j.url) window.open(j.url, '_blank', 'noopener'); else M2G_UI.melding(j.fout || 'Niet beschikbaar'); return; }
+    } catch (err) { M2G_UI.melding(err.message); }
   }
 
   /* klantzone */
@@ -5830,23 +5934,22 @@ render();
       }
       R.innerHTML = h;
       R.querySelectorAll('[data-corr]').forEach(b => b.onclick = async () => {
-        const v = prompt('Juiste datum en uur van de aflevering (DD/MM/JJJJ UU:MM):', dt(doc.van)); if (!v) return;
-        const m = v.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/); if (!m) { alert('Gebruik DD/MM/JJJJ UU:MM'); return; }
-        const reden = prompt('Reden van de correctie (wordt gelogd):'); if (!reden) return;
-        try { await W().rpc('m2g_overdracht_corrigeer', { p_form: b.dataset.corr, p_moment: new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).toISOString(), p_reden: reden }); zoek(); } catch (e) { alert('Lukte niet: ' + (e.message || e)); }
+        const lokaal = d => { const p2 = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+        const r = await M2G_UI.vraag({ titel: 'Uur van aflevering corrigeren', tekst: 'Enkel de beheerder kan dit. De oude en nieuwe waarde en de reden worden gelogd.', ok: 'Corrigeren', velden: [{ k: 'op', label: 'Juiste datum en uur', type: 'datetime', waarde: lokaal(new Date(doc.van)) }, { k: 'reden', label: 'Reden', type: 'textarea', min: 3 }] }); if (!r) return;
+        try { await W().rpc('m2g_overdracht_corrigeer', { p_form: b.dataset.corr, p_moment: new Date(r.op).toISOString(), p_reden: r.reden }); zoek(); } catch (e) { M2G_UI.melding('Lukte niet: ' + (e.message || e)); }
       });
       const reg = R.querySelector('#bzReg');
       if (reg) reg.onclick = async () => {
         const pth = R.querySelector('#bzC').value, bedrag = (v => parseFloat(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v))(String(R.querySelector('#bzBe').value).trim());
-        if (!pth) { alert('Kies het contract.'); return; }
-        if (!(bedrag > 0)) { alert('Geef het bedrag van de boete.'); return; }
+        if (!pth) { M2G_UI.melding('Kies het contract.'); return; }
+        if (!(bedrag > 0)) { M2G_UI.melding('Geef het bedrag van de boete.'); return; }
         reg.disabled = true;
         try {
           await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: moment.toISOString(), p_bedrag: bedrag, p_omschrijving: R.querySelector('#bzO').value, p_admin: R.querySelector('#bzA').checked, p_bestuurder: R.querySelector('#bzB').value, p_bron: 'nummerplaat', p_plaat: plaat, p_toch: !!reg.toch });
           R.innerHTML = `<p style="color:#1E7B2E"><b>Boete geregistreerd ✓</b> De klant krijgt de kennisgeving. Je volgt ze op in 💶 Betalingen.</p>`;
         } catch (e) { reg.disabled = false; const m = String(e.message || e);
-          if (/MOGELIJK_BBT:/.test(m) && confirm('⚠️ ' + m.replace(/^.*?MOGELIJK_BBT:\s*/, '') + '\n\nIs dit toch een andere boete? Dan registreren.')) { reg.toch = true; reg.click(); return; }
-          alert('Registreren lukte niet: ' + m.replace(/^.*?DUBBEL:\s*/, '⚠️ Dubbel: ').replace(/^.*?MOGELIJK_BBT:\s*/, '')); }
+          if (/MOGELIJK_BBT:/.test(m) && await M2G_UI.bevestig('⚠️ ' + m.replace(/^.*?MOGELIJK_BBT:\s*/, '') + '\n\nIs dit toch een andere boete? Dan registreren.')) { reg.toch = true; reg.click(); return; }
+          M2G_UI.melding('Registreren lukte niet: ' + m.replace(/^.*?DUBBEL:\s*/, '⚠️ Dubbel: ').replace(/^.*?MOGELIJK_BBT:\s*/, '')); }
       };
     };
     C.querySelector('#bzGo').onclick = zoek;
@@ -5947,13 +6050,13 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
         await W().rpc('m2g_boete_registreren', { p_aanvraag: pth, p_moment: new Date(b.datum + 'T' + b.uur + ':00').toISOString(), p_bedrag: b.bedrag, p_omschrijving: [b.overtreding, b.plaats, b.instantie].filter(Boolean).join(', '), p_admin: true, p_bestuurder: b.bestuurder || '', p_bron: 'scan', p_pv: b.pv || null, p_instantie: b.instantie || null, p_bestand: b.pad || null, p_plaat: b.plaat || null, p_toch: !!b.toch });
         b.gedaan = true; b.fout2 = '';
       } catch (e) { const m = String(e.message || e);
-        if (/MOGELIJK_BBT:/.test(m) && confirm('⚠️ ' + m.replace(/^.*?MOGELIJK_BBT:\s*/, '') + '\n\nIs dit toch een andere boete? Dan registreren.')) { b.toch = true; return reg(b); }
+        if (/MOGELIJK_BBT:/.test(m) && await M2G_UI.bevestig('⚠️ ' + m.replace(/^.*?MOGELIJK_BBT:\s*/, '') + '\n\nIs dit toch een andere boete? Dan registreren.')) { b.toch = true; return reg(b); }
         b.fout2 = m.replace(/^.*?DUBBEL:\s*/, '⚠️ Dubbel: ').replace(/^.*?MOGELIJK_BBT:\s*/, '⚠️ Niet geregistreerd: '); }
     };
     R.querySelectorAll('[data-reg]').forEach(x => x.onclick = async () => { x.disabled = true; await reg(ok[+x.dataset.reg]); teken(R, L); });
     R.querySelectorAll('[data-opnieuw]').forEach(x => x.onclick = async () => { const b = ok[+x.dataset.opnieuw]; x.disabled = true; await scanHer(b); teken(R, L); });
     const alle = R.querySelector('#scAlle');
-    if (alle) alle.onclick = async () => { if (!confirm(klaar.length + ' boete(s) registreren? Elke klant krijgt een kennisgeving en 24 uur om te reageren.')) return; alle.disabled = true; for (const b of klaar) await reg(b); teken(R, L); };
+    if (alle) alle.onclick = async () => { if (!await M2G_UI.bevestig(klaar.length + ' boete(s) registreren? Elke klant krijgt een kennisgeving en 24 uur om te reageren.')) return; alle.disabled = true; for (const b of klaar) await reg(b); teken(R, L); };
   }
   async function scanHer(b) {
     try {
@@ -5968,6 +6071,85 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     } catch (e) { b.fout2 = e.message || String(e); }
   }
   window.M2G_BOETE_SCAN = scan;
+})();
+
+/* Werkoverzicht: één vast startpunt in Beheer (beheerder + administratie).
+   Bovenaan wat vandaag aandacht vraagt, daaronder alle onderdelen in vaste groepen. */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const W = () => window.M2G_WEB;
+  const open = (f, ...a) => () => { document.getElementById('m2gWerk')?.remove(); const fn = window[f]; if (typeof fn === 'function') fn(...a); };
+
+  /* vaste groepen: telkens titel, korte uitleg, wie het ziet */
+  const GROEPEN = [
+    ['Geld', [
+      ['💶', 'Betalingen & facturatie', 'Posten, domiciliëringen, betaalverzoeken en tickets', open('M2G_TWIKEY_DLG')],
+      ['🔎', 'Boetes', 'Opzoeken op nummerplaat en tijdstip, of een stapel boetes inscannen', open('M2G_BOETE_ZOEK')]]],
+    ['Vloot', [
+      ['🚗', 'Vloot & controle', 'Waar staat elke wagen, alarmen, keuring, vervangwagens', open('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })],
+      ['📋', 'Innames te controleren', 'Innames die de huurder zelf deed, nakijken en vrijgeven', open('M2G_INNAMES_DLG')],
+      ['📝', 'Aflever- en innameformulieren', 'De app voor de werkplaats', () => { location.href = 'aflever.html'; }]]],
+    ['Klanten', [
+      ['🔍', 'Klantfiche opzoeken', 'Gegevens, contracten en documenten van een klant', open('M2G_KLANTFICHE')],
+      ['🏢', 'Bedrijven', 'Bedrijfsaccounts, leden en wagens; nieuwe aanvragen goedkeuren', open('M2G_BEDRIJVEN_DLG')],
+      ['🪪', 'Bestuurders', 'Opgegeven bestuurders en hun documenten per contract', open('M2G_BESTUURDERS_DLG')],
+      ['👁', 'Klantportaal bekijken', 'Zie exact wat een klant ziet', open('M2G_PORTAAL_KIES'), 'admin']]],
+    ['Organisatie', [
+      ['👥', 'Personeel', 'Medewerkers uitnodigen en hun rol bepalen', open('M2G_PERSONEEL_DLG'), 'admin'],
+      ['🔑', 'Alle accounts', 'Wie is geregistreerd en met welke rechten', open('M2G_ACCOUNTS_DLG'), 'admin'],
+      ['🗑', 'Prullenbak', 'Verwijderde items, 30 dagen herstelbaar', open('M2G_PRULLENBAK_DLG'), 'admin']]],
+    ['Website & opstart', [
+      ['⭐', 'Reviews', 'Beoordelingen op de homepage', open('M2G_REVIEWS_DLG'), 'admin'],
+      ['📥', 'Overzetten uit BBT', 'Bestaande contracten eenmalig overnemen', open('M2G_MIGRATIE_DLG'), 'admin']]]
+  ];
+
+  async function tellen() {
+    const [o, inn] = await Promise.all([W().rpc('m2g_werkoverzicht').catch(() => null), (window.M2G_INNAMES_TEL ? window.M2G_INNAMES_TEL() : Promise.resolve(0)).catch(() => 0)]);
+    return { ...(o || {}), innames: inn || 0, ok: !!o };
+  }
+  /* wat vraagt vandaag aandacht: [aantal, tekst, ernst, actie] */
+  const PUNTEN = t => [
+    [t.vloot_rood, n => `${n} ${n === 1 ? 'wagen' : 'wagens'} met een rood alarm (contract, facturatie of keuring)`, 'rood', open('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })],
+    [t.vervang_laat, n => `${n} ${n === 1 ? 'vervangwagen is' : 'vervangwagens zijn'} niet terug op de afgesproken datum`, 'rood', open('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })],
+    [t.dubbel, n => `${n} ${n === 1 ? 'boete' : 'boetes'} niet gefactureerd: staat mogelijk al in BBT`, 'rood', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
+    [t.betwist, n => `${n} ${n === 1 ? 'post' : 'posten'} betwist door de klant`, 'rood', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
+    [t.in_bbt, n => `${n} ${n === 1 ? 'order staat' : 'orders staan'} klaar in BBT: factureren`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'bbt' })],
+    [t.mislukt, n => `${n} ${n === 1 ? 'betaling' : 'betalingen'} mislukt of niet in BBT geraakt`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
+    [t.terugbetalen, n => `${n} terug te betalen`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
+    [t.tickets, n => `${n} ${n === 1 ? 'ticket' : 'tickets'} met een nieuw bericht van een klant`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 't' })],
+    [t.innames, n => `${n} ${n === 1 ? 'inname' : 'innames'} te controleren`, 'oranje', open('M2G_INNAMES_DLG')],
+    [t.bestuurders, n => `${n} ${n === 1 ? 'contract' : 'contracten'} met een bestuurder die aandacht vraagt`, 'oranje', open('M2G_BESTUURDERS_DLG')],
+    [t.bedrijven, n => `${n} ${n === 1 ? 'bedrijf wacht' : 'bedrijven wachten'} op goedkeuring`, 'oranje', open('M2G_BEDRIJVEN_DLG')],
+    [t.pauze, n => `${n} ${n === 1 ? 'post' : 'posten'} op pauze (in behandeling)`, 'grijs', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
+    [t.vloot_oranje, n => `${n} ${n === 1 ? 'wagen' : 'wagens'} met een oranje melding (bv. keuring binnenkort)`, 'grijs', open('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })]
+  ].filter(p => +p[0] > 0);
+  const KL = { rood: ['#B3261E', '#FDECEA'], oranje: ['#B26A00', '#FFF4E0'], grijs: ['#55504B', '#F1EFEC'] };
+
+  async function dlg() {
+    document.getElementById('m2gWerk')?.remove();
+    const st = W().st || {}, admin = !!st.admin;
+    const d = document.createElement('div'); d.id = 'm2gWerk'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="max-width:820px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+    const C = d.firstElementChild, t = await tellen(), P = PUNTEN(t);
+    const nu = new Date(), dag = nu.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' });
+    const sync = t.bbt_sync ? new Date(t.bbt_sync).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : null;
+    C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Werkoverzicht</h3><p class="note" style="margin:2px 0 0">${esc(dag.charAt(0).toUpperCase() + dag.slice(1))}${sync ? ' · BBT bijgewerkt om ' + sync : ''}${t.twikey_aan ? '' : ' · automatische betaalverzoeken staan uit'}</p></div><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
+      <h4 style="margin:16px 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#6b6661">Vraagt aandacht</h4>
+      ${!t.ok ? '<p class="note">Het overzicht kon niet geladen worden. De onderdelen hieronder werken wel.</p>' : P.length ? `<div style="display:grid;gap:6px">${P.map((p, i) => { const k = KL[p[2]]; return `<button type="button" data-p="${i}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid ${k[1]};background:${k[1]};color:${k[0]};border-radius:12px;padding:10px 12px;font:inherit;font-size:14.5px;cursor:pointer"><b style="flex:0 0 auto;min-width:30px;text-align:center;font-size:17px">${+p[0]}</b><span style="flex:1">${esc(p[1](+p[0]).replace(/^\d+ /, ''))}</span><span aria-hidden="true">›</span></button>`; }).join('')}</div>` : '<p style="margin:0;padding:10px 12px;border-radius:12px;background:#E6F5E8;color:#1E7B2E">Niets dringends. Alles is in orde.</p>'}
+      ${GROEPEN.map(([g, items]) => { const I = items.filter(x => x[4] !== 'admin' || admin); if (!I.length) return '';
+        return `<h4 style="margin:18px 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#6b6661">${esc(g)}</h4>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">${I.map(x => `<button type="button" data-g="${esc(g)}|${esc(x[1])}" style="display:flex;gap:10px;align-items:flex-start;text-align:left;border:1px solid var(--line,#EAE7E4);background:#fff;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;color:inherit"><span style="font-size:20px;line-height:1.2" aria-hidden="true">${x[0]}</span><span><b style="font-size:14.5px">${esc(x[1])}</b><br><span class="note" style="font-size:12.5px">${esc(x[2])}</span></span></button>`).join('')}</div>`; }).join('')}`;
+    C.querySelectorAll('[data-p]').forEach(b => b.onclick = P[+b.dataset.p][3]);
+    C.querySelectorAll('[data-g]').forEach(b => { const [g, n] = b.dataset.g.split('|'); const x = GROEPEN.find(y => y[0] === g)[1].find(y => y[1] === n); b.onclick = x[3]; });
+  }
+  async function badge() {
+    const b = document.querySelectorAll('[data-xwerk] [data-n]'); if (!b.length) return;
+    const t = await tellen(); const n = PUNTEN(t).filter(p => p[2] !== 'grijs').reduce((s, p) => s + (+p[0] || 0), 0);
+    b.forEach(x => { x.textContent = n ? n : ''; x.style.display = n ? 'inline-block' : 'none'; });
+  }
+  window.M2G_WERK_DLG = dlg; window.M2G_WERK_BADGE = badge;
 })();
 
 </script>
