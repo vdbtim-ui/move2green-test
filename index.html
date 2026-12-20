@@ -2615,7 +2615,7 @@ function vBeheer(){if(S.owner&&S.wbRaw&&!S.ctrl&&!S.ctrlBezig&&!S.ctrlGepland){S
 }
 function bVoorraad(){
  const L=S.cars.slice().sort((a,b)=>(a.status||'').localeCompare(b.status||'')||label(a).localeCompare(label(b)));
- return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px"><button class="btn p" id="newCar">Nieuw dossier of wagen</button><a class="btn q" href="https://bbt-cloud.be/login/" target="_blank" rel="noopener noreferrer">Naar BBT ↗</a><button class="btn q" id="bbtPark">Uit BBT-wagenpark</button><button class="btn q" id="bbtImp">Importeren uit BBT (CSV)</button><button class="btn q" id="recalcAll" ${S.eng?'':'disabled'}>Alle prijzen herberekenen</button><a class="btn q" href="aflever.html">Aflever &amp; inname</a></div>
+ return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px"><button class="btn p" id="newCar">Nieuw dossier of wagen</button><a class="btn q" href="https://bbt-cloud.be/login/" target="_blank" rel="noopener noreferrer">Naar BBT ↗</a><button class="btn q" id="bbtPark">Wagens uit BBT</button><button class="btn q" id="bbtImp">Importeren uit BBT (CSV)</button><button class="btn q" id="recalcAll" ${S.eng?'':'disabled'}>Alle prijzen herberekenen</button><a class="btn q" href="aflever.html">Aflever &amp; inname</a></div>
  ${vehKoppeling()}
  <p class="hint" style="margin:0 0 8px">Vink per wagen aan hoe hij op de website mag staan: alleen die formules worden getoond. Veeg een wagen naar links of rechts om hem te verwijderen.</p><div class="scroll"><table class="stack m2gVrd"><thead><tr><th>Wagen</th><th>Status</th><th>Formules</th><th class="num">Onze prijs</th><th class="num">Vanaf / mnd</th><th>Online</th><th></th></tr></thead><tbody>
  ${L.map(c=>{const l=lowest(c),sw=S.swipe===c.id;return `<tr data-sw="${esc(c.id)}" class="m-swrow${sw?' m-swon':''}"><td><button class="m-carbtn" data-ed="${esc(c.id)}" title="Openen: gegevens, foto's en Excel">${fotosOf(c)[0]?`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(fotosOf(c)[0])}" alt="">`:'<span class="m-nofoto">Foto</span>'}<strong>${esc(label(c))}</strong></button><br><span class="muted" style="font-size:13px">${esc(c.plaat||'')} ${c.eersteInschrijving?'· '+dnl(c.eersteInschrijving):''}</span>${vehVan(c)?`<br><span class="m-tag ${vehVan(c).status==='verhuurd'?'':'ok'}" title="${esc(c.sync||'')}">Aflever &amp; inname: ${vehVan(c).status==='verhuurd'?'afgeleverd'+(vehVan(c).huurder?' aan '+esc(vehVan(c).huurder):''):'binnen'}</span>`:''}</td><td><span class="m-tag ${c.status==='voorraad'?'ok':c.status==='inkoop'?'warn':''}">${esc(CSTAT[c.status]||c.status)}</span>${c.status==='inkoop'?`<br><button class="btn sm p" data-buy="${esc(c.id)}">Aangekocht → voorraad</button>`:''}${(eigenProblemen(c)||[]).length?`<br><button class="m-tag ${zwaarFout(c)?'bad':'warn'}" style="border:0;cursor:pointer" data-ed="${esc(c.id)}" data-xlc="1" title="${esc(c.prijzen.controle)}">Excel-controle</button>`:''}${c.excel&&Object.keys(c.excel).length?`<br><span class="m-tag">Excel aangepast (${Object.keys(c.excel).length})</span>`:''}</td>
@@ -6301,7 +6301,11 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
           : `<div class="fld" style="margin:0 0 8px"><label>Welk BBT-contract hoort bij dit RentRight-contract? <span class="note">(één keer kiezen, daarna gaat het vanzelf)</span></label><select data-kand="${i}"><option value="">Kies het contract</option>${(x.kandidaten || []).map(k => `<option value="${k.id}">${esc(k.nummer)}${k.plaat ? ' · ' + esc(k.plaat) : ''} · ${eur(k.bedrag)}${k.omschrijving ? ' · ' + esc(k.omschrijving) : ''}</option>`).join('')}</select>${(x.kandidaten || []).length ? '' : '<span class="note">Geen actief BBT-contract op naam van deze klant gevonden.</span>'}</div>`}
         <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${x.contract ? '' : `<button class="btn sm q" type="button" data-koppel="${i}">Koppelen</button>`}<button class="btn sm p" type="button" data-ok="${i}">Aangepast in BBT</button></div></div>`).join('')
         : ''}
-      ${K.map((x, i) => x.soort === 'aanmaak' ? fiche(x, i) : x.soort === 'omzetten' ? `<div style="border:1px solid rgba(232,161,59,.5);border-radius:14px;padding:12px 14px;margin-top:12px">
+      ${K.map((x, i) => x.soort === 'pauze' ? `<div style="border:1px solid rgba(229,83,75,.6);border-radius:14px;padding:12px 14px;margin-top:12px">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Contract op pauze in BBT · ${esc(x.klant || '')}</b><span class="note">${esc(x.nummer || '')}${x.plaat ? ' · ' + esc(x.plaat) : ''}</span></div>
+        <p style="margin:6px 0">Een contract op pauze betekent dat er iets mis is of dat het contract afloopt. Kijk het na: loopt de huur verder, zet het terug actief; is de huur gedaan, rond de eindafrekening af en verwijder het contract in BBT.</p>
+        <p class="note" style="margin:0">${esc(x.omschrijving || '')}${x.bedrag != null ? ' · € ' + Number(x.bedrag).toLocaleString('nl-BE', { minimumFractionDigits: 2 }) + ' incl. btw' : ''}. De taak verdwijnt vanzelf zodra het contract niet meer op pauze staat.</p></div>`
+        : x.soort === 'aanmaak' ? fiche(x, i) : x.soort === 'omzetten' ? `<div style="border:1px solid rgba(232,161,59,.5);border-radius:14px;padding:12px 14px;margin-top:12px">
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Wagen omzetten naar klant · ${esc(x.klant || '')}</b><span class="note">${esc(x.nummer || '')} · ${esc(x.wagen || '')}${x.plaat ? ' · ' + esc(x.plaat) : ''}</span></div>
         <p style="margin:6px 0">De klant rijdt met deze wagen, maar in BBT staat hij nog in het wagenpark verhuur. Open hem in BBT › Wagenpark en klik op <b>omzetten naar klant</b>; kies daarna in het contract via <b>kies klant &amp; voertuig</b> dit voertuig.</p>
         <div style="display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;font-size:14px">${x.chassis ? `<span class="note">Chassisnummer</span><b>${esc(x.chassis)}</b>${kop(x.chassis)}` : ''}<span class="note">Klant</span><b>${esc(x.klant || '')}</b>${kop(x.klant || '')}</div>
@@ -6332,34 +6336,37 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     laad();
   }
   window.M2G_RR_BBT_DLG = rrBbtDlg;
-  /* BBT-wagenpark verhuur: BBT is de plaats waar een wagen eerst geregistreerd wordt. Van daar neem je hem over in de voorraad van het platform. */
+  /* Wagens uit BBT: elke wagen uit het BBT-wagenpark en Wagenpark › Verhuur krijgt vanzelf een fiche (koppeling op chassisnummer).
+     Hier kijk je de nieuwe na en voeg je ze samen met een wagen die al in het platform stond. */
   async function parkDlg() {
     document.getElementById('m2gPark')?.remove();
     const d = document.createElement('div'); d.id = 'm2gPark'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
-    d.innerHTML = '<div class="card" style="max-width:820px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    d.innerHTML = '<div class="card" style="max-width:900px;width:100%;max-height:92vh;overflow:auto"></div>'; document.body.appendChild(d);
     const C = d.firstElementChild;
-    const laad = async () => {
-      let L = []; try { L = (await W().rpc('m2g_bbt_wagenpark')) || []; } catch (e) { C.innerHTML = '<p>Kon het BBT-wagenpark niet laden: ' + esc(e.message || e) + '</p><button class="btn q" data-x>Sluiten</button>'; return; }
-      const nieuw = L.filter(x => !x.platform), ok = L.filter(x => x.platform);
-      const gekoppeld = new Set(ok.map(x => x.platform));
-      const S0 = window.M2G_S || {}; const los = (S0.cars || []).filter(c => c && c.id && !c.bbtStock && !gekoppeld.has('cars/' + c.id) && c.status !== 'verkocht')
-        .map(c => ({ p: 'cars/' + c.id, n: [c.merk, c.model, c.uitvoering, c.plaat].filter(Boolean).join(' ') })).sort((a, b) => a.n.localeCompare(b.n));
-      const rij = x => `<tr style="border-top:1px solid rgba(127,127,127,.25)"><td style="padding:6px 4px"><b>${esc((x.merk || '').replace(/^./, c => c.toUpperCase()))} ${esc(x.model || '')}</b>${x.uitvoering ? '<br><span class="note">' + esc(x.uitvoering) + '</span>' : ''}</td>
-        <td style="padding:6px 4px">${x.plaat ? esc(x.plaat) : '<span class="note">geen plaat</span>'}<br><span class="note">${esc(x.chassis || '')}</span></td>
-        <td style="padding:6px 4px;text-align:right">${x.km != null ? Number(x.km).toLocaleString('nl-BE') + ' km' : ''}</td>
-        <td style="padding:6px 4px">${x.reservering ? '<span class="note">gereserveerd: ' + esc(typeof x.reservering === 'string' ? x.reservering : (x.reservering.clientName || 'ja')) + '</span>' : ''}</td>
-        <td style="padding:6px 4px;text-align:right">${x.platform ? '<span style="color:#3fae4a;font-weight:600">In voorraad platform</span>' : (los.length ? `<select data-ksel="${x.id}" style="max-width:190px;margin:0 0 4px"><option value="">Bestaat al in platform?</option>${los.map(c => `<option value="${esc(c.p)}">${esc(c.n)}</option>`).join('')}</select><br><button class="btn sm q" type="button" data-kop2="${x.id}">Koppelen</button> ` : '') + `<button class="btn sm p" type="button" data-imp="${x.id}">Nieuw in voorraad</button>`}</td></tr>`;
-      C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">BBT-wagenpark verhuur</h3><p class="note" style="margin:2px 0 0">Een nieuwe huurwagen maak je één keer aan in BBT › Wagenpark verhuur. Neem hem hier over: hij komt in de voorraad, nog niet op de website, tot je prijzen en foto's hebt aangevuld. Bijgewerkt bij elke synchronisatie (elk kwartier).</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
-        <h4 style="margin:16px 0 4px">Nog niet in het platform (${nieuw.length})</h4>
-        ${nieuw.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${nieuw.map(rij).join('')}</tbody></table>` : '<p class="note">Alle wagens uit het BBT-wagenpark staan in het platform.</p>'}
-        <h4 style="margin:18px 0 4px">Gekoppeld (${ok.length})</h4>
-        ${ok.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${ok.map(rij).join('')}</tbody></table>` : '<p class="note">Nog geen.</p>'}`;
-      C.querySelectorAll('[data-kop2]').forEach(b => b.onclick = async () => { const v = C.querySelector(`[data-ksel="${b.dataset.kop2}"]`).value; if (!v) { M2G_UI.melding('Kies eerst de wagen uit het platform.'); return; }
-        try { await W().rpc('m2g_bbt_stock_koppel', { p_id: +b.dataset.kop2, p_car: v }); laad(); } catch (e) { M2G_UI.melding('Koppelen lukte niet: ' + (e.message || e), { soort: 'fout' }); } });
-      C.querySelectorAll('[data-imp]').forEach(b => b.onclick = async () => {
-        b.disabled = true; b.textContent = 'Bezig…';
-        try { await W().rpc('m2g_bbt_stock_importeer', { p_id: +b.dataset.imp }); M2G_UI.melding('De wagen staat in de voorraad, nog niet gepubliceerd. Vul prijzen en foto\'s aan voor je hem op de website zet.', { titel: 'Overgenomen uit BBT', soort: 'ok' }); laad(); }
-        catch (e) { b.disabled = false; b.textContent = 'Overnemen in voorraad'; M2G_UI.melding('Overnemen lukte niet: ' + (e.message || e), { soort: 'fout' }); }
+    const eur = n => '€ ' + Number(n).toLocaleString('nl-BE', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    const naam = c => [c.merk, c.model].filter(Boolean).join(' ');
+    const laad = () => {
+      const cars = ((window.M2G_S || {}).cars || []).filter(c => c && c.id);
+      const uitBbt = c => /^BBT/.test(c.bron || '');
+      const nieuw = cars.filter(c => uitBbt(c) && !c.gepubliceerd).sort((x, y) => naam(x).localeCompare(naam(y)));
+      const oud = cars.filter(c => !uitBbt(c) && !c.vin);
+      const zelfde = c => oud.filter(o => (o.merk || '').slice(0, 4).toLowerCase() === (c.merk || '').slice(0, 4).toLowerCase());
+      const gekoppeld = cars.filter(c => c.bbtStock || c.bbtVerhuur).length;
+      const rij = c => { const z = zelfde(c), vp = c.bbtVerhuur && c.bbtVerhuur.prijzen;
+        return `<tr style="border-top:1px solid rgba(127,127,127,.25);vertical-align:top"><td style="padding:7px 4px"><b>${esc(naam(c))}</b>${c.uitvoering ? '<br><span class="note">' + esc(c.uitvoering) + '</span>' : ''}</td>
+        <td style="padding:7px 4px">${c.plaat ? esc(c.plaat) : '<span class="note">geen plaat</span>'}<br><span class="note">${esc(c.vin || '')}</span></td>
+        <td style="padding:7px 4px">${vp ? `<span class="note">BBT-verhuur</span><br>dag ${eur(vp.day)} · week ${eur(vp.week)}` : c.bbtStock && c.bbtStock.aankoop ? `<span class="note">aankoop BBT</span><br>${eur(c.bbtStock.aankoop)}` : ''}</td>
+        <td style="padding:7px 4px;text-align:right">${z.length ? `<select data-zs="${esc(c.id)}" style="max-width:220px"><option value="">Stond deze al in het platform?</option>${z.map(o => `<option value="${esc(o.id)}">${esc(naam(o) + (o.uitvoering ? ' · ' + o.uitvoering : ''))}</option>`).join('')}</select><br><button class="btn sm q" type="button" data-zv="${esc(c.id)}" style="margin-top:4px">Samenvoegen</button>` : '<span class="note">nieuw</span>'}</td></tr>`; };
+      C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Wagens uit BBT</h3><p class="note" style="margin:2px 0 0">Elke wagen die je in BBT aanmaakt, komt bij de volgende synchronisatie (elk kwartier) vanzelf hier, gekoppeld op chassisnummer. ${gekoppeld} wagens zijn gekoppeld aan BBT.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        <h4 style="margin:16px 0 4px">Nieuw uit BBT, nog niet op de website (${nieuw.length})</h4>
+        <p class="note" style="margin:0 0 6px">Stond de wagen al in het platform (met foto's en prijzen)? Kies hem en klik op Samenvoegen: de platformfiche krijgt het chassisnummer, de nummerplaat en de koppeling met BBT, de dubbele fiche gaat naar de prullenbak.</p>
+        ${nieuw.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${nieuw.map(rij).join('')}</tbody></table>` : '<p class="note">Niets na te kijken.</p>'}`;
+      C.querySelectorAll('[data-zv]').forEach(b => b.onclick = async () => {
+        const id = b.dataset.zv, o = C.querySelector(`[data-zs="${id}"]`).value; if (!o) { M2G_UI.melding('Kies eerst de wagen die al in het platform stond.'); return; }
+        const c = cars.find(x => x.id === id), oc = cars.find(x => x.id === o);
+        if (!(await M2G_UI.bevestig(`${naam(c)} (${c.plaat || c.vin}) uit BBT samenvoegen met ${naam(oc)}${oc.uitvoering ? ' · ' + oc.uitvoering : ''}? De platformfiche blijft, de dubbele BBT-fiche gaat naar de prullenbak.`, { ok: 'Samenvoegen' }))) return;
+        b.disabled = true;
+        try { await W().rpc('m2g_bbt_samenvoegen', { p_bbt: 'cars/' + id, p_oud: 'cars/' + o }); setTimeout(laad, 1500); } catch (e) { b.disabled = false; M2G_UI.melding('Samenvoegen lukte niet: ' + (e.message || e), { soort: 'fout' }); }
       });
     };
     d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
