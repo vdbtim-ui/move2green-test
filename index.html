@@ -1122,7 +1122,7 @@ function opvolgHTML(o){const e=o.excel||{},hr=offHerinnering(o),m=e.marge||{};
  return `<div class="opv"><div class="opb"><h3>Opvolging</h3><label class="f" style="max-width:260px;margin-bottom:10px">Levering (start)${o.carId||o.excel?.carId?'':' <span class="note">· geen voorraadwagen gekoppeld, dus niet in de agenda</span>'}<input type="date" id="opStart" value="${esc(o.start||'')}"></label><ol class="otl">${tl}${extra}</ol>
  ${hr?`<div class="msg w" style="margin-top:10px"><b>${esc(hr.titel)}</b>${hr.type!=='verlopen'?' <button class="btn p sm" type="button" id="opH">Herinnering opstellen</button>':''}</div>`:o.status==='verzonden'?'<p class="note" style="margin:8px 0 0">Automatische herinneringen: na 3 dagen zonder reactie, na 7 dagen niet getekend, en 5 dagen voor de vervaldatum.</p>':''}</div>${marge}</div>`}
 function offTaken(){const T=[];for(const o of S.offertes){const h=offHerinnering(o);if(h)T.push({id:o.id,nr:o.nr,klant:o.klant?.bedrijf||'',titel:h.titel,type:h.type})}return T}
-window.M2G_offTaken=offTaken;window.M2G_offertes=()=>S.offertes;window.M2G_openOfferte=id=>{cur=id;location.hash='offerte';go('offerte')};
+window.M2G_offTaken=offTaken;window.M2G_offertes=()=>S.offertes;window.M2G_OFF_CTX={get cur(){return cur},S,quote:o=>quote(o),hkKan:e=>hkKan(e)};window.M2G_openOfferte=id=>{cur=id;location.hash='offerte';go('offerte')};
 
 
 window.M2G_quoteObj=(r,opt={})=>{const d=today();const o={id:'sim',nr:'SIM-'+d.replace(/-/g,''),excel:r.excel,klant:{bedrijf:'',voornaam:'',naam:'',email:'',btw:''},wagen:{franchise:'4000',transmissie:'Automaat',...r.wagen},fotos:r.fotos||[],hoofd:(r.fotos||[])[0]?r.fotos[0].id:'',toon:opt.toon||'Beide',datum:d,geldig:addDays(d,14),boodschap:'',verkoper:'',jaar:new Date().getFullYear(),verw:0.4,tcoTonen:true,status:'concept',web:true};o.tco=tco(o.excel,o.jaar,o.verw);return o};
@@ -9666,6 +9666,103 @@ ${B} .btn{border-radius:10px}
 (function () {
   const st = document.createElement('style'); st.textContent = `.wn-band{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 16px;padding:16px 18px;border-radius:16px;border:1px solid rgba(55,182,63,.45);background:radial-gradient(80% 120% at 0% 0%,rgba(55,182,63,.18),transparent 70%),rgba(55,182,63,.06)}.wn-band b{display:block;font:700 17px "Space Grotesk",Inter,sans-serif}.wn-band span{display:block;font-size:14.5px;opacity:.85;margin-top:2px}`; document.head.appendChild(st);
   document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-wnalles]'); if (!b) return; ev.preventDefault(); const S = window.M2G_S; if (S) { S.wnAlles = !S.wnAlles; window.M2G_RENDER && window.M2G_RENDER(); } }, true);
+})();
+
+/* Offerte online versturen: persoonlijke link naar de klant (bekijken + digitaal tekenen), PDF in bijlage, eventueel klantruimte aanmaken. */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const FN = 'https://yxqpvbtqcjikaqytugty.supabase.co/functions/v1/m2g-offerte', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj';
+  const C = () => window.M2G_OFF_CTX;
+  let cli = null; const sbc = () => cli || (cli = window.supabase.createClient('https://yxqpvbtqcjikaqytugty.supabase.co', KEY));
+  const blobB64 = b => new Promise((ok, nok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = nok; r.readAsDataURL(b); });
+
+  // de offerte als losstaande pagina: dezelfde opmaak als de PDF, zonder interne gegevens (marge staat niet in de offerte zelf)
+  // foto's in de offerte zelf steken: tijdelijke links vervallen, de klant moet de offerte altijd volledig zien
+  async function fotosInline(html) {
+    const box = document.createElement('div'); box.innerHTML = html; const PUB = 'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/';
+    for (const im of box.querySelectorAll('img')) {
+      let src = im.getAttribute('src') || ''; if (!src || src.startsWith('data:')) continue;
+      if (src.startsWith('/_blob/')) src = PUB + src.slice(7);
+      try { const r = await fetch(src); if (!r.ok) continue; const b = await r.blob(); if (b.size > 3_000_000) continue; im.setAttribute('src', await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); })); } catch (e) { }
+    }
+    return box.innerHTML;
+  }
+  async function snapshot(o) {
+    const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
+    const links = [...document.querySelectorAll('link[rel=stylesheet]')].filter(l => /fonts\.googleapis/.test(l.href)).map(l => `<link rel="stylesheet" href="${esc(l.href)}">`).join('');
+    const basis = location.href.split('#')[0].replace(/[^/]*$/, '');
+    return `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><base href="${esc(basis)}">${links}<style>${css}</style><style>html,body{background:#fff!important;margin:0!important;padding:0!important}body:before,body:after{display:none!important}</style></head><body><div class="pdfmode" style="width:210mm;margin:0 auto;background:#fff">${await fotosInline(C().quote(o))}</div></body></html>`;
+  }
+  async function maakPdf(o) {
+    if (!window.html2pdf) await new Promise((ok, nok) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; s.onload = ok; s.onerror = nok; document.head.appendChild(s); });
+    const wrap = document.createElement('div'); wrap.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm'; const box = document.createElement('div'); box.className = 'pdfmode'; box.style.width = '210mm'; box.innerHTML = C().quote(o); wrap.append(box); document.body.append(wrap);
+    const sx = scrollX, sy = scrollY;
+    try {
+      await Promise.all([...box.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r })));
+      await document.fonts?.ready; scrollTo(0, 0);
+      return await html2pdf().set({ margin: 0, image: { type: 'jpeg', quality: .9 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'] } }).from(box).outputPdf('blob');
+    } finally { wrap.remove(); scrollTo(sx, sy); }
+  }
+  function formules(o) {
+    const e = o.excel || {}, hk = C().hkKan(e), showH = o.toon !== 'Renting' && hk, showR = o.toon !== 'Huurkoop' || !showH, L = [];
+    if (showR && e.r) L.push({ f: 'renting', prijs: e.r[5], label: 'Renting' });
+    if (showH && e.h) L.push({ f: 'huurkoop', prijs: e.h[5], label: 'Huurkoop' });
+    return L;
+  }
+
+  async function dlg() {
+    const X = C(); if (!X) return; const o = X.S.offertes.find(x => x.id === X.cur); if (!o) return;
+    if (o.status === 'ondertekend') { M2G_UI.melding('Deze offerte is al ondertekend.', { titel: 'Online versturen' }); return; }
+    const k = o.klant || {};
+    document.getElementById('m2gOffOn')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gOffOn'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="card" style="max-width:560px;width:100%;max-height:92vh;overflow:auto">
+      <h2 style="margin:0 0 4px">Offerte online versturen</h2>
+      <p class="note" style="margin:0 0 14px">${esc(o.nr)} · ${esc(k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' '))}. De klant krijgt een persoonlijke link: hij bekijkt de offerte en tekent ze digitaal. De handtekening komt vanzelf terug in deze offerte.</p>
+      ${o.online ? `<p class="msg w" style="margin:0 0 12px">Al online verstuurd naar ${esc(o.online.email)} op ${esc(new Date(o.online.op).toLocaleString('nl-BE'))}. Opnieuw versturen maakt de vorige link ongeldig.</p>` : ''}
+      <div class="fld"><label for="ooM">E-mailadres van de klant</label><input id="ooM" type="email" value="${esc(k.email || '')}" autocomplete="off"></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0"><input type="checkbox" id="ooP" checked> <span>Offerte als PDF in bijlage</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0"><input type="checkbox" id="ooA"> <span>Klantruimte aanmaken: de klant krijgt een aparte mail om zijn wachtwoord te kiezen (bestaat het account al, dan gebeurt er niets).</span></label>
+      <p id="ooF" role="alert" style="color:#D9534F;min-height:1.2em;margin:6px 0"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn q" type="button" data-x>Annuleren</button><button class="btn p" type="button" id="ooGo">Versturen</button></div></div>`;
+    document.body.appendChild(d);
+    d.querySelector('[data-x]').onclick = () => d.remove(); d.addEventListener('click', ev => { if (ev.target === d) d.remove() });
+    d.querySelector('#ooGo').onclick = async ev => {
+      const f = d.querySelector('#ooF'), email = d.querySelector('#ooM').value.trim(); f.textContent = '';
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { f.textContent = 'Vul een geldig e-mailadres in.'; return; }
+      const b = ev.target; b.disabled = true;
+      try {
+        b.textContent = 'Offerte klaarmaken…';
+        let pdf = '', pdfBlob = null;
+        if (d.querySelector('#ooP').checked) { pdfBlob = await maakPdf(o); pdf = await blobB64(pdfBlob); }
+        b.textContent = 'Versturen…';
+        const { data: { session } } = await sbc().auth.getSession();
+        if (!session) throw new Error('Meld je opnieuw aan.');
+        const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + session.access_token },
+          body: JSON.stringify({ actie: 'verstuur', offerte: o.id, email, html: await snapshot(o), pdf, formules: formules(o), account: d.querySelector('#ooA').checked }) });
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.fout || 'Versturen mislukt.');
+        const acc = j.account && j.account !== 'niet gevraagd' ? `<p class="note">Klantruimte: ${esc(j.account)}.</p>` : '';
+        if (j.gemaild) {
+          d.firstElementChild.innerHTML = `<h2 style="margin:0 0 8px">Verstuurd</h2><p>De klant kreeg de offerte per mail${pdf ? ', met de PDF in bijlage' : ''}. Je ziet in de opvolging wanneer hij ze opent en tekent.</p>${acc}<div style="display:flex;justify-content:flex-end"><button class="btn p" type="button" data-x>Sluiten</button></div>`;
+        } else {
+          // geen automatisch mailkanaal: de link via je eigen mailprogramma versturen
+          const body = j.tekst.replace('Hierbij uw persoonlijke offerte', 'Hierbij uw persoonlijke offerte') + '\n\nOfferte bekijken en ondertekenen:\n' + j.link;
+          d.firstElementChild.innerHTML = `<h2 style="margin:0 0 8px">De link staat klaar</h2>
+            <p>Er is nog geen automatisch mailkanaal gekoppeld, dus verstuur je de mail zelf. Klik op <b>Mail opstellen</b>: je mailprogramma opent met de tekst en de link${pdf ? '. De PDF wordt nu gedownload: voeg ze toe als bijlage' : ''}.</p>
+            <div class="fld"><label>Persoonlijke link van de klant</label><input readonly value="${esc(j.link)}" onclick="this.select()"></div>${acc}
+            <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px"><button class="btn q" type="button" id="ooK">Link kopiëren</button><a class="btn p" id="ooO" href="mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(j.onderwerp)}&body=${encodeURIComponent(body)}">Mail opstellen</a><button class="btn q" type="button" data-x>Sluiten</button></div>`;
+          d.querySelector('#ooK').onclick = async () => { try { await navigator.clipboard.writeText(j.link); M2G_UI.melding('Link gekopieerd.', { soort: 'ok' }) } catch (e) { } };
+          if (pdfBlob) { const a = document.createElement('a'); a.href = URL.createObjectURL(pdfBlob); a.download = `Offerte ${o.nr} Move2Green.pdf`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 4000); }
+        }
+        d.querySelectorAll('[data-x]').forEach(x => x.onclick = () => d.remove());
+      } catch (err) { f.textContent = err.message || String(err); b.disabled = false; b.textContent = 'Versturen'; }
+    };
+  }
+  // knop naast "Mail opstellen"
+  const knop = () => { const m = document.getElementById('dMail'); if (!m || document.getElementById('dOnline')) return; const b = document.createElement('button'); b.className = 'btn p sm'; b.type = 'button'; b.id = 'dOnline'; b.textContent = 'Online versturen'; b.onclick = dlg; m.parentNode.insertBefore(b, m); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', knop); else knop();
+  setTimeout(knop, 2000);
+  window.M2G_OFFERTE_ONLINE = dlg;
 })();
 
 </script>
