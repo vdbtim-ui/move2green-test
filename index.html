@@ -5115,7 +5115,7 @@ render();
     const css = document.createElement('style'); css.textContent = `html.m2g-als-klant body{padding-top:var(--m2gak,56px)} html.m2g-als-klant header,html.m2g-als-klant .topbar{top:var(--m2gak,56px)!important} #m2gAlsKlant{position:fixed;left:0;right:0;top:0;z-index:80;background:#FBC719;color:#110F0D;font:600 14px Inter,Arial,sans-serif;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 2px 10px rgba(0,0,0,.15)} #m2gAlsKlant span{min-width:0} #m2gAlsKlant button{flex:0 0 auto;border:0;border-radius:999px;background:#110F0D;color:#fff;font:600 13px Inter,Arial,sans-serif;padding:8px 14px;cursor:pointer;white-space:nowrap}`;
     document.head.appendChild(css);
     const bar = document.createElement('div'); bar.id = 'm2gAlsKlant';
-    bar.innerHTML = `<span>👁 Je bekijkt het portaal van <b>${esc(klant.naam || klant.email || '')}</b> · alleen kijken${D.account ? '' : ' · deze klant heeft nog geen account'}</span><button type="button">Stoppen</button>`;
+    bar.innerHTML = `<span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>Je kijkt mee als klant: <b>${esc(klant.naam || klant.email || '')}</b> · alleen kijken${D.account ? '' : ' · deze klant heeft nog geen account'}</span><button type="button">Stoppen</button>`;
     bar.querySelector('button').onclick = () => { location.hash = 'beheer'; location.reload(); };
     document.body.appendChild(bar); const zet = () => document.documentElement.style.setProperty('--m2gak', bar.offsetHeight + 'px'); zet(); addEventListener('resize', zet);
     // alleen kijken: knoppen en formulieren in de pagina doen niets (behalve wisselen tussen contracten, openklappen en bijlagen openen)
@@ -11669,7 +11669,9 @@ button[data-ic="1"]:not(.tabs.veel button){display:inline-flex;align-items:cente
     const tabel = (koppen, rijen) => rijen.length ? `<div class="ka-wrap"><table class="ka-t"><thead><tr>${koppen.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rijen.join('')}</tbody></table></div>` : '<p class="note">Geen.</p>';
     const tegel = (t, w, sub) => `<div style="padding:10px 12px;border:1px solid rgba(127,127,127,.25);border-radius:12px;min-width:0"><span class="note">${esc(t)}</span><br><b>${esc(w)}</b>${sub ? `<br><span class="note">${sub}</span>` : ''}</div>`;
     const lopend = K.filter(c => ['active', 'paused'].includes(c.status));
-    C.innerHTML = kop(esc(k.naam || 'Klant'), `${pil(...(KSOORT[k.soort] || KSOORT.onbekend))}${k.btw ? ' · btw ' + esc(k.btw) : ''}${k.gemeente ? ' · ' + esc(k.gemeente) : ''}${k.email ? ' · ' + esc(k.email) : ''}${k.tel ? ' · ' + esc(k.tel) : ''}`, '<button class="btn q sm" type="button" data-xls>Excel</button>')
+    const acc = I.filter(x => x.systeem === 'platform');
+    C.innerHTML = kop(esc(k.naam || 'Klant'), `${pil(...(KSOORT[k.soort] || KSOORT.onbekend))}${k.btw ? ' · btw ' + esc(k.btw) : ''}${k.gemeente ? ' · ' + esc(k.gemeente) : ''}${k.email ? ' · ' + esc(k.email) : ''}${k.tel ? ' · ' + esc(k.tel) : ''}`,
+        (acc.length && (W().st || {}).admin ? acc.map(x => `<button class="btn p sm" type="button" data-meekijk="${esc(x.id)}" title="Bekijk het portaal exact zoals deze klant het ziet; je kan niets wijzigen">Kijk mee als klant${acc.length > 1 ? ' (' + esc((x.data || {}).email || '') + ')' : ''}</button>`).join('') : '') + '<button class="btn q sm" type="button" data-xls>Excel</button>')
       + lijf(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:14px 0 0">
           ${tegel('Lopende contracten', String(lopend.length), K.length > lopend.length ? (K.length - lopend.length) + ' afgelopen' : '')}
           ${tegel('Facturen in BBT', String(F.aantal || 0), F.open ? F.open + ' nog open volgens BBT' : (F.laatste ? 'laatste ' + d8(F.laatste) : ''))}
@@ -11683,6 +11685,8 @@ button[data-ic="1"]:not(.tabs.veel button){display:inline-flex;align-items:cente
         + ((k.log || []).length ? sec('Logboek van de fiche', tabel(['Wanneer', 'Wat'], k.log.slice().reverse().map(l => `<tr><td style="white-space:nowrap">${dt(l.t)}</td><td>${esc(l.x || '')}</td></tr>`))) : ''));
     C.addEventListener('click', async e => {
       const vt = e.target.closest('[data-vt]'); if (vt) { detailDlg({ id: vt.dataset.vt }); return; }
+      const mk = e.target.closest('[data-meekijk]');
+      if (mk) { const x = acc.find(y => y.id === mk.dataset.meekijk); if (x && window.M2G_PORTAAL) { document.querySelectorAll('.m-dlg').forEach(z => z.remove()); window.M2G_PORTAAL({ uid: x.id, email: (x.data || {}).email || null, naam: k.naam }); } return; }
       const lo = e.target.closest('[data-los]');
       if (lo) {
         const reden = window.M2G_UI ? await M2G_UI.invoer('Waarom hoort deze account niet bij deze klant? Dit komt in het logboek van de fiche. Daarna wordt de account nooit meer automatisch aan deze BBT-klant gekoppeld.', '', { titel: 'Account loskoppelen', label: 'Reden', ok: 'Loskoppelen' }) : prompt('Reden');
@@ -11707,6 +11711,325 @@ button[data-ic="1"]:not(.tabs.veel button){display:inline-flex;align-items:cente
   window.M2G_VOERTUIGEN_DLG = lijstDlg;
   window.M2G_VOERTUIG_DLG = detailDlg;
   window.M2G_CONTROLE_DLG = controleDlg;
+})();
+
+/* Beheer: vaste menubalk links (zoals in BBT), bovenbalk met zoeken over alles, meldingen en de naam van wie aangemeld is.
+   Klanten en bezoekers zien rechtsboven hun eigen naam; wie meekijkt als klant ziet de naam van die klant. */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    werk: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+    taken: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    agenda: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    melden: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    klanten: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+    bedrijven: '<rect x="4" y="3" width="11" height="18" rx="1.5"/><path d="M15 9h4.5a.5.5 0 0 1 .5.5V21M8 7h3M8 11h3M8 15h3M3 21h18"/>',
+    aanvragen: '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/>',
+    contracten: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+    offertes: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+    leads: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
+    mails: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>',
+    tickets: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
+    bestuurders: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 16.5a3.5 3.5 0 0 1 7 0M15 10h3.5M15 13.5h3.5"/>',
+    voorraad: '<path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+    voertuigen: '<path d="M5 17h14M3 13l2.2-5.2A2 2 0 0 1 7 6.5h10a2 2 0 0 1 1.8 1.3L21 13v4a1 1 0 0 1-1 1h-1M5 18H4a1 1 0 0 1-1-1v-4h18"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/>',
+    controle: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    vloot: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    innames: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 13l2 2 4-4"/>',
+    aflever: '<path d="M14 7.5a4.5 4.5 0 1 1-4.4 5.4L4 18.5V21h2.5v-2h2v-2h2l1.6-1.6A4.5 4.5 0 0 1 14 7.5z"/><circle cx="15.5" cy="9" r="1"/>',
+    fotos: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 9"/>',
+    cat: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
+    huurkorting: '<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+    betalingen: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+    coda: '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+    afrekening: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8"/>',
+    boetes: '<path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
+    rentright: '<path d="M3 17 9 11l4 4 8-8"/><path d="M15 7h6v6"/>',
+    bbtpark: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"/>',
+    bbtimp: '<path d="M12 20V9M7 14l5-5 5 5M4 4h16"/>',
+    migratie: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+    bbt: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    regels: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    instellingen: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
+    moeder: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16"/>',
+    rekencontrole: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    sim: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    personeel: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+    accounts: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16a3.5 3.5 0 0 1 7 0"/>',
+    reviews: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    prullenbak: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    hoe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
+    zoek: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    website: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    klantzone: '<path d="M4 20v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1"/><circle cx="12" cy="8" r="4"/>',
+    oog: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'
+  };
+  const ic = k => svg(IC[k] || IC.werk);
+
+  /* ---------- acties ---------- */
+  const S = () => window.M2G_S || {};
+  const naarBeheer = () => { if (!location.hash.startsWith('#beheer')) location.hash = '#beheer'; else window.M2G_RENDER && window.M2G_RENDER(); };
+  const tab = t => () => { const s = S(); s.btab = t; s.adm = null; naarBeheer(); };
+  const fn = (naam, ...a) => () => { const f = window[naam]; if (typeof f === 'function') f(...a); else M2G_UI.melding('Dit onderdeel is nog aan het laden. Probeer het zo meteen opnieuw.'); };
+  const knopNa = (t, id) => () => { tab(t)(); let n = 0; const p = () => { const b = document.getElementById(id); if (b) b.click(); else if (n++ < 40) setTimeout(p, 100); }; setTimeout(p, 150); };
+  const MENU = [
+    ['Overzicht', [
+      ['werk', 'Werkoverzicht', fn('M2G_WERK_DLG'), { werk: 1 }],
+      ['taken', 'Vandaag', tab('taken'), { tab: 'taken' }],
+      ['agenda', 'Agenda', tab('agenda'), { tab: 'agenda' }],
+      ['melden', 'Meldingen', tab('melden'), { tab: 'melden' }]]],
+    ['Klanten en verkoop', [
+      ['klanten', 'Klanten', fn('M2G_KLANTEN_DLG')],
+      ['bedrijven', 'Bedrijven', fn('M2G_BEDRIJVEN_DLG')],
+      ['aanvragen', 'Aanvragen', tab('aanvragen'), { tab: 'aanvragen', aanv: 1 }],
+      ['contracten', 'Lopende contracten', tab('contracten'), { tab: 'contracten' }],
+      ['offertes', 'Offertes', () => { location.hash = '#offertes'; }, { route: /^#(offertes|nieuw|offerte|klanten)/ }],
+      ['leads', 'Leads', fn('M2G_LEADS_DLG')],
+      ['mails', 'Klantcommunicatie', tab('mails'), { tab: 'mails' }],
+      ['tickets', 'Klantvragen', fn('M2G_TWIKEY_DLG', { tab: 't' })],
+      ['bestuurders', 'Bestuurders', fn('M2G_BESTUURDERS_DLG')]]],
+    ['Vloot', [
+      ['voorraad', 'Voorraad', tab('voorraad'), { tab: 'voorraad' }],
+      ['voertuigen', 'Voertuigen', fn('M2G_VOERTUIGEN_DLG')],
+      ['controle', 'Dagelijkse controle', fn('M2G_CONTROLE_DLG')],
+      ['vloot', 'Vloot en alarmen', fn('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })],
+      ['innames', 'Innames te controleren', fn('M2G_INNAMES_DLG'), { inn: 1, werkplaats: 1 }],
+      ['aflever', 'Aflever en inname', () => { location.href = 'aflever.html'; }, { werkplaats: 1 }],
+      ['fotos', 'Fotobibliotheek', tab('fotos'), { tab: 'fotos' }],
+      ['cat', 'Advertenties per model', fn('M2G_CAT_DLG')],
+      ['huurkorting', 'Huurkorting', tab('huurkorting'), { tab: 'huurkorting' }]]],
+    ['Geld', [
+      ['betalingen', 'Betalingen en facturatie', fn('M2G_TWIKEY_DLG')],
+      ['coda', 'Bankuittreksel inladen', fn('M2G_CODA_DLG')],
+      ['afrekening', 'Eindafrekening', fn('M2G_AFREKENING_KIES')],
+      ['boetes', 'Boetes', fn('M2G_BOETE_ZOEK')],
+      ['rentright', 'RentRight', tab('rentright'), { tab: 'rentright' }]]],
+    ['BBT', [
+      ['bbtpark', 'Wagens uit BBT', fn('M2G_BBT_PARK_DLG')],
+      ['bbtimp', 'Importeren uit BBT (CSV)', knopNa('voorraad', 'bbtImp')],
+      ['migratie', 'Overzetten uit BBT', fn('M2G_MIGRATIE_DLG'), { admin: 1 }],
+      ['bbt', 'BBT openen', () => window.open('https://bbt-cloud.be/login/', '_blank', 'noopener')]]],
+    ['Instellingen', [
+      ['regels', 'Bedrijfsinstellingen', fn('M2G_REGELS_DLG'), { admin: 1 }],
+      ['instellingen', 'Instellingen', tab('instellingen'), { tab: 'instellingen' }],
+      ['moeder', 'Moeder-Excel', tab('moeder'), { tab: 'moeder' }],
+      ['rekencontrole', 'Rekencontrole', tab('controle'), { tab: 'controle' }],
+      ['sim', 'Advertentie simuleren', tab('sim'), { tab: 'sim' }],
+      ['personeel', 'Personeel', fn('M2G_PERSONEEL_DLG'), { admin: 1 }],
+      ['accounts', 'Alle accounts', fn('M2G_ACCOUNTS_DLG'), { admin: 1 }],
+      ['reviews', 'Reviews', fn('M2G_REVIEWS_DLG'), { admin: 1 }],
+      ['prullenbak', 'Prullenbak', fn('M2G_PRULLENBAK_DLG'), { admin: 1 }],
+      ['hoe', 'Hoe werkt het', tab('hoe'), { tab: 'hoe' }]]]
+  ];
+  const TITEL = {}; MENU.forEach(([, L]) => L.forEach(([k, t, , o]) => { if (o && o.tab) TITEL[o.tab] = t; }));
+  let ST = null, IK = null;
+  const magItem = o => {
+    o = o || {};
+    if (!ST) return false;
+    if (ST.admin) return true;
+    if (o.admin) return false;
+    const rol = ST.rol;
+    if (o.tab && window.M2G_ROL_TABS) return window.M2G_ROL_TABS.includes(o.tab);
+    if (rol === 'werkplaats') return !!o.werkplaats;
+    return rol === 'administratie';
+  };
+  const DICHT_KEY = 'm2g-menu-dicht';
+  const dicht = () => { try { return JSON.parse(localStorage.getItem(DICHT_KEY) || '["Geld","BBT","Instellingen"]'); } catch (e) { return ['Geld', 'BBT', 'Instellingen']; } };
+  const zetDicht = L => { try { localStorage.setItem(DICHT_KEY, JSON.stringify(L)); } catch (e) { } };
+
+  /* ---------- opbouw ---------- */
+  function bouwNav() {
+    let nav = document.getElementById('m2gNav');
+    if (!nav) { nav = document.createElement('aside'); nav.id = 'm2gNav'; nav.setAttribute('aria-label', 'Menu Beheer'); document.body.appendChild(nav); }
+    const D = dicht(), logo = (document.querySelector('header.top .logo.d') || document.querySelector('header.top .logo') || {}).src || '';
+    nav.innerHTML = `<div class="m2g-nlogo">${logo ? `<img src="${esc(logo)}" alt="Move2Green">` : '<b>Move2Green</b>'}<span>Beheer</span></div>
+      <div class="m2g-ngroep-wrap">${MENU.map(([g, L]) => { const items = L.filter(([, , , o]) => magItem(o)); if (!items.length) return '';
+        const open = !D.includes(g);
+        return `<div class="m2g-ngroep${open ? '' : ' dicht'}"><button type="button" class="m2g-nkop" data-ic="1" data-groep="${esc(g)}" aria-expanded="${open}">${esc(g)}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="m2g-nlijst">${items.map(([k, t, , o]) => `<button type="button" class="m2g-nitem" data-ic="1" data-nk="${esc(k)}"${o && o.werk ? ' data-xwerk="1"' : ''}>${ic(k)}<span>${esc(t)}</span>${o && o.werk ? '<span class="m2g-nb" data-n style="display:none"></span>' : o && o.inn ? '<span class="m2g-nb" data-inn style="display:none"></span>' : o && o.aanv ? '<span class="m2g-nb" data-aanv style="display:none"></span>' : ''}</button>`).join('')}</div></div>`; }).join('')}</div>
+      <div class="m2g-nvoet">
+        ${ST && ST.admin ? `<button type="button" class="m2g-nitem" data-ic="1" data-nk="alsklant">${ic('oog')}<span>Kijk mee als klant</span></button>` : ''}
+        <a class="m2g-nitem" href="#aanbod">${ic('website')}<span>Website</span></a>
+        <a class="m2g-nitem" href="#klantzone">${ic('klantzone')}<span>Klantzone</span></a></div>`;
+    nav.onclick = e => {
+      const g = e.target.closest('[data-groep]');
+      if (g) { const L = dicht(), n = g.dataset.groep, i = L.indexOf(n); if (i >= 0) L.splice(i, 1); else L.push(n); zetDicht(L); g.parentElement.classList.toggle('dicht'); g.setAttribute('aria-expanded', String(i >= 0)); return; }
+      const b = e.target.closest('[data-nk]'); if (!b) { if (e.target.closest('a')) document.body.classList.remove('m2g-nav-open'); return; }
+      document.body.classList.remove('m2g-nav-open');
+      if (b.dataset.nk === 'alsklant') { fn('M2G_PORTAAL_KIES')(); return; }
+      for (const [, L] of MENU) for (const [k, , f] of L) if (k === b.dataset.nk) { f(); setTimeout(actief, 60); return; }
+    };
+    window.M2G_WERK_BADGE && setTimeout(() => window.M2G_WERK_BADGE(), 200);
+    setTimeout(innTel, 300);
+  }
+  function bouwTop() {
+    let top = document.getElementById('m2gTop'); if (top) return top;
+    const main = document.querySelector('main'); if (!main) return null;
+    top = document.createElement('div'); top.id = 'm2gTop';
+    top.innerHTML = `<button type="button" class="m2g-tknop m2g-burger" data-ic="1" aria-label="Menu openen">${ic('menu')}</button>
+      <div class="m2g-zoek">${ic('zoek')}<input type="search" id="m2gZoek" autocomplete="off" placeholder="Zoek een klant, wagen, nummerplaat, contract of lead" aria-label="Zoeken in het platform"><kbd>/</kbd><div class="m2g-zr" id="m2gZr" hidden></div></div>
+      <button type="button" class="m2g-tknop" data-ic="1" data-xwerk="1" data-topwerk title="Werkoverzicht" aria-label="Werkoverzicht">${ic('melden')}<span class="m2g-tb" data-n style="display:none"></span></button>
+      <div class="m2g-ik" id="m2gIk"></div>`;
+    main.insertBefore(top, main.firstChild);
+    top.querySelector('.m2g-burger').onclick = () => document.body.classList.toggle('m2g-nav-open');
+    top.querySelector('[data-topwerk]').onclick = fn('M2G_WERK_DLG');
+    zoekKoppel(top.querySelector('#m2gZoek'), top.querySelector('#m2gZr'));
+    return top;
+  }
+  function ikTekst() {
+    const als = window.M2G_ALS_KLANT;
+    const naam = als ? (als.naam || als.email || 'klant') : (IK && IK.naam) || (ST && ST.user && ST.user.email) || '';
+    const rol = als ? 'Je kijkt mee als deze klant' : ST && ST.admin ? 'Beheerder' : ST && ST.rol === 'administratie' ? 'Administratie' : ST && ST.rol === 'werkplaats' ? 'Werkplaats' : 'Klant';
+    const ini = String(naam).split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+    return { naam, rol, ini, als: !!als };
+  }
+  function vulIk() {
+    const t = ikTekst(), el = document.getElementById('m2gIk');
+    if (el) el.innerHTML = `<span class="m2g-av${t.als ? ' als' : ''}">${esc(t.ini)}</span><span class="m2g-nm"><b>${esc(t.naam)}</b><small>${esc(t.rol)}</small></span>`;
+    // ook in de gewone kop van de website (klanten en bezoekers met een account)
+    const kop = document.querySelector('header.top .in'); if (!kop || !(ST && ST.user)) return;
+    let c = document.getElementById('m2gWie');
+    if (!c) { c = document.createElement('a'); c.id = 'm2gWie'; c.href = '#klantzone'; kop.appendChild(c); }
+    c.title = t.als ? 'Je kijkt mee als ' + t.naam : 'Aangemeld als ' + t.naam;
+    c.innerHTML = `<span class="m2g-av${t.als ? ' als' : ''}">${esc(t.ini)}</span><span>${esc(t.naam)}</span>`;
+  }
+
+  /* ---------- zoeken in alles ---------- */
+  function zoekKoppel(inp, box) {
+    let tm = null, laatste = '', R = null, sel = -1;
+    const GR = [['klanten', 'Klanten'], ['wagens', 'Wagens'], ['contracten', 'Contracten op het platform'], ['bbt', 'Contracten in BBT'], ['leads', 'Leads']];
+    const items = () => [...box.querySelectorAll('[data-zr]')];
+    const teken = () => {
+      if (!R) { box.hidden = true; return; }
+      const leeg = GR.every(([k]) => !(R[k] || []).length);
+      box.innerHTML = leeg ? '<p class="m2g-zleeg">Niets gevonden.</p>' : GR.map(([k, t]) => (R[k] || []).length ? `<div class="m2g-zg"><span>${esc(t)}</span>${R[k].map((x, i) => `<button type="button" data-ic="1" data-zr="${k}:${i}"><b>${esc(x.naam || '')}</b><small>${esc(x.sub || '')}</small></button>`).join('')}</div>` : '').join('');
+      box.hidden = false; sel = -1;
+    };
+    const open = (k, i) => {
+      const x = (R[k] || [])[i]; if (!x) return;
+      box.hidden = true; inp.blur(); document.body.classList.remove('m2g-nav-open');
+      if (k === 'klanten') fn('M2G_KLANT_DLG', { id: x.id })();
+      else if (k === 'wagens') fn('M2G_VOERTUIG_DLG', { id: x.id })();
+      else if (k === 'contracten') { const s = S(); s.adm = [x.uid, x.id]; naarBeheer(); }
+      else if (k === 'bbt') { if (x.klant) fn('M2G_KLANT_DLG', { id: x.klant })(); else M2G_UI.melding('Dit BBT-contract hangt nog niet aan een klantfiche.'); }
+      else if (k === 'leads') fn('M2G_LEADS_DLG')();
+    };
+    inp.addEventListener('input', () => {
+      clearTimeout(tm); const q = inp.value.trim();
+      if (q.length < 2) { R = null; teken(); return; }
+      tm = setTimeout(async () => { laatste = q; let r; try { r = await W().rpc('m2g_zoek', { p_q: q }); } catch (e) { r = null; } if (laatste !== q) return; R = r || {}; teken(); }, 220);
+    });
+    inp.addEventListener('keydown', e => {
+      const L = items();
+      if (e.key === 'Escape') { box.hidden = true; inp.blur(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!L.length) return; e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + L.length) % L.length; L.forEach((b, i) => b.classList.toggle('on', i === sel)); L[sel].scrollIntoView({ block: 'nearest' }); return; }
+      if (e.key === 'Enter') { const b = L[sel >= 0 ? sel : 0]; if (b) { e.preventDefault(); const [k, i] = b.dataset.zr.split(':'); open(k, +i); } }
+    });
+    inp.addEventListener('focus', () => { if (R) box.hidden = false; });
+    box.addEventListener('mousedown', e => e.preventDefault());
+    box.addEventListener('click', e => { const b = e.target.closest('[data-zr]'); if (!b) return; const [k, i] = b.dataset.zr.split(':'); open(k, +i); });
+    document.addEventListener('click', e => { if (!e.target.closest('.m2g-zoek')) box.hidden = true; });
+    document.addEventListener('keydown', e => {
+      if (!document.body.classList.contains('m2g-shell')) return;
+      const t = e.target; if (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable) return;
+      if (e.key === '/' || (e.key === 'k' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); inp.focus(); inp.select(); }
+    });
+  }
+
+  /* ---------- actief menu-item, paginatitel en tellers ---------- */
+  function actief() {
+    const nav = document.getElementById('m2gNav'); if (!nav) return;
+    const h = location.hash, s = S(), bt = h.startsWith('#beheer') ? (s.btab === 'inname' ? 'taken' : s.btab || 'taken') : null;
+    nav.querySelectorAll('[data-nk]').forEach(b => {
+      let o = null; for (const [, L] of MENU) for (const [k, , , oo] of L) if (k === b.dataset.nk) o = oo || {};
+      const on = !!(o && ((bt && o.tab === bt) || (o.route && o.route.test(h))));
+      b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    const h1 = document.querySelector('#m2gApp > section.wrap > h1');
+    if (h1 && bt) { const t = TITEL[bt] || 'Beheer'; if (h1.textContent !== t) h1.textContent = t; }
+    const n = (typeof window.M2G_ALLE === 'function' ? window.M2G_ALLE() : []).filter(a => ['aangevraagd', 'in_beoordeling', 'getekend'].includes(a.status)).length;
+    nav.querySelectorAll('[data-aanv]').forEach(x => { x.textContent = n; x.style.display = n ? '' : 'none'; });
+  }
+  async function innTel() {
+    if (!window.M2G_INNAMES_TEL || !document.querySelector('[data-inn]')) return;
+    let n = 0; try { n = +(await window.M2G_INNAMES_TEL()) || 0; } catch (e) { return; }
+    document.querySelectorAll('[data-inn]').forEach(x => { x.textContent = n || ''; x.style.display = n ? 'inline-block' : 'none'; });
+  }
+  const shellRoute = h => /^#(beheer|offertes|nieuw|offerte|klanten)/.test(h || '');
+  function zet() {
+    if (!ST) return;
+    const staff = !!(ST.admin || ST.rol === 'administratie' || ST.rol === 'werkplaats');
+    const aan = staff && shellRoute(location.hash) && !window.M2G_ALS_KLANT;
+    document.body.classList.toggle('m2g-shell', aan);
+    document.documentElement.classList.toggle('m2g-shell', aan);
+    if (aan) { if (!document.getElementById('m2gNav')) bouwNav(); bouwTop(); actief(); }
+    else document.body.classList.remove('m2g-nav-open');
+    vulIk();
+  }
+
+  const css = document.createElement('style');
+  css.textContent = `
+  #m2gNav{display:none}
+  body.m2g-shell{padding-left:252px}
+  body.m2g-shell header.top,body.m2g-shell #m2gApp>section.wrap>.tabs.veel,body.m2g-shell #m2gXrij [data-xwerk]{display:none!important}
+  html.m2g-shell #m2gChat,html.m2g-shell #m2gPlug,html.m2g-shell #m2gUitn,html.m2g-shell #m2gPanel{display:none!important}
+  body.m2g-shell #m2gNav{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:252px;z-index:60;background:light-dark(#fff,#151311);border-right:1px solid var(--line);overflow:hidden}
+  .m2g-nlogo{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;border-bottom:1px solid var(--line)}.m2g-nlogo img{height:30px;width:auto}.m2g-nlogo span{font:600 12px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+  .m2g-ngroep-wrap{flex:1;overflow-y:auto;padding:8px 10px 12px}
+  .m2g-nkop{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;color:var(--mut);font:600 11.5px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:12px 8px 6px;cursor:pointer}
+  .m2g-ngroep.dicht .m2g-nlijst{display:none}.m2g-ngroep.dicht .m2g-nkop svg{transform:rotate(-90deg)}
+  .m2g-nitem{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px;color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer;text-decoration:none}
+  .m2g-nitem svg{flex:none;opacity:.8}.m2g-nitem span:first-of-type{flex:1;min-width:0}
+  .m2g-nitem:hover{background:var(--soft)}.m2g-nitem.on{background:rgba(55,182,63,.14);color:var(--gd);font-weight:600}.m2g-nitem.on svg{opacity:1}
+  .m2g-nitem:focus-visible,.m2g-nkop:focus-visible{outline:2px solid var(--g);outline-offset:1px}
+  .m2g-nb{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#D23B2F;color:#fff;font:700 11.5px/20px Inter,sans-serif;text-align:center}
+  .m2g-nb:empty{display:none}
+  .m2g-nvoet{border-top:1px solid var(--line);padding:8px 10px 12px}
+  #m2gTop{display:none}
+  body.m2g-shell #m2gTop{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:50;padding:10px 22px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .m2g-tknop{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;flex:none}
+  .m2g-tknop:hover{border-color:var(--g)}.m2g-burger{display:none}
+  .m2g-tb{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#D23B2F;color:#fff;font:700 11px/20px Inter,sans-serif}
+  .m2g-zoek{position:relative;flex:1;max-width:640px;display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--mut)}
+  .m2g-zoek:focus-within{border-color:var(--g);box-shadow:0 0 0 3px rgba(55,182,63,.18)}
+  .m2g-zoek input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font:15px Inter,sans-serif;padding:0;height:100%}
+  .m2g-zoek kbd{font:12px Inter,sans-serif;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--mut)}
+  .m2g-zr{position:absolute;left:0;right:0;top:calc(100% + 6px);max-height:min(70vh,560px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.28);padding:6px;z-index:70}
+  .m2g-zg>span{display:block;padding:8px 10px 4px;font:600 11.5px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+  .m2g-zg button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px;color:var(--ink);cursor:pointer;font:14px Inter,sans-serif}
+  .m2g-zg button small{color:var(--mut);font-size:12.5px}.m2g-zg button:hover,.m2g-zg button.on{background:var(--soft)}
+  .m2g-zleeg{margin:0;padding:12px;color:var(--mut)}
+  .m2g-ik{display:flex;align-items:center;gap:10px;margin-left:auto;min-width:0}
+  .m2g-nm{display:flex;flex-direction:column;line-height:1.2;min-width:0}.m2g-nm b{font:600 14px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}.m2g-nm small{color:var(--mut);font-size:12px}
+  .m2g-av{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--g);color:#0d0c0b;font:700 13px Inter,sans-serif;flex:none}.m2g-av.als{background:#E8A13B}
+  #m2gWie{display:inline-flex;align-items:center;gap:8px;margin-left:12px;color:inherit;text-decoration:none;font:600 14px Inter,sans-serif;white-space:nowrap}#m2gWie .m2g-av{width:30px;height:30px;font-size:12px}
+  @media (max-width:1000px){
+    body.m2g-shell{padding-left:0}
+    body.m2g-shell #m2gNav{transform:translateX(-105%);transition:transform .2s ease;box-shadow:0 0 40px rgba(0,0,0,.35);width:min(300px,86vw)}
+    body.m2g-shell.m2g-nav-open #m2gNav{transform:none}
+    body.m2g-shell.m2g-nav-open::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:55}
+    .m2g-burger{display:inline-flex}.m2g-zoek kbd{display:none}.m2g-nm{display:none}
+    .m2g-zr{position:fixed;left:10px;right:10px;top:70px;max-height:calc(100vh - 90px)}
+    body.m2g-shell #m2gTop{padding:8px 12px}
+  }
+  @media (max-width:700px){#m2gWie span:last-child{display:none}}`;
+  document.head.appendChild(css);
+
+  (async () => {
+    try { ST = await W().ready; } catch (e) { return; }
+    if (ST && ST.user) { try { IK = await W().rpc('m2g_ik'); } catch (e) { IK = null; } }
+    zet();
+    window.addEventListener('hashchange', () => setTimeout(zet, 30));
+    document.addEventListener('click', e => { if (document.body.classList.contains('m2g-nav-open') && !e.target.closest('#m2gNav') && !e.target.closest('.m2g-burger')) document.body.classList.remove('m2g-nav-open'); });
+    const app = document.getElementById('m2gApp');
+    if (app) new MutationObserver(() => { if (document.body.classList.contains('m2g-shell')) actief(); }).observe(app, { childList: true });
+    setInterval(() => { if (document.body.classList.contains('m2g-shell')) actief(); }, 4000);
+    setInterval(() => { if (document.body.classList.contains('m2g-shell')) { innTel(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); } }, 90000);
+  })();
+  window.M2G_MENU_ZET = () => zet();
 })();
 
 </script>
