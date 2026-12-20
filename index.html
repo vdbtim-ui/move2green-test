@@ -11444,6 +11444,7 @@ button[data-ic="1"]:not(.tabs.veel button){display:inline-flex;align-items:cente
                 ${tab !== 'open' && laatst.x ? `<p class="note" style="margin:4px 0 0">${esc(laatst.x)}${laatst.door ? ' door ' + esc(laatst.door) : ''}${laatst.notitie ? ': ' + esc(laatst.notitie) : ''} · ${dt(laatst.t)}</p>` : ''}
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
                   ${tab === 'open' && t.oorzaak === 'bbt_contract_vrij' && v && v.car ? `<button class="btn p sm" type="button" data-verhuurd="${esc(t.id)}">Op verhuurd zetten</button>` : ''}
+                  ${tab === 'open' && t.oorzaak === 'bbt_koppeling_voorstel' && (W().st || {}).admin ? `<button class="btn p sm" type="button" data-koppel="${esc(t.id)}">Koppeling bevestigen</button>` : ''}
                   ${v ? `<button class="btn q sm" type="button" data-fiche="${esc(v.id)}">Voertuigfiche</button>` : ''}
                   ${t.klant ? `<button class="btn q sm" type="button" data-klant="${esc(t.klant.id)}">Klantfiche</button>` : ''}
                   ${tab === 'open' && t.status !== 'in_uitvoering' ? `<button class="btn q sm" type="button" data-zet="in_uitvoering" data-id="${esc(t.id)}">Ik volg dit op</button>` : ''}
@@ -11467,6 +11468,17 @@ button[data-ic="1"]:not(.tabs.veel button){display:inline-flex;align-items:cente
         try { await W().rpc('m2g_car_status', { p_car: t.voertuig.car, p_status: 'verhuurd', p_reden: reden }); await W().rpc('m2g_controle_nu').catch(() => null); }
         catch (er) { vh.disabled = false; melding('Lukte niet: ' + (er.message || er), { soort: 'fout' }); return; }
         melding('Staat op verhuurd. Het punt is gesloten en de wijziging staat in de statusgeschiedenis.', { soort: 'ok' });
+        data = {}; await laad(true).catch(() => { }); teken(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(true); return;
+      }
+      const kp = e.target.closest('[data-koppel]');
+      if (kp) {
+        const t = (data[tab] || []).find(x => x.id === kp.dataset.koppel); if (!t) return;
+        const ok = window.M2G_UI ? await M2G_UI.bevestig((t.omschrijving || '') + '\n\nDe bevestiging komt in het logboek van dit punt. Is het niet dezelfde klant, kies dan Negeren.', { titel: 'Koppeling bevestigen', ok: 'Koppelen' }) : confirm('Koppelen?');
+        if (!ok) return;
+        kp.disabled = true;
+        try { await W().rpc('m2g_bbt_koppeling_bevestig', { p_taak: t.id }); }
+        catch (er) { kp.disabled = false; melding('Lukte niet: ' + (er.message || er), { soort: 'fout' }); return; }
+        melding('Gekoppeld. Die account ziet nu de BBT-facturen van deze klant in het klantportaal.', { soort: 'ok' });
         data = {}; await laad(true).catch(() => { }); teken(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(true); return;
       }
       const z = e.target.closest('[data-zet]');
