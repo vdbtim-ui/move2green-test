@@ -1002,8 +1002,11 @@ function renderList(){const q=($('#q').value||'').toLowerCase(),qs=$('#qs').valu
  $$('#olist tr.cl').forEach(r=>{r.onclick=()=>{cur=r.dataset.id;location.hash='offerte';go('offerte')};r.onkeydown=e=>{if(e.key==='Enter')r.click()}})}
 $('#q').oninput=renderList;$('#qs').onchange=renderList;
 
-function renderKlanten(){const ks=[...S.klanten].sort((a,b)=>(a.bedrijf||'').localeCompare(b.bedrijf||''));
- $('#klist').innerHTML=ks.length?`<table class="l"><thead><tr><th>Bedrijf</th><th>Contact</th><th style="text-align:right">Offertes</th></tr></thead><tbody>${ks.map(k=>`<tr class="cl" data-id="${esc(k.id)}" tabindex="0"><td><b>${esc(k.bedrijf)}</b><div class="note">${esc([k.postcode,k.gemeente].filter(Boolean).join(' '))}</div></td><td>${esc([k.voornaam,k.naam].filter(Boolean).join(' '))}<div class="note">${esc(k.email)}</div></td><td class="n">${(n=>n?`<span class="kof-n">${n}</span>`:'<span class="note">0</span>')(S.offertes.filter(o=>o.klantId===k.id).length)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nog geen klanten.</div>';
+function renderKlanten(){const kq=(window.__kq||'').toLowerCase().trim(),kn=k=>(k.bedrijf||[k.voornaam,k.naam].filter(Boolean).join(' ')||'').trim();
+ const alle=[...S.klanten].sort((a,b)=>kn(a).localeCompare(kn(b),'nl',{sensitivity:'base'})),gevonden=kq?alle.filter(k=>{const t=[kn(k),k.naam,k.email,k.btw,k.gemeente,k.postcode,k.tel,k.bbt&&('bbt '+k.bbt.nummer)].filter(Boolean).join(' ').toLowerCase();return kq.split(/\s+/).every(w=>t.includes(w))}):alle,ks=gevonden.slice(0,window.__kmax||100);
+ const kz=`<div class="row" style="gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap"><input id="kZoek" type="search" placeholder="Zoek op naam, e-mail, btw, gemeente of BBT-nummer" value="${esc(window.__kq||'')}" style="flex:1;min-width:220px"><span class="note">${gevonden.length} van ${alle.length} klanten</span></div>`;
+ $('#klist').innerHTML=kz+(ks.length?`<table class="l"><thead><tr><th>Klant</th><th>Contact</th><th style="text-align:right">Offertes</th></tr></thead><tbody>${ks.map(k=>`<tr class="cl" data-id="${esc(k.id)}" tabindex="0"><td><b>${esc(kn(k))}</b>${k.bbt?` <span class="note">BBT ${esc(k.bbt.nummer)}${k.bbt.contracten?' · '+k.bbt.contracten+' contract'+(k.bbt.contracten>1?'en':''):''}</span>`:''}<div class="note">${esc([k.postcode,k.gemeente].filter(Boolean).join(' '))}</div></td><td>${esc([k.voornaam,k.naam].filter(Boolean).join(' '))}<div class="note">${esc(k.email)}</div></td><td class="n">${(n=>n?`<span class="kof-n">${n}</span>`:'<span class="note">0</span>')(S.offertes.filter(o=>o.klantId===k.id).length)}</td></tr>`).join('')}</tbody></table>${gevonden.length>ks.length?`<div style="text-align:center;margin-top:10px"><button class="btn q sm" type="button" id="kMeer">Toon meer (${gevonden.length-ks.length} verborgen)</button></div>`:''}`:(kq?'<div class="empty">Geen klant gevonden.</div>':'<div class="empty">Nog geen klanten.</div>'));
+ {const z=$('#kZoek');if(z){z.oninput=()=>{window.__kq=z.value;window.__kmax=100;const p=z.selectionStart;renderKlanten();const z2=$('#kZoek');z2.focus();try{z2.setSelectionRange(p,p)}catch(e){}}}const m=$('#kMeer');if(m)m.onclick=()=>{window.__kmax=(window.__kmax||100)+200;renderKlanten()}}
  $$('#klist tr.cl').forEach(r=>{r.onclick=()=>openK(r.dataset.id);r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
  if(KE){$('#kEd').style.display='';$('#kEdT').textContent=KE.bedrijf||'Nieuwe klant';
   const ko=S.offertes.filter(o=>o.klantId===KE.id).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
@@ -1122,7 +1125,7 @@ function opvolgHTML(o){const e=o.excel||{},hr=offHerinnering(o),m=e.marge||{};
  return `<div class="opv"><div class="opb"><h3>Opvolging</h3><label class="f" style="max-width:260px;margin-bottom:10px">Levering (start)${o.carId||o.excel?.carId?'':' <span class="note">· geen voorraadwagen gekoppeld, dus niet in de agenda</span>'}<input type="date" id="opStart" value="${esc(o.start||'')}"></label><ol class="otl">${tl}${extra}</ol>
  ${hr?`<div class="msg w" style="margin-top:10px"><b>${esc(hr.titel)}</b>${hr.type!=='verlopen'?' <button class="btn p sm" type="button" id="opH">Herinnering opstellen</button>':''}</div>`:o.status==='verzonden'?'<p class="note" style="margin:8px 0 0">Automatische herinneringen: na 3 dagen zonder reactie, na 7 dagen niet getekend, en 5 dagen voor de vervaldatum.</p>':''}</div>${marge}</div>`}
 function offTaken(){const T=[];for(const o of S.offertes){const h=offHerinnering(o);if(h)T.push({id:o.id,nr:o.nr,klant:o.klant?.bedrijf||'',titel:h.titel,type:h.type})}return T}
-window.M2G_offTaken=offTaken;window.M2G_offertes=()=>S.offertes;window.M2G_OFF_CTX={get cur(){return cur},S,quote:o=>quote(o),hkKan:e=>hkKan(e)};window.M2G_openOfferte=id=>{cur=id;location.hash='offerte';go('offerte')};
+window.M2G_offTaken=offTaken;window.M2G_offertes=()=>S.offertes;window.M2G_OFF_CTX={get cur(){return cur},S,quote:o=>quote(o),hkKan:e=>hkKan(e),put:(c,o)=>put(c,o)};window.M2G_openOfferte=id=>{cur=id;location.hash='offerte';go('offerte')};
 
 
 window.M2G_quoteObj=(r,opt={})=>{const d=today();const o={id:'sim',nr:'SIM-'+d.replace(/-/g,''),excel:r.excel,klant:{bedrijf:'',voornaam:'',naam:'',email:'',btw:''},wagen:{franchise:'4000',transmissie:'Automaat',...r.wagen},fotos:r.fotos||[],hoofd:(r.fotos||[])[0]?r.fotos[0].id:'',toon:opt.toon||'Beide',datum:d,geldig:addDays(d,14),boodschap:'',verkoper:'',jaar:new Date().getFullYear(),verw:0.4,tcoTonen:true,status:'concept',web:true};o.tco=tco(o.excel,o.jaar,o.verw);return o};
@@ -9777,6 +9780,7 @@ ${B} .btn{border-radius:10px}
   const vandaag = () => new Date().toISOString().slice(0, 10);
   const plusDagen = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const kn = k => (k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' ') || '').trim();
   const CAT = { kort: 'Korte termijn', rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop' };
   const KORT = ['1 dag', 'Weekend (za + zo)', 'Week (7 dagen)'], MAANDEN = ['1 maand', '2 maanden', '3 maanden', '4 maanden', '5 maanden', '6 maanden', '7 maanden', '8 maanden', '9 maanden', '10 maanden', '11 maanden', '12 maanden', '18 maanden', '24 maanden'];
   const LT = { rentright: [12, 24, 36, 48, 60], renting: [12, 24, 36, 48, 60], huurkoop: [36, 48, 60] };
@@ -9843,9 +9847,9 @@ ${B} .btn{border-radius:10px}
     const tot = B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0);
     d.firstElementChild.innerHTML = `
       <div class="ob-kop"><div><h2 style="margin:0">Offerte samenstellen</h2><p class="ob-n" style="margin:2px 0 0">Prijzen rekenen met dezelfde motor als de website. Alle bedragen excl. btw.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
-      <div class="ob-blok"><h3>1. Klant</h3>
+      <div class="ob-blok"><h3>1. Klant</h3>${B.klantId ? `<p class="ob-n" style="margin:0 0 6px">Bestaande klant gekozen${(K.find(k => k.id === B.klantId) || {}).bbt ? ' · BBT ' + esc((K.find(k => k.id === B.klantId) || {}).bbt.nummer) : ''}. <a href="#" id="obKlLos">Andere klant</a></p>` : `<p class="ob-n" style="margin:0 0 6px">Niet gevonden? Vul de gegevens hieronder in: de klant wordt bij het versturen aangemaakt in het platform én in BBT.</p>`}
         <div class="ob-g">
-          <div class="fld"><label>Bestaande klant</label><select id="obKl"><option value="">Nieuwe klant</option>${K.map(k => `<option value="${esc(k.id)}" ${B.klantId === k.id ? 'selected' : ''}>${esc(k.bedrijf || [k.voornaam, k.naam].join(' '))}</option>`).join('')}</select></div>
+          <div class="fld" style="position:relative;grid-column:1/-1"><label>Klant</label><input id="obKz" type="search" autocomplete="off" placeholder="Zoek op naam, bedrijf, e-mail of btw-nummer (${K.length} klanten)" value="${esc(B.klantId ? kn((K.find(k => k.id === B.klantId)) || {}) : '')}"><div id="obKr" class="ob-kr"></div></div>
           <div class="fld"><label>Bedrijf</label><input id="obB" value="${esc(B.klant.bedrijf || '')}"></div>
           <div class="fld"><label>Voornaam</label><input id="obV" value="${esc(B.klant.voornaam || '')}"></div>
           <div class="fld"><label>Naam</label><input id="obN" value="${esc(B.klant.naam || '')}"></div>
@@ -9958,6 +9962,13 @@ ${B} .btn{border-radius:10px}
     const fout = document.getElementById('obF'); fout.textContent = controle(); if (fout.textContent) return;
     btn.disabled = true;
     try {
+      if (!B.klantId) {
+        // nieuwe klant: aanmaken in het platform; de database maakt hem automatisch ook aan in BBT
+        btn.textContent = 'Klant aanmaken…';
+        const id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        await O().put('klanten', { id, bedrijf: B.klant.bedrijf || '', voornaam: B.klant.voornaam || '', naam: B.klant.naam || '', email: B.klant.email || '', btw: B.klant.btw || '', type: B.klant.bedrijf ? 'bedrijf' : 'particulier', bron: 'Offertebouwer', updated: new Date().toISOString() });
+        B.klantId = id;
+      }
       btn.textContent = 'Offerte klaarmaken…';
       const html = await document_(true), pdf = await blobB64(await maakPdf(html));
       const formules = B.mode === 'alles' ? [{ f: 'alles', prijs: B.lijnen.reduce((s, L) => s + (reken(L).prijs * L.aantal), 0), label: 'Alle wagens samen', eenheid: 'periode' }]
@@ -10003,6 +10014,7 @@ ${B} .btn{border-radius:10px}
       if (ds.mode) { leesVelden(); B.mode = ds.mode; teken(); return; }
       if (ds.weg) { leesVelden(); B.lijnen = B.lijnen.filter(L => L.id !== ds.weg); teken(); return; }
       if (ds.plus || ds.min) { leesVelden(); const L = B.lijnen.find(x => x.id === (ds.plus || ds.min)); if (L) L.aantal = Math.max(1, Math.min(20, L.aantal + (ds.plus ? 1 : -1))); teken(); return; }
+      if (t.id === 'obKlLos') { e.preventDefault(); leesVelden(); B.klantId = ''; B.klant = {}; teken(); return; }
       if (t.id === 'obAdd') { kiesWagen(); return; }
       if (t.id === 'obPrev') { voorbeeld(); return; }
       if (t.id === 'obGo') { versturen(t); return; }
@@ -10015,9 +10027,20 @@ ${B} .btn{border-radius:10px}
         else { v(k).textContent = km(L[k]); kd.querySelector('.ob-prijs').innerHTML = prijsHtml(L); }
         pogingen = 0; naRekenen(); if (B.mode === 'alles') { const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((t, x) => { const q = reken(x); return t + (q && q.prijs ? q.prijs * x.aantal : 0); }, 0)); } }
     });
+    d.addEventListener('input', e => {
+      if (e.target.id !== 'obKz') return;
+      const z = e.target.value.toLowerCase().trim(), box = document.getElementById('obKr');
+      if (z.length < 2) { box.innerHTML = ''; return; }
+      const L = (O().S.klanten || []).map(k => [kn(k), k.naam, k.email, k.btw, k.gemeente].filter(Boolean).join(' ').toLowerCase()).map((t, i) => [t, i]).filter(([t]) => z.split(/\s+/).every(w => t.includes(w))).map(([, i]) => (O().S.klanten || [])[i]).slice(0, 8);
+      box.innerHTML = L.map(k => `<button type="button" data-klant="${esc(k.id)}"><b>${esc(kn(k))}</b><span class="ob-n">${esc([k.email, k.gemeente, k.btw].filter(Boolean).join(' · '))}</span></button>`).join('') || '<span class="ob-n" style="padding:8px">Geen klant gevonden. Vul de gegevens hieronder in: hij wordt aangemaakt in het platform en in BBT.</span>';
+    });
+    d.addEventListener('click', e => {
+      const b = e.target.closest('[data-klant]'); if (!b) return;
+      const k = (O().S.klanten || []).find(x => x.id === b.dataset.klant); if (!k) return; leesVelden();
+      B.klantId = k.id; B.klant = { bedrijf: k.bedrijf || '', voornaam: k.voornaam || '', naam: k.naam || '', email: k.email || '', btw: k.btw || '', functie: k.functie || '' }; teken();
+    });
     d.addEventListener('change', e => {
       const t = e.target;
-      if (t.id === 'obKl') { const k = (O().S.klanten || []).find(x => x.id === t.value); B.klantId = t.value; if (k) B.klant = { bedrijf: k.bedrijf || '', voornaam: k.voornaam || '', naam: k.naam || '', email: k.email || '', btw: k.btw || '', functie: k.functie || '' }; teken(); return; }
       const k = t.dataset.k, kaartEl = t.closest('[data-l]'); if (!k || !kaartEl) return;
       const L = B.lijnen.find(x => x.id === kaartEl.dataset.l); if (!L) return; leesVelden();
       if (k === 'periode') { if (MAANDEN.includes(t.value)) { L.f = 'maand'; L.maandLt = t.value; } else { L.f = 'kort'; L.kort = t.value; } L.waarborg = Math.min(L.waarborg, waarborgStd(L.f)) || waarborgStd(L.f); }
@@ -10057,6 +10080,7 @@ ${B} .btn{border-radius:10px}
     .ob-prijs{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}.ob-big{font:700 24px "Space Grotesk",Inter,sans-serif;color:#37B63F}.ob-tot{font-weight:700;margin-top:4px}
     .ob-som{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-radius:14px;padding:12px 16px;margin-top:10px;background:rgba(55,182,63,.12);border:1px solid rgba(55,182,63,.4)}.ob-som b{font-size:20px;color:#37B63F}
     .ob-kies{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:8px;margin:0 0 8px;cursor:pointer}
+    .ob-kr{position:absolute;left:0;right:0;top:100%;z-index:5;display:flex;flex-direction:column;background:#fff;color:#110F0D;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.35);overflow:hidden}.ob-kr button{text-align:left;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px solid rgba(127,127,127,.2);padding:8px 12px;cursor:pointer}.ob-kr button:hover{background:rgba(55,182,63,.12)}.ob-kr b{display:block}@media (prefers-color-scheme:dark){.ob-kr{background:#1f1e1c;color:#f4f2ee}}
     .ob-kies:hover{border-color:#37B63F}.ob-kies img,.ob-leeg{width:96px;height:64px;object-fit:cover;border-radius:8px;flex:none;background:rgba(127,127,127,.12)}.ob-kies b{display:block}
     @media (max-width:760px){.ob-k{grid-template-columns:1fr}.ob-foto img{width:100%;height:160px}.ob-prijs{align-items:flex-start;text-align:left}}`;
   document.head.appendChild(css);
