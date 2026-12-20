@@ -2310,7 +2310,7 @@ function rrDlg(){
  ${T.korting!=null&&T.korting!==''?`<div class="d2-st"><span class="d2-cap">Korting die we max. weggeven</span><span>${eur(T.korting,0)}</span><span class="d2-sm">${pc(T.pct)} · zonder beloning ${eur(T.zonder,0)} · met max. ${eur(T.met,0)}</span></div>`:(()=>{const R=rrLadder(a);return R.volgende?`<div class="d2-st"><span class="d2-cap">Volgend huurjaar</span><span class="d2-ok">▲ ${eur(R.volgende.best.p)}</span><span class="d2-sm">alles gehaald (${R.volgende.best.L}%) · ▼ ${eur(R.volgende.een.p)} bij 1 overtreding</span></div>`:`<div class="d2-st"><span class="d2-cap">Volgend huurjaar</span><span>–</span><span class="d2-sm">laatste huurjaar</span></div>`})()}
  </div>
  <div class="d2-note"><div class="d2-row" style="gap:8px"><strong>Stand lopend huurjaar ${i.nu}</strong></div><span class="d2-sm">${esc(standTekst(a,i.nu))}</span>${i.nu<i.tot?'<div style="margin-top:8px"><button class="btn sm q" data-rrmot="1">Aanmoedigingsmail klaarzetten</button></div>':''}</div>
- </section>`})()}
+ </section><div data-bbtafst="dossiers/${esc(a.uid)}/aanvragen/${esc(a.id)}"></div>`})()}
  ${(()=>{const fj=Object.keys(a.rr||{}).map(Number).filter(j=>(a.rr[j]||{}).overtredingen===0).sort((x,y)=>y-x)[0];return fj?`<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn sm q" data-feestprev="${esc(a.id)}|${fj}">Feestscherm van de klant bekijken</button></div>`:''})()}${S.feestPrev&&S.feestPrev[0]===a.id?rrFeest(a,+S.feestPrev[1]):''}${rrWinstHTML(a)}${rrLadderHTML(a)}${rrKlantBlok(a)}${rrPlanHTML(a)}${rrStopBlok(a)}${incForm(a)}${(()=>{const nu=Math.max(1,Math.ceil(rrMaand(a)/12)),cur={...a,incidenten:(a.incidenten||[]).filter(x=>jaarVan(a,x.datum)>=nu)},open=jaren.filter(j=>j>=nu),oud=jaren.filter(j=>j<nu);
   return `<h3>Meldingen huurjaar ${nu}</h3>${incList(cur,true)}<h3 style="margin-top:18px">Beoordeling huurjaar ${nu}</h3>${open.length?open.slice(0,1).map(card).join('')+(open.length>1?`<details class="card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">Volgende huurjaren (${open.length-1})</summary><div style="margin-top:10px">${open.slice(1).map(card).join('')}</div></details>`:''):'<p class="note">Laatste huurjaar: geen beoordeling meer.</p>'}
   ${oud.length||(a.incidenten||[]).some(x=>jaarVan(a,x.datum)<nu)?`<details class="card hist" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Historiek vorige huurjaren (${oud.length}) · bewaard als bewijs</summary><p class="note">Alles wat beslist en gemeld werd, met datum, blijft hier bewaard. Beslissingen en wijzigingen staan met datum in het logboek.</p>${oud.map(j=>rrHistJaar(a,j)).join('')}${(a.log||[]).length?`<details style="margin-top:8px"><summary style="cursor:pointer">Volledig logboek (${a.log.length})</summary><ul style="font-size:13px;margin:6px 0 0;padding-left:18px">${a.log.slice().reverse().map(l=>`<li>${esc(dnl(String(l.t).slice(0,10)))} ${esc(String(l.t).slice(11,16))} · ${esc(l.x)}</li>`).join('')}</ul></details>`:''}</details>`:''}`})()}</div></div>`;
@@ -6275,6 +6275,21 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     const d = document.createElement('div'); d.id = 'm2gRrBbt'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
     d.innerHTML = '<div class="card" style="max-width:760px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
     const C = d.firstElementChild;
+    const kop = (w, t) => `<button type="button" class="btn sm q" data-kp="${esc(w)}" style="padding:2px 8px;font-size:12px">${t || 'Kopieer'}</button>`;
+    const fiche = (x, i) => `<div style="border:1px solid rgba(55,182,63,.5);border-radius:14px;padding:12px 14px;margin-top:12px">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Nieuw contract aanmaken in BBT · ${esc(x.klant || '')}</b><span class="note">${esc(x.nummer || '')}</span></div>
+        <p class="note" style="margin:4px 0 10px">Dit contract loopt in het platform maar staat nog niet in BBT. Neem het zo over in BBT › Contracten:</p>
+        <div style="display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;font-size:14px">
+          <span class="note">Klant</span><b>${esc(x.klant || '')}</b>${kop(x.klant || '')}
+          <span class="note">Startdatum</span><b>${esc(dnl(x.start))}</b>${kop(dnl(x.start))}
+          <span class="note">Einddatum</span><b>${esc(dnl(x.einde))}</b>${kop(dnl(x.einde))}
+          <span class="note">Omschrijving</span><span>${esc(x.omschrijving || '')}</span>${kop(x.omschrijving || '')}
+        </div>
+        <table style="width:100%;border-collapse:collapse;margin:10px 0;font-size:13.5px"><thead><tr><th style="text-align:left;padding:4px">Lijn</th><th style="text-align:right;padding:4px">Bedrag excl.</th><th style="text-align:right;padding:4px">Btw</th><th style="padding:4px">Aanvinken</th><th></th></tr></thead><tbody>
+        ${(x.lijnen || []).map(l => `<tr style="border-top:1px solid rgba(127,127,127,.25)"><td style="padding:4px">${esc(l.omschrijving)}</td><td style="text-align:right;padding:4px">${l.excl != null ? eur(l.excl) : '–'}</td><td style="text-align:right;padding:4px">${l.btw}%</td><td style="padding:4px">${l.eenmalig ? '<b>eenmalig</b>' : 'terugkerend'}</td><td style="padding:4px">${l.excl != null ? kop(String(l.excl).replace('.', ','), 'Bedrag') : ''}</td></tr>`).join('')}</tbody></table>
+        <p class="note" style="margin:0 0 8px">Vink links onder de kalender <b>automatisch factureren</b> aan. Waarborg altijd aan 0% btw en eenmalig; op het einde volgt de waarborg als creditnota samen met de eindafrekening. Bij elke nieuwe jaargang krijg je hier een taak met de nieuwe lijn.</p>
+        ${(x.kandidaten || []).length ? `<div class="fld" style="margin:0 0 8px"><label>Bestaat het contract al in BBT? Koppel het dan in plaats van een nieuw te maken</label><select data-fkand="${i}"><option value="">Kies het contract</option>${x.kandidaten.map(k => `<option value="${k.id}">${esc(k.nummer)}${k.plaat ? ' · ' + esc(k.plaat) : ''} · ${eur(k.bedrag)} · ${esc(dnl(k.start))} – ${esc(dnl(k.einde))}</option>`).join('')}</select></div>` : ''}
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${(x.kandidaten || []).length ? `<button class="btn sm q" type="button" data-fkop="${i}">Koppelen</button>` : ''}<button class="btn sm p" type="button" data-fok="${i}">Aangemaakt in BBT</button></div></div>`;
     const laad = async () => {
       let L = [], K = []; try { [L, K] = await Promise.all([W().rpc('m2g_rr_bbt_taken'), W().rpc('m2g_bbt_contract_taken')]); L = L || []; K = K || []; } catch (e) { C.innerHTML = '<p>Kon de taken niet laden: ' + esc(e.message || e) + '</p><button class="btn q" data-x>Sluiten</button>'; return; }
       C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Aan te passen in BBT</h3><p class="note" style="margin:2px 0 0">BBT laat contracten niet wijzigen via de koppeling. Doe de aanpassing in BBT: na de volgende synchronisatie (elk kwartier) controleert het platform dat zelf en verdwijnt de taak.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
@@ -6286,12 +6301,17 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
           : `<div class="fld" style="margin:0 0 8px"><label>Welk BBT-contract hoort bij dit RentRight-contract? <span class="note">(één keer kiezen, daarna gaat het vanzelf)</span></label><select data-kand="${i}"><option value="">Kies het contract</option>${(x.kandidaten || []).map(k => `<option value="${k.id}">${esc(k.nummer)}${k.plaat ? ' · ' + esc(k.plaat) : ''} · ${eur(k.bedrag)}${k.omschrijving ? ' · ' + esc(k.omschrijving) : ''}</option>`).join('')}</select>${(x.kandidaten || []).length ? '' : '<span class="note">Geen actief BBT-contract op naam van deze klant gevonden.</span>'}</div>`}
         <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${x.contract ? '' : `<button class="btn sm q" type="button" data-koppel="${i}">Koppelen</button>`}<button class="btn sm p" type="button" data-ok="${i}">Aangepast in BBT</button></div></div>`).join('')
         : ''}
-      ${K.map((x, i) => `<div style="border:1px solid ${x.soort === 'stop' ? 'rgba(229,83,75,.5)' : 'rgba(232,161,59,.5)'};border-radius:14px;padding:12px 14px;margin-top:12px">
+      ${K.map((x, i) => x.soort === 'aanmaak' ? fiche(x, i) : `<div style="border:1px solid ${x.soort === 'stop' ? 'rgba(229,83,75,.5)' : 'rgba(232,161,59,.5)'};border-radius:14px;padding:12px 14px;margin-top:12px">
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${x.soort === 'stop' ? 'Facturatie stoppen' : 'Contract verwijderen'} · ${esc(x.klant || '')}</b><span class="note">${esc(x.nummer || '')} · ${esc(x.wagen || '')}${x.plaat ? ' · ' + esc(x.plaat) : ''}</span></div>
         <p style="margin:6px 0">${x.soort === 'stop' ? `Het contract is gestopt${x.vanaf ? ' vanaf <b>' + esc(dnl(x.vanaf)) + '</b>' : ''}. Pauzeer of stop het contract in BBT zodat er geen facturen meer vertrekken.` : 'De wagen staat terug in voorraad en de eindafrekening of waarborg is opgemaakt. Verwijder het contract nu in BBT.'}</p>
         <p class="note" style="margin:0 0 8px">${x.contract ? `BBT-contract <b>${esc(x.contract.nummer)}</b>${x.contract.plaat ? ' (' + esc(x.contract.plaat) + ')' : ''} · status ${esc(x.contract.status === 'active' ? 'actief' : x.contract.status === 'paused' ? 'op pauze' : x.contract.status)} · ${eur(x.contract.bedrag)}` : 'Geen BBT-contract gevonden voor deze wagen: zoek het in BBT op klantnaam.'}</p>
         <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn sm p" type="button" data-kok="${i}">${x.soort === 'stop' ? 'Gestopt in BBT' : 'Verwijderd in BBT'}</button></div></div>`).join('')}
       ${!L.length && !K.length ? '<p class="note" style="margin-top:12px">Alles staat goed in BBT. Er is niets aan te passen.</p>' : ''}`;
+      C.querySelectorAll('[data-kp]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.kp); const t = b.textContent; b.textContent = 'Gekopieerd'; setTimeout(() => b.textContent = t, 1200); } catch (e) { } });
+      C.querySelectorAll('[data-fkop]').forEach(b => b.onclick = async () => { const x = K[+b.dataset.fkop], v = C.querySelector(`[data-fkand="${b.dataset.fkop}"]`).value; if (!v) { M2G_UI.melding('Kies eerst het BBT-contract.'); return; }
+        try { await W().rpc('m2g_rr_bbt_koppel', { p_aanvraag: x.aanvraag, p_contract: +v }); laad(); } catch (e) { M2G_UI.melding('Koppelen lukte niet: ' + (e.message || e), { soort: 'fout' }); } });
+      C.querySelectorAll('[data-fok]').forEach(b => b.onclick = async () => { const x = K[+b.dataset.fok];
+        try { await W().rpc('m2g_bbt_aanmaak_bevestig', { p_aanvraag: x.aanvraag, p_contract: null }); laad(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); } catch (e) { M2G_UI.melding('Opslaan lukte niet: ' + (e.message || e), { soort: 'fout' }); } });
       C.querySelectorAll('[data-kok]').forEach(b => b.onclick = async () => { const x = K[+b.dataset.kok];
         try { await W().rpc('m2g_bbt_contract_bevestig', { p_aanvraag: x.aanvraag, p_soort: x.soort }); laad(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); } catch (e) { M2G_UI.melding('Opslaan lukte niet: ' + (e.message || e), { soort: 'fout' }); } });
       C.querySelectorAll('[data-kop]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(String(b.dataset.kop).replace('.', ',')); b.textContent = 'Gekopieerd'; } catch (e) { } });
@@ -6333,6 +6353,24 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     laad();
   }
   window.M2G_BINNEN_DLG = binnenDlg;
+  /* Afstemming platform en BBT: blok [data-bbtafst="pad"] in het RentRight-venster en het dossier */
+  async function afstemming(el) {
+    el.dataset.geladen = '1';
+    const eur = n => n == null ? '–' : '€ ' + Number(n).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const toon = (v, veld) => v == null || v === '' ? '–' : /datum/i.test(veld) ? String(v).slice(0, 10).split('-').reverse().join('/') : /bedrag/i.test(veld) ? eur(v) : esc(v);
+    try {
+      const r = await W().rpc('m2g_bbt_afstemming', { p_aanvraag: el.dataset.bbtafst });
+      if (!r || !r.gekoppeld) { el.innerHTML = `<div class="bbtaf"><div class="bbtaf-k"><b>Platform en BBT</b><span class="bbtaf-s nok">niet gekoppeld</span></div><span class="note">Dit contract is nog niet aan een BBT-contract gekoppeld. Doe dat via Werkoverzicht › Aan te passen in BBT.</span></div>`; return; }
+      const sync = r.contract.gesynct ? new Date(r.contract.gesynct).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      el.innerHTML = `<div class="bbtaf"><div class="bbtaf-k"><b>Platform en BBT</b><span class="bbtaf-s ${r.ok ? 'ok' : 'nok'}">${r.ok ? 'komen overeen' : 'wijken af'}</span><span class="note">BBT-contract ${esc(r.contract.nummer)} · gecontroleerd ${esc(sync)}</span></div>
+        <table><thead><tr><th></th><th>Platform</th><th>BBT</th><th></th></tr></thead><tbody>${r.rijen.map(x => `<tr class="${x.ok ? '' : 'nok'}"><td>${esc(x.veld)}</td><td>${toon(x.platform, x.veld)}${x.uitleg ? '<br><span class="note">' + esc(x.uitleg) + '</span>' : ''}</td><td>${toon(x.bbt, x.veld)}</td><td>${x.ok ? '✓' : '✕'}</td></tr>`).join('')}</tbody></table>
+        <span class="note">Elke wijziging die BBT doorgeeft, staat met datum in het logboek van dit contract.</span></div>`;
+    } catch (e) { el.innerHTML = '<span class="note">Afstemming met BBT kon niet geladen worden: ' + esc(e.message || e) + '</span>'; }
+  }
+  new MutationObserver(() => document.querySelectorAll('[data-bbtafst]:not([data-geladen])').forEach(afstemming)).observe(document.documentElement, { childList: true, subtree: true });
+  { const c = document.createElement('style'); c.textContent = `.bbtaf{border:1px solid rgba(127,127,127,.3);border-radius:14px;padding:12px 14px;margin:12px 0;display:flex;flex-direction:column;gap:8px}
+    .bbtaf-k{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.bbtaf-s{font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px}.bbtaf-s.ok{background:rgba(55,182,63,.16);color:#3fae4a}.bbtaf-s.nok{background:rgba(229,83,75,.16);color:#ef6b5b}
+    .bbtaf table{width:100%;border-collapse:collapse;font-size:13.5px}.bbtaf th{text-align:left;font-weight:600;opacity:.7;padding:4px 6px}.bbtaf td{padding:5px 6px;border-top:1px solid rgba(127,127,127,.2);vertical-align:top}.bbtaf td:last-child{text-align:center;font-weight:700;color:#3fae4a}.bbtaf tr.nok td{color:#ef6b5b}.bbtaf tr.nok td:last-child{color:#ef6b5b}`; document.head.appendChild(c); }
   const KL = { rood: ['#B3261E', '#FDECEA'], oranje: ['#B26A00', '#FFF4E0'], grijs: ['#55504B', '#F1EFEC'] };
 
   async function dlg() {
@@ -9364,6 +9402,7 @@ ${ac ? `<div class="d2-note"><div class="d2-row" style="gap:8px">${ico('alert', 
 <div id="admOut"></div>
 </section>
 
+${['rentright', 'renting', 'huurkoop'].includes(a.formule) && ['actief', 'afgesloten'].includes(a.status) ? `<div data-bbtafst="dossiers/${e(a.uid)}/aanvragen/${e(a.id)}"></div>` : ''}
 <h2 class="d2-h">${e(cfgTitel)}</h2>
 ${cfgBlok(a, foto, wagen)}
 
