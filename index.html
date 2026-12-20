@@ -73,6 +73,19 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rrk [style*="var(--line,#EAE7E4)"]{border-color:rgba(127,127,127,.3)!important}
 .rrk [style*="color:#1F7A27"],.rrk [style*="color:#23862B"]{color:#3fae4a!important}
 </style>
+<style id="rr3css">
+.rr2-blok{border:1px solid rgba(127,127,127,.28);border-radius:14px;padding:12px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.rr2-bk{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.rr2-bk b{font-size:15px}
+.rr2-trap{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.rr2-tr{border:1px solid rgba(127,127,127,.3);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.rr2-tr span{font-size:12.5px;opacity:.8}.rr2-tr b{font:700 19px "Space Grotesk",Inter,sans-serif}.rr2-tr em{font-style:normal;font-size:12px;opacity:.7}
+.rr2-tr.ok b{color:#3fae4a}.rr2-tr.w b{color:#e8a13b}.rr2-tr.x b{color:#ef6b5b}.rr2-tr.nu{border:2px solid #3fae4a;background:rgba(55,182,63,.1)}
+.rr2-reg{border-top:1px solid rgba(127,127,127,.18);padding-top:6px}.rr2-reg:first-of-type{border-top:0;padding-top:0}
+.rr2-rk{display:flex;gap:8px;align-items:center}.rr2-rk span{flex:1}.rr2-rk b{white-space:nowrap}
+.rr2-rk i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.rr2-rk i.ok{background:rgba(55,182,63,.2);color:#3fae4a}.rr2-rk i.nok{background:rgba(229,83,75,.2);color:#ef6b5b}.rr2-rk i.onb{background:rgba(232,161,59,.2);color:#e8a13b}
+.rr2-reg ul{margin:4px 0 0 28px;padding:0;font-size:13px;opacity:.9}
+</style>
 </head>
 <body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:8px 12px">Testversie van de Move2Green-website · gegevens uit Supabase</div><script src="supabase.js"></script>
 <script>
@@ -2254,10 +2267,27 @@ function rrDlg(){
  const card=j=>{const st=stand(a,j),sv=(a.rr||{})[j]||{},I=(a.rrJaar||{})[j]||{},dr=(S.rrDraft[a.id]||{})[j]||{checks:{...st.checks,...Object.fromEntries(Object.entries(sv.checks||{}).filter(([k,v])=>VW.some(([x])=>x===k)&&v!=null))},gifts:[...(sv.gifts||[])],extraKorting:sv.extraKorting||0,reden:sv.reden||''};
   (S.rrDraft[a.id]=S.rrDraft[a.id]||{})[j]=dr;const ev=evalJaar(a,j,dr);const open=j<=i.nu;
   return `<div class="card" style="margin-bottom:12px;${sv.op?'border-color:var(--g)':''}"><div class="m-sb"><h3>Na maand ${12*j}: beoordeling jaar ${j} <span class="note">· verjaardag ${dnl(rrVerj(a,j))}</span></h3>${sv.op?`<span class="m-tag ${sv.korting?'ok':'warn'}">RentRight-beloning ${sv.jokerPct!=null?sv.jokerPct+'%':sv.korting?'toegekend':'0%'}${sv.auto?' · automatisch':''} · ${dnl(sv.op.slice(0,10))}</span>`:open?'':'<span class="m-tag">Nog niet aan de beurt</span>'}</div>
-  <p class="note" style="margin:0 0 8px">Jaar ${j} betaalt de klant ${eur(rrPrijs(a,j))} per maand (RentRight-beloning ${ev.Lp}%). Met deze stand wordt de RentRight-beloning <strong>${ev.jokerPct}%</strong> en betaalt hij in jaar ${j+1} <strong>${eur(ev.nieuw)}</strong> (standaard ${eur(ev.volgende?.prijs)}).</p>
+  ${(()=>{const Lp=ev.Lp,alles=rrV(a).verval==='alles',vol=ev.volgende,std=vol?vol.prijs:null,pr=L=>std!=null?Math.round(std*(1-L/100)*100)/100:null;
+  if(!vol)return `<div class="rr2-blok"><b>Laatste huurjaar</b><span class="note"> · geen nieuwe beloning meer te verdienen. De klant betaalt ${eur(rrPrijs(a,j))} per maand.</span></div>`;
+  const O=[['Alles gehaald',Math.min(10,Lp+5),'ok'],['1 overtreding',alles?0:Math.max(0,Lp-5),'w'],...(!alles&&Lp>=10?[['2 overtredingen',Math.max(0,Lp-10),'x']]:[])].filter((o,i,A)=>A.findIndex(p=>p[1]===o[1])===i);
+  const R=rrLadder(a);
+  return `<div class="rr2-blok"><div class="rr2-bk"><b>Beloningstrap</b><span class="note">Nu in jaar ${j}: <b>${Lp}%</b> beloning · ${eur(rrPrijs(a,j))} per maand. Vanaf maand ${12*j+1} (jaar ${j+1}, standaard ${eur(std)}):</span></div>
+  <div class="rr2-trap">${O.map(([l,L,k])=>`<div class="rr2-tr ${k}${L===ev.jokerPct?' nu':''}"><span>${l}</span><b>${eur(pr(L))}</b><em>${L}% beloning${L===ev.jokerPct?' · volgens de huidige stand':''}</em></div>`).join('')}</div>
+  <span class="note">Maximaal haalbaar tot het einde: ${R.max.L}% beloning, ${eur(R.max.p)} per maand in jaar ${R.max.jaar} (−${fmt(R.max.pct*100,0)}% t.o.v. de startprijs). ${alles?'Voorwaarden december 2025: één overtreding = beloning vervalt volledig; alles gehaald = één trap erbij.':'Per overtreding één trap omlaag, alles gehaald = één trap omhoog (0 → 5 → 10%).'}</span></div>`})()}
   <div class="m-g2" style="margin-bottom:6px"><div class="fld"><label for="rj_${j}_b">Km-stand begin jaar ${j}</label><input id="rj_${j}_b" data-rrj="${j}|kmBegin" type="number" min="0" value="${esc(I.kmBegin??'')}" ${open?'':'disabled'}></div><div class="fld"><label for="rj_${j}_e">Km-stand einde jaar ${j}</label><input id="rj_${j}_e" data-rrj="${j}|kmEind" type="number" min="0" value="${esc(I.kmEind??'')}" ${open?'':'disabled'}><span class="note">${st.pak?'Pakket '+fmt(st.pak,0)+' km, max. '+fmt(st.pak*1.1,0)+' km (+10%)'+(st.gereden!=null?' · gereden '+fmt(st.gereden,0)+' km':''):'Geen km-pakket op dit contract'}</span></div>${st.lmin?`<div class="fld"><label for="rj_${j}_l">Laadpasverbruik jaar ${j}</label><input id="rj_${j}_l" data-rrj="${j}|laadpas" type="number" min="0" value="${esc(I.laadpas??'')}" ${open?'':'disabled'}><span class="note">Minimum ${fmt(st.lmin,0)}</span></div>`:''}</div>
   ${vwVan(a).map(([k,l])=>`<label style="display:flex;gap:8px;font-weight:500;margin-bottom:6px;align-items:center"><input type="checkbox" data-rrc="${j}|${k}" ${dr.checks[k]?'checked':''} ${open?'':'disabled'} style="width:20px;min-height:20px">${l}${dr.checks[k]==null?' <span class="m-tag warn">nog niet bekend</span>':''}</label>`).join('')}
-  <p class="note" style="margin:0 0 6px">Meldingen in jaar ${j}: ${st.boetes} boete${st.boetes===1?'':'s'}, ${st.ongevallenAlle} ongeval${st.ongevallenAlle===1?'':'len'} in fout (${st.ongevallen} boven het eigen risico van ${eur(rrFr(a),0)}), ${st.betalingen} betalingsprobleem${st.betalingen===1?'':'en'}. ${rrV(a).verval==='alles'?'Volgens de voorwaarden van december 2025 vervalt de RentRight-beloning volledig bij één overtreding; alles gehaald = één trap erbij.':'Elke voorwaarde die niet gehaald is, is één overtreding: de RentRight-beloning daalt één trap per overtreding en stijgt één trap als alles gehaald is.'} ${S.set.rrAuto===false?'':'Op de verjaardag beslist de app automatisch als alles bekend is.'}</p>
+  ${(()=>{const van=j>1?rrVerj(a,j-1):a.start,tot=rrVerj(a,j),B=st.L.filter(x=>x.type==='boete').sort((x,y)=>String(x.datum).localeCompare(String(y.datum))),O=st.L.filter(x=>x.type==='ongeval'),P=st.L.filter(x=>x.type==='betaling');
+  const ic=v=>`<i class="${v===true?'ok':v===false?'nok':'onb'}">${v===true?'✓':v===false?'✕':'?'}</i>`;
+  const lijst=X=>X.length?`<ul>${X.map(x=>`<li>${esc(dnl(x.datum))}${x.omschrijving?' · '+esc(x.omschrijving):''}${x.bedrag?' · '+eur(+x.bedrag,0):''}${x.pv?' · PV '+esc(x.pv):''}</li>`).join('')}</ul>`:'';
+  const rij=(v,l,w,X)=>`<div class="rr2-reg"><div class="rr2-rk">${ic(v)}<span>${l}</span><b>${w}</b></div>${lijst(X||[])}</div>`;
+  const V=rrV(a).keys;
+  return `<div class="rr2-blok"><div class="rr2-bk"><b>Registraties huurjaar ${j}</b><span class="note">${van?esc(dnl(van)):''}${tot?' – '+esc(dnl(tot)):''}</span></div>
+  ${rij(dr.checks.boetes,'Verkeersboetes',st.boetes+' van max. 5',B)}
+  ${rij(dr.checks.schade,'Schade in fout',st.ongevallenAlle+(st.ongevallenAlle?' ('+st.ongevallen+' boven het eigen risico van '+eur(rrFr(a),0)+')':''),O)}
+  ${rij(dr.checks.betaling,'Betalingsproblemen',String(st.betalingen),P)}
+  ${V.includes('km')&&st.pak?rij(dr.checks.km,'Kilometers',st.gereden!=null?fmt(st.gereden,0)+' van '+fmt(st.pak,0)+' km (max. '+fmt(st.pak*1.1,0)+')':'km-stand nog in te vullen'):''}
+  ${V.includes('laadpas')&&st.lmin?rij(dr.checks.laadpas,'Laadpasgebruik',st.laadpas!=null?fmt(st.laadpas,0)+' van min. '+fmt(st.lmin,0):'nog in te vullen'):''}
+  <span class="note">Boetes en schades komen hier vanzelf bij zodra ze geregistreerd worden (ook via "Boete of melding registreren"). ${S.set.rrAuto===false?'':'Op de verjaardag beslist de app automatisch als alles bekend is.'}</span></div>`})()}
   <div class="m-g2" style="margin-top:8px"><div class="fld"><label for="rk_${j}">Extra korting jaar ${j+1} (€ per maand, aparte beslissing)</label><input id="rk_${j}" data-rrk="${j}" data-keep="1" type="number" min="0" step="5" value="${esc(dr.extraKorting||0)}" ${open?'':'disabled'}></div><div class="fld"><label for="rr_${j}">Reden extra korting</label><input id="rr_${j}" data-rrr="${j}" data-keep="1" value="${esc(dr.reden||'')}" ${open?'':'disabled'}></div></div>
   ${giftsList().filter(g=>g.moment!=='start').length?`<div class="fld"><label>Gifts</label><div class="m-chips" style="margin:0">${giftsList().filter(g=>g.moment!=='start').map(g=>`<button type="button" class="m-chip ${dr.gifts.includes(g.id)?'on':''}" data-rrg="${j}|${esc(g.id)}" ${open?'':'disabled'}>${esc(g.naam)}</button>`).join('')}</div></div>`:''}
   <div class="m-sb" style="align-items:center;flex-wrap:wrap"><strong style="font-size:18px">${ev.ok?'Alles gehaald':ev.v+' overtreding'+(ev.v>1?'en':'')}: RentRight-beloning ${ev.Lp}% → ${ev.jokerPct}%, jaar ${j+1} aan ${eur(ev.nieuw)}</strong>${open?`<button class="btn p" data-rrsave="${j}">${sv.op?'Opnieuw opslaan':'Beoordeling opslaan en klant verwittigen'}</button>`:''}</div></div>`};
