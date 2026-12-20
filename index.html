@@ -6356,6 +6356,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       const uitBbt = c => /^BBT/.test(c.bron || '');
       const nieuw = cars.filter(c => uitBbt(c) && !c.gepubliceerd).sort((x, y) => naam(x).localeCompare(naam(y)));
       const oud = cars.filter(c => !uitBbt(c) && !c.vin);
+      const los = cars.filter(c => !c.bbtStock && !c.bbtVerhuur && !['verkocht', 'archief'].includes(c.status)).sort((x, y) => naam(x).localeCompare(naam(y)));
       const zelfde = c => oud.filter(o => (o.merk || '').slice(0, 4).toLowerCase() === (c.merk || '').slice(0, 4).toLowerCase());
       const gekoppeld = cars.filter(c => c.bbtStock || c.bbtVerhuur).length;
       const rij = c => { const z = zelfde(c), vp = c.bbtVerhuur && c.bbtVerhuur.prijzen;
@@ -6366,7 +6367,17 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Wagens uit BBT</h3><p class="note" style="margin:2px 0 0">Elke wagen die je in BBT aanmaakt, komt bij de volgende synchronisatie (elk kwartier) vanzelf hier, gekoppeld op chassisnummer. ${gekoppeld} wagens zijn gekoppeld aan BBT.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
         <h4 style="margin:16px 0 4px">Nieuw uit BBT, nog niet op de website (${nieuw.length})</h4>
         <p class="note" style="margin:0 0 6px">Stond de wagen al in het platform (met foto's en prijzen)? Kies hem en klik op Samenvoegen: de platformfiche krijgt het chassisnummer, de nummerplaat en de koppeling met BBT, de dubbele fiche gaat naar de prullenbak.</p>
-        ${nieuw.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${nieuw.map(rij).join('')}</tbody></table>` : '<p class="note">Niets na te kijken.</p>'}`;
+        ${nieuw.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${nieuw.map(rij).join('')}</tbody></table>` : '<p class="note">Niets na te kijken.</p>'}
+        <h4 style="margin:20px 0 4px;color:#E5534B">Staat in het platform, maar niet in BBT (${los.length})</h4>
+        <p class="note" style="margin:0 0 6px">BBT en het platform werken als één geheel: elke wagen hoort in BBT. Hoort deze wagen bij een BBT-wagen hierboven, voeg ze daar samen. Is hij verkocht of niet meer van ons, haal hem dan uit de voorraad: hij gaat offline en de fiche blijft bewaard in het logboek.</p>
+        ${los.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${los.map(c => `<tr style="border-top:1px solid rgba(127,127,127,.25)"><td style="padding:7px 4px"><b>${esc(naam(c))}</b>${c.uitvoering ? '<br><span class="note">' + esc(c.uitvoering) + '</span>' : ''}</td><td style="padding:7px 4px">${c.plaat ? esc(c.plaat) : '<span class="note">geen plaat</span>'}</td><td style="padding:7px 4px">${c.gepubliceerd ? '<span style="color:#37B63F">online</span>' : '<span class="note">offline</span>'}</td>
+          <td style="padding:7px 4px;text-align:right;white-space:nowrap"><button class="btn sm q" type="button" data-weg="${esc(c.id)}|verkocht">Verkocht</button> <button class="btn sm q" type="button" data-weg="${esc(c.id)}|archief">Niet meer van ons</button></td></tr>`).join('')}</tbody></table>` : '<p class="note">Elke wagen staat ook in BBT.</p>'}`;
+      C.querySelectorAll('[data-weg]').forEach(b => b.onclick = async () => {
+        const [id, reden] = b.dataset.weg.split('|'), c = cars.find(x => x.id === id);
+        if (!(await M2G_UI.bevestig(`${naam(c)}${c.uitvoering ? ' · ' + c.uitvoering : ''} ${reden === 'verkocht' ? 'als verkocht markeren' : 'uit de voorraad halen'}? Hij gaat offline; de fiche en het logboek blijven bewaard.`, { ok: reden === 'verkocht' ? 'Verkocht' : 'Uit voorraad' }))) return;
+        b.disabled = true;
+        try { await W().rpc('m2g_car_uit_voorraad', { p_car: 'cars/' + id, p_reden: reden }); setTimeout(laad, 1500); } catch (e) { b.disabled = false; M2G_UI.melding('Lukte niet: ' + (e.message || e), { soort: 'fout' }); }
+      });
       C.querySelectorAll('[data-zv]').forEach(b => b.onclick = async () => {
         const id = b.dataset.zv, o = C.querySelector(`[data-zs="${id}"]`).value; if (!o) { M2G_UI.melding('Kies eerst de wagen die al in het platform stond.'); return; }
         const c = cars.find(x => x.id === id), oc = cars.find(x => x.id === o);
