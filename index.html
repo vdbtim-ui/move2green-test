@@ -1392,8 +1392,13 @@ function vehKoppeling(){
  if(!S.veh)return '';
  const los=S.veh.filter(v=>plaatKey(v.kenteken)&&!S.cars.some(c=>plaatKey(c.plaat)===plaatKey(v.kenteken)));
  const gek=S.cars.filter(c=>vehVan(c)).length;
- return `<div class="card" style="margin-bottom:16px"><h3 style="margin-top:0">Koppeling met Aflever &amp; inname</h3><p class="hint" style="margin:0 0 8px">${gek} wagen${gek===1?'':'s'} gekoppeld op nummerplaat. Een aflevering zet de wagen offline, een inname zet hem terug online met herberekende prijzen.</p>
- ${los.length?`<p style="margin:8px 0">${los.length} wagen${los.length===1?' staat':'s staan'} in Aflever &amp; inname maar nog niet in je voorraad, en ${los.length===1?'komt':'komen'} dus niet op de website:</p><div style="display:flex;flex-direction:column;gap:6px">${los.map(v=>`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>${esc(v.kenteken)}</strong><span>${esc([v.merk,v.type].filter(Boolean).join(' '))}</span><span class="muted">${v.km?fmt(+v.km,0)+' km · ':''}${v.status==='verhuurd'?'afgeleverd'+(v.huurder?' aan '+esc(v.huurder):''):'binnen'}</span><button class="btn sm p" data-vadd="${esc(v.id)}">In voorraad zetten</button></div>`).join('')}</div>`:'<p class="hint" style="margin:0">Alle wagens uit Aflever &amp; inname staan ook in je voorraad.</p>'}</div>`;
+ const plaatChip=p=>`<span class="ka-plaat">${esc(p)}</span>`;
+ window.M2G_KA_LOS=los;
+ return `<div class="card ka-card" style="margin-bottom:16px"><div class="ka-kop"><div><h3 style="margin:0">Koppeling met Aflever &amp; inname</h3><p class="hint" style="margin:4px 0 0">Gekoppeld op nummerplaat. Een aflevering zet de wagen offline, een inname zet hem terug online met herberekende prijzen.</p></div>
+ <div class="ka-tegels"><div class="ka-tegel"><b>${gek}</b><span>gekoppeld</span></div><div class="ka-tegel${los.length?' let':''}"><b>${los.length}</b><span>nog niet in voorraad</span></div></div></div>
+ ${los.length?`<p style="margin:14px 0 8px">Deze wagen${los.length===1?' staat':'s staan'} in Aflever &amp; inname maar nog niet in je voorraad, en ${los.length===1?'komt':'komen'} dus niet op de website:</p>
+ <div class="ka-wrap"><table class="ka-t"><thead><tr><th></th><th>Nummerplaat</th><th>Wagen</th><th style="text-align:right">Km-stand</th><th>Waar</th><th></th></tr></thead><tbody>${los.map(v=>`<tr><td class="ka-k ${v.status==='verhuurd'?'b':'g'}"></td><td>${plaatChip(v.kenteken)}</td><td><b>${esc([v.merk,v.type].filter(Boolean).join(' '))}</b></td><td style="text-align:right">${v.km?fmt(+v.km,0)+' km':'<span class="muted">–</span>'}</td><td>${v.status==='verhuurd'?`<span class="ka-st b">Afgeleverd</span>${v.huurder?' <span class="muted">aan '+esc(v.huurder)+'</span>':''}`:'<span class="ka-st g">Binnen</span>'}</td><td style="text-align:right"><button class="btn sm p" data-vadd="${esc(v.id)}">In voorraad zetten</button></td></tr>`).join('')}</tbody></table></div>
+ <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn sm q" type="button" onclick="window.M2G_EXCEL&&M2G_EXCEL('Aflever en inname niet in voorraad',[{t:'Nummerplaat',k:'kenteken'},{t:'Merk',k:'merk'},{t:'Model',k:'type'},{t:'Km-stand',x:v=>v.km?+v.km:''},{t:'Waar',x:v=>v.status==='verhuurd'?'Afgeleverd':'Binnen'},{t:'Huurder',k:'huurder'}],window.M2G_KA_LOS||[])">Exporteren naar Excel</button></div>`:'<p class="hint" style="margin:12px 0 0">Alle wagens uit Aflever &amp; inname staan ook in je voorraad.</p>'}</div>`;
 }
 
 /* offerte vanuit de voorraad: dezelfde cellen als 'Excel inlezen', maar uit de ingebouwde rekenmotor */
@@ -10502,7 +10507,17 @@ ${B} .btn{border-radius:10px}
 .vl-t th{position:sticky;top:0;background:var(--card,#1b1916);text-align:left;padding:9px 10px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;opacity:.9;cursor:pointer;white-space:nowrap;border-bottom:1px solid rgba(127,127,127,.3);z-index:1}
 .vl-t td{padding:8px 10px;border-top:1px solid rgba(127,127,127,.15);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}
 .vl-t tbody tr:hover td{background:rgba(127,127,127,.08)}
-.vl-t .vl-k{width:5px;padding:0;min-width:5px}.vl-test td{opacity:.6}`;
+.vl-t .vl-k{width:5px;padding:0;min-width:5px}.vl-test td{opacity:.6}
+.ka-kop{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.ka-tegels{display:flex;gap:10px}.ka-tegel{min-width:110px;padding:10px 14px;border-radius:14px;border:1px solid rgba(127,127,127,.28);background:rgba(55,182,63,.08)}
+.ka-tegel b{display:block;font:700 24px 'Space Grotesk',Inter,sans-serif;color:#37B63F}.ka-tegel span{font-size:12.5px;opacity:.8}
+.ka-tegel.let{background:rgba(232,161,59,.10)}.ka-tegel.let b{color:#E8A13B}
+.ka-wrap{border:1px solid rgba(127,127,127,.25);border-radius:12px;overflow:auto}
+.ka-t{width:100%;border-collapse:collapse;font-size:14px}.ka-t th{text-align:left;padding:9px 10px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;opacity:.85;border-bottom:1px solid rgba(127,127,127,.3)}
+.ka-t td{padding:8px 10px;border-top:1px solid rgba(127,127,127,.15);vertical-align:middle}.ka-t tbody tr:hover td{background:rgba(127,127,127,.07)}
+.ka-k{width:5px;padding:0!important}.ka-k.b{background:#3B82F6}.ka-k.g{background:#37B63F}
+.ka-plaat{display:inline-block;font:700 13px 'Space Grotesk',Inter,monospace;letter-spacing:.04em;padding:3px 8px;border-radius:6px;border:1.5px solid #B3261E;color:#B3261E;background:#fff}
+.ka-st{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}.ka-st.b{background:rgba(59,130,246,.15);color:#3B82F6}.ka-st.g{background:rgba(55,182,63,.15);color:#37B63F}`;
   document.head.appendChild(css);
 })();
 
