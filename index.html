@@ -2615,7 +2615,7 @@ function vBeheer(){if(S.owner&&S.wbRaw&&!S.ctrl&&!S.ctrlBezig&&!S.ctrlGepland){S
 }
 function bVoorraad(){
  const L=S.cars.slice().sort((a,b)=>(a.status||'').localeCompare(b.status||'')||label(a).localeCompare(label(b)));
- return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px"><button class="btn p" id="newCar">Nieuw dossier of wagen</button><a class="btn q" href="https://bbt-cloud.be/login/" target="_blank" rel="noopener noreferrer">Naar BBT ↗</a><button class="btn q" id="bbtPark">Wagens uit BBT</button><button class="btn q" id="bbtImp">Importeren uit BBT (CSV)</button><button class="btn q" id="recalcAll" ${S.eng?'':'disabled'}>Alle prijzen herberekenen</button><a class="btn q" href="aflever.html">Aflever &amp; inname</a></div>
+ return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px"><button class="btn p" id="newCar">Nieuw dossier of wagen</button><a class="btn q" href="https://bbt-cloud.be/login/" target="_blank" rel="noopener noreferrer">Naar BBT ↗</a><button class="btn p" id="vlootOv">Vloot</button><button class="btn q" id="bbtPark">Wagens uit BBT</button><button class="btn q" id="bbtImp">Importeren uit BBT (CSV)</button><button class="btn q" id="recalcAll" ${S.eng?'':'disabled'}>Alle prijzen herberekenen</button><a class="btn q" href="aflever.html">Aflever &amp; inname</a></div>
  ${vehKoppeling()}
  <p class="hint" style="margin:0 0 8px">Vink per wagen aan hoe hij op de website mag staan: alleen die formules worden getoond. Veeg een wagen naar links of rechts om hem te verwijderen.</p><div class="scroll"><table class="stack m2gVrd"><thead><tr><th>Wagen</th><th>Status</th><th>Formules</th><th class="num">Onze prijs</th><th class="num">Vanaf / mnd</th><th>Online</th><th></th></tr></thead><tbody>
  ${L.map(c=>{const l=lowest(c),sw=S.swipe===c.id;return `<tr data-sw="${esc(c.id)}" class="m-swrow${sw?' m-swon':''}"><td><button class="m-carbtn" data-ed="${esc(c.id)}" title="Openen: gegevens, foto's en Excel">${fotosOf(c)[0]?`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(fotosOf(c)[0])}" alt="">`:'<span class="m-nofoto">Foto</span>'}<strong>${esc(label(c))}</strong></button><br><span class="muted" style="font-size:13px">${esc(c.plaat||'')} ${c.eersteInschrijving?'· '+dnl(c.eersteInschrijving):''}</span>${vehVan(c)?`<br><span class="m-tag ${vehVan(c).status==='verhuurd'?'':'ok'}" title="${esc(c.sync||'')}">Aflever &amp; inname: ${vehVan(c).status==='verhuurd'?'afgeleverd'+(vehVan(c).huurder?' aan '+esc(vehVan(c).huurder):''):'binnen'}</span>`:''}</td><td><span class="m-tag ${c.status==='voorraad'?'ok':c.status==='inkoop'?'warn':''}">${esc(CSTAT[c.status]||c.status)}</span>${c.status==='inkoop'?`<br><button class="btn sm p" data-buy="${esc(c.id)}">Aangekocht → voorraad</button>`:''}${(eigenProblemen(c)||[]).length?`<br><button class="m-tag ${zwaarFout(c)?'bad':'warn'}" style="border:0;cursor:pointer" data-ed="${esc(c.id)}" data-xlc="1" title="${esc(c.prijzen.controle)}">Excel-controle</button>`:''}${c.excel&&Object.keys(c.excel).length?`<br><span class="m-tag">Excel aangepast (${Object.keys(c.excel).length})</span>`:''}</td>
@@ -10385,6 +10385,125 @@ ${B} .btn{border-radius:10px}
     @media (max-width:760px){.ob-k{grid-template-columns:1fr}.ob-foto img{width:100%;height:160px}.ob-prijs{align-items:flex-start;text-align:left}}`;
   document.head.appendChild(css);
   window.M2G_OFFERTE_BOUWER = open;
+})();
+
+/* Vlootoverzicht: elke wagen op één plaats, zoals de stocklijst in BBT.
+   Tabbladen Huidige stock / Verhuurd / Verkocht: een wagen verhuist vanzelf zodra hij verhuurd of verkocht is.
+   Kleur links: rood = aflevering, bon of contract op pauze · blauw = verhuur (contract, aanvraag, offerte) · groen = verkoop. */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const eur = n => n == null || n === '' ? '' : '€ ' + Number(n).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const KLEUR = { rood: '#E5534B', blauw: '#3B82F6', groen: '#37B63F' };
+
+  /* Herbruikbaar: elke lijst naar Excel. kolommen = [{k, t, x?}] (x = waarde voor Excel) */
+  window.M2G_EXCEL = function (naam, kolommen, rijen) {
+    if (!window.XLSX) { M2G_UI.melding('Excel-export is nog aan het laden. Probeer zo opnieuw.'); return; }
+    const data = rijen.map(r => Object.fromEntries(kolommen.map(c => [c.t, c.x ? c.x(r) : (r[c.k] == null ? '' : r[c.k])])));
+    const ws = XLSX.utils.json_to_sheet(data, { header: kolommen.map(c => c.t) });
+    ws['!cols'] = kolommen.map(c => ({ wch: Math.min(48, Math.max(10, c.t.length + 2, ...data.slice(0, 200).map(d => String(d[c.t] ?? '').length + 1))) }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Lijst');
+    XLSX.writeFile(wb, naam.replace(/[^\p{L}\p{N} ._-]/gu, '') + ' ' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  };
+
+  const KOL = [
+    { k: 'status', t: 'Status', vast: true },
+    { k: 'type', t: 'Type' },
+    { k: 'merk', t: 'Merk' },
+    { k: 'model', t: 'Model' },
+    { k: 'plaat', t: 'Nummerplaat' },
+    { k: 'chassis', t: 'Chassisnummer' },
+    { k: 'km', t: 'Km-stand', f: r => r.km != null ? Number(r.km).toLocaleString('nl-BE') + ' km' : '', x: r => r.km != null ? Number(r.km) : '' },
+    { k: 'klant', t: 'Klant' },
+    { k: 'contract', t: 'Contract' },
+    { k: 'start', t: 'Start', f: r => dnl(r.start), x: r => dnl(r.start) },
+    { k: 'einde', t: 'Einde', f: r => dnl(r.einde), x: r => dnl(r.einde) },
+    { k: 'bedrag', t: 'Maandbedrag incl. btw', f: r => eur(r.bedrag), x: r => r.bedrag != null ? Number(r.bedrag) : '' },
+    { k: 'website', t: 'Website', f: r => r.website ? 'Ja' : '', x: r => r.website ? 'Ja' : 'Nee' },
+    { k: 'inBbt', t: 'In BBT', f: r => r.inBbt ? 'Ja' : '<span style="color:#E8A13B">Nee</span>', x: r => r.inBbt ? 'Ja' : 'Nee' },
+    { k: 'vorige', t: 'Vorige eigenaar' },
+    { k: 'aankoopdatum', t: 'Aankoopdatum', f: r => dnl(r.aankoopdatum), x: r => dnl(r.aankoopdatum) },
+    { k: 'aankoop', t: 'Aankoop', prijs: true, f: r => eur(r.aankoop), x: r => r.aankoop != null ? Number(r.aankoop) : '' },
+    { k: 'verkoop', t: 'Verkoop', prijs: true, f: r => eur(r.verkoop), x: r => r.verkoop != null ? Number(r.verkoop) : '' }
+  ];
+  const STD = ['status', 'type', 'merk', 'model', 'plaat', 'chassis', 'km', 'klant', 'contract', 'einde', 'website'];
+  const lees = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const bewaar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+
+  async function dlg() {
+    document.getElementById('m2gVloot')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gVloot'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card vl-card"><p class="note">Vloot laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild;
+    let L = [];
+    try { L = (await W().rpc('m2g_vloot_overzicht')) || []; } catch (e) { C.innerHTML = '<p>Kon het overzicht niet laden: ' + esc(e.message || e) + '</p><button class="btn q" data-x>Sluiten</button>'; return; }
+    const heeftPrijs = L.some(r => r.aankoop != null || r.verkoop != null);
+    const S = { tab: 'stock', zoek: '', type: '', kleur: '', sort: lees('m2gVlSort', { k: 'merk', r: 1 }), kol: lees('m2gVlKol', STD), prijzen: false };
+    const TABS = [['stock', 'Huidige stock'], ['verhuurd', 'Verhuurd'], ['verkocht', 'Verkocht'], ['alles', 'Alles']];
+    const zichtbaar = () => KOL.filter(c => (c.vast || S.kol.includes(c.k)) && (!c.prijs || S.prijzen));
+    const lijst = () => {
+      const w = S.zoek.toLowerCase().split(/\s+/).filter(Boolean);
+      let R = L.filter(r => (S.tab === 'alles' || r.tab === S.tab) && (!S.type || (S.type === 'andere' ? !['Verhuur', 'Tweedehands'].includes(r.type) : r.type === S.type)) && (!S.kleur || (S.kleur === 'geen' ? !r.kleur : r.kleur === S.kleur))
+        && w.every(x => [r.status, r.merk, r.model, r.plaat, (r.plaat || '').replace(/\W/g, ''), r.chassis, r.klant, r.contract, r.vorige].join(' ').toLowerCase().includes(x)));
+      const k = S.sort.k, rr = S.sort.r;
+      R.sort((a, b) => { const x = a[k], y = b[k]; if (x == null || x === '') return 1; if (y == null || y === '') return -1; return (typeof x === 'number' || typeof y === 'number' ? Number(x) - Number(y) : String(x).localeCompare(String(y), 'nl', { numeric: true })) * rr; });
+      return R;
+    };
+    const teken = () => {
+      const R = lijst(), K = zichtbaar(), tel = t => L.filter(r => t === 'alles' || r.tab === t).length;
+      C.innerHTML = `<div class="vl-kop"><div><h3 style="margin:0">Vloot</h3><p class="note" style="margin:2px 0 0">Elke wagen uit het platform en uit BBT op één plaats, gekoppeld op chassisnummer en nummerplaat. Verhuurd of verkocht? Dan verhuist de wagen vanzelf naar dat tabblad.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        <div class="vl-tabs">${TABS.map(([t, n]) => `<button type="button" class="vl-tab${S.tab === t ? ' on' : ''}" data-tab="${t}">${n} <span>${tel(t)}</span></button>`).join('')}</div>
+        <div class="vl-bar"><button class="btn sm p" type="button" data-xl>Exporteren naar Excel</button>
+          <input type="search" placeholder="Zoek op merk, model, nummerplaat, chassis, klant…" value="${esc(S.zoek)}" data-zoek>
+          <select data-type><option value="">Alle types</option>${['Verhuur', 'Tweedehands'].map(t => `<option${S.type === t ? ' selected' : ''}>${t}</option>`).join('')}<option value="andere"${S.type === 'andere' ? ' selected' : ''}>Andere</option></select>
+          <select data-kl><option value="">Alle statussen</option><option value="rood"${S.kleur === 'rood' ? ' selected' : ''}>Rood: aflevering, bon, pauze</option><option value="blauw"${S.kleur === 'blauw' ? ' selected' : ''}>Blauw: verhuur, aanvraag, offerte</option><option value="groen"${S.kleur === 'groen' ? ' selected' : ''}>Groen: verkoop</option><option value="geen"${S.kleur === 'geen' ? ' selected' : ''}>Beschikbaar</option></select>
+          ${heeftPrijs ? `<label class="vl-chk"><input type="checkbox" data-prijs${S.prijzen ? ' checked' : ''}> Prijzen zichtbaar</label>` : ''}</div>
+        <div class="vl-kol">${KOL.filter(c => !c.vast && !c.prijs).map(c => `<label class="vl-chip${S.kol.includes(c.k) ? ' on' : ''}"><input type="checkbox" data-kol="${c.k}"${S.kol.includes(c.k) ? ' checked' : ''}> ${c.t}</label>`).join('')}</div>
+        <div class="vl-leg"><span><i style="background:${KLEUR.rood}"></i>aflevering, bon of contract op pauze</span><span><i style="background:${KLEUR.blauw}"></i>verhuur: contract, aanvraag of offerte</span><span><i style="background:${KLEUR.groen}"></i>verkoop</span><span class="note">${R.length} van ${tel(S.tab)} wagens</span></div>
+        <div class="vl-wrap"><table class="vl-t"><thead><tr><th class="vl-k"></th>${K.map(c => `<th data-sort="${c.k}">${c.t}${S.sort.k === c.k ? (S.sort.r > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
+        <tbody>${R.map(r => `<tr${r.test ? ' class="vl-test"' : ''}><td class="vl-k" style="background:${KLEUR[r.kleur] || 'transparent'}"></td>${K.map(c => `<td${c.k === 'status' && r.kleur ? ` style="color:${KLEUR[r.kleur]};font-weight:600"` : ''}>${c.k === 'status' ? esc(r.status) + (r.test ? ' <span class="note">(test)</span>' : '') + (r.enkelBbt ? ' <span class="note" title="Deze wagen heeft nog geen fiche in het platform">· enkel in BBT</span>' : '') : c.f ? c.f(r) : esc(r[c.k])}</td>`).join('')}</tr>`).join('') || `<tr><td></td><td colspan="${K.length}" class="note" style="padding:16px">Geen wagens in deze selectie.</td></tr>`}</tbody></table></div>`;
+    };
+    C.addEventListener('click', e => {
+      const t = e.target.closest('[data-tab]'); if (t) { S.tab = t.dataset.tab; teken(); return; }
+      const h = e.target.closest('[data-sort]'); if (h) { const k = h.dataset.sort; S.sort = { k, r: S.sort.k === k ? -S.sort.r : 1 }; bewaar('m2gVlSort', S.sort); teken(); return; }
+      if (e.target.closest('[data-xl]')) { const K = zichtbaar(), naam = 'Move2Green vloot ' + (TABS.find(x => x[0] === S.tab) || ['', ''])[1].toLowerCase();
+        window.M2G_EXCEL(naam, [{ t: 'Kleur', x: r => ({ rood: 'Rood', blauw: 'Blauw', groen: 'Groen' }[r.kleur] || '') }, ...K.map(c => ({ ...c, x: c.x || (r => r[c.k] == null ? '' : String(r[c.k])) }))], lijst()); }
+    });
+    C.addEventListener('input', e => { if (e.target.matches('[data-zoek]')) { S.zoek = e.target.value; const pos = e.target.selectionStart; teken(); const z = C.querySelector('[data-zoek]'); z.focus(); try { z.setSelectionRange(pos, pos); } catch (x) { } } });
+    C.addEventListener('change', e => {
+      if (e.target.matches('[data-type]')) { S.type = e.target.value; teken(); }
+      else if (e.target.matches('[data-kl]')) { S.kleur = e.target.value; teken(); }
+      else if (e.target.matches('[data-prijs]')) { S.prijzen = e.target.checked; teken(); }
+      else if (e.target.matches('[data-kol]')) { const k = e.target.dataset.kol; S.kol = e.target.checked ? [...S.kol, k] : S.kol.filter(x => x !== k); bewaar('m2gVlKol', S.kol); teken(); }
+    });
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+    teken();
+  }
+  window.M2G_VLOOT_DLG = dlg;
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#vlootOv')) { e.preventDefault(); e.stopPropagation(); dlg(); } }, true);
+
+  const css = document.createElement('style');
+  css.textContent = `.vl-card{max-width:1400px;width:100%;max-height:94vh;overflow:hidden;display:flex;flex-direction:column}
+.vl-kop{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.vl-tabs{display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid rgba(127,127,127,.25)}
+.vl-tab{background:none;border:0;padding:8px 14px;font:600 14px Inter,system-ui,sans-serif;color:inherit;opacity:.65;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px}
+.vl-tab.on{opacity:1;border-bottom-color:#37B63F}.vl-tab span{display:inline-block;min-width:22px;padding:1px 7px;border-radius:999px;background:rgba(127,127,127,.18);font-size:12px;margin-left:4px}
+.vl-tab.on span{background:#37B63F;color:#fff}
+.vl-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.vl-bar input[type=search]{flex:1;min-width:220px}.vl-bar select{width:auto}
+.vl-chk{display:flex;gap:6px;align-items:center;font-size:13.5px;white-space:nowrap}
+.vl-kol{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 6px}
+.vl-chip{display:inline-flex;gap:5px;align-items:center;padding:4px 10px;border-radius:999px;border:1px solid rgba(127,127,127,.35);font-size:12.5px;cursor:pointer;user-select:none}
+.vl-chip.on{border-color:#37B63F;background:rgba(55,182,63,.12)}.vl-chip input{margin:0}
+.vl-leg{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;align-items:center;margin:4px 0 8px}.vl-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.vl-leg .note{margin-left:auto}
+.vl-wrap{overflow:auto;flex:1;border:1px solid rgba(127,127,127,.25);border-radius:12px}
+.vl-t{width:100%;border-collapse:collapse;font-size:13.5px}
+.vl-t th{position:sticky;top:0;background:var(--card,#1b1916);text-align:left;padding:9px 10px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;opacity:.9;cursor:pointer;white-space:nowrap;border-bottom:1px solid rgba(127,127,127,.3);z-index:1}
+.vl-t td{padding:8px 10px;border-top:1px solid rgba(127,127,127,.15);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+.vl-t tbody tr:hover td{background:rgba(127,127,127,.08)}
+.vl-t .vl-k{width:5px;padding:0;min-width:5px}.vl-test td{opacity:.6}`;
+  document.head.appendChild(css);
 })();
 
 </script>
