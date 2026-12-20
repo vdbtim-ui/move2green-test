@@ -1482,7 +1482,7 @@ async function saveAanvraag(a,patch,log){
 /* ---------- router ---------- */
 function route(){return location.hash.slice(1)}
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
-window.M2G_S=S;window.M2G_RENDER=()=>render();window.M2G_GELD={keur:(...x)=>keurAanvraag(...x),save:(...x)=>saveAanvraag(...x),ref:a=>payRef(a),plan:a=>betaalPlan(a)};let rT=0;function render(){cancelAnimationFrame(rT);rT=requestAnimationFrame(draw)}
+window.M2G_S=S;window.M2G_RENDER=()=>render();window.M2G_ALLE=()=>allAanvragen();window.M2G_RR_KLANT_HTML=a=>rrKlant(a);window.M2G_GELD={keur:(...x)=>keurAanvraag(...x),save:(...x)=>saveAanvraag(...x),ref:a=>payRef(a),plan:a=>betaalPlan(a)};let rT=0;function render(){cancelAnimationFrame(rT);rT=requestAnimationFrame(draw)}
 const MINE=h=>/^(aanbod|formules|wagen-|aanvragen$|klantzone|inname|beheer|huurkorting|hk-|verkoop$|dealer$|dealer-uitnodiging-|inleveren-)/.test(h);
 window.M2G_ROUTE=MINE;
 function draw(){
@@ -4983,13 +4983,13 @@ render();
   const dlgEl = (id, breed) => { document.getElementById(id)?.remove(); const d = document.createElement('div'); d.id = id; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
     d.innerHTML = `<div class="card" style="max-width:${breed || 560}px;width:100%;max-height:92vh;overflow:auto"></div>`; document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d) d.remove(); }); return d; };
   window.M2G_RR_ALS_KLANT = () => {
-    const L = (typeof allAanvragen === 'function' ? allAanvragen() : []).filter(a => a.formule === 'rentright' && (a.jaren || []).length);
+    const L = (window.M2G_ALLE ? window.M2G_ALLE() : typeof allAanvragen === 'function' ? allAanvragen() : []).filter(a => a.formule === 'rentright' && (a.jaren || []).length);
     const d = dlgEl('m2gRrKlant', 760), card = d.querySelector('.card');
     const kop = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">Bekijk als klant</h3><button class="btn q sm" data-x>Sluiten</button></div>`;
     const naam = a => { const k = a.klant || {}; return [k.bedrijf, [k.voornaam, k.naam].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || a.nummer || a.id; };
     const lijst = () => { card.innerHTML = kop + `<p class="note">Kies een RentRight-contract. Je ziet precies wat die klant in zijn klantzone ziet.</p>` + (L.length ? L.map((a, i) => `<button type="button" data-i="${i}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line,#EAE7E4);background:none;padding:10px 4px;cursor:pointer;font:inherit;color:inherit"><b>${esc(naam(a))}</b><br><span class="note">${esc(a.wagen || '')} · ${esc(a.nummer || '')} · ${esc(a.status || '')}</span></button>`).join('') : '<p>Geen RentRight-contracten.</p>');
       card.querySelector('[data-x]').onclick = () => d.remove(); card.querySelectorAll('[data-i]').forEach(b => b.onclick = () => toon(L[+b.dataset.i])); };
-    const toon = a => { let h = ''; try { h = rrKlant(a); } catch (e) { h = '<p>Dit contract kan niet getoond worden: ' + esc(e.message) + '</p>'; }
+    const toon = a => { let h = ''; try { h = window.M2G_RR_KLANT_HTML ? window.M2G_RR_KLANT_HTML(a) : rrKlant(a); } catch (e) { h = '<p>Dit contract kan niet getoond worden: ' + esc(e.message) + '</p>'; }
       card.innerHTML = kop + `<p class="msg o" style="margin:10px 0 0">Zo ziet <b>${esc(naam(a))}</b> het in zijn klantzone. Knoppen werken hier niet.</p><div style="pointer-events:none">${h}</div><button class="btn q" data-terug style="margin-top:12px">← Ander contract</button>`;
       card.querySelector('[data-x]').onclick = () => d.remove(); card.querySelector('[data-terug]').onclick = lijst; };
     lijst();
