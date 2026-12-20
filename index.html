@@ -6341,16 +6341,21 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     const laad = async () => {
       let L = []; try { L = (await W().rpc('m2g_bbt_wagenpark')) || []; } catch (e) { C.innerHTML = '<p>Kon het BBT-wagenpark niet laden: ' + esc(e.message || e) + '</p><button class="btn q" data-x>Sluiten</button>'; return; }
       const nieuw = L.filter(x => !x.platform), ok = L.filter(x => x.platform);
+      const gekoppeld = new Set(ok.map(x => x.platform));
+      const S0 = window.M2G_S || {}; const los = (S0.cars || []).filter(c => c && c.id && !c.bbtStock && !gekoppeld.has('cars/' + c.id) && c.status !== 'verkocht')
+        .map(c => ({ p: 'cars/' + c.id, n: [c.merk, c.model, c.uitvoering, c.plaat].filter(Boolean).join(' ') })).sort((a, b) => a.n.localeCompare(b.n));
       const rij = x => `<tr style="border-top:1px solid rgba(127,127,127,.25)"><td style="padding:6px 4px"><b>${esc((x.merk || '').replace(/^./, c => c.toUpperCase()))} ${esc(x.model || '')}</b>${x.uitvoering ? '<br><span class="note">' + esc(x.uitvoering) + '</span>' : ''}</td>
         <td style="padding:6px 4px">${x.plaat ? esc(x.plaat) : '<span class="note">geen plaat</span>'}<br><span class="note">${esc(x.chassis || '')}</span></td>
         <td style="padding:6px 4px;text-align:right">${x.km != null ? Number(x.km).toLocaleString('nl-BE') + ' km' : ''}</td>
         <td style="padding:6px 4px">${x.reservering ? '<span class="note">gereserveerd: ' + esc(typeof x.reservering === 'string' ? x.reservering : (x.reservering.clientName || 'ja')) + '</span>' : ''}</td>
-        <td style="padding:6px 4px;text-align:right">${x.platform ? '<span style="color:#3fae4a;font-weight:600">In voorraad platform</span>' : `<button class="btn sm p" type="button" data-imp="${x.id}">Overnemen in voorraad</button>`}</td></tr>`;
+        <td style="padding:6px 4px;text-align:right">${x.platform ? '<span style="color:#3fae4a;font-weight:600">In voorraad platform</span>' : `(los.length ? `<select data-ksel="${x.id}" style="max-width:190px;margin:0 0 4px"><option value="">Bestaat al in platform?</option>${los.map(c => `<option value="${esc(c.p)}">${esc(c.n)}</option>`).join('')}</select><br><button class="btn sm q" type="button" data-kop2="${x.id}">Koppelen</button> ` : '') + `<button class="btn sm p" type="button" data-imp="${x.id}">Nieuw in voorraad</button>`}</td></tr>`;
       C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">BBT-wagenpark verhuur</h3><p class="note" style="margin:2px 0 0">Een nieuwe huurwagen maak je één keer aan in BBT › Wagenpark verhuur. Neem hem hier over: hij komt in de voorraad, nog niet op de website, tot je prijzen en foto's hebt aangevuld. Bijgewerkt bij elke synchronisatie (elk kwartier).</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
         <h4 style="margin:16px 0 4px">Nog niet in het platform (${nieuw.length})</h4>
         ${nieuw.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${nieuw.map(rij).join('')}</tbody></table>` : '<p class="note">Alle wagens uit het BBT-wagenpark staan in het platform.</p>'}
         <h4 style="margin:18px 0 4px">Gekoppeld (${ok.length})</h4>
         ${ok.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${ok.map(rij).join('')}</tbody></table>` : '<p class="note">Nog geen.</p>'}`;
+      C.querySelectorAll('[data-kop2]').forEach(b => b.onclick = async () => { const v = C.querySelector(`[data-ksel="${b.dataset.kop2}"]`).value; if (!v) { M2G_UI.melding('Kies eerst de wagen uit het platform.'); return; }
+        try { await W().rpc('m2g_bbt_stock_koppel', { p_id: +b.dataset.kop2, p_car: v }); laad(); } catch (e) { M2G_UI.melding('Koppelen lukte niet: ' + (e.message || e), { soort: 'fout' }); } });
       C.querySelectorAll('[data-imp]').forEach(b => b.onclick = async () => {
         b.disabled = true; b.textContent = 'Bezig…';
         try { await W().rpc('m2g_bbt_stock_importeer', { p_id: +b.dataset.imp }); M2G_UI.melding('De wagen staat in de voorraad, nog niet gepubliceerd. Vul prijzen en foto\'s aan voor je hem op de website zet.', { titel: 'Overgenomen uit BBT', soort: 'ok' }); laad(); }
