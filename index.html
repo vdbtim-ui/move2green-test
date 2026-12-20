@@ -5414,7 +5414,10 @@ render();
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><h3 style="margin:0">${esc(G.naam || 'Nieuw bedrijf')}</h3>${id ? chip(B.status) : ''}</div>
         ${id && B.status === 'wacht' ? `<div class="msg w" style="margin-top:10px">Dit bedrijf vroeg een account aan op de website. Kijk de gegevens na en keur goed: de beheerder krijgt dan een welkomstbericht.<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn p sm" data-st="actief">Goedkeuren</button><button class="btn q sm" data-st="geweigerd">Weigeren</button></div></div>` : ''}
         ${id && B.status === 'actief' ? `<div style="margin-top:8px"><button class="btn q sm" data-st="geblokkeerd">Blokkeren</button></div>` : ''}${id && ['geblokkeerd', 'geweigerd'].includes(B.status) ? `<div style="margin-top:8px"><button class="btn p sm" data-st="actief">Activeren</button></div>` : ''}
+        ${id ? '' : `<div class="fld" style="position:relative;margin-top:14px"><label for="bgZk">Bestaande klant overnemen (uit BBT of het platform)</label><input id="bgZk" type="search" autocomplete="off" placeholder="Zoek op bedrijfsnaam, contactpersoon, e-mail of btw-nummer"><div id="bgZr" style="position:absolute;left:0;right:0;top:100%;z-index:5;display:flex;flex-direction:column;background:var(--card,#fff);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.35);overflow:hidden"></div>
+          <p class="note" style="margin:4px 0 0">Kies de klant: naam, btw-nummer, adres en contactpersoon worden ingevuld. Of vul het btw-nummer in en tik op Opzoeken.</p></div>`}
         <h4 style="margin:16px 0 6px">Bedrijfsgegevens</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${BV.map(([k, l]) => fld('bg_' + k, l, G[k])).join('')}</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><button class="btn q sm" type="button" data-btwzoek>Opzoeken met het btw-nummer</button><span class="note" id="bgBz"></span></div>
         <div class="fld"><label for="bg_info">Aanvullende informatie</label><textarea id="bg_info" rows="2" style="width:100%">${esc(G.info || '')}</textarea></div>
         <div style="display:flex;gap:16px;flex-wrap:wrap">${[['nieuwsbrief', 'Nieuwsbrieven ontvangen'], ['akkoordAv', 'Akkoord met onze voorwaarden'], ['akkoordPrivacy', 'Akkoord met ons privacybeleid'], ['factuurAnders', 'Factuurgegevens verschillen']].map(([k, l]) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bg_${k}" ${G[k] ? 'checked' : ''} style="width:20px;height:20px">${l}</label>`).join('')}</div>
         <h4 style="margin:16px 0 6px">Beheerder van het account</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">${PV.map(([k, l]) => fld('bh_' + k, l, H[k])).join('')}</div>
@@ -5425,6 +5428,39 @@ render();
           ${id ? '<div data-bbtc style="margin-top:16px"><p class="note">Contracten in BBT laden…</p></div>' : ''}
           ${(B.log || []).length ? `<p class="note" style="margin-top:14px">${B.log.map(x => dnl(x.t) + ' – ' + esc(x.x)).join('<br>')}</p>` : ''}` : ''}`;
       card.querySelector('[data-terug]').onclick = lijst;
+      const zet = (k, v) => { const el = card.querySelector('#' + k); if (el && v != null && String(v).trim() !== '') el.value = String(v).trim(); };
+      const LAND = { BE: 'België', NL: 'Nederland', LU: 'Luxemburg', FR: 'Frankrijk', DE: 'Duitsland' };
+      const adres = (straat, nr) => { const m = /^(.+?)[\s,]+(\d+[A-Za-z0-9\/\-]*(?:\s*(?:bus|bte|b)\s*\S+)?)$/i.exec(String(straat || '').trim()); return m ? [m[1], m[2]] : [straat || '', nr || '']; };
+      const zk = card.querySelector('#bgZk'), zr = card.querySelector('#bgZr');
+      if (zk) {
+        const K = () => (((window.M2G_OFF_CTX || {}).S || {}).klanten) || [];
+        const nm = k => k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' ') || '(zonder naam)';
+        zk.oninput = () => { const z = zk.value.toLowerCase().trim(); if (z.length < 2) { zr.innerHTML = ''; return; }
+          const L = K().filter(k => z.split(/\s+/).every(w => [k.bedrijf, k.voornaam, k.naam, k.email, k.btw, String(k.btw || '').replace(/\W/g, ''), k.gemeente].join(' ').toLowerCase().includes(w))).slice(0, 8);
+          zr.innerHTML = L.map(k => `<button type="button" data-kk="${esc(k.id)}" style="text-align:left;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px solid rgba(127,127,127,.2);padding:8px 12px;cursor:pointer"><b style="display:block">${esc(nm(k))}</b><span class="note">${esc([k.bedrijf ? [k.voornaam, k.naam].filter(Boolean).join(' ') : '', k.btw, k.gemeente, k.bbt ? 'BBT ' + (k.bbt.nummer || k.bbt.id || '') : ''].filter(Boolean).join(' · '))}</span></button>`).join('')
+            || `<span class="note" style="padding:8px 12px">${K().length ? 'Geen klant gevonden. Vul de gegevens hieronder in, of zoek op btw-nummer.' : 'De klantenlijst wordt nog geladen. Probeer zo meteen opnieuw.'}</span>`; };
+        zr.onclick = e => { const b = e.target.closest('[data-kk]'); if (!b) return; const k = K().find(x => x.id === b.dataset.kk); if (!k) return;
+          const [st, nr] = adres(k.straat, k.huisnr);
+          zet('bg_naam', k.bedrijf || nm(k)); zet('bg_btw', k.btw); zet('bg_straat', st); zet('bg_huisnr', nr); zet('bg_postcode', k.postcode); zet('bg_plaats', k.gemeente || k.plaats); zet('bg_land', LAND[k.land] || k.land); zet('bg_tel', k.tel);
+          const vol = String(k.bedrijf ? [k.voornaam, k.naam].filter(Boolean).join(' ') : '').trim(), dl = vol.split(/\s+/);
+          zet('bh_voornaam', k.voornaam || (dl.length > 1 ? dl[0] : '')); zet('bh_achternaam', k.voornaam ? k.naam : dl.slice(1).join(' ') || vol); zet('bh_email', k.email); zet('bh_tel', k.tel);
+          zr.innerHTML = ''; zk.value = nm(k); toast('Gegevens overgenomen. Kijk ze na en tik op Bedrijf aanmaken.'); };
+      }
+      card.querySelector('[data-btwzoek]').onclick = async () => {
+        const M = card.querySelector('#bgBz'), v = (card.querySelector('#bg_btw') || {}).value || '';
+        if (String(v).replace(/\W/g, '').length < 8) { M.textContent = 'Vul eerst het btw-nummer in.'; M.style.color = '#C0392B'; return; }
+        M.textContent = 'Opzoeken in de EU-btw-databank… (tot 10 seconden)'; M.style.color = '';
+        try {
+          const r = await fetch(W().SB + '/functions/v1/m2g-btw', { method: 'POST', headers: { apikey: W().KEY, 'content-type': 'application/json' }, body: JSON.stringify({ btw: v }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) { M.textContent = 'Opzoeken lukte niet' + (j.fout ? ': ' + j.fout : '') + '. Vul de gegevens zelf in.'; M.style.color = '#C0392B'; return; }
+          if (!j.geldig) { M.textContent = 'Dit btw-nummer is niet actief volgens de EU-databank (VIES). Kijk het na.'; M.style.color = '#C0392B'; return; }
+          const [st, nr] = adres(j.straat, '');
+          zet('bg_btw', j.btwFmt || j.btw); if (!(card.querySelector('#bg_naam') || {}).value) zet('bg_naam', j.naam);
+          zet('bg_straat', st); zet('bg_huisnr', nr); zet('bg_postcode', j.postcode); zet('bg_plaats', j.stad); zet('bg_land', LAND[j.land] || j.land); zet('bg_kbo', j.ondernemingsnummer);
+          M.textContent = 'Gevonden: ' + [j.naam, [j.straat, [j.postcode, j.stad].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(' · ') + '. Kijk de gegevens na.'; M.style.color = '#1F7A27';
+        } catch (e) { M.textContent = 'Opzoeken lukte niet. Vul de gegevens zelf in.'; M.style.color = '#C0392B'; }
+      };
       card.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { if (b.dataset.st !== 'actief' && !await M2G_UI.bevestig('Zeker?')) return; try { await W().rpc('m2g_bedrijf_status', { p_id: id, p_status: b.dataset.st }); toast(b.dataset.st === 'actief' ? 'Goedgekeurd: de beheerder krijgt een welkomstbericht.' : 'Aangepast.'); badge(); detail(id); } catch (e) { M2G_UI.melding(e.message); } });
       card.querySelector('[data-bew]').onclick = async () => {
         const g = {}; BV.forEach(([k]) => g[k] = card.querySelector('#bg_' + k).value.trim()); g.info = card.querySelector('#bg_info').value; ['nieuwsbrief', 'akkoordAv', 'akkoordPrivacy', 'factuurAnders'].forEach(k => g[k] = card.querySelector('#bg_' + k).checked);
