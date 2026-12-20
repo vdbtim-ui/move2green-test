@@ -6233,7 +6233,10 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       ['📥', 'Overzetten uit BBT', 'Bestaande contracten eenmalig overnemen', open('M2G_MIGRATIE_DLG'), 'admin']]]
   ];
 
-  async function tellen() {
+  /* het werkoverzicht wordt hoogstens om de 45 seconden opgehaald, hoe vaak de knop ook opnieuw getekend wordt (belasting van de database) */
+  let tCache = null, tTijd = 0;
+  function tellen(vers) { if (!vers && tCache && Date.now() - tTijd < 45000) return tCache; tTijd = Date.now(); tCache = tellen0().catch(e => { tTijd = 0; throw e; }); return tCache; }
+  async function tellen0() {
     const [o, fw, inn] = await Promise.all([W().rpc('m2g_werkoverzicht').catch(() => null), W().rpc('m2g_foto_import_wacht').catch(() => 0), (window.M2G_INNAMES_TEL ? window.M2G_INNAMES_TEL() : Promise.resolve(0)).catch(() => 0)]);
     return { ...(o || {}), innames: inn || 0, fotos: +fw || 0, ok: !!o };
   }
@@ -6480,14 +6483,14 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     C.querySelectorAll('[data-g]').forEach(b => { const [g, n] = b.dataset.g.split('|'); const x = GROEPEN.find(y => y[0] === g)[1].find(y => y[1] === n); b.onclick = x[3]; });
     };
     teken();
-    t = await tellen(); P = PUNTEN(t); if (document.body.contains(d)) teken();
+    t = await tellen(true); P = PUNTEN(t); if (document.body.contains(d)) teken();
   }
   async function badge() {
     const b = document.querySelectorAll('[data-xwerk] [data-n]'); if (!b.length) return;
     const t = await tellen(); const n = PUNTEN(t).filter(p => p[2] !== 'grijs').reduce((s, p) => s + (+p[0] || 0), 0);
     b.forEach(x => { x.textContent = n ? n : ''; x.style.display = n ? 'inline-block' : 'none'; });
   }
-  window.M2G_WERK_DLG = dlg; window.M2G_WERK_BADGE = badge;
+  window.M2G_WERK_DLG = dlg; window.M2G_WERK_BADGE = (vers) => { if (vers === true) tTijd = 0; return badge(); };
 })();
 
 /* Eindafrekening van een contract: extra kilometers + schade − waarborg (creditnota).
