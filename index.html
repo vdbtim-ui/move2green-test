@@ -5683,7 +5683,8 @@ render();
        <button class="btn q sm" type="button" data-tvr="${p.id}">Vraag stellen</button>`);
     el.innerHTML = `<h2>Betalingen</h2><div class="card">
       ${m ? rij(`<span><b>Domiciliëring</b>${m.type === 'b2b' ? ' (bedrijf)' : ''}<br><span class="note">${m.status === 'actief' ? 'Je facturen worden automatisch van je rekening gehaald.' : m.status === 'uitgenodigd' ? 'Teken het mandaat, dan betaal je je facturen automatisch.' : 'Je domiciliëring is stopgezet. Neem contact op als dit niet de bedoeling was.'}</span></span>`,
-          m.status === 'uitgenodigd' && m.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(m.url)}">Nu tekenen ›</a>` : pil(MST, m.status)) : ''}
+          m.status === 'uitgenodigd' && m.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(m.url)}">Nu tekenen ›</a>` : m.status === 'geannuleerd' ? pil(MST, m.status) + (window.M2G_ALS_KLANT ? '' : ' <button class="btn p sm" type="button" data-dommijn="1">Opnieuw activeren</button>') : pil(MST, m.status)) : ''}
+      ${!m ? rij(`<span><b>Domiciliëring</b><br><span class="note">Betaal je huur en facturen automatisch. Je vult je rekeningnummer zelf in op de beveiligde pagina van onze betaalpartner Twikey; Move2Green ziet je bankgegevens niet.</span></span>`, window.M2G_ALS_KLANT ? '<span class="note">Nog niet geactiveerd</span>' : '<button class="btn p sm" type="button" data-dommijn="1">Domiciliëring activeren</button>') : ''}
       ${PO.map(post).join('')}
       ${L.map(l => rij(`<span><b>${esc(l.titel)}</b><br><span class="note">${eur(l.bedrag)} · ${dnl(l.op)}</span></span>`, l.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(l.url)}">Betalen ›</a>` : pil(LST, l.state))).join('')}
       ${!m && !PO.length && !L.length ? '<p class="note" style="margin:0">Je hebt niets openstaan.</p>' : ''}</div>
@@ -5698,6 +5699,18 @@ render();
     const her = () => vul(true);
     el.onclick = async e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.dommijn) {
+        const venster = window.open('', '_blank'); b.disabled = true; b.textContent = 'Even geduld…';
+        try {
+          const { data: { session } } = await W().sb.auth.getSession();
+          const r = await fetch(W().SB + '/functions/v1/m2g-twikey?zelf=mandaat', { method: 'POST', headers: { 'content-type': 'application/json', apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : '') }, body: '{}' });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || j.fout || !j.url) throw new Error(j.fout || 'Dat lukte niet.');
+          if (venster) venster.location = j.url; else location.href = j.url;
+          M2G_UI.melding('De pagina van Twikey is geopend in een nieuw tabblad. Na het tekenen zie je hier binnen enkele minuten "Domiciliëring actief".', { titel: 'Domiciliëring', soort: 'ok' });
+        } catch (x) { if (venster) venster.close(); M2G_UI.melding(x.message || String(x), { titel: 'Domiciliëring', soort: 'fout' }); }
+        return her();
+      }
       if (b.dataset.betw) return betwistDlg(P.find(p => p.id === +b.dataset.betw), her);
       if (b.dataset.tvr) return ticketDlg(her, P.find(p => p.id === +b.dataset.tvr));
       if (b.dataset.tnew) return ticketDlg(her);
