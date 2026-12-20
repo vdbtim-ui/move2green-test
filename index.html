@@ -2152,7 +2152,7 @@ function bRRregels(){const st=S.set||{};return `<div class="card"><h3 style="mar
  <li><b>Voorwaarden:</b> ${VW.map(([,l])=>l.toLowerCase()).join('; ')}.</li>
  <li><b>Prijs:</b> startbedrag × (1 − standaardkorting) × (1 − RentRight-beloning), min een eventuele extra korting in € per maand.</li>
  <li><b>Automatisch:</b> 45 dagen vooraf op Vandaag en in de agenda; op de verjaardag beslist de app zodra alles bekend is, past het betaalplan aan en zet de mail klaar.</li></ol></div>
- <div class="card"><h3 style="margin-top:0">Instellingen</h3><div class="m-g2">
+ <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h3 style="margin:0">Bedrijfsinstellingen en bedrijfsregels</h3><p class="note" style="margin:2px 0 0">Korte termijn, Renting, RentRight, financiële modellen, koopoptie en huurkoop, schade, bevoegdheden, privacy, integraties en de wijzigingshistoriek.</p></div><button class="btn p" type="button" data-xregels>Openen</button></div><div class="card"><h3 style="margin-top:0">Instellingen</h3><div class="m-g2">
  <div class="fld"><label for="rrs_min">Minimumgebruik M2G-laadpas per huurjaar (0 = niet controleren)</label><input id="rrs_min" data-rrset="rrLaadpasMin" type="number" min="0" value="${esc(st.rrLaadpasMin||0)}"></div>
  <div class="fld"><label for="rrs_eh">Eenheid laadpas</label><input id="rrs_eh" data-rrset="rrLaadpasEenheid" value="${esc(st.rrLaadpasEenheid||'kWh')}"></div>
  <div class="fld"><label>Automatisch beslissen op de verjaardag</label><button class="btn q" data-rrautotog="1">${st.rrAuto===false?'Staat uit · aanzetten':'Staat aan · uitzetten'}</button></div></div>
@@ -6473,7 +6473,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     const teken = () => {
     const nu = new Date(), dag = nu.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' });
     const sync = t.bbt_sync ? new Date(t.bbt_sync).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : null;
-    C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Werkoverzicht</h3><p class="note" style="margin:2px 0 0">${esc(dag.charAt(0).toUpperCase() + dag.slice(1))}${sync ? ' · BBT bijgewerkt om ' + sync : ''}${t.twikey_aan ? '' : ' · automatische betaalverzoeken staan uit'}</p></div><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
+    C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Werkoverzicht</h3><p class="note" style="margin:2px 0 0">${esc(dag.charAt(0).toUpperCase() + dag.slice(1))}${sync ? ' · BBT bijgewerkt om ' + sync : ''}${t.twikey_aan ? '' : ' · automatische betaalverzoeken staan uit'}</p></div><div style="display:flex;gap:6px"><button class="btn q sm" type="button" data-xregels>Bedrijfsinstellingen</button><button class="btn q sm" type="button" data-x="1">Sluiten</button></div></div>
       <h4 style="margin:16px 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#6b6661">Vraagt aandacht</h4>
       ${t.laden ? '<p class="note" style="margin:0">Tellen wat aandacht vraagt…</p>' : !t.ok ? '<p class="note">Het overzicht kon niet geladen worden. De onderdelen hieronder werken wel.</p>' : P.length ? `<div style="display:grid;gap:6px">${P.map((p, i) => { const k = KL[p[2]]; return `<button type="button" data-p="${i}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid ${k[1]};background:${k[1]};color:${k[0]};border-radius:12px;padding:10px 12px;font:inherit;font-size:14.5px;cursor:pointer"><b style="flex:0 0 auto;min-width:30px;text-align:center;font-size:17px">${+p[0]}</b><span style="flex:1">${esc(p[1](+p[0]).replace(/^\d+ /, ''))}</span><span aria-hidden="true">›</span></button>`; }).join('')}</div>` : '<p style="margin:0;padding:10px 12px;border-radius:12px;background:#E6F5E8;color:#1E7B2E">Niets dringends. Alles is in orde.</p>'}
       ${GROEPEN.map(([g, items]) => { const I = items.filter(x => x[4] !== 'admin' || admin); if (!I.length) return '';
@@ -10866,6 +10866,89 @@ button[data-ic="1"]:not(.tabs.veel button){display:inline-flex;align-items:cente
 .cat-bd{padding:4px 14px 14px;border-top:1px solid rgba(127,127,127,.2)}
 .cat-prijs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.cat-prijs>div{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid rgba(127,127,127,.25);border-radius:12px}.cat-prijs b{font-size:16px}
 .cat-vs{border:1px dashed rgba(55,182,63,.6);border-radius:14px;padding:12px 14px;margin-bottom:12px}.cat-vsg{padding:10px 0;border-top:1px solid rgba(127,127,127,.18)}`;
+  document.head.appendChild(css);
+})();
+
+/* Bedrijfsregels: één centrale plaats voor de regels van Move2Green.
+   Elke regel heeft een status: open (nog te beslissen), in gebruik (het platform gebruikt deze waarde, nog niet bevestigd) of bevestigd.
+   Waar het platform de waarde al gebruikt, schrijft een wijziging meteen door; waarden uit de moeder-Excel worden daar gewijzigd en hier enkel bevestigd.
+   Elke wijziging komt met wie, wanneer, oud, nieuw en reden in de wijzigingshistoriek. */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dt = s => { try { return new Date(s).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return s || ''; } };
+  const RUB = [
+    ['Korte termijn', 'Huurperiodes, uren, kilometers en retour'],
+    ['Renting', 'Looptijden, diensten en contractvoorwaarden'],
+    ['RentRight', 'Risicoprofielen, prijsdalingen en jokers'],
+    ['Financiële modellen', 'Moeder-Excel, prijsberekening en versies'],
+    ['Koopoptie & huurkoop', 'Aankoopvoorwaarden en berekeningsregels'],
+    ['Verzekering & schade', 'Franchise, Renta-norm en schadekosten'],
+    ['Medewerkers & bevoegdheden', 'Rollen, limieten en goedkeuringen'],
+    ['Privacy & documenten', 'Toegangsrechten en bewaartermijnen'],
+    ['Externe integraties', 'BBT, boekhouding en andere koppelingen'],
+    ['Wijzigingshistoriek', 'Wie heeft wat gewijzigd en wanneer']
+  ];
+  const STAT = { open: ['Open: nog te beslissen', 'r'], in_gebruik: ['In gebruik, nog te bevestigen', 'o'], bevestigd: ['Bevestigd', 'g'] };
+  const toon = v => v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v);
+  const naarWaarde = (r, s) => { s = String(s).trim(); if (!s) return null; if (r.soort === 'getal' && r.koppeling !== 'settings:franchise') { const n = Number(s.replace(',', '.')); return isNaN(n) ? s : n; } return s; };
+
+  async function dlg(start) {
+    document.getElementById('m2gRegels')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gRegels'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card vl-card" style="max-width:1180px"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild;
+    let D = null, sel = start || 'Korte termijn', bewerk = null;
+    const laad = async () => { try { D = await W().rpc('m2g_regels'); } catch (e) { C.innerHTML = '<p>Kon de bedrijfsregels niet laden: ' + esc(e.message || e) + '</p><button class="btn q" data-x>Sluiten</button>'; return; } teken(); };
+    const teken = () => {
+      const R = D.regels || [], tel = s => R.filter(r => r.sectie === s && r.status === 'open').length, beh = !!D.beheerder;
+      const lijst = R.filter(r => r.sectie === sel);
+      const rij = r => { const [sn, sk] = STAT[r.status] || [r.status, 'o'], open = bewerk === r.sleutel, excel = r.koppeling === 'excel', live = (r.koppeling || '').startsWith('settings:');
+        return `<div class="rg-rij${r.status === 'open' ? ' rg-open' : ''}"><div class="rg-l"><b>${esc(r.label)}</b>${r.toelichting ? `<div class="note">${esc(r.toelichting)}</div>` : ''}
+          <div class="note" style="margin-top:4px">${live ? 'Het platform gebruikt deze waarde: een wijziging werkt meteen.' : excel ? 'Komt uit de moeder-Excel: wijzigen in Beheer › Moeder-Excel, hier bevestigen.' : 'Nog niet gekoppeld aan het platform: dit is het register van de beslissing.'}${r.bron ? ' Bron: ' + esc(r.bron) + '.' : ''}</div></div>
+          <div class="rg-w">${open ? `<input data-rw value="${esc(toon(r.waarde))}" placeholder="waarde${r.eenheid ? ' (' + esc(r.eenheid) + ')' : ''}" ${excel ? 'disabled' : ''}><select data-rs>${Object.entries(STAT).map(([k, v]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select><input data-rr placeholder="Reden van de wijziging (verplicht)"><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm q" type="button" data-ann>Annuleren</button><button class="btn sm p" type="button" data-opsl="${esc(r.sleutel)}">Opslaan</button></div>`
+            : `<div class="rg-val">${r.waarde == null ? '<span class="note">nog niet ingevuld</span>' : esc(toon(r.waarde)) + (r.eenheid ? ' <span class="note">' + esc(r.eenheid) + '</span>' : '')}</div><span class="rg-st ${sk}">${esc(sn)}</span>${r.gewijzigd ? `<div class="note" style="font-size:12px">${esc(r.door || '')} · ${dt(r.gewijzigd)}</div>` : ''}
+              ${beh ? `<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">${r.status !== 'bevestigd' && r.waarde != null ? `<button class="btn sm p" type="button" data-bev="${esc(r.sleutel)}">Bevestigen</button>` : ''}<button class="btn sm q" type="button" data-bew="${esc(r.sleutel)}">${r.waarde == null ? 'Beslissen' : 'Wijzigen'}</button></div>` : ''}`}</div></div>`; };
+      const historiek = () => { const L = D.log || [], lab = k => (R.find(r => r.sleutel === k) || {}).label || k;
+        return L.length ? `<table class="ka-t"><thead><tr><th>Wanneer</th><th>Regel</th><th>Oud</th><th>Nieuw</th><th>Status</th><th>Reden</th><th>Wie</th></tr></thead><tbody>${L.map(l => `<tr><td style="white-space:nowrap">${dt(l.op)}</td><td>${esc(lab(l.sleutel))}</td><td>${esc(toon(l.oud)) || '–'}</td><td>${esc(toon(l.nieuw)) || '–'}</td><td>${esc((STAT[l.oud_status] || [l.oud_status])[0])} → ${esc((STAT[l.nieuw_status] || [l.nieuw_status])[0])}</td><td>${esc(l.reden || '')}</td><td>${esc(l.door || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Nog geen wijzigingen.</p>'; };
+      C.innerHTML = `<div class="vl-kop"><div><h3 style="margin:0">Move2Green · Bedrijfsinstellingen</h3><p class="note" style="margin:2px 0 0">Jij bent eigenaar van de bedrijfslogica. Wat <b>open</b> staat is nog niet beslist en wordt nergens als feit gebruikt. <b>In gebruik</b> = het platform werkt vandaag met die waarde, maar ze is nog niet door jou bevestigd. Elke wijziging komt in de wijzigingshistoriek.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        <div class="rg-grid"><div class="rg-nav">${RUB.map(([n, s]) => `<button type="button" class="rg-tegel${sel === n ? ' on' : ''}" data-rub="${esc(n)}"><b>${esc(n)}</b><span>${esc(s)}</span>${n !== 'Wijzigingshistoriek' && tel(n) ? `<i>${tel(n)} open</i>` : ''}</button>`).join('')}</div>
+        <div class="rg-paneel">${sel === 'Wijzigingshistoriek' ? `<h4 style="margin:0 0 8px">Wijzigingshistoriek</h4><div class="ka-wrap">${historiek()}</div>` : `<h4 style="margin:0 0 8px">${esc(sel)}</h4>${lijst.map(rij).join('') || '<p class="note">Geen regels.</p>'}`}</div></div>`;
+    };
+    C.addEventListener('click', async e => {
+      const g = s => e.target.closest('[' + s + ']');
+      let b;
+      if ((b = g('data-rub'))) { sel = b.dataset.rub; bewerk = null; teken(); return; }
+      if ((b = g('data-bew'))) { bewerk = b.dataset.bew; teken(); C.querySelector('[data-rw]:not([disabled])')?.focus(); return; }
+      if (g('data-ann')) { bewerk = null; teken(); return; }
+      if ((b = g('data-bev'))) { const r = D.regels.find(x => x.sleutel === b.dataset.bev); if (!(await M2G_UI.bevestig(`"${r.label}" bevestigen met de waarde ${toon(r.waarde)}${r.eenheid ? ' ' + r.eenheid : ''}?`, { ok: 'Bevestigen' }))) return;
+        try { await W().rpc('m2g_regel_zet', { p_sleutel: r.sleutel, p_waarde: r.waarde, p_status: 'bevestigd', p_reden: 'Bevestigd door de beheerder' }); await laad(); } catch (x) { M2G_UI.melding('Lukte niet: ' + (x.message || x), { soort: 'fout' }); } return; }
+      if ((b = g('data-opsl'))) { const r = D.regels.find(x => x.sleutel === b.dataset.opsl), w = C.querySelector('[data-rw]'), st = C.querySelector('[data-rs]').value, re = C.querySelector('[data-rr]').value.trim();
+        if (re.length < 3) { M2G_UI.melding('Geef een reden voor de wijziging.'); return; }
+        const nieuw = r.koppeling === 'excel' ? r.waarde : naarWaarde(r, w.value);
+        try { await W().rpc('m2g_regel_zet', { p_sleutel: r.sleutel, p_waarde: nieuw, p_status: st, p_reden: re }); bewerk = null; await laad(); } catch (x) { M2G_UI.melding('Lukte niet: ' + (x.message || x), { soort: 'fout' }); } return; }
+    });
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+    laad();
+  }
+  window.M2G_REGELS_DLG = dlg;
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-xregels]')) { e.preventDefault(); e.stopPropagation(); dlg(); } }, true);
+
+  const css = document.createElement('style');
+  css.textContent = `.rg-grid{display:grid;grid-template-columns:270px 1fr;gap:16px;margin-top:14px;overflow:auto;flex:1;min-height:0}
+@media (max-width:760px){.rg-grid{grid-template-columns:1fr}}
+.rg-nav{display:flex;flex-direction:column;gap:6px}
+.rg-tegel{text-align:left;background:none;border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:9px 12px;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px;position:relative}
+.rg-tegel.on{border-color:#37B63F;background:rgba(55,182,63,.10)}.rg-tegel b{font-size:14px}.rg-tegel span{font-size:12px;opacity:.75}
+.rg-tegel i{position:absolute;top:9px;right:10px;font-style:normal;font-size:11.5px;font-weight:600;color:#E5534B}
+.rg-paneel{min-width:0}
+.rg-rij{display:grid;grid-template-columns:1fr 320px;gap:16px;padding:12px 0;border-top:1px solid rgba(127,127,127,.18)}
+@media (max-width:760px){.rg-rij{grid-template-columns:1fr}}
+.rg-rij.rg-open .rg-l b{color:#E5534B}
+.rg-w{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:right}.rg-w input,.rg-w select{width:100%}
+.rg-val{font-weight:600;font-size:14.5px;word-break:break-word}
+.rg-st{align-self:flex-end;display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
+.rg-st.r{background:rgba(229,83,75,.14);color:#E5534B}.rg-st.o{background:rgba(232,161,59,.16);color:#C98A2E}.rg-st.g{background:rgba(55,182,63,.15);color:#37B63F}`;
   document.head.appendChild(css);
 })();
 
