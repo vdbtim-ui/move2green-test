@@ -1540,7 +1540,7 @@ function quote(c,g){
  if(g.f==='rentright'){const y=r.rentright;return {prijs:y.length?y[0].prijs:null,eenheid:'maand (jaar 1)',years:y,rows:[['Voorschot',eur(g.inbreng||0,0)],['Voorschot',VKEUZE[rk.profiel]],['Totaal over de looptijd (zonder beloning)',eur(r.rrTot.zonder,0)]],r,rrTot:r.rrTot,risico:rk.profiel}}
 }
 const KM_MAAND_STD=4000,perLbl=l=>String(l||'').replace('Week (7 dagen)','Week (ma–vr)');
-const KORT=['1 dag','Weekend (za + zo)','Week (7 dagen)'],MAANDEN=['1 maand','2 maanden','3 maanden','4 maanden','5 maanden','6 maanden','7 maanden','8 maanden','9 maanden','10 maanden','11 maanden','12 maanden','18 maanden','24 maanden'];
+const KORT=['1 dag','Weekend (za + zo)','Week (7 dagen)'],MAANDEN=['1 maand','2 maanden','3 maanden','4 maanden','5 maanden','6 maanden','7 maanden','8 maanden','9 maanden','10 maanden','11 maanden','12 maanden','18 maanden','24 maanden'];window.M2G_PRIJS={klaar:()=>!!S.eng,engFout:()=>S.engErr,quote:(c,g)=>quote(c,g),cars:()=>S.cars,set:()=>S.set,lowest:c=>lowest(c),avail:c=>avail(c),label:c=>label(c),fotosOf:c=>fotosOf(c),cfg:c=>({...cfgFor(c)})};
 function betaalCtl(g,q){if(!q||q.prijs==null)return '';const n=parseInt(g.maandLt)||1;
  if(n<=2)return `<div class="m-blk" style="margin-top:10px"><span class="m-lb">Betaling</span><p class="note" style="margin:4px 0 0">Bij ${n} maand${n>1?'en':''} betaal je de volledige huur, <b>${eur(q.prijs*n)}</b> excl. btw, samen met de waarborg vóór de start.</p></div>`;
  const bw=g.bw==='ineens'?'ineens':'maand';return `<div class="m-blk" style="margin-top:10px"><span class="m-lb">Hoe wil je betalen?</span><div class="m-seg"><button type="button" class="${bw==='maand'?'on':''}" data-cbw="maand">Per maand<span>${eur(q.prijs)} / maand</span></button><button type="button" class="${bw==='ineens'?'on':''}" data-cbw="ineens">In één keer · 5% korting<span>${eur(q.prijs*n*0.95)} voor ${n} maanden</span></button></div><span class="note">${bw==='ineens'?'Je bespaart '+eur(q.prijs*n*0.05)+' excl. btw. Je betaalt alles samen met de waarborg vóór de start.':'Je betaalt de eerste maand samen met de waarborg vóór de start, daarna maandelijks.'}</span></div>`}
@@ -9683,7 +9683,7 @@ ${B} .btn{border-radius:10px}
     for (const im of box.querySelectorAll('img')) {
       let src = im.getAttribute('src') || ''; if (!src || src.startsWith('data:')) continue;
       if (src.startsWith('/_blob/')) src = PUB + src.slice(7);
-      try { const r = await fetch(src); if (!r.ok) continue; const b = await r.blob(); if (b.size > 3_000_000) continue; im.setAttribute('src', await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); })); } catch (e) { }
+      try { const r = await fetch(src); if (!r.ok) continue; const b = await r.blob(); if (b.size > 2_000_000) continue; im.setAttribute('src', await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); })); } catch (e) { }
     }
     return box.innerHTML;
   }
@@ -9763,6 +9763,304 @@ ${B} .btn{border-radius:10px}
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', knop); else knop();
   setTimeout(knop, 2000);
   window.M2G_OFFERTE_ONLINE = dlg;
+})();
+
+/* Offertebouwer: categorie kiezen, wagens uit de voorraad toevoegen als kaartjes, km en waarborg schuiven,
+   prijs rekent mee (zelfde rekenmotor als de website), en de offerte online versturen naar de klant. */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const P = () => window.M2G_PRIJS, O = () => window.M2G_OFF_CTX;
+  const PUB = 'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/';
+  const FN = 'https://yxqpvbtqcjikaqytugty.supabase.co/functions/v1/m2g-offerte', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj';
+  const eur = (n, d = 2) => typeof n === 'number' && isFinite(n) ? '€ ' + n.toLocaleString('nl-BE', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
+  const km = n => Math.round(n).toLocaleString('nl-BE') + ' km';
+  const vandaag = () => new Date().toISOString().slice(0, 10);
+  const plusDagen = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const CAT = { kort: 'Korte termijn', rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop' };
+  const KORT = ['1 dag', 'Weekend (za + zo)', 'Week (7 dagen)'], MAANDEN = ['1 maand', '2 maanden', '3 maanden', '4 maanden', '5 maanden', '6 maanden', '7 maanden', '8 maanden', '9 maanden', '10 maanden', '11 maanden', '12 maanden', '18 maanden', '24 maanden'];
+  const LT = { rentright: [12, 24, 36, 48, 60], renting: [12, 24, 36, 48, 60], huurkoop: [36, 48, 60] };
+  let B = null; // de offerte in opbouw
+  let cli = null; const sbc = () => cli || (cli = window.supabase.createClient('https://yxqpvbtqcjikaqytugty.supabase.co', KEY));
+
+  const waarborgStd = f => { const w = (P().set() || {}).waarborg || {}; return +(f === 'kort' ? w.kort : f === 'maand' ? w.maand : w[f]) || 0; };
+  const foto = c => { const f = (P().fotosOf(c) || [])[0]; return f ? PUB + f : ''; };
+  const kan = (c, cat) => { const f = c.formules || {}; return cat === 'kort' ? !!(f.kort || f.maand) : !!f[cat]; };
+
+  function nieuweLijn(c) {
+    const cat = B.cat, d = P().cfg(c);
+    const L = { id: 'w' + (B.teller++), carId: c.id, aantal: 1, f: cat === 'kort' ? (c.formules?.kort ? 'kort' : 'maand') : cat,
+      kort: '1 dag', maandLt: '1 maand', kmM: 4000, lt: cat === 'huurkoop' ? Math.max(36, +d.lt || 36) : (+d.lt || 36), km: +d.km || 15000, inbreng: 0 };
+    L.waarborg = waarborgStd(L.f); return L;
+  }
+  function reken(L) {
+    const c = P().cars().find(x => x.id === L.carId); if (!c) return null;
+    const g = { f: L.f, lt: L.lt, km: L.km, inbreng: L.inbreng, kort: L.kort, maandLt: L.maandLt, kmM: L.kmM, rrBasis: 'renting' };
+    try { return P().quote(c, g); } catch (e) { return null; }
+  }
+  const periodeTekst = L => L.f === 'kort' ? L.kort : L.f === 'maand' ? L.maandLt + ' · ' + km(L.kmM) + ' per maand' : L.lt + ' maanden · ' + km(L.km) + ' per jaar';
+
+  function prijsHtml(L) {
+    const q = reken(L); if (!q || q.prijs == null) return '<span class="ob-n">Prijs wordt berekend…</span>';
+    const per = String(q.eenheid || 'maand').replace(' (jaar 1)', '');
+    return `<span class="ob-big">${eur(q.prijs)}</span><span class="ob-n">per ${esc(per)} excl. btw</span><span class="ob-n">${eur(q.prijs * 1.21)} incl. btw</span>${L.aantal > 1 ? `<span class="ob-tot">× ${L.aantal} = ${eur(q.prijs * L.aantal)}</span>` : ''}${q.km && L.f === 'kort' ? `<span class="ob-n">${km(q.km)} inbegrepen</span>` : ''}`;
+  }
+  /* ---------- kaartje per wagen ---------- */
+  function kaart(L) {
+    const c = P().cars().find(x => x.id === L.carId); if (!c) return '';
+    const q = reken(L), std = waarborgStd(L.f), f = foto(c), beschikbaar = P().avail(c);
+    const ctl = B.cat === 'kort'
+      ? `<div class="ob-r"><label>Periode</label><select data-k="periode">${(c.formules?.kort ? KORT : []).map(x => `<option ${L.f === 'kort' && L.kort === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}${(c.formules?.maand ? MAANDEN : []).map(x => `<option ${L.f === 'maand' && L.maandLt === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+         ${L.f === 'maand' ? `<div class="ob-r"><label>Kilometers per maand <b data-v="kmM">${km(L.kmM)}</b></label><input type="range" min="1000" max="10000" step="500" value="${L.kmM}" data-k="kmM"></div>` : `<div class="ob-r ob-n">${q && q.km ? 'Inbegrepen: ' + km(q.km) : ''}</div>`}`
+      : `<div class="ob-r"><label>Looptijd</label><select data-k="lt">${LT[B.cat].map(x => `<option value="${x}" ${+L.lt === x ? 'selected' : ''}>${x} maanden</option>`).join('')}</select></div>
+         <div class="ob-r"><label>Kilometers per jaar <b data-v="km">${km(L.km)}</b></label><input type="range" min="5000" max="50000" step="2500" value="${L.km}" data-k="km"></div>`;
+    return `<div class="ob-k" data-l="${L.id}">
+      <div class="ob-foto">${f ? `<img src="${esc(f)}" alt="">` : ''}</div>
+      <div class="ob-mid">
+        <div class="ob-t"><b>${esc(P().label(c))}</b><button type="button" class="ob-x" data-weg="${L.id}" aria-label="Wagen verwijderen">×</button></div>
+        <div class="ob-n">${[c.plaat || c.kenteken, beschikbaar].filter(Boolean).map(esc).join(' · ')}</div>
+        ${ctl}
+        <div class="ob-r"><label>Waarborg <b data-v="waarborg">${eur(L.waarborg, 0)}</b> <span class="ob-tag" data-v="wtag">${L.waarborg < std ? `verlaagd (standaard ${eur(std, 0)})` : ''}</span></label><input type="range" min="0" max="${Math.max(std, 500)}" step="100" value="${L.waarborg}" data-k="waarborg"></div>
+        <div class="ob-r ob-aantal"><label>Aantal wagens</label><button type="button" data-min="${L.id}">−</button><b>${L.aantal}</b><button type="button" data-plus="${L.id}">+</button></div>
+      </div>
+      <div class="ob-prijs">${prijsHtml(L)}</div>
+    </div>`;
+  }
+
+  /* prijzen die nog berekend worden (server): kaartjes opnieuw tekenen tot ze er zijn */
+  let wachtT = null, pogingen = 0;
+  function naRekenen() {
+    if (!B || !document.getElementById('m2gBouw')) return;
+    const open = B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null; });
+    if (!open) { pogingen = 0; return; }
+    if (pogingen++ > 12) return;
+    clearTimeout(wachtT); wachtT = setTimeout(() => { document.querySelectorAll('#m2gBouw .ob-k').forEach(el => { const L = B.lijnen.find(x => x.id === el.dataset.l); const p = el.querySelector('.ob-prijs'); if (L && p) p.innerHTML = prijsHtml(L); }); const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0)); naRekenen(); }, 600);
+  }
+  /* ---------- het venster ---------- */
+  function teken() { pogingen = 0; setTimeout(naRekenen, 0);
+    const d = document.getElementById('m2gBouw'); if (!d) return;
+    const K = O().S.klanten || [];
+    const tot = B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0);
+    d.firstElementChild.innerHTML = `
+      <div class="ob-kop"><div><h2 style="margin:0">Offerte samenstellen</h2><p class="ob-n" style="margin:2px 0 0">Prijzen rekenen met dezelfde motor als de website. Alle bedragen excl. btw.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+      <div class="ob-blok"><h3>1. Klant</h3>
+        <div class="ob-g">
+          <div class="fld"><label>Bestaande klant</label><select id="obKl"><option value="">Nieuwe klant</option>${K.map(k => `<option value="${esc(k.id)}" ${B.klantId === k.id ? 'selected' : ''}>${esc(k.bedrijf || [k.voornaam, k.naam].join(' '))}</option>`).join('')}</select></div>
+          <div class="fld"><label>Bedrijf</label><input id="obB" value="${esc(B.klant.bedrijf || '')}"></div>
+          <div class="fld"><label>Voornaam</label><input id="obV" value="${esc(B.klant.voornaam || '')}"></div>
+          <div class="fld"><label>Naam</label><input id="obN" value="${esc(B.klant.naam || '')}"></div>
+          <div class="fld"><label>E-mail</label><input id="obE" type="email" value="${esc(B.klant.email || '')}"></div>
+          <div class="fld"><label>Btw-nummer</label><input id="obBtw" value="${esc(B.klant.btw || '')}"></div>
+        </div></div>
+      <div class="ob-blok"><h3>2. Categorie</h3>
+        <div class="ob-seg">${Object.entries(CAT).map(([k, t]) => `<button type="button" data-cat="${k}" aria-pressed="${B.cat === k}">${t}</button>`).join('')}</div>
+        <div class="ob-seg" style="margin-top:8px"><button type="button" data-mode="een" aria-pressed="${B.mode === 'een'}">Klant kiest één wagen</button><button type="button" data-mode="alles" aria-pressed="${B.mode === 'alles'}">Klant neemt alle wagens</button></div></div>
+      <div class="ob-blok"><h3>3. Wagens</h3>
+        ${B.lijnen.map(kaart).join('') || '<p class="ob-n">Nog geen wagens. Voeg er een toe uit de voorraad.</p>'}
+        <button type="button" class="btn q" id="obAdd">+ Wagen toevoegen</button>
+        ${B.mode === 'alles' && B.lijnen.length ? `<div class="ob-som"><span>Totaal voor alle wagens</span><b>${eur(tot)}</b><span class="ob-n">excl. btw, per periode zoals hierboven</span></div>` : ''}</div>
+      <div class="ob-blok"><h3>4. Versturen</h3>
+        <div class="ob-g">
+          <div class="fld"><label>Geldig tot</label><input id="obG" type="date" value="${esc(B.geldig)}"></div>
+        </div>
+        <div class="fld"><label>Persoonlijke boodschap (optioneel)</label><textarea id="obM" rows="3" style="width:100%">${esc(B.boodschap)}</textarea></div>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="obA" ${B.account ? 'checked' : ''}> <span>Klantruimte aanmaken (de klant krijgt een aparte mail om zijn wachtwoord te kiezen)</span></label>
+        <p id="obF" role="alert" style="color:#D9534F;min-height:1.2em;margin:6px 0"></p>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn q" type="button" id="obPrev">Voorbeeld bekijken</button><button class="btn p" type="button" id="obGo">Versturen naar de klant</button></div></div>`;
+  }
+  function leesVelden() {
+    const v = id => (document.getElementById(id) || {}).value;
+    B.klant = { ...B.klant, bedrijf: (v('obB') || '').trim(), voornaam: (v('obV') || '').trim(), naam: (v('obN') || '').trim(), email: (v('obE') || '').trim(), btw: (v('obBtw') || '').trim() };
+    B.geldig = v('obG') || B.geldig; B.boodschap = v('obM') || ''; B.account = !!(document.getElementById('obA') || {}).checked;
+  }
+
+  function kiesWagen() {
+    leesVelden();
+    const L = P().cars().filter(c => kan(c, B.cat) && !['verkocht', 'inkoop'].includes(c.status));
+    const w = document.createElement('div'); w.className = 'm-dlg'; w.id = 'm2gBouwKies';
+    w.innerHTML = `<div class="card" style="max-width:720px;width:100%;max-height:88vh;overflow:auto"><div class="ob-kop"><h2 style="margin:0">Wagen uit de voorraad · ${esc(CAT[B.cat])}</h2><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+      <div class="fld"><input id="obZ" placeholder="Zoek op merk, model of nummerplaat"></div><div id="obZL"></div></div>`;
+    document.body.appendChild(w);
+    const lijst = z => { z = (z || '').toLowerCase(); w.querySelector('#obZL').innerHTML = L.filter(c => !z || (P().label(c) + ' ' + (c.plaat || '')).toLowerCase().includes(z)).slice(0, 60).map(c => { const lo = P().lowest(c), f = foto(c);
+      return `<button type="button" class="ob-kies" data-car="${esc(c.id)}">${f ? `<img src="${esc(f)}" alt="">` : '<span class="ob-leeg"></span>'}<span><b>${esc(P().label(c))}</b><span class="ob-n">${[c.plaat, P().avail(c), lo.maand ? 'vanaf ' + eur(lo.maand, 0) + ' / maand' : lo.dag ? 'vanaf ' + eur(lo.dag, 0) + ' / dag' : ''].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('') || '<p class="ob-n">Geen wagens in de voorraad voor deze categorie.</p>'; };
+    lijst(''); w.querySelector('#obZ').oninput = e => lijst(e.target.value);
+    w.addEventListener('click', e => {
+      if (e.target === w || e.target.closest('[data-x]')) { w.remove(); return; }
+      const b = e.target.closest('[data-car]'); if (!b) return;
+      const c = P().cars().find(x => x.id === b.dataset.car); if (c) B.lijnen.push(nieuweLijn(c)); w.remove(); teken();
+    });
+  }
+
+  /* ---------- het document voor de klant (ook de PDF) ---------- */
+  async function alsData(url) { try { const r = await fetch(url); if (!r.ok) return ''; const b = await r.blob(); if (b.size > 2_000_000) return ''; return await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }); } catch (e) { return ''; } }
+  async function document_(inline) {
+    const k = B.klant, aan = k.voornaam ? 'Beste ' + k.voornaam : 'Beste';
+    const logo = (window.M2G_MERK || {}).logo || '';
+    const rijen = [];
+    for (const L of B.lijnen) {
+      const c = P().cars().find(x => x.id === L.carId), q = reken(L); if (!c || !q) continue;
+      const f = foto(c), src = f ? (inline ? await alsData(f) : f) : '';
+      const per = String(q.eenheid || 'maand').replace(' (jaar 1)', '');
+      rijen.push(`<div class="w">${src ? `<img src="${src}" alt="">` : '<div class="nf"></div>'}<div class="wi">
+        <div class="wt">${B.mode === 'een' && B.lijnen.length > 1 ? `<span class="opt">Optie ${rijen.length + 1}</span>` : ''}${esc(P().label(c))}${L.aantal > 1 ? ` <span class="x">× ${L.aantal}</span>` : ''}</div>
+        <div class="ch">${[CAT[B.cat], periodeTekst(L), c.kleur].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+        <table>${(() => { const gezien = new Set(); return (q.rows || []).map(r => { let l = r[0]; if (gezien.has(l)) l = l === 'Voorschot' ? 'Keuze voorschot' : l + ' (2)'; gezien.add(r[0]); return `<tr><td>${esc(l)}</td><td>${esc(r[1])}</td></tr>`; }).join(''); })()}${q.years && q.years.length > 1 ? `<tr><td>RentRight: prijs per jaar</td><td>${q.years.map((y, i) => 'jaar ' + (i + 1) + ': ' + eur(y.prijs)).join(' · ')}</td></tr>` : ''}<tr><td>Waarborg</td><td>${L.waarborg > 0 ? eur(L.waarborg, 0) + (L.aantal > 1 ? ' per wagen' : '') : 'geen waarborg'}</td></tr></table></div>
+        <div class="pr"><b>${eur(q.prijs)}</b><span>per ${esc(per)} excl. btw</span><span>${eur(q.prijs * 1.21)} incl. btw</span>${L.aantal > 1 ? `<span class="t">${L.aantal} wagens: ${eur(q.prijs * L.aantal)}</span>` : ''}</div></div>`);
+    }
+    const tot = B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0);
+    return `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><title>Offerte ${esc(B.nr)}</title><style>
+      *{box-sizing:border-box}body{margin:0;background:#fff;color:#110F0D;font:13px/1.5 Inter,Arial,Helvetica,sans-serif}
+      .pg{width:210mm;min-height:297mm;padding:16mm 15mm 18mm;margin:0 auto;position:relative}
+      .kop{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #37B63F;padding-bottom:10px}
+      .kop img{height:15mm}.kop h1{margin:0;font:700 26px Georgia,serif;text-align:right}.kop .m{text-align:right;color:#5E5A55;font-size:12px}
+      .geldig{display:inline-block;background:#F5C518;color:#110F0D;border-radius:999px;padding:2px 10px;font-weight:700;font-size:11px;margin-top:4px}
+      .vak{display:flex;gap:12px;margin:14px 0}.vak div{flex:1;border:1px solid #E4E1DC;border-radius:10px;padding:10px 12px}.vak small{display:block;color:#8a867e;letter-spacing:.08em;text-transform:uppercase;font-size:10px}
+      p.b{white-space:pre-line;margin:10px 0 14px}
+      .w{display:flex;gap:14px;border:1px solid #E4E1DC;border-radius:14px;padding:12px;margin:0 0 12px;break-inside:avoid;page-break-inside:avoid}
+      .w img,.w .nf{width:52mm;height:36mm;object-fit:cover;border-radius:10px;background:#f1efeb;flex:none}
+      .wi{flex:1}.wt{font:700 16px Georgia,serif}.wt .x{color:#37B63F}.opt{display:inline-block;background:#110F0D;color:#fff;border-radius:6px;padding:1px 7px;font:700 10px Inter,Arial;margin-right:6px;vertical-align:middle}
+      .ch{margin:4px 0 6px}.ch span{display:inline-block;border:1px solid #D6D2CC;border-radius:999px;padding:1px 8px;margin:0 4px 4px 0;font-size:11px}
+      table{width:100%;border-collapse:collapse;font-size:11.5px}td{padding:2px 0;border-bottom:1px solid #F1EFEB}td+td{text-align:right}
+      .pr{width:40mm;text-align:right;display:flex;flex-direction:column;gap:2px}.pr b{font:700 20px Georgia,serif;color:#2E9E44}.pr span{font-size:11px;color:#5E5A55}.pr .t{color:#110F0D;font-weight:700}
+      .som{display:flex;justify-content:space-between;align-items:center;background:#110F0D;color:#fff;border-radius:12px;padding:12px 16px;margin:4px 0 14px}.som b{font:700 20px Georgia,serif;color:#5fd068}
+      .vw{font-size:11.5px;color:#3a3732;border-top:1px solid #E4E1DC;padding-top:10px}.vw li{margin:2px 0}
+      .voet{position:absolute;left:15mm;right:15mm;bottom:8mm;display:flex;justify-content:space-between;font-size:10px;color:#8a867e;border-top:1px solid #E4E1DC;padding-top:5px}
+    </style></head><body><div class="pg">
+      <div class="kop">${logo ? `<img src="${logo}" alt="Move2Green">` : '<b>Move2Green</b>'}<div><h1>Offerte</h1><div class="m">Nummer <b>${esc(B.nr)}</b> · Datum ${dnl(vandaag())}</div><div class="m"><span class="geldig">Geldig tot ${dnl(B.geldig)}</span></div></div></div>
+      <div class="vak"><div><small>Klant</small><b>${esc(k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' '))}</b>${k.bedrijf && (k.voornaam || k.naam) ? '<br>t.a.v. ' + esc([k.voornaam, k.naam].filter(Boolean).join(' ')) : ''}${k.btw ? '<br>Btw ' + esc(k.btw) : ''}${k.email ? '<br>' + esc(k.email) : ''}</div>
+        <div><small>Move2Green</small><b>T-electro B.V.</b><br>Hooistraat 128, 9070 Destelbergen<br>BTW BE 0738.830.390<br>info@move2green.be · 0498 54 65 06</div></div>
+      <p class="b">${esc(aan)},\n\n${esc(B.boodschap || (B.mode === 'een' && B.lijnen.length > 1 ? 'Graag bezorgen wij u ons voorstel. U kiest de wagen die het best bij u past.' : 'Graag bezorgen wij u ons voorstel.'))}</p>
+      ${rijen.join('')}
+      ${B.mode === 'alles' && B.lijnen.length > 1 ? `<div class="som"><span>Totaal voor alle wagens</span><b>${eur(tot)}</b></div>` : ''}
+      <ul class="vw"><li>All-in: verzekering, onderhoud, banden en taksen inbegrepen, tenzij anders vermeld.</li><li>Alle prijzen exclusief btw. De waarborg betaalt u vóór de start; u krijgt hem terug op het einde van het contract.</li><li>${B.mode === 'een' && B.lijnen.length > 1 ? 'U kiest één van de opties hierboven en ondertekent online.' : 'U ondertekent deze offerte online.'} Daarna maken wij het contract op.</li><li>Onze <a href="${esc((P().set() || {}).av || 'https://move2green.be')}" style="color:#2E9E44">algemene voorwaarden</a> zijn van toepassing.</li></ul>
+      <div class="voet"><span>Move2Green · www.move2green.be</span><span>Offerte ${esc(B.nr)}</span></div>
+    </div></body></html>`;
+  }
+  async function maakPdf(html) {
+    if (!window.html2pdf) await new Promise((ok, nok) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; s.onload = ok; s.onerror = nok; document.head.appendChild(s); });
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-10000px;top:0;width:820px;height:1200px;border:0'; document.body.appendChild(f);
+    try { f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close(); await new Promise(r => setTimeout(r, 600));
+      const el = f.contentDocument.querySelector('.pg');
+      return await html2pdf().set({ margin: 0, image: { type: 'jpeg', quality: .9 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'] } }).from(el).outputPdf('blob');
+    } finally { f.remove(); }
+  }
+  const blobB64 = b => new Promise((ok, nok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = nok; r.readAsDataURL(b); });
+  function controle() {
+    leesVelden();
+    if (!B.lijnen.length) return 'Voeg minstens één wagen toe.';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(B.klant.email || '')) return 'Vul het e-mailadres van de klant in.';
+    if (!(B.klant.bedrijf || B.klant.naam)) return 'Vul het bedrijf of de naam van de klant in.';
+    if (B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null; })) return 'Voor minstens één wagen kan geen prijs berekend worden. Pas de keuze aan of verwijder de wagen.';
+    if (!B.geldig || B.geldig < vandaag()) return 'Kies een geldigheidsdatum in de toekomst.';
+    return '';
+  }
+  async function versturen(btn) {
+    const fout = document.getElementById('obF'); fout.textContent = controle(); if (fout.textContent) return;
+    btn.disabled = true;
+    try {
+      btn.textContent = 'Offerte klaarmaken…';
+      const html = await document_(true), pdf = await blobB64(await maakPdf(html));
+      const formules = B.mode === 'alles' ? [{ f: 'alles', prijs: B.lijnen.reduce((s, L) => s + (reken(L).prijs * L.aantal), 0), label: 'Alle wagens samen', eenheid: 'periode' }]
+        : B.lijnen.map((L, i) => { const c = P().cars().find(x => x.id === L.carId), q = reken(L); return { f: L.id, prijs: q.prijs * L.aantal, label: (B.lijnen.length > 1 ? 'Optie ' + (i + 1) + ': ' : '') + P().label(c) + (L.aantal > 1 ? ' × ' + L.aantal : ''), eenheid: String(q.eenheid || 'maand').replace(' (jaar 1)', '') }; });
+      const lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId), q = reken(L); return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', formule: L.f, periode: periodeTekst(L), looptijd: L.f === 'kort' || L.f === 'maand' ? null : L.lt, km: L.f === 'maand' ? L.kmM : L.km, prijs: q.prijs, eenheid: q.eenheid, waarborg: L.waarborg, waarborgStandaard: waarborgStd(L.f), aantal: L.aantal }; });
+      btn.textContent = 'Versturen…';
+      const { data: { session } } = await sbc().auth.getSession(); if (!session) throw new Error('Meld je opnieuw aan.');
+      const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + session.access_token },
+        body: JSON.stringify({ actie: 'verstuur', email: B.klant.email, html, pdf, formules, account: B.account,
+          bouw: { nr: B.nr, categorie: B.cat, titel: B.lijnen.length === 1 ? lijnen[0].wagen : CAT[B.cat] + ': ' + B.lijnen.length + ' wagens', klant: { ...B.klant, klantId: B.klantId || null }, lijnen, boodschap: B.boodschap, geldig: B.geldig, mode: B.mode } }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.fout || 'Versturen mislukt.');
+      const d = document.getElementById('m2gBouw'), acc = j.account && j.account !== 'niet gevraagd' ? `<p class="ob-n">Klantruimte: ${esc(j.account)}.</p>` : '';
+      const body = j.tekst + '\n\nOfferte bekijken en ondertekenen:\n' + j.link;
+      d.firstElementChild.innerHTML = j.gemaild
+        ? `<h2>Offerte ${esc(B.nr)} verstuurd</h2><p>De klant kreeg de offerte per mail, met de PDF in bijlage. Je volgt ze op in Offertes › Samengesteld.</p>${acc}<div style="display:flex;justify-content:flex-end"><button class="btn p" type="button" data-x>Sluiten</button></div>`
+        : `<h2>Offerte ${esc(B.nr)} staat klaar</h2><p>Er is nog geen automatisch mailkanaal gekoppeld, dus verstuur je de mail zelf: klik op <b>Mail opstellen</b>. De PDF wordt nu gedownload: voeg ze toe als bijlage.</p>
+           <div class="fld"><label>Persoonlijke link van de klant</label><input readonly value="${esc(j.link)}" onclick="this.select()"></div>${acc}
+           <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><a class="btn p" href="mailto:${encodeURIComponent(B.klant.email)}?subject=${encodeURIComponent(j.onderwerp)}&body=${encodeURIComponent(body)}">Mail opstellen</a><button class="btn q" type="button" data-x>Sluiten</button></div>`;
+      if (!j.gemaild) { const a = document.createElement('a'); a.href = 'data:application/pdf;base64,' + pdf; a.download = `Offerte ${B.nr} Move2Green.pdf`; document.body.appendChild(a); a.click(); a.remove(); }
+      B = null;
+    } catch (err) { fout.textContent = err.message || String(err); btn.disabled = false; btn.textContent = 'Versturen naar de klant'; }
+  }
+  async function voorbeeld() {
+    const fout = document.getElementById('obF'); leesVelden(); fout.textContent = B.lijnen.length ? '' : 'Voeg minstens één wagen toe.'; if (fout.textContent) return;
+    const w = window.open('', '_blank'); if (!w) { fout.textContent = 'Je browser blokkeerde het voorbeeld. Sta pop-ups toe voor deze site.'; return; }
+    w.document.open(); w.document.write(await document_(false)); w.document.close();
+  }
+
+  function open() {
+    if (!P() || !O()) { M2G_UI.melding('Even geduld: de wagens worden nog geladen.'); return; }
+    const d0 = vandaag().replace(/-/g, '');
+    B = B || { cat: 'kort', mode: 'een', lijnen: [], teller: 1, klant: {}, klantId: '', geldig: plusDagen(vandaag(), 14), boodschap: '', account: false,
+      nr: 'OS-' + d0 + '-' + Math.random().toString(36).slice(2, 6).toUpperCase() };
+    document.getElementById('m2gBouw')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gBouw'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card ob" style="max-width:1040px;width:100%;max-height:94vh;overflow:auto"></div>'; document.body.appendChild(d);
+    teken();
+    d.addEventListener('click', e => {
+      const t = e.target;
+      if (t === d || t.closest('[data-x]')) { d.remove(); return; }
+      const ds = t.closest('button') ? t.closest('button').dataset : {};
+      if (ds.cat) { leesVelden(); if (ds.cat !== B.cat && B.lijnen.length) { B.lijnen = B.lijnen.filter(L => { const c = P().cars().find(x => x.id === L.carId); return c && kan(c, ds.cat); }); } B.cat = ds.cat; B.lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId); const n = nieuweLijn(c); return { ...n, id: L.id, aantal: L.aantal }; }); teken(); return; }
+      if (ds.mode) { leesVelden(); B.mode = ds.mode; teken(); return; }
+      if (ds.weg) { leesVelden(); B.lijnen = B.lijnen.filter(L => L.id !== ds.weg); teken(); return; }
+      if (ds.plus || ds.min) { leesVelden(); const L = B.lijnen.find(x => x.id === (ds.plus || ds.min)); if (L) L.aantal = Math.max(1, Math.min(20, L.aantal + (ds.plus ? 1 : -1))); teken(); return; }
+      if (t.id === 'obAdd') { kiesWagen(); return; }
+      if (t.id === 'obPrev') { voorbeeld(); return; }
+      if (t.id === 'obGo') { versturen(t); return; }
+    });
+    d.addEventListener('input', e => {
+      const k = e.target.dataset.k, kaartEl = e.target.closest('[data-l]'); if (!k || !kaartEl) return;
+      const L = B.lijnen.find(x => x.id === kaartEl.dataset.l); if (!L) return;
+      if (k === 'km' || k === 'kmM' || k === 'waarborg') { L[k] = +e.target.value; leesVelden(); const kd = e.target.closest('.ob-k'); const v = n => kd.querySelector('[data-v="' + n + '"]');
+        if (k === 'waarborg') { v('waarborg').textContent = eur(L.waarborg, 0); const std = waarborgStd(L.f); v('wtag').textContent = L.waarborg < std ? 'verlaagd (standaard ' + eur(std, 0) + ')' : ''; }
+        else { v(k).textContent = km(L[k]); kd.querySelector('.ob-prijs').innerHTML = prijsHtml(L); }
+        pogingen = 0; naRekenen(); if (B.mode === 'alles') { const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((t, x) => { const q = reken(x); return t + (q && q.prijs ? q.prijs * x.aantal : 0); }, 0)); } }
+    });
+    d.addEventListener('change', e => {
+      const t = e.target;
+      if (t.id === 'obKl') { const k = (O().S.klanten || []).find(x => x.id === t.value); B.klantId = t.value; if (k) B.klant = { bedrijf: k.bedrijf || '', voornaam: k.voornaam || '', naam: k.naam || '', email: k.email || '', btw: k.btw || '', functie: k.functie || '' }; teken(); return; }
+      const k = t.dataset.k, kaartEl = t.closest('[data-l]'); if (!k || !kaartEl) return;
+      const L = B.lijnen.find(x => x.id === kaartEl.dataset.l); if (!L) return; leesVelden();
+      if (k === 'periode') { if (MAANDEN.includes(t.value)) { L.f = 'maand'; L.maandLt = t.value; } else { L.f = 'kort'; L.kort = t.value; } L.waarborg = Math.min(L.waarborg, waarborgStd(L.f)) || waarborgStd(L.f); }
+      if (k === 'lt') L.lt = +t.value;
+      teken();
+    });
+  }
+
+  /* ---------- lijst van samengestelde offertes + knop ---------- */
+  async function lijst() {
+    let L = []; try { const { data, error } = await sbc().rpc('m2g_offertes_bouw'); if (error) throw error; L = data || []; } catch (e) { M2G_UI.melding('De lijst kon niet geladen worden.', { soort: 'fout' }); return; }
+    const st = x => x.status === 'ondertekend' ? `<span class="m-tag ok">Ondertekend${x.gekozen ? ': ' + esc(x.gekozen.wagen) : ''}</span>` : x.geopend ? '<span class="m-tag">Geopend</span>' : x.status === 'verzonden' ? '<span class="m-tag">Verstuurd</span>' : '<span class="m-tag">Concept</span>';
+    const d = document.createElement('div'); d.className = 'm-dlg';
+    d.innerHTML = `<div class="card" style="max-width:900px;width:100%;max-height:90vh;overflow:auto"><div class="ob-kop"><h2 style="margin:0">Samengestelde offertes</h2><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+      ${L.length ? `<table class="l" style="width:100%"><thead><tr><th>Nummer</th><th>Klant</th><th>Categorie</th><th>Wagens</th><th>Status</th><th>Geldig tot</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.nr)}</td><td>${esc((x.klant || {}).bedrijf || [(x.klant || {}).voornaam, (x.klant || {}).naam].filter(Boolean).join(' '))}</td><td>${esc(CAT[x.categorie] || x.categorie || '')}</td><td>${x.wagens}</td><td>${st(x)}${x.handtekening ? '<br><span class="ob-n">' + esc(x.handtekening) + ', ' + esc(new Date(x.getekendOp).toLocaleDateString('nl-BE')) + '</span>' : ''}</td><td>${esc(dnl(x.geldig))}</td></tr>`).join('')}</tbody></table>` : '<p class="ob-n">Nog geen samengestelde offertes.</p>'}</div>`;
+    document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+  }
+  const knop = () => {
+    const l = document.getElementById('olist'); if (!l || document.getElementById('obKnop')) return;
+    const r = document.createElement('div'); r.id = 'obKnop'; r.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px';
+    r.innerHTML = '<button class="btn p" type="button" id="obOpen">Offerte samenstellen</button><button class="btn q" type="button" id="obLijst">Samengestelde offertes</button>';
+    l.parentNode.insertBefore(r, l); r.querySelector('#obOpen').onclick = open; r.querySelector('#obLijst').onclick = lijst;
+  };
+  new MutationObserver(knop).observe(document.documentElement, { childList: true, subtree: true });
+  const css = document.createElement('style'); css.textContent = `
+    .ob h3{font-size:15px;margin:0 0 10px}.ob-blok{border-top:1px solid rgba(127,127,127,.22);padding:14px 0}
+    .ob-kop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+    .ob-n{color:rgba(127,127,127,1);font-size:13px}.ob-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 12px}
+    .ob-seg{display:flex;flex-wrap:wrap;gap:6px}.ob-seg button{font:inherit;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;border-radius:999px;padding:8px 14px;cursor:pointer}
+    .ob-seg button[aria-pressed=true]{background:#37B63F;border-color:#37B63F;color:#0d0c0b;font-weight:700}
+    .ob-k{display:grid;grid-template-columns:150px 1fr 170px;gap:14px;align-items:start;border:1px solid rgba(127,127,127,.28);border-radius:16px;padding:12px;margin:0 0 10px;background:rgba(127,127,127,.06)}
+    .ob-foto img{width:150px;height:105px;object-fit:cover;border-radius:12px;display:block}.ob-foto{min-height:105px;border-radius:12px;background:rgba(127,127,127,.12)}
+    .ob-t{display:flex;justify-content:space-between;gap:8px}.ob-t b{font-size:16px}.ob-x{border:0;background:transparent;color:inherit;font-size:22px;line-height:1;cursor:pointer;opacity:.6}
+    .ob-r{margin:8px 0 0}.ob-r label{display:block;font-size:13px;margin:0 0 3px}.ob-r input[type=range]{width:100%;accent-color:#37B63F}.ob-r select{font:inherit;padding:6px 8px;border-radius:8px}
+    .ob-aantal{display:flex;align-items:center;gap:10px}.ob-aantal label{margin:0 6px 0 0}.ob-aantal button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font-size:16px;cursor:pointer}
+    .ob-tag{font-size:11.5px;color:#D08A1E;font-weight:600}
+    .ob-prijs{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}.ob-big{font:700 24px "Space Grotesk",Inter,sans-serif;color:#37B63F}.ob-tot{font-weight:700;margin-top:4px}
+    .ob-som{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-radius:14px;padding:12px 16px;margin-top:10px;background:rgba(55,182,63,.12);border:1px solid rgba(55,182,63,.4)}.ob-som b{font-size:20px;color:#37B63F}
+    .ob-kies{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:8px;margin:0 0 8px;cursor:pointer}
+    .ob-kies:hover{border-color:#37B63F}.ob-kies img,.ob-leeg{width:96px;height:64px;object-fit:cover;border-radius:8px;flex:none;background:rgba(127,127,127,.12)}.ob-kies b{display:block}
+    @media (max-width:760px){.ob-k{grid-template-columns:1fr}.ob-foto img{width:100%;height:160px}.ob-prijs{align-items:flex-start;text-align:left}}`;
+  document.head.appendChild(css);
+  window.M2G_OFFERTE_BOUWER = open;
 })();
 
 </script>
