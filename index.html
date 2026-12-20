@@ -84,6 +84,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rr2-rk{display:flex;gap:8px;align-items:center}.rr2-rk span{flex:1}.rr2-rk b{white-space:nowrap}
 .rr2-rk i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
 .rr2-rk i.ok{background:rgba(55,182,63,.2);color:#3fae4a}.rr2-rk i.nok{background:rgba(229,83,75,.2);color:#ef6b5b}.rr2-rk i.onb{background:rgba(232,161,59,.2);color:#e8a13b}
+.rr2-mx summary{cursor:pointer;font-weight:600;font-size:13.5px}.rr2-mx table{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:13.5px}.rr2-mx th,.rr2-mx td{padding:5px 8px;border-bottom:1px solid rgba(127,127,127,.2);text-align:right}.rr2-mx th:first-child,.rr2-mx td:first-child{text-align:left}.rr2-mx td.nb{opacity:.35}.rr2-mx td.best{font-weight:700;color:#3fae4a}
 .rr2-reg ul{margin:4px 0 0 28px;padding:0;font-size:13px;opacity:.9}
 </style>
 </head>
@@ -2273,6 +2274,7 @@ function rrDlg(){
   const R=rrLadder(a);
   return `<div class="rr2-blok"><div class="rr2-bk"><b>Beloningstrap</b><span class="note">Nu in jaar ${j}: <b>${Lp}%</b> beloning · ${eur(rrPrijs(a,j))} per maand. Vanaf maand ${12*j+1} (jaar ${j+1}, standaard ${eur(std)}):</span></div>
   <div class="rr2-trap">${O.map(([l,L,k])=>`<div class="rr2-tr ${k}${L===ev.jokerPct?' nu':''}"><span>${l}</span><b>${eur(pr(L))}</b><em>${L}% beloning${L===ev.jokerPct?' · volgens de huidige stand':''}</em></div>`).join('')}</div>
+  ${(()=>{const J=(a.jaren||[]).filter(y=>y.jaar>j),bereik=y=>Math.min(10,Lp+5*(y.jaar-j));return J.length?`<details class="rr2-mx"><summary>Prijs per huurjaar volgens de beloning</summary><table><thead><tr><th>Huurjaar</th><th>0%</th><th>5%</th><th>10%</th></tr></thead><tbody>${J.map(y=>`<tr><td>Jaar ${y.jaar}</td>${[0,5,10].map(L=>`<td class="${L>bereik(y)?'nb':''}${L===Math.min(10,Lp+5*(y.jaar-j))?' best':''}">${eur(Math.round(y.prijs*(1-L/100)*100)/100)}</td>`).join('')}</tr>`).join('')}</tbody></table><span class="note">Per huurjaar zonder overtreding één trap hoger (max. 10%). Grijs = in dat jaar nog niet bereikbaar. Vet = beste prijs als de klant vanaf nu alles haalt.</span></details>`:''})()}
   <span class="note">Maximaal haalbaar tot het einde: ${R.max.L}% beloning, ${eur(R.max.p)} per maand in jaar ${R.max.jaar} (−${fmt(R.max.pct*100,0)}% t.o.v. de startprijs). ${alles?'Voorwaarden december 2025: één overtreding = beloning vervalt volledig; alles gehaald = één trap erbij.':'Per overtreding één trap omlaag, alles gehaald = één trap omhoog (0 → 5 → 10%).'}</span></div>`})()}
   <div class="m-g2" style="margin-bottom:6px"><div class="fld"><label for="rj_${j}_b">Km-stand begin jaar ${j}</label><input id="rj_${j}_b" data-rrj="${j}|kmBegin" type="number" min="0" value="${esc(I.kmBegin??'')}" ${open?'':'disabled'}></div><div class="fld"><label for="rj_${j}_e">Km-stand einde jaar ${j}</label><input id="rj_${j}_e" data-rrj="${j}|kmEind" type="number" min="0" value="${esc(I.kmEind??'')}" ${open?'':'disabled'}><span class="note">${st.pak?'Pakket '+fmt(st.pak,0)+' km, max. '+fmt(st.pak*1.1,0)+' km (+10%)'+(st.gereden!=null?' · gereden '+fmt(st.gereden,0)+' km':''):'Geen km-pakket op dit contract'}</span></div>${st.lmin?`<div class="fld"><label for="rj_${j}_l">Laadpasverbruik jaar ${j}</label><input id="rj_${j}_l" data-rrj="${j}|laadpas" type="number" min="0" value="${esc(I.laadpas??'')}" ${open?'':'disabled'}><span class="note">Minimum ${fmt(st.lmin,0)}</span></div>`:''}</div>
   ${vwVan(a).map(([k,l])=>`<label style="display:flex;gap:8px;font-weight:500;margin-bottom:6px;align-items:center"><input type="checkbox" data-rrc="${j}|${k}" ${dr.checks[k]?'checked':''} ${open?'':'disabled'} style="width:20px;min-height:20px">${l}${dr.checks[k]==null?' <span class="m-tag warn">nog niet bekend</span>':''}</label>`).join('')}
@@ -6235,6 +6237,8 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     [t.mislukt, n => `${n} ${n === 1 ? 'betaling' : 'betalingen'} mislukt of niet in BBT geraakt`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
     [t.terugbetalen, n => `${n} terug te betalen`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
     [t.tickets, n => `${n} ${n === 1 ? 'ticket' : 'tickets'} met een nieuw bericht van een klant`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 't' })],
+    [t.binnen, n => `${n} ${n === 1 ? 'wagen' : 'wagens'} met een lopend contract binnengekomen: einde contract of tijdelijk?`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); binnenDlg(); }],
+    [t.rr_bbt, n => `${n} ${n === 1 ? 'nieuwe RentRight-prijs' : 'nieuwe RentRight-prijzen'} aan te passen in BBT`, 'oranje', () => { document.getElementById('m2gWerk')?.remove(); rrBbtDlg(); }],
     [t.innames, n => `${n} ${n === 1 ? 'inname' : 'innames'} te controleren`, 'oranje', open('M2G_INNAMES_DLG')],
     [t.bestuurders, n => `${n} ${n === 1 ? 'contract' : 'contracten'} met een bestuurder die aandacht vraagt`, 'oranje', open('M2G_BESTUURDERS_DLG')],
     [t.bedrijven, n => `${n} ${n === 1 ? 'bedrijf wacht' : 'bedrijven wachten'} op goedkeuring`, 'oranje', open('M2G_BEDRIJVEN_DLG')],
@@ -6261,6 +6265,65 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     } catch (e) { st.remove(); M2G_UI.melding('Verwerken lukte niet: ' + (e.message || e), { titel: "Foto's verwerken", soort: 'fout' }); }
     window.M2G_WERK_BADGE && window.M2G_WERK_BADGE();
   }
+  /* RentRight: nieuwe maandprijs na de jaarbeoordeling overzetten naar het contract in BBT.
+     De BBT-API laat contracten niet wijzigen; na de synchronisatie controleert het platform zelf of het bedrag klopt. */
+  async function rrBbtDlg() {
+    const eur = n => '€ ' + Number(n).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+    document.getElementById('m2gRrBbt')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gRrBbt'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="max-width:760px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild;
+    const laad = async () => {
+      let L = []; try { L = await W().rpc('m2g_rr_bbt_taken') || []; } catch (e) { C.innerHTML = '<p>Kon de taken niet laden: ' + esc(e.message || e) + '</p><button class="btn q" data-x>Sluiten</button>'; return; }
+      C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Nieuwe RentRight-prijzen naar BBT</h3><p class="note" style="margin:2px 0 0">Na elke jaarbeoordeling verandert de maandprijs. Pas het bedrag aan in het contract in BBT. Na de volgende synchronisatie controleert het platform dat zelf en verdwijnt de taak.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+      ${L.length ? L.map((x, i) => `<div style="border:1px solid rgba(127,127,127,.3);border-radius:14px;padding:12px 14px;margin-top:12px">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(x.klant)}</b><span class="note">${esc(x.nummer || '')} · ${esc(x.wagen || '')}${x.plaat ? ' · ' + esc(x.plaat) : ''}</span></div>
+        <p style="margin:6px 0">Vanaf <b>${esc(dnl(x.vanaf))}</b> (huurjaar ${x.jaar}, beloning ${x.beloning}%${x.extraKorting ? ', extra korting ' + eur(x.extraKorting) : ''}):</p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px"><span style="font:700 22px 'Space Grotesk',Inter,sans-serif;color:#3fae4a">${eur(x.incl)}</span><span class="note">incl. btw · ${eur(x.excl)} excl. btw</span><button class="btn sm q" type="button" data-kop="${x.incl}">Bedrag kopiëren</button></div>
+        ${x.contract ? `<p class="note" style="margin:0 0 8px">BBT-contract <b>${esc(x.contract.nummer)}</b>${x.contract.plaat ? ' (' + esc(x.contract.plaat) + ')' : ''} staat nu op <b>${eur(x.contract.bedrag)}</b> incl. btw.</p>`
+          : `<div class="fld" style="margin:0 0 8px"><label>Welk BBT-contract hoort bij dit RentRight-contract? <span class="note">(één keer kiezen, daarna gaat het vanzelf)</span></label><select data-kand="${i}"><option value="">Kies het contract</option>${(x.kandidaten || []).map(k => `<option value="${k.id}">${esc(k.nummer)}${k.plaat ? ' · ' + esc(k.plaat) : ''} · ${eur(k.bedrag)}${k.omschrijving ? ' · ' + esc(k.omschrijving) : ''}</option>`).join('')}</select>${(x.kandidaten || []).length ? '' : '<span class="note">Geen actief BBT-contract op naam van deze klant gevonden.</span>'}</div>`}
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${x.contract ? '' : `<button class="btn sm q" type="button" data-koppel="${i}">Koppelen</button>`}<button class="btn sm p" type="button" data-ok="${i}">Aangepast in BBT</button></div></div>`).join('')
+        : '<p class="note" style="margin-top:12px">Alles staat goed in BBT. Er is niets aan te passen.</p>'}`;
+      C.querySelectorAll('[data-kop]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(String(b.dataset.kop).replace('.', ',')); b.textContent = 'Gekopieerd'; } catch (e) { } });
+      C.querySelectorAll('[data-koppel]').forEach(b => b.onclick = async () => { const x = L[+b.dataset.koppel], v = C.querySelector(`[data-kand="${b.dataset.koppel}"]`).value; if (!v) { M2G_UI.melding('Kies eerst het BBT-contract.'); return; }
+        try { await W().rpc('m2g_rr_bbt_koppel', { p_aanvraag: x.aanvraag, p_contract: +v }); laad(); } catch (e) { M2G_UI.melding('Koppelen lukte niet: ' + (e.message || e), { soort: 'fout' }); } });
+      C.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const x = L[+b.dataset.ok];
+        try { await W().rpc('m2g_rr_bbt_bevestig', { p_aanvraag: x.aanvraag, p_jaar: x.jaar }); laad(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); } catch (e) { M2G_UI.melding('Opslaan lukte niet: ' + (e.message || e), { soort: 'fout' }); } });
+    };
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+    laad();
+  }
+  window.M2G_RR_BBT_DLG = rrBbtDlg;
+  /* Wagen met een lopend contract komt binnen (inname-document of manuele stop): einde contract of tijdelijk binnen? */
+  async function binnenDlg() {
+    const dnl = s => s ? new Date(s).toLocaleDateString('nl-BE') : '';
+    document.getElementById('m2gBinnen')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gBinnen'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="max-width:760px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild, F = { rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop' };
+    const laad = async () => {
+      let L = []; try { L = await W().rpc('m2g_binnenkomsten') || []; } catch (e) { C.innerHTML = '<p>Kon de meldingen niet laden: ' + esc(e.message || e) + '</p><button class="btn q" data-x>Sluiten</button>'; return; }
+      C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Wagen binnengekomen</h3><p class="note" style="margin:2px 0 0">Deze wagens hebben een lopend contract. Kies per wagen wat er gebeurt.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+      ${L.length ? L.map((x, i) => `<div style="border:1px solid rgba(127,127,127,.3);border-radius:14px;padding:12px 14px;margin-top:12px">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(x.klant || '')}</b><span class="note">${esc(F[x.formule] || x.formule || '')} · ${esc(x.nummer || '')}</span></div>
+        <p style="margin:4px 0 10px">${esc(x.wagen || '')}${x.plaat ? ' · ' + esc(x.plaat) : ''} · ${x.bron === 'inname' ? 'inname-document ' + esc(x.formNr || '') + (x.km ? ' · ' + Number(x.km).toLocaleString('nl-BE') + ' km' : '') : 'contract manueel gestopt' + (x.stop && x.stop.datum ? ' op ' + esc(String(x.stop.datum).split('-').reverse().join('/')) : '')} · ${esc(dnl(x.aangemaakt))}</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px">
+          <div style="border:1px solid rgba(229,83,75,.45);border-radius:12px;padding:10px 12px"><b>Einde contract</b><p class="note" style="margin:4px 0 8px">De wagen gaat op voorraad, <b>niet</b> op de website. Hij komt ook in de BBT-voorraad, gereserveerd als "controle na inname" tot je hem vrijgeeft.${x.bron === 'inname' ? ' Registreer nadien de stop in het contract voor de eindafrekening.' : ''}</p><button class="btn sm p" type="button" data-einde="${i}">Binnennemen en op voorraad</button></div>
+          <div style="border:1px solid rgba(55,182,63,.45);border-radius:12px;padding:10px 12px"><b>Tijdelijk binnen</b><p class="note" style="margin:4px 0 8px">Bv. 4-jaarlijkse keuring, onderhoud of schadeherstel. Het contract loopt door${x.bron === 'inname' ? ' en het inname-document geldt als schadedocument voor de bestuurder' : ''}.</p>
+            <div class="fld" style="margin:0 0 8px"><label for="bnR${i}">Reden</label><input id="bnR${i}" list="bnRL" placeholder="bv. 4-jaarlijkse keuring"></div><button class="btn sm q" type="button" data-tijd="${i}">Contract loopt door</button></div>
+        </div></div>`).join('') : '<p class="note" style="margin-top:12px">Geen wagens om te behandelen.</p>'}
+      <datalist id="bnRL"><option value="4-jaarlijkse keuring"><option value="Onderhoud"><option value="Schadeherstel"><option value="Bandenwissel"><option value="Software-update"></datalist>`;
+      const doe = async (x, keuze, reden) => { try { const r = await W().rpc('m2g_binnenkomst_beslis', { p_id: x.id, p_keuze: keuze, p_reden: reden || '' });
+          M2G_UI.melding(keuze === 'einde' ? (r && r.wagen ? 'De wagen staat op voorraad (niet op de website) en gaat naar de BBT-voorraad.' : 'Contract gemarkeerd als beëindigd. Let op: de wagen kon niet automatisch gevonden worden in de voorraad; zet hem daar zelf op "voorraad".') + (r && r.stopNodig ? ' Registreer nog de stop in het contract voor de eindafrekening.' : '') : 'Genoteerd: het contract loopt door.', { soort: 'ok' });
+          laad(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); } catch (e) { M2G_UI.melding(e.message || String(e), { soort: 'fout' }); } };
+      C.querySelectorAll('[data-einde]').forEach(b => b.onclick = async () => { const x = L[+b.dataset.einde]; if (await M2G_UI.bevestig(`Einde contract voor ${x.wagen || 'deze wagen'} (${x.klant || ''})? De wagen gaat op voorraad, niet op de website, en ook in de BBT-voorraad.`, { titel: 'Einde contract', ok: 'Ja, binnennemen' })) doe(x, 'einde'); });
+      C.querySelectorAll('[data-tijd]').forEach(b => b.onclick = () => { const x = L[+b.dataset.tijd], r = C.querySelector('#bnR' + b.dataset.tijd).value.trim(); if (r.length < 3) { M2G_UI.melding('Geef de reden (bv. 4-jaarlijkse keuring).'); return; } doe(x, 'tijdelijk', r); });
+    };
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+    laad();
+  }
+  window.M2G_BINNEN_DLG = binnenDlg;
   const KL = { rood: ['#B3261E', '#FDECEA'], oranje: ['#B26A00', '#FFF4E0'], grijs: ['#55504B', '#F1EFEC'] };
 
   async function dlg() {
