@@ -562,7 +562,7 @@ window.M2G_AFL_GUARD = async () => {
   }
   if (code && !st.user) { await uitnodigingKaart(code); return true; }
   if (!st.admin && mw && mw.status === 'verlopen') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je toegang is verlopen. Vraag Move2Green om je opnieuw uit te nodigen.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
-  if (!st.admin && mw && mw.status === 'actief' && mw.rol === 'administratie') { m2gKaart(`<p>Dag ${esc(mw.naam)}, met de rol <b>Administratie</b> werk je in Beheer. Aflever &amp; inname is voor de werkplaats.</p><p><a class="btn primary" href="index.html#beheer">Naar Beheer</a> <button class="btn" type="button" id="m2gUit">Afmelden</button></p>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
+  if (!st.admin && mw && mw.status === 'actief' && mw.rol === 'administratie' && !(Array.isArray(mw.tabs) && mw.tabs.includes('aflever'))) { m2gKaart(`<p>Dag ${esc(mw.naam)}, je werkt in Beheer${mw.groepNaam ? ' als <b>' + esc(mw.groepNaam) + '</b>' : ''}. Aflever &amp; inname staat niet bij jouw tabbladen.</p><p><a class="btn primary" href="index.html#beheer">Naar Beheer</a> <button class="btn" type="button" id="m2gUit">Afmelden</button></p>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
   if (st.admin || (mw && mw.status === 'actief')) {
     const naam = st.admin ? ((st.user.user_metadata && st.user.user_metadata.naam) || st.user.email) : mw.naam;
     currentStaff = () => naam;
@@ -575,7 +575,7 @@ window.M2G_AFL_GUARD = async () => {
 async function uitnodigingKaart(code) {
   let u = null; try { u = await M2G_WEB.rpc('m2g_team_uitnodiging_info', { p_code: code }); } catch (e) { }
   if (!u || !u.geldig) { try { sessionStorage.removeItem('m2gTeamCode'); } catch (e) { } m2gKaart('<p>Deze uitnodiging is niet (meer) geldig. Vraag Move2Green om een nieuwe link.</p>'); return; }
-  const wat = u.rol === 'extern' ? 'het aflever- en innamedocument: een wagen ontvangen of afgeven en de klant laten aftekenen' : u.rol === 'werkplaats' ? 'aflever &amp; inname, de innames en de voorraad' : 'de administratie in Beheer';
+  const wat = u.rol === 'extern' ? 'het aflever- en innamedocument: een wagen ontvangen of afgeven en de klant laten aftekenen' : u.rol === 'werkplaats' ? 'aflever &amp; inname, de innames en de voorraad' : 'Beheer, als <b>' + esc(u.groepNaam || 'Administratie') + '</b>';
   m2gKaart(`<p><b>Je bent uitgenodigd door Move2Green</b>${u.filiaal ? ' (' + esc(u.filiaal) + ')' : ''}.</p><p>Je krijgt toegang tot ${wat}.</p>
     <p class="muted">${u.email ? 'De uitnodiging is voor <b>' + esc(u.email) + '</b>. ' : ''}${u.bestaat ? 'Je hebt al een account: meld je aan met dat adres.' : 'Maak je account met dat e-mailadres en kies zelf een wachtwoord.'}</p>
     <button class="btn primary" type="button" id="m2gUReg" style="width:100%;margin-bottom:8px">Account maken</button><button class="btn" type="button" id="m2gUAan" style="width:100%">Ik heb al een account: aanmelden</button>`);
