@@ -1378,7 +1378,7 @@ async function autoRecalc(){ // eenmalig: oude berekeningen zonder controlelijst
 async function syncVeh(){
  if(syncBusy||!S.owner||!S.veh||S.carsLoaded!==true)return;syncBusy=true;
  try{for(const v of S.veh){const k=plaatKey(v.kenteken);if(!k)continue;const c=S.cars.find(x=>plaatKey(x.plaat)===k);if(!c)continue;
-  const km=+v.km||c.km;
+  const km=+v.km||c.km;const vT=+v.updatedAt||0,cT=Math.max(0,...(c.log||[]).filter(l=>l&&l.naar).map(l=>Date.parse(l.t)||0));if(cT&&vT<=cT)continue;
   const lopend=v.status==='verhuurd'?allAanvragen().find(a=>a.carId===c.id&&['goedgekeurd','actief'].includes(a.status)&&(!a.start||a.start<=today())&&(!a.eind||a.eind>=today())):null;
   if(v.status==='verhuurd'&&lopend&&lopend.formule==='kort'){if(c.sync!=='Afgeleverd voor korte termijn (dag, weekend of week): blijft online, de agenda toont de bezetting')await db.doc('cars/'+c.id).update({km,sync:'Afgeleverd voor korte termijn (dag, weekend of week): blijft online, de agenda toont de bezetting'})}
   else if(v.status==='verhuurd'&&['voorraad','gereserveerd'].includes(c.status)){await db.doc('cars/'+c.id).update({status:'verhuurd',gepubliceerd:false,km,sync:'Afgeleverd via Aflever & inname'})}
@@ -11568,12 +11568,21 @@ button[data-ic="1"]:not(.tabs.veel button){display:inline-flex;align-items:cente
         + sec(`BBT-contracten (${K.length})`, tabel(['Contract', 'Wagen', 'Plaat', 'Van', 'Tot', 'Status'], K.map(c => `<tr${c.voertuig ? ` data-vt="${esc(c.voertuig)}" style="cursor:pointer"` : ''}><td>${esc(c.nummer || '')}</td><td>${esc(c.wagen || c.omschrijving || '')}${c.voertuig ? ' <span class="note">› fiche</span>' : ''}</td><td style="white-space:nowrap">${esc(c.plaat || '')}</td><td style="white-space:nowrap">${d8(c.start)}</td><td style="white-space:nowrap">${d8(c.einde)}</td><td>${pil(CONTRACT[c.status] || c.status || '', ['active', 'paused'].includes(c.status) ? 'blauw' : 'grijs')}</td></tr>`)))
         + (A.length ? sec(`Aanvragen op het platform (${A.length})`, tabel(['Nummer', 'Wagen', 'Formule', 'Start', 'Status'], A.map(a => `<tr><td>${esc(a.nummer || '')}</td><td>${esc(a.wagen || '')}</td><td>${esc(a.formule || '')}</td><td>${d8(a.start)}</td><td>${esc(a.status || '')}</td></tr>`))) : '')
         + sec('Gekoppeld aan', tabel(['Systeem', 'ID', 'Gegevens'], I.map(x => `<tr><td>${esc(KSYS[x.systeem] || x.systeem)}</td><td style="white-space:nowrap">${esc(x.systeem === 'bbt_klant' ? ((x.data || {}).nummer || x.id) : x.systeem === 'platform' ? ((x.data || {}).email || 'account') : x.id.replace(/^(klanten|bedrijven)\//, ''))}</td>
-            <td>${esc([(x.data || {}).naam, (x.data || {}).email && x.systeem !== 'platform' ? x.data.email : '', (x.data || {}).gsm, (x.data || {}).btw, (x.data || {}).koppeling ? 'gekoppeld via ' + x.data.koppeling : '', (x.data || {}).status, (x.data || {}).type].filter(Boolean).join(' · '))}</td></tr>`)))
+            <td>${esc([(x.data || {}).naam, (x.data || {}).email && x.systeem !== 'platform' ? x.data.email : '', (x.data || {}).gsm, (x.data || {}).btw, (x.data || {}).koppeling ? 'gekoppeld via ' + x.data.koppeling : '', (x.data || {}).status, (x.data || {}).type].filter(Boolean).join(' · '))}${x.systeem === 'platform' && (x.data || {}).koppeling && x.data.koppeling !== 'btw-nummer in het profiel' && (W().st || {}).admin ? ` <button class="btn q sm" type="button" data-los="${esc(x.id)}" style="margin-left:6px">Loskoppelen</button>` : ''}</td></tr>`)))
         + ((r.zelfdeEmail || []).length ? sec('Andere klanten met hetzelfde e-mailadres', `<div style="display:flex;gap:6px;flex-wrap:wrap">${r.zelfdeEmail.map(g => `<button class="btn q sm" type="button" data-andere="${esc(g.id)}">${esc(g.naam || 'Klant')}${g.btw ? ' · ' + esc(g.btw) : ''}</button>`).join('')}</div><p class="note" style="margin:6px 0 0">Niet automatisch samengevoegd: dat kan een zaakvoerder en zijn bedrijf zijn, of een gedeeld adres.</p>`) : '')
         + ((r.taken || []).length ? sec('Punten uit de controle', tabel(['Sinds', 'Punt', 'Stand'], r.taken.map(t => `<tr><td style="white-space:nowrap">${dt(t.sinds)}</td><td><b>${esc(t.titel)}</b><br><span class="note">${esc(t.omschrijving || '')}</span></td><td>${pil({ nieuw: 'open', in_uitvoering: 'in opvolging', klaar: 'opgelost', geannuleerd: 'genegeerd' }[t.status] || t.status, t.status === 'klaar' ? 'groen' : t.status === 'geannuleerd' ? 'grijs' : 'oranje')}</td></tr>`))) : '')
         + ((k.log || []).length ? sec('Logboek van de fiche', tabel(['Wanneer', 'Wat'], k.log.slice().reverse().map(l => `<tr><td style="white-space:nowrap">${dt(l.t)}</td><td>${esc(l.x || '')}</td></tr>`))) : ''));
-    C.addEventListener('click', e => {
+    C.addEventListener('click', async e => {
       const vt = e.target.closest('[data-vt]'); if (vt) { detailDlg({ id: vt.dataset.vt }); return; }
+      const lo = e.target.closest('[data-los]');
+      if (lo) {
+        const reden = window.M2G_UI ? await M2G_UI.invoer('Waarom hoort deze account niet bij deze klant? Dit komt in het logboek van de fiche. Daarna wordt de account nooit meer automatisch aan deze BBT-klant gekoppeld.', '', { titel: 'Account loskoppelen', label: 'Reden', ok: 'Loskoppelen' }) : prompt('Reden');
+        if (reden == null) return;
+        try { await W().rpc('m2g_bbt_ontkoppel', { p_klant: k.id, p_uid: lo.dataset.los, p_reden: reden }); }
+        catch (er) { melding('Lukte niet: ' + (er.message || er), { soort: 'fout' }); return; }
+        melding('Losgekoppeld. Die account ziet de BBT-facturen van deze klant niet meer.', { soort: 'ok' });
+        d.remove(); klantDlg({ id: k.id }); return;
+      }
       const an = e.target.closest('[data-andere]'); if (an) { klantDlg({ id: an.dataset.andere }); return; }
       if (e.target.closest('[data-xls]') && window.M2G_EXCEL) {
         window.M2G_EXCEL('Klant ' + (k.naam || ''), [{ t: 'Soort', k: 's' }, { t: 'Nummer', k: 'n' }, { t: 'Omschrijving', k: 'o' }, { t: 'Van', k: 'v' }, { t: 'Tot', k: 't' }, { t: 'Status', k: 'st' }],
