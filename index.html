@@ -223,7 +223,9 @@ window.M2G_WEB = (() => {
 
   /* ---------- rekenmotor ---------- */
   const cache = new Map(), wacht = new Map(); let tm = null;
-  const sleutel = (car, opt) => JSON.stringify([car.id, car.risico || null, (car.excel || {})['Korte termijn!B18'] || null, opt || {}]);
+  const sleutel = (car, opt) => JSON.stringify([car.id, car.risico || null, (car.excel || {})['Korte termijn!B18'] || null, (car.excel || {})['Hoofdblad!I7'] || null, opt || {}]);
+  // enkel deze Excel-aanpassingen gaan mee naar de server: km per maand (korte termijn) en de bandenkeuze (Hoofdblad I7)
+  const xlMee = car => { const e = car.excel || {}, o = {}; if (e['Korte termijn!B18']) o['Korte termijn!B18'] = e['Korte termijn!B18']; if (e['Hoofdblad!I7']) o['Hoofdblad!I7'] = e['Hoofdblad!I7']; return Object.keys(o).length ? o : undefined; };
   async function flush() {
     tm = null; const L = [...wacht.entries()].slice(0, 30); for (const [k] of L) wacht.delete(k); if (wacht.size) tm = setTimeout(flush, 20);
     try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); const j = await r.json(); (j.results || []).forEach((x, i) => cache.set(L[i][0], x || { fout: 1 })); }
@@ -233,7 +235,7 @@ window.M2G_WEB = (() => {
   function calcOpServer(car, opt) {
     if (!car || !car.id) return null; const k = sleutel(car, opt);
     if (cache.has(k)) { const v = cache.get(k); return v && v.fout ? null : v; }
-    if (!wacht.has(k)) { wacht.set(k, { carId: car.id, risico: car.risico, excel: car.excel && car.excel['Korte termijn!B18'] ? { 'Korte termijn!B18': car.excel['Korte termijn!B18'] } : undefined, opt }); if (!tm) tm = setTimeout(flush, 15); }
+    if (!wacht.has(k)) { wacht.set(k, { carId: car.id, risico: car.risico, excel: xlMee(car), opt }); if (!tm) tm = setTimeout(flush, 15); }
     return null;
   }
   const intern = async f => { const { data, error } = await sb.storage.from('m2g-intern').download(f); if (error || !data) throw new Error('niet beschikbaar: ' + f); return await data.text(); };
@@ -1834,7 +1836,8 @@ ${a.formule==='verkoop'?'Eigendomsoverdracht bij volledige betaling.':`Start: ${
 
 3. PRIJS
 ${prijs}.${a.formule!=='verkoop'&&a.formule!=='kort'?' Facturatie maandelijks vooraf, per domiciliëring of overschrijving.':''}${jr}
-${a.km?`Inbegrepen: ${fmt(a.km,0)} km per jaar. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:''}
+${a.km?`Inbegrepen: ${fmt(a.km,0)} km per jaar. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:a.kmMaand?`Inbegrepen: ${fmt(a.kmMaand,0)} km per maand. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:''}${a.banden?`
+Banden: ${String(a.banden).toLowerCase()}, inbegrepen in de prijs.`:''}
 ${a.formule==='huurkoop'?'Op het einde van de looptijd neemt de klant de wagen over tegen de afgesproken restwaarde.':''}
 
 4. WAARBORG EN VOORSCHOT
@@ -2625,14 +2628,14 @@ function vBeheer(){if(S.owner&&S.wbRaw&&!S.ctrl&&!S.ctrlBezig&&!S.ctrlGepland){S
 }
 function bVoorraad(){
  const L=S.cars.slice().sort((a,b)=>(a.status||'').localeCompare(b.status||'')||label(a).localeCompare(label(b)));
- return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px"><button class="btn p" id="newCar">Nieuw dossier of wagen</button><a class="btn q" href="https://bbt-cloud.be/login/" target="_blank" rel="noopener noreferrer">Naar BBT ↗</a><button class="btn p" id="vlootOv">Vloot</button><button class="btn q" id="catOv">Advertenties per model</button><button class="btn q" id="bbtPark">Wagens uit BBT</button><button class="btn q" id="bbtImp">Importeren uit BBT (CSV)</button><button class="btn q" id="recalcAll" ${S.eng?'':'disabled'}>Alle prijzen herberekenen</button><a class="btn q" href="aflever.html">Aflever &amp; inname</a></div>
- ${vehKoppeling()}
+ return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px"><button class="btn p" id="newCar">Nieuw dossier of wagen</button><a class="btn q" href="https://bbt-cloud.be/login/" target="_blank" rel="noopener noreferrer">Naar BBT ↗</a><button class="btn p" id="vlootOv">Vloot</button><button class="btn q" id="catOv">Advertenties per model</button><button class="btn q" id="bbtPark">Wagens uit BBT</button><button class="btn q" id="bbtImp">Importeren uit BBT (CSV)</button><a class="btn q" href="aflever.html">Aflever &amp; inname</a></div>
+ ${vehKoppeling()}<p class="hint" id="m2gPrijsDag" style="margin:0 0 8px">${window.M2G_PRIJSDAG_TXT||''}</p>
  <div class="m-vzoek"><input type="search" id="vZoek" placeholder="Zoek op nummerplaat, merk, model, type of chassisnummer…" value="${esc(window.M2G_VZOEK||'')}" autocomplete="off"><select id="vType"><option value="">Alle types</option>${['Verhuur','Tweedehands'].map(t=>`<option${window.M2G_VTYPE===t?' selected':''}>${t}</option>`).join('')}</select><label class="muted" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" id="vAlles"${window.M2G_VALLES?' checked':''}> ook verhuurde en verkochte</label><span class="muted" id="vTel"></span></div><p class="hint" id="vElders" style="margin:-4px 0 8px"></p>
  <p class="hint" style="margin:0 0 8px">De formules (korte termijn, RentRight, te koop…) pas je aan in de wagen zelf: klik op de wagen of op Bewerken. Veeg een wagen naar links of rechts om hem te verwijderen.</p><div class="scroll"><table class="stack m2gVrd"><thead><tr><th>Wagen</th><th>Status</th><th>Formules</th><th class="num">Onze prijs</th><th class="num">Vanaf / mnd</th><th>Online</th><th></th></tr></thead><tbody>
  ${L.map(c=>{const l=lowest(c),sw=S.swipe===c.id;const vz=[c.plaat,(c.plaat||'').replace(/\W/g,''),c.merk,c.model,c.uitvoering,c.vin,c.status,CSTAT[c.status],c.bbtStock&&({'2':'Tweedehands','7':'Verhuur'}[c.bbtStock.type]||''),c.bbtVerhuur?'Verhuur':''].filter(Boolean).join(' ').toLowerCase(),vt=c.bbtVerhuur||(c.bbtStock&&c.bbtStock.type==='7')?'Verhuur':c.bbtStock&&c.bbtStock.type==='2'?'Tweedehands':'';return `<tr data-sw="${esc(c.id)}" data-vz="${esc(vz)}" data-vt="${vt}" class="m-swrow${sw?' m-swon':''}"><td><button class="m-carbtn" data-ed="${esc(c.id)}" title="Openen: gegevens, foto's en Excel">${fotosOf(c)[0]?`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(fotosOf(c)[0])}" alt="">`:'<span class="m-nofoto">Foto</span>'}<strong>${esc(label(c))}</strong></button><br><span class="muted" style="font-size:13px">${esc(c.plaat||'')} ${c.eersteInschrijving?'· '+dnl(c.eersteInschrijving):''}</span>${vehVan(c)?`<br><span class="m-tag ${vehVan(c).status==='verhuurd'?'':'ok'}" title="${esc(c.sync||'')}">Aflever &amp; inname: ${vehVan(c).status==='verhuurd'?'afgeleverd'+(vehVan(c).huurder?' aan '+esc(vehVan(c).huurder):''):'binnen'}</span>`:''}</td><td><span class="m-tag ${c.status==='voorraad'?'ok':c.status==='inkoop'?'warn':''}">${esc(CSTAT[c.status]||c.status)}</span>${c.status==='inkoop'?`<br><button class="btn sm p" data-buy="${esc(c.id)}">Aangekocht → voorraad</button>`:''}${(eigenProblemen(c)||[]).length?`<br><button class="m-tag ${zwaarFout(c)?'bad':'warn'}" style="border:0;cursor:pointer" data-ed="${esc(c.id)}" data-xlc="1" title="${esc(c.prijzen.controle)}">Excel-controle</button>`:''}${c.excel&&Object.keys(c.excel).length?`<br><span class="m-tag">Excel aangepast (${Object.keys(c.excel).length})</span>`:''}</td>
  <td><button type="button" class="m-vfk" data-ed="${esc(c.id)}" title="Formules aanpassen: open de wagen">${ORDER.filter(k=>(c.formules||{})[k]).map(k=>`<span>${VF_N[k]}</span>`).join('')||'<em>geen formule</em>'}</button></td><td class="num">${eur(+c.onzePrijs,0)}</td><td class="num">${l.maand?eur(l.maand,0):l.dag?eur(l.dag,0)+'/dag':'–'}</td>
  <td><label style="display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" data-pub="${esc(c.id)}" ${c.gepubliceerd?'checked':''} ${c.status==='inkoop'||!c.prijzen||zwaarFout(c)?'disabled':''} title="${zwaarFout(c)?'Eerst de Excel-controle oplossen':''}" style="width:20px;min-height:20px">${c.gepubliceerd?'online':'offline'}</label></td>
- <td style="white-space:nowrap">${sw?`<button class="btn sm m-red" data-cdel="${esc(c.id)}">Verwijderen</button> <button class="btn sm q" data-swx="1">Annuleren</button>`:`<button class="btn sm q" data-ed="${esc(c.id)}">Bewerken</button> <button class="btn sm q" type="button" onclick="window.M2G_LOG_DLG&&M2G_LOG_DLG('${esc(c.id)}')">Logboek</button>`}</td></tr>`}).join('')||'<tr><td colspan="7" class="muted">Nog geen wagens. Maak een dossier aan of importeer uit BBT.</td></tr>'}</tbody></table></div>`;
+ <td style="white-space:nowrap">${sw?`${c.bbtStock||c.bbtVerhuur?`<button class="btn sm m-red" type="button" onclick="window.M2G_ENKEL_BBT&&M2G_ENKEL_BBT('${esc(c.id)}')">Niet op platform</button>`:`<button class="btn sm m-red" data-cdel="${esc(c.id)}">Verwijderen</button>`} <button class="btn sm q" data-swx="1">Annuleren</button>`:`<button class="btn sm q" data-ed="${esc(c.id)}">Bewerken</button> <button class="btn sm q" type="button" onclick="window.M2G_LOG_DLG&&M2G_LOG_DLG('${esc(c.id)}')">Logboek</button>${(c.bbtStock||c.bbtVerhuur)&&!['verkocht','archief'].includes(c.status)&&!c.gepubliceerd?` <button class="btn sm q" type="button" title="Van het platform halen: blijft in BBT" onclick="window.M2G_ENKEL_BBT&&M2G_ENKEL_BBT('${esc(c.id)}')">Niet op platform</button>`:''}`}</td></tr>`}).join('')||'<tr><td colspan="7" class="muted">Nog geen wagens. Maak een dossier aan of importeer uit BBT.</td></tr>'}</tbody></table></div>`;
 }
 const CF=[['merk','Merk','merk'],['model','Model','text','list="lModel"'],['uitvoering','Uitvoering'],['plaat','Nummerplaat'],['vin','Chassisnummer (VIN)'],['eersteInschrijving','Eerste inschrijving (leeg = nieuw)','date'],['km','Kilometerstand','number','min="0" max="999999" step="1"'],['brandstof','Brandstof','select:Elektrisch,Plug-in hybride,Benzine,Diesel'],['vermogen','Vermogen (kW)','number'],['range','Actieradius (km)','number'],['kleur','Kleur'],['aankoopprijs','Aankoopprijs excl. btw (wat wij betalen · Excel J9 · enkel intern, telt mee in de winst, niet in de klantprijs)','number','min="0" step="1"'],['onzePrijs','Onze prijs excl. btw: hiermee rekent de Excel (D9) *','number','min="0" step="1"'],['catalogusprijs','Catalogusprijs incl. btw (Excel E8)','number','min="0" step="1"'],['verkoopprijsIncl','Verkoopprijs incl. btw (leeg = niet te koop)','number'],['co2','CO2 WLTP (g/km, elektrisch = 0)','number','min="0" max="500" step="1"'],['pk','Fiscale pk (niet elektrisch)','number','min="0" max="60" step="1"'],['euronorm','Euronorm (niet elektrisch)','euronorm'],['risico','Risicoprofiel RentRight','select:laag,middel,hoog'],['stdLooptijd','Standaard looptijd etalage (mnd)','select:12,24,36,48,60,72'],['stdKm','Standaard km/jaar etalage','select:10000,15000,20000,25000,30000,40000'],['status','Status','select:inkoop,voorraad,gereserveerd,voorbereiding,aflevering,verhuurd,onbeschikbaar,onderhoud,verkocht,archief'],['bezetTot','Bezet tot','date']];
 
@@ -2927,7 +2930,7 @@ async function zetModelfoto(key,merk,model,foto){
 }
 function bFotos(){
  const M={};const add=(merk,model)=>{if(!merk||!model)return;const k=mkey({merk,model});M[k]=M[k]||{k,merk,model,n:0,eigen:0};return M[k]};
- for(const c of S.cars){const m=add(c.merk,c.model);if(m){m.n++;if((c.fotos||[]).length)m.eigen++}}
+ for(const c of S.cars){if(['verkocht','archief'].includes(c.status))continue;const m=add(c.merk,c.model);if(m){m.n++;if((c.fotos||[]).length)m.eigen++}}
  for(const [k,d] of Object.entries(S.mfDocs||{}))if(!M[k])M[k]={k,merk:d.merk||'',model:d.model||k,n:0,eigen:0};
  const L=Object.values(M).sort((a,b)=>(a.merk+a.model).localeCompare(b.merk+b.model)),zonder=L.filter(m=>!S.mf[m.k]).length;
  return `<p style="margin:0 0 6px">Per type één standaardfoto. Die verschijnt op de website, in je voorraad en in offertes, voor elke wagen van dat type die nog geen eigen foto's heeft.</p>
@@ -4138,9 +4141,9 @@ async function admAct(act){
  if(act==='bbt'){copyBox('Regel voor BBT (CSV, puntkomma)',bbtLine(a));return}
  try{
   if(act==='beoordeel')await saveAanvraag(a,{status:'in_beoordeling'},'Beoordeling gestart');
-  if(act==='voorstel'){const st=a.start||a.klant?.start||today();const b={...a,start:st};let jaren=a.jaren;
-   if(a.formule==='huurkoop'&&S.eng){const c=carById(a.carId);if(c){const r=calc(c,{looptijd:a.looptijd,km:a.km,inbreng:(a.inbreng||0)+(a.extraVoorschot||0)});if(r){b.prijs=r.huurkoop.maand}}}
-   let extra={};if(a.formule==='rentright'&&S.eng){const c=carById(a.carId);if(c){const v=(a.inbreng||0)+(a.extraVoorschot||0),rk=risicoVoor(c,v),r=calc({...c,risico:rk.profiel},{looptijd:a.looptijd,km:a.km,inbreng:v,rrBasis:a.rrBasis});if(r&&r.rentright.length){b.jaren=r.rentright;b.prijs=r.rentright[0].prijs;b.risico=rk.profiel;b.rrTot=r.rrTot;if(rk.profiel==='hoog')b.waarborg=Math.max(a.waarborg||0,rkSet().minWaarborgHoog);extra={jaren:b.jaren,risico:b.risico,rrTot:b.rrTot,waarborg:b.waarborg??a.waarborg}}}}
+  if(act==='voorstel'){const st=a.start||a.klant?.start||today();const b={...a,start:st};let jaren=a.jaren;const hand=!!(a.prijsAfspraak&&a.prijsAfspraak.manueel),bd=c=>a.banden?{...c,excel:{...(c.excel||{}),'Hoofdblad!I7':a.banden}}:c;
+   if(a.formule==='huurkoop'&&S.eng&&!hand){const c=carById(a.carId);if(c){const r=calc(bd(c),{looptijd:a.looptijd,km:a.km,inbreng:(a.inbreng||0)+(a.extraVoorschot||0)});if(r){b.prijs=r.huurkoop.maand}}}
+   let extra={};if(a.formule==='rentright'&&S.eng){const c=carById(a.carId);if(c){const v=(a.inbreng||0)+(a.extraVoorschot||0),rk=risicoVoor(c,v),r=calc({...bd(c),risico:rk.profiel},{looptijd:a.looptijd,km:a.km,inbreng:v,rrBasis:a.rrBasis});if(r&&r.rentright.length){b.jaren=r.rentright;b.prijs=r.rentright[0].prijs;b.risico=rk.profiel;b.rrTot=r.rrTot;if(rk.profiel==='hoog')b.waarborg=Math.max(a.waarborg||0,rkSet().minWaarborgHoog);extra={jaren:b.jaren,risico:b.risico,rrTot:b.rrTot,waarborg:b.waarborg??a.waarborg}}}}
    await saveAanvraag(a,{...extra,status:'voorstel',start:st,prijs:b.prijs,contract:contractText(b),contractOp:new Date().toISOString(),m2gSig:S.set.m2gSig?{naam:S.set.m2gSig.naam,functie:S.set.m2gSig.functie||'',beeld:S.set.m2gSig.beeld,op:new Date().toISOString()}:{naam:S.myName||'Move2Green',functie:'',beeld:null,op:new Date().toISOString()},...withMail(b,'contract')},'Contract naar klant gestuurd'+(a.extraWaarborg?' (extra waarborg '+eur(a.extraWaarborg,0)+')':''));toast('Contract staat klaar in de klantzone.')}
   if(act==='herinner'){await saveAanvraag(a,withMail(a,'herinnering'),'Betalingsherinnering klaargezet');toast('Herinnering staat klaar in Klantcommunicatie.')}
   if(act==='weiger'){if(!await ask('Niet weerhouden?','De aanvraag wordt afgesloten. Je kunt ze later terugzetten naar beoordeling.','Niet weerhouden',true))return;await saveAanvraag(a,{status:'geweigerd'},'Niet weerhouden')}
@@ -5174,7 +5177,29 @@ render();
     const cars = (S.cars || []).filter(c => !['verkocht', 'archief'].includes(c.status) && (c.merk || c.model));
     const wb = f => +(((S.set || {}).waarborg || {})[f]) || 0;
     const prijsVan = (c, f, lt) => { const p = c.prijzen || {}; const v = f === 'maand' ? (lt >= 12 && p.maand12 ? p.maand12 : p.maand) : f === 'renting' ? p.renting : f === 'huurkoop' ? p.huurkoop : f === 'rentright' ? p.rentrightJaar1 : f === 'kort' ? p.dag : null; return v ? Math.round(v * 100) / 100 : ''; };
-    const st = { zoek: '', gekozen: {}, f: 'maand', start: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), lt: 12, km: 15000, kmM: 2000, opm: '', verlenging: 'vast', ritme: 'maand' };
+    const st = { zoek: '', gekozen: {}, f: 'maand', start: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), lt: 12, km: 15000, kmM: 2000, opm: '', verlenging: 'vast', ritme: 'maand', banden: 'Zomerbanden' };
+    // Inbegrepen: banden, zelfde keuze als in de moeder-Excel (Hoofdblad I7). De standaardprijs rekent ermee.
+    const BANDEN = ['Zomerbanden', 'Zomer + winterbanden', 'All-season banden'], MND = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24];
+    const heeftData = c => !!(c && (+c.onzePrijs || (c.prijzen && c.prijzen.dag)));
+    const stdVan = c => {
+      if (!heeftData(c)) return null;
+      const PR = window.M2G_PRIJS;
+      if (PR && PR.klaar && PR.klaar()) {
+        const cc = { ...c, excel: { ...(c.excel || {}), 'Hoofdblad!I7': st.banden } };
+        let g;
+        if (st.f === 'maand') { const n = st.verlenging === 'maandelijks' ? 1 : st.lt, m = MND.filter(x => x <= n).pop() || 1; g = { f: 'maand', maandLt: m === 1 ? '1 maand' : m + ' maanden', kmM: st.kmM }; }
+        else if (st.f === 'kort') g = { f: 'kort', kort: '1 dag' };
+        else g = { f: st.f, lt: st.lt, km: st.km, inbreng: 0, rrBasis: 'renting' };
+        try { const q = PR.quote(cc, g); if (q && q.prijs != null && isFinite(q.prijs)) return Math.round(q.prijs * 100) / 100; } catch (e) { }
+        return null;
+      }
+      // zonder rekenmotor: de bewaarde standaardprijs van de wagen (die rekent met zomerbanden)
+      return st.banden === BANDEN[0] ? (prijsVan(c, st.f, st.lt) || null) : null;
+    };
+    const per = () => st.f === 'kort' ? 'dag' : 'maand';
+    const noot = (g, rr) => rr ? (g.std != null ? 'RentRight volgt de jaarprijzen uit de Excel.' : 'Geen standaardprijs: vul eerst de prijsgegevens van de wagen in.')
+      : g.hand ? 'Afgesproken prijs' + (g.std != null ? ' · standaard ' + eu(g.std) : ' · geen standaardprijs')
+      : g.std != null ? 'Standaardprijs volgens de Excel' : 'Geen standaardprijs: vul de afgesproken prijs in';
     const d = dlgEl('m2gBContract', 860), C = d.firstElementChild;
     const naam = c => [c.merk, c.model, c.uitvoering].filter(Boolean).join(' ');
     const teken = () => {
@@ -5191,10 +5216,13 @@ render();
           <div class="fld" style="margin:0"><label for="bcR">Facturatie in BBT</label><select id="bcR"><option value="maand"${st.ritme === 'maand' ? ' selected' : ''}>Per maand</option><option value="dag"${st.ritme === 'dag' ? ' selected' : ''}>Per dag</option></select></div>
           ${st.f === 'maand' ? `<div class="fld" style="margin:0"><label for="bcKm">Km per maand</label><input id="bcKm" type="number" min="0" step="500" value="${st.kmM}"></div>` : `<div class="fld" style="margin:0"><label for="bcKm">Km per jaar</label><input id="bcKm" type="number" min="0" step="2500" value="${st.km}"></div>`}
         </div>
+        <fieldset style="border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:8px 12px 10px;margin:12px 0 0"><legend style="font-weight:700;padding:0 4px">Inbegrepen</legend>
+          <span class="note">Banden</span><div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:4px">${BANDEN.map(b => `<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="radio" name="bcBand" value="${esc(b)}"${st.banden === b ? ' checked' : ''} style="accent-color:#37B63F;width:16px;height:16px;margin:0"> ${esc(b)}</label>`).join('')}</div>
+          <p class="note" style="margin:6px 0 0">De standaardprijs rekent met deze keuze, zoals in de moeder-Excel. Een afgesproken prijs tik je per wagen in: die geldt enkel voor dit contract.</p></fieldset>
         <h4 style="margin:16px 0 6px">Gekozen wagens (${gek.length})</h4>
-        ${gek.length ? `<div style="display:grid;gap:8px">${gek.map(c => { const g = st.gekozen[c.id]; return `<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px">
+        ${gek.length ? `<div style="display:grid;gap:8px">${gek.map(c => { const g = st.gekozen[c.id], rr = st.f === 'rentright'; g.std = stdVan(c); if (rr) g.hand = false; if (!g.hand) g.prijs = g.std != null ? g.std : ''; return `<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px">
             <div style="flex:1;min-width:180px"><b>${esc(naam(c))}</b><br><span class="note">${esc([c.plaat, c.status].filter(Boolean).join(' · '))}</span></div>
-            <div class="fld" style="margin:0;width:150px"><label>Prijs per maand excl. btw</label><input type="number" min="0" step="0.01" data-prijs="${esc(c.id)}" value="${esc(g.prijs)}"></div>
+            <div class="fld" style="margin:0;width:190px"><label>Prijs per ${per()} excl. btw</label><input type="number" min="0" step="0.01" inputmode="decimal" data-prijs="${esc(c.id)}" value="${esc(g.prijs)}"${rr ? ' readonly' : ''} placeholder="${g.std != null ? esc(eu(g.std)) : 'Bv. 990'}"><span class="note" data-pn="${esc(c.id)}" style="display:block;font-size:12px;margin-top:3px${g.hand ? ';color:#D08A1E;font-weight:600' : ''}">${esc(noot(g, rr))}</span></div>
             <div class="fld" style="margin:0;width:120px"><label>Waarborg</label><input type="number" min="0" step="50" data-wb="${esc(c.id)}" value="${esc(g.waarborg)}"></div>
             <button class="btn q sm" type="button" data-weg="${esc(c.id)}">Weghalen</button></div>`; }).join('')}</div>` : '<p class="note">Nog geen wagen gekozen. Zoek hieronder en tik op een wagen.</p>'}
         <h4 style="margin:16px 0 6px">Wagen toevoegen</h4>
@@ -5206,26 +5234,32 @@ render();
     };
     const lees = () => {
       const v = x => (C.querySelector(x) || {}).value;
-      const f = v('#bcF'); if (f && f !== st.f) { st.f = f; Object.keys(st.gekozen).forEach(idc => { const c = cars.find(x => x.id === idc); st.gekozen[idc] = { prijs: prijsVan(c, f, st.lt), waarborg: wb(f) }; }); }
+      const f = v('#bcF'); if (f && f !== st.f) { st.f = f; Object.keys(st.gekozen).forEach(idc => { st.gekozen[idc] = { prijs: '', waarborg: wb(f), hand: false }; }); }
+      const bd = C.querySelector('input[name="bcBand"]:checked'); if (bd && BANDEN.includes(bd.value)) st.banden = bd.value;
       st.start = v('#bcS') || st.start; st.lt = Math.max(1, Math.min(84, +v('#bcL') || st.lt));
       st.verlenging = v('#bcV') || (st.f === 'maand' ? st.verlenging : 'vast'); st.ritme = v('#bcR') || st.ritme;
       if (st.f === 'maand') st.kmM = +v('#bcKm') || st.kmM; else st.km = +v('#bcKm') || st.km;
       st.opm = v('#bcO') ?? st.opm;
-      C.querySelectorAll('[data-prijs]').forEach(i => { if (st.gekozen[i.dataset.prijs]) st.gekozen[i.dataset.prijs].prijs = i.value; });
+      C.querySelectorAll('[data-prijs]').forEach(i => { const g = st.gekozen[i.dataset.prijs]; if (g && g.hand) g.prijs = i.value; });
       C.querySelectorAll('[data-wb]').forEach(i => { if (st.gekozen[i.dataset.wb]) st.gekozen[i.dataset.wb].waarborg = i.value; });
     };
-    C.addEventListener('change', e => { if (['bcF', 'bcL', 'bcV'].includes(e.target.id)) { lees(); teken(); } });
+    C.addEventListener('change', e => { if (['bcF', 'bcL', 'bcV', 'bcKm'].includes(e.target.id) || e.target.name === 'bcBand') { lees(); teken(); } });
+    C.addEventListener('input', e => {
+      const i = e.target.closest('[data-prijs]'); if (!i || i.readOnly) return; const g = st.gekozen[i.dataset.prijs]; if (!g) return;
+      const w = String(i.value).trim(); g.prijs = w; g.hand = w !== '' && (g.std == null || Math.abs(+w - g.std) > 0.004);
+      const n = C.querySelector(`[data-pn="${CSS.escape(i.dataset.prijs)}"]`); if (n) { n.textContent = noot(g, false); n.style.color = g.hand ? '#D08A1E' : ''; n.style.fontWeight = g.hand ? '600' : ''; }
+    });
     C.addEventListener('click', async e => {
       if (e.target.closest('[data-x]')) { d.remove(); return; }
-      const k = e.target.closest('[data-kies]'); if (k) { lees(); const c = cars.find(x => x.id === k.dataset.kies); st.gekozen[c.id] = { prijs: prijsVan(c, st.f, st.lt), waarborg: wb(st.f) }; teken(); return; }
+      const k = e.target.closest('[data-kies]'); if (k) { lees(); const c = cars.find(x => x.id === k.dataset.kies); st.gekozen[c.id] = { prijs: '', waarborg: wb(st.f), hand: false }; teken(); return; }
       const w = e.target.closest('[data-weg]'); if (w) { lees(); delete st.gekozen[w.dataset.weg]; teken(); return; }
       const m = e.target.closest('[data-maak]'); if (!m) return;
       lees();
-      const wagens = Object.entries(st.gekozen).map(([carId, g]) => ({ carId, prijs: String(g.prijs || ''), waarborg: String(g.waarborg ?? '') }));
-      if (wagens.some(x => !(+x.prijs > 0))) { M2G_UI.melding('Geef voor elke wagen een prijs per maand.'); return; }
+      const wagens = Object.entries(st.gekozen).map(([carId, g]) => ({ carId, prijs: String(g.prijs || ''), waarborg: String(g.waarborg ?? ''), standaard: g.std != null ? String(g.std) : '', hand: !!g.hand }));
+      if (wagens.some(x => !(+x.prijs > 0))) { M2G_UI.melding(st.f === 'rentright' ? 'Voor RentRight is de standaardprijs uit de Excel nodig: vul eerst de prijsgegevens van de wagen in.' : 'Geef voor elke wagen een prijs per ' + per() + '.'); return; }
       m.disabled = true;
       try {
-        const r = await W().rpc('m2g_bedrijf_contract_nieuw', { p_bedrijf: B.id, p_wagens: wagens, p_opties: { formule: st.f, start: st.start, looptijd: String(st.lt), km: st.f === 'maand' ? '' : String(st.km), kmMaand: st.f === 'maand' ? String(st.kmM) : '', opmerking: st.opm, verlenging: st.f === 'maand' ? st.verlenging : 'vast', ritme: st.ritme } });
+        const r = await W().rpc('m2g_bedrijf_contract_nieuw', { p_bedrijf: B.id, p_wagens: wagens, p_opties: { formule: st.f, start: st.start, looptijd: String(st.lt), km: st.f === 'maand' ? '' : String(st.km), kmMaand: st.f === 'maand' ? String(st.kmM) : '', opmerking: st.opm, verlenging: st.f === 'maand' ? st.verlenging : 'vast', ritme: st.ritme, banden: st.banden } });
         d.remove();
         await M2G_UI.melding(`${(r.contracten || []).length === 1 ? 'Het contract is' : (r.contracten || []).length + ' contracten zijn'} opgemaakt voor ${G.naam || 'het bedrijf'}: ${(r.contracten || []).map(x => [x.wagen, x.plaat].filter(Boolean).join(' ')).join(', ')}.\n\nVolgende stap: open ze bij Aanvragen (status "in beoordeling") en klik op Voorstel. Dan staat het contract klaar in het portaal van de beheerder van het bedrijf om digitaal te tekenen.`, { titel: 'Contract opgemaakt', soort: 'ok' });
         klaar && klaar();
@@ -6481,7 +6515,8 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     const laad = () => {
       const cars = ((window.M2G_S || {}).cars || []).filter(c => c && c.id);
       const uitBbt = c => /^BBT/.test(c.bron || '');
-      const nieuw = cars.filter(c => uitBbt(c) && !c.gepubliceerd).sort((x, y) => naam(x).localeCompare(naam(y)));
+      const nieuw = cars.filter(c => uitBbt(c) && !c.gepubliceerd && !['verkocht', 'archief'].includes(c.status)).sort((x, y) => naam(x).localeCompare(naam(y)));
+      const enkel = cars.filter(c => c.nietOpPlatform && c.status === 'archief').sort((x, y) => naam(x).localeCompare(naam(y)));
       const oud = cars.filter(c => !uitBbt(c) && !c.vin);
       const los = cars.filter(c => !c.bbtStock && !c.bbtVerhuur && !['verkocht', 'archief'].includes(c.status)).sort((x, y) => naam(x).localeCompare(naam(y)));
       const zelfde = c => oud.filter(o => (o.merk || '').slice(0, 4).toLowerCase() === (c.merk || '').slice(0, 4).toLowerCase());
@@ -6490,16 +6525,29 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
         return `<tr style="border-top:1px solid rgba(127,127,127,.25);vertical-align:top"><td style="padding:7px 4px"><b>${esc(naam(c))}</b>${c.uitvoering ? '<br><span class="note">' + esc(c.uitvoering) + '</span>' : ''}</td>
         <td style="padding:7px 4px">${c.plaat ? esc(c.plaat) : '<span class="note">geen plaat</span>'}<br><span class="note">${esc(c.vin || '')}</span></td>
         <td style="padding:7px 4px">${vp ? `<span class="note">BBT-verhuur</span><br>dag ${eur(vp.day)} · week ${eur(vp.week)}` : c.bbtStock && c.bbtStock.aankoop ? `<span class="note">aankoop BBT</span><br>${eur(c.bbtStock.aankoop)}` : ''}</td>
-        <td style="padding:7px 4px;text-align:right">${z.length ? `<select data-zs="${esc(c.id)}" style="max-width:220px"><option value="">Stond deze al in het platform?</option>${z.map(o => `<option value="${esc(o.id)}">${esc(naam(o) + (o.uitvoering ? ' · ' + o.uitvoering : ''))}</option>`).join('')}</select><br><button class="btn sm q" type="button" data-zv="${esc(c.id)}" style="margin-top:4px">Samenvoegen</button>` : '<span class="note">nieuw</span>'}</td></tr>`; };
+        <td style="padding:7px 4px;text-align:right">${z.length ? `<select data-zs="${esc(c.id)}" style="max-width:220px"><option value="">Stond deze al in het platform?</option>${z.map(o => `<option value="${esc(o.id)}">${esc(naam(o) + (o.uitvoering ? ' · ' + o.uitvoering : ''))}</option>`).join('')}</select><br><button class="btn sm q" type="button" data-zv="${esc(c.id)}" style="margin-top:4px">Samenvoegen</button>` : '<span class="note">nieuw</span>'}<br><button class="btn sm q" type="button" data-enkel="${esc(c.id)}" style="margin-top:4px" title="De wagen verdwijnt uit de voorraad en blijft in BBT">Niet op platform</button></td></tr>`; };
       C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Wagens uit BBT</h3><p class="note" style="margin:2px 0 0">Elke wagen die je in BBT aanmaakt, komt bij de volgende synchronisatie (elk kwartier) vanzelf hier, gekoppeld op chassisnummer. ${gekoppeld} wagens zijn gekoppeld aan BBT.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
         <h4 style="margin:16px 0 4px">Nieuw uit BBT, nog niet op de website (${nieuw.length})</h4>
         <p class="note" style="margin:0 0 6px">Stond de wagen al in het platform (met foto's en prijzen)? Kies hem en klik op Samenvoegen: de platformfiche krijgt het chassisnummer, de nummerplaat en de koppeling met BBT, de dubbele fiche gaat naar de prullenbak.</p>
         ${nieuw.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${nieuw.map(rij).join('')}</tbody></table>` : '<p class="note">Niets na te kijken.</p>'}
+        <h4 style="margin:20px 0 4px">Enkel in BBT, niet op het platform (${enkel.length})</h4>
+        <p class="note" style="margin:0 0 6px">Overnames en occasies die niet voor het platform zijn. Ze blijven in BBT en komen niet terug bij de synchronisatie. Nieuwe occasies uit BBT die geen elektrische of plug-in wagen zijn (geen mobilhome), komen hier vanzelf. Met één tik zet je er een terug in de voorraad.</p>
+        ${enkel.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${enkel.map(c => { const n0 = c.nietOpPlatform || {}; return `<tr style="border-top:1px solid rgba(127,127,127,.25);vertical-align:top"><td style="padding:7px 4px"><b>${esc(naam(c))}</b>${c.uitvoering ? '<br><span class="note">' + esc(c.uitvoering) + '</span>' : ''}</td>
+          <td style="padding:7px 4px">${c.plaat ? esc(c.plaat) : '<span class="note">geen plaat</span>'}<br><span class="note">${esc(c.vin || '')}</span></td>
+          <td style="padding:7px 4px"><span class="note">${n0.automatisch ? 'Automatisch' : 'Door ' + esc(n0.door || 'de beheerder')}${n0.op ? ' op ' + esc(new Date(n0.op).toLocaleDateString('nl-BE')) : ''}</span><br>${esc(n0.reden || '')}</td>
+          <td style="padding:7px 4px;text-align:right;white-space:nowrap"><button class="btn sm q" type="button" data-terug="${esc(c.id)}">Terug op het platform</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="note">Geen wagens.</p>'}
         <h4 style="margin:20px 0 4px;color:#E5534B">Staat in het platform, maar niet gekoppeld aan BBT (${los.length})</h4>
         <p class="note" style="margin:0 0 6px">BBT en het platform werken als één geheel: elke wagen hoort in BBT. Hoort deze wagen bij een BBT-wagen hierboven, voeg ze daar samen. Zoek het juiste BBT-voertuig (chassisnummer of nummerplaat) en koppel het, vul de fiche aan, of archiveer hem. Niets gebeurt hier automatisch; elke keuze komt in het logboek.</p>
         ${los.length ? `<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>${los.map(c => `<tr style="border-top:1px solid rgba(127,127,127,.25)"><td style="padding:7px 4px"><b>${esc(naam(c))}</b>${c.uitvoering ? '<br><span class="note">' + esc(c.uitvoering) + '</span>' : ''}</td><td style="padding:7px 4px">${c.plaat ? esc(c.plaat) : '<span class="note">geen plaat</span>'}</td><td style="padding:7px 4px">${c.gepubliceerd ? '<span style="color:#37B63F">online</span>' : '<span class="note">offline</span>'}</td>
           <td style="padding:7px 4px;text-align:right;white-space:nowrap"><button class="btn sm p" type="button" data-zk="${esc(c.id)}">Koppelen aan BBT</button> <button class="btn sm q" type="button" data-bew="${esc(c.id)}">Aanvullen</button> <button class="btn sm q" type="button" data-weg="${esc(c.id)}|verkocht">Verkocht</button> <button class="btn sm q" type="button" data-weg="${esc(c.id)}|archief">Archiveren</button></td></tr>
           <tr data-zkr="${esc(c.id)}" hidden><td colspan="4" style="padding:4px 4px 12px"><input type="search" placeholder="Zoek in BBT op chassisnummer, nummerplaat, merk of model…" data-zki="${esc(c.id)}" style="width:100%"><div data-zkl="${esc(c.id)}" style="margin-top:6px"></div></td></tr>`).join('')}</tbody></table>` : '<p class="note">Elke wagen staat ook in BBT.</p>'}`;
+      C.querySelectorAll('[data-enkel]').forEach(b => b.onclick = async () => { if (await enkelBbt(b.dataset.enkel)) setTimeout(laad, 1200); });
+      C.querySelectorAll('[data-terug]').forEach(b => b.onclick = async () => {
+        const c = cars.find(x => x.id === b.dataset.terug); if (!c) return;
+        if (!(await M2G_UI.bevestig(`${naam(c)}${c.plaat ? ' (' + c.plaat + ')' : ''} terug op het platform zetten? Hij komt in de voorraad (offline); prijs en foto's vul je daarna aan.`, { titel: 'Terug op het platform', ok: 'Terugzetten' }))) return;
+        b.disabled = true;
+        try { await W().rpc('m2g_car_terug_op_platform', { p_car: 'cars/' + c.id }); (window.toast ? window.toast('Terug in de voorraad.', 3500) : M2G_UI.melding('Terug in de voorraad.')); setTimeout(laad, 1200); } catch (e) { b.disabled = false; M2G_UI.melding('Lukte niet: ' + (e.message || e), { soort: 'fout' }); }
+      });
       C.querySelectorAll('[data-zk]').forEach(b => b.onclick = () => { const r = C.querySelector(`[data-zkr="${b.dataset.zk}"]`); r.hidden = !r.hidden; if (!r.hidden) r.querySelector('input').focus(); });
       C.querySelectorAll('[data-bew]').forEach(b => b.onclick = () => { d.remove(); const e = document.querySelector(`[data-ed="${b.dataset.bew}"]`); if (e) e.click(); else M2G_UI.melding('Open de wagen in Voorraad om het chassisnummer of de nummerplaat aan te vullen.'); });
       let zt = 0;
@@ -6530,6 +6578,16 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     laad();
   }
   window.M2G_BBT_PARK_DLG = parkDlg;
+  /* Wagen van het platform halen: hij verdwijnt uit de voorraad en van de website, blijft in BBT en komt niet terug bij de synchronisatie. */
+  async function enkelBbt(id) {
+    const c = (((window.M2G_S || {}).cars) || []).find(x => x.id === id); if (!c) return false;
+    const nm = [c.merk, c.model].filter(Boolean).join(' ') + (c.plaat ? ' (' + c.plaat + ')' : c.vin ? ' (' + c.vin + ')' : '');
+    const r = await M2G_UI.invoer(`${nm} van het platform halen? Hij verdwijnt uit de voorraad en van de website, blijft in BBT staan en komt niet terug bij de synchronisatie. Je vindt hem terug bij Wagens uit BBT › Enkel in BBT.\n\nReden:`, 'Overname of occasie: niet voor het platform');
+    if (r == null) return false;
+    try { await W().rpc('m2g_car_enkel_bbt', { p_car: 'cars/' + id, p_reden: String(r).trim() || 'Niet voor het platform' }); (window.toast ? window.toast('Van het platform gehaald. Hij blijft in BBT.', 3500) : M2G_UI.melding('Van het platform gehaald. Hij blijft in BBT.')); return true; }
+    catch (e) { M2G_UI.melding('Lukte niet: ' + (e.message || e), { soort: 'fout' }); return false; }
+  }
+  window.M2G_ENKEL_BBT = enkelBbt;
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bbtPark')) { e.preventDefault(); e.stopPropagation(); parkDlg(); } }, true);
   /* Wagen met een lopend contract komt binnen (inname-document of manuele stop): einde contract of tijdelijk binnen? */
   async function binnenDlg() {
@@ -9666,7 +9724,8 @@ ${o.kt || a.formule === 'verkoop' ? '' : `<label class="d2-lbl" for="a_xv">Extra
 <table><tbody>
 ${rij('Contracttype', e(form))}
 ${rij('Voertuig', e(wagen) + (a.plaat ? ' · ' + e(a.plaat) : ''))}
-${pr ? rij('Prijs', pr) : ''}
+${pr ? rij('Prijs', pr + (a.prijsAfspraak && a.prijsAfspraak.manueel ? ' <span class="d2-cap">afgesproken prijs voor dit contract' + (a.prijsAfspraak.standaard != null ? ' · standaard volgens de Excel ' + e(eu(a.prijsAfspraak.standaard)) : '') + '</span>' : '')) : ''}
+${a.banden ? rij('Inbegrepen', 'Banden: ' + e(String(a.banden).toLowerCase())) : ''}
 ${a.formule === 'verkoop' ? '' : rij('Looptijd', a.periode ? e(a.periode) : a.looptijd ? e(a.looptijd + ' maanden') : leeg)}
 ${rij('Startdatum', a.start ? e(d(a.start)) : k.start ? e(d(k.start)) + ' <span class="d2-cap">(gewenst)</span>' : leeg)}
 ${rij('Standaardwaarborg', e(eu(a.waarborg || 0)))}
@@ -10241,6 +10300,12 @@ ${B} .btn{border-radius:10px}
   const CAT = { kort: 'Dag, weekend, week of maand', rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop' };
   const KORT = ['1 dag', 'Weekend (za + zo)', 'Week (7 dagen)'], MAANDEN = ['1 maand', '2 maanden', '3 maanden', '4 maanden', '5 maanden', '6 maanden', '7 maanden', '8 maanden', '9 maanden', '10 maanden', '11 maanden', '12 maanden', '18 maanden', '24 maanden'];
   const LT = { rentright: [12, 24, 36, 48, 60], renting: [12, 24, 36, 48, 60], huurkoop: [36, 48, 60] };
+  // Inbegrepen: banden. Zelfde drie keuzes als in de moeder-Excel (Hoofdblad I7); de standaardprijs rekent ermee.
+  const BANDEN = ['Zomerbanden', 'Zomer + winterbanden', 'All-season banden'];
+  const eenheidVan = L => L.f === 'kort' ? (/weekend/i.test(L.kort) ? 'weekend' : /week/i.test(L.kort) ? 'week' : 'dag') : 'maand';
+  // afgesproken prijs voor deze klant (optioneel); RentRight volgt altijd de jaarprijzen uit de Excel
+  const handPrijs = L => { if (L.f === 'rentright') return null; const v = +String(L.prijsHand ?? '').replace(/\s/g, '').replace(',', '.'); return v > 0 ? Math.round(v * 100) / 100 : null; };
+  const heeftData = c => !!(c && (+c.onzePrijs || (c.prijzen && c.prijzen.dag)));
   let B = null; // de offerte in opbouw
   let cli = null; const sbc = () => cli || (cli = window.supabase.createClient('https://yxqpvbtqcjikaqytugty.supabase.co', KEY));
 
@@ -10251,20 +10316,31 @@ ${B} .btn{border-radius:10px}
   function nieuweLijn(c) {
     const cat = B.cat, d = P().cfg(c);
     const L = { id: 'w' + (B.teller++), carId: c.id, aantal: 1, f: cat === 'kort' ? (c.formules?.kort ? 'kort' : 'maand') : cat,
-      kort: '1 dag', maandLt: '1 maand', kmM: 4000, lt: cat === 'huurkoop' ? Math.max(36, +d.lt || 36) : (+d.lt || 36), km: +d.km || 15000, inbreng: 0 };
+      kort: '1 dag', maandLt: '1 maand', kmM: 4000, lt: cat === 'huurkoop' ? Math.max(36, +d.lt || 36) : (+d.lt || 36), km: +d.km || 15000, inbreng: 0, banden: BANDEN[0], prijsHand: '' };
     L.waarborg = waarborgStd(L.f); return L;
   }
-  function reken(L) {
-    const c = P().cars().find(x => x.id === L.carId); if (!c) return null;
+  function rekenStd(L) {
+    const c = P().cars().find(x => x.id === L.carId); if (!c || !heeftData(c)) return null;
+    const cc = { ...c, excel: { ...(c.excel || {}), 'Hoofdblad!I7': BANDEN.includes(L.banden) ? L.banden : BANDEN[0] } };
     const g = { f: L.f, lt: L.lt, km: L.km, inbreng: L.inbreng, kort: L.kort, maandLt: L.maandLt, kmM: L.kmM, rrBasis: 'renting' };
-    try { return P().quote(c, g); } catch (e) { return null; }
+    try { return P().quote(cc, g); } catch (e) { return null; }
   }
+  function reken(L) {
+    const q = rekenStd(L), m = handPrijs(L); if (m == null) return q;
+    const n = L.f === 'maand' ? (parseInt(L.maandLt) || 1) : 1, rij = k => (q && q.rows || []).find(r => r[0] === k);
+    // de opbouw van de standaardprijs klopt niet meer bij een afgesproken prijs: enkel wat afgesproken is blijft staan
+    const rows = L.f === 'kort' || L.f === 'maand'
+      ? [rij('Inbegrepen km') || (L.f === 'maand' ? ['Inbegrepen km', km(L.kmM) + ' per maand'] : null), rij('Extra km'), ['Totaal over de periode', eur(m * n)]].filter(Boolean)
+      : ['Eigen voorschot', 'Overname op het einde'].map(rij).filter(Boolean);
+    return { prijs: m, eenheid: (q && q.eenheid) || eenheidVan(L), km: q ? q.km : null, totaal: m * n, rows, standaard: q && q.prijs != null ? q.prijs : null, manueel: true };
+  }
+  const stdTekst = (L, q) => q.standaard != null ? 'Standaard volgens de Excel: ' + eur(q.standaard) : heeftData(P().cars().find(x => x.id === L.carId)) ? 'Standaardprijs wordt berekend…' : 'Geen standaardprijs (prijsgegevens ontbreken)';
   const periodeTekst = L => L.f === 'kort' ? L.kort : L.f === 'maand' ? L.maandLt + ' · ' + km(L.kmM) + ' per maand' : L.lt + ' maanden · ' + km(L.km) + ' per jaar';
 
   function prijsHtml(L) {
-    const q = reken(L); if (!q || q.prijs == null) { const c0 = P().cars().find(x => x.id === L.carId); return c0 && !(+c0.onzePrijs) && !(c0.prijzen && c0.prijzen.dag) ? '<span class="ob-n">Geen prijs: de prijsgegevens van deze wagen ontbreken nog. Vul ze in bij Voorraad › wagen.</span>' : '<span class="ob-n">Prijs wordt berekend…</span>'; }
+    const q = reken(L); if (!q || q.prijs == null) { const c0 = P().cars().find(x => x.id === L.carId); return c0 && !heeftData(c0) ? `<span class="ob-n">Geen standaardprijs: de prijsgegevens van deze wagen ontbreken.${L.f === 'rentright' ? ' Vul ze in bij Voorraad › wagen.' : ' Vul hiernaast de afgesproken prijs in, of vul de gegevens aan bij Voorraad › wagen.'}</span>` : '<span class="ob-n">Prijs wordt berekend…</span>'; }
     const per = String(q.eenheid || 'maand').replace(' (jaar 1)', '');
-    return `<span class="ob-big">${eur(q.prijs)}</span><span class="ob-n">per ${esc(per)} excl. btw</span><span class="ob-n">${eur(q.prijs * 1.21)} incl. btw</span>${L.aantal > 1 ? `<span class="ob-tot">× ${L.aantal} = ${eur(q.prijs * L.aantal)}</span>` : ''}${q.km && L.f === 'kort' ? `<span class="ob-n">${km(q.km)} inbegrepen</span>` : ''}`;
+    return `${q.manueel ? '<span class="ob-tag ob-hand">Afgesproken prijs</span>' : ''}<span class="ob-big">${eur(q.prijs)}</span><span class="ob-n">per ${esc(per)} excl. btw</span><span class="ob-n">${eur(q.prijs * 1.21)} incl. btw</span>${q.manueel ? `<span class="ob-n">${esc(stdTekst(L, q))}</span>` : ''}${L.aantal > 1 ? `<span class="ob-tot">× ${L.aantal} = ${eur(q.prijs * L.aantal)}</span>` : ''}${q.km && L.f === 'kort' ? `<span class="ob-n">${km(q.km)} inbegrepen</span>` : ''}`;
   }
   /* ---------- kaartje per wagen ---------- */
   function kaart(L) {
@@ -10281,6 +10357,11 @@ ${B} .btn{border-radius:10px}
         <div class="ob-t"><b>${esc(P().label(c))}</b><button type="button" class="ob-x" data-weg="${L.id}" aria-label="Wagen verwijderen">×</button></div>
         <div class="ob-n">${[c.plaat || c.kenteken, beschikbaar].filter(Boolean).map(esc).join(' · ')}</div>
         ${ctl}
+        <fieldset class="ob-r ob-inb"><legend>Inbegrepen</legend><span class="ob-n">Banden</span>
+          <div class="ob-bd">${BANDEN.map(b => `<label><input type="radio" name="bd-${L.id}" data-k="banden" value="${esc(b)}"${(L.banden || BANDEN[0]) === b ? ' checked' : ''}> ${esc(b)}</label>`).join('')}</div></fieldset>
+        ${L.f === 'rentright' ? '<div class="ob-r ob-n">RentRight volgt altijd de jaarprijzen uit de Excel. Een afgesproken prijs kan hier niet.</div>'
+          : `<div class="ob-r"><label for="hp-${L.id}">Afgesproken prijs per ${esc(eenheidVan(L))} excl. btw <span class="ob-n">(optioneel, enkel voor deze offerte)</span></label>
+          <div class="ob-hp"><input id="hp-${L.id}" type="number" min="0" step="0.01" inputmode="decimal" data-k="prijsHand" value="${esc(L.prijsHand)}" placeholder="${q && q.standaard != null ? 'Standaard ' + esc(eur(q.standaard)) : q && !q.manueel && q.prijs != null ? 'Standaard ' + esc(eur(q.prijs)) : 'Bv. 990'}"><button type="button" class="btn q sm" data-std="${L.id}"${L.prijsHand ? '' : ' hidden'}>Standaardprijs gebruiken</button></div></div>`}
         <div class="ob-r"><label>Waarborg <b data-v="waarborg">${eur(L.waarborg, 0)}</b> <span class="ob-tag" data-v="wtag">${L.waarborg < std ? `verlaagd (standaard ${eur(std, 0)})` : ''}</span></label><input type="range" min="0" max="${Math.max(std, 500)}" step="100" value="${L.waarborg}" data-k="waarborg"></div>
         <div class="ob-r ob-aantal"><label>Aantal wagens</label><button type="button" data-min="${L.id}">−</button><b>${L.aantal}</b><button type="button" data-plus="${L.id}">+</button></div>
       </div>
@@ -10292,7 +10373,7 @@ ${B} .btn{border-radius:10px}
   let wachtT = null, pogingen = 0;
   function naRekenen() {
     if (!B || !document.getElementById('m2gBouw')) return;
-    const open = B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null; });
+    const open = B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null || (q.manueel && q.standaard == null && heeftData(P().cars().find(x => x.id === L.carId))); });
     if (!open) { pogingen = 0; return; }
     if (pogingen++ > 12) return;
     clearTimeout(wachtT); wachtT = setTimeout(() => { document.querySelectorAll('#m2gBouw .ob-k').forEach(el => { const L = B.lijnen.find(x => x.id === el.dataset.l); const p = el.querySelector('.ob-prijs'); if (L && p) p.innerHTML = prijsHtml(L); }); const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0)); naRekenen(); }, 600);
@@ -10365,7 +10446,7 @@ ${B} .btn{border-radius:10px}
       rijen.push(`<div class="w">${src ? `<img src="${src}" alt="">` : '<div class="nf"></div>'}<div class="wi">
         <div class="wt">${B.mode === 'een' && B.lijnen.length > 1 ? `<span class="opt">Optie ${rijen.length + 1}</span>` : ''}${esc(P().label(c))}${L.aantal > 1 ? ` <span class="x">× ${L.aantal}</span>` : ''}</div>
         <div class="ch">${[CAT[B.cat], periodeTekst(L), c.kleur].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
-        <table>${(() => { const gezien = new Set(); return (q.rows || []).map(r => { let l = r[0]; if (gezien.has(l)) l = l === 'Voorschot' ? 'Keuze voorschot' : l + ' (2)'; gezien.add(r[0]); return `<tr><td>${esc(l)}</td><td>${esc(r[1])}</td></tr>`; }).join(''); })()}${q.years && q.years.length > 1 ? `<tr><td>RentRight: prijs per jaar</td><td>${q.years.map((y, i) => 'jaar ' + (i + 1) + ': ' + eur(y.prijs)).join(' · ')}</td></tr>` : ''}<tr><td>Waarborg</td><td>${L.waarborg > 0 ? eur(L.waarborg, 0) + (L.aantal > 1 ? ' per wagen' : '') : 'geen waarborg'}</td></tr></table></div>
+        <table>${(() => { const gezien = new Set(); return (q.rows || []).map(r => { let l = r[0]; if (gezien.has(l)) l = l === 'Voorschot' ? 'Keuze voorschot' : l + ' (2)'; gezien.add(r[0]); return `<tr><td>${esc(l)}</td><td>${esc(r[1])}</td></tr>`; }).join(''); })()}${q.years && q.years.length > 1 ? `<tr><td>RentRight: prijs per jaar</td><td>${q.years.map((y, i) => 'jaar ' + (i + 1) + ': ' + eur(y.prijs)).join(' · ')}</td></tr>` : ''}<tr><td>Banden (inbegrepen)</td><td>${esc(L.banden || BANDEN[0])}</td></tr><tr><td>Waarborg</td><td>${L.waarborg > 0 ? eur(L.waarborg, 0) + (L.aantal > 1 ? ' per wagen' : '') : 'geen waarborg'}</td></tr></table></div>
         <div class="pr"><b>${eur(q.prijs)}</b><span>per ${esc(per)} excl. btw</span><span>${eur(q.prijs * 1.21)} incl. btw</span>${L.aantal > 1 ? `<span class="t">${L.aantal} wagens: ${eur(q.prijs * L.aantal)}</span>` : ''}</div></div>`);
     }
     const tot = B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0);
@@ -10411,7 +10492,7 @@ ${B} .btn{border-radius:10px}
     if (!B.lijnen.length) return 'Voeg minstens één wagen toe.';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(B.klant.email || '')) return 'Vul het e-mailadres van de klant in.';
     if (!(B.klant.bedrijf || B.klant.naam)) return 'Vul het bedrijf of de naam van de klant in.';
-    if (B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null; })) return 'Voor minstens één wagen kan geen prijs berekend worden. Pas de keuze aan of verwijder de wagen.';
+    if (B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null; })) return 'Voor minstens één wagen is er geen prijs. Vul de afgesproken prijs in, pas de keuze aan of verwijder de wagen.';
     if (!B.geldig || B.geldig < vandaag()) return 'Kies een geldigheidsdatum in de toekomst.';
     return '';
   }
@@ -10430,7 +10511,7 @@ ${B} .btn{border-radius:10px}
       const html = await document_(true), pdf = await blobB64(await maakPdf(html));
       const formules = B.mode === 'alles' ? [{ f: 'alles', prijs: B.lijnen.reduce((s, L) => s + (reken(L).prijs * L.aantal), 0), label: 'Alle wagens samen', eenheid: 'periode' }]
         : B.lijnen.map((L, i) => { const c = P().cars().find(x => x.id === L.carId), q = reken(L); return { f: L.id, prijs: q.prijs * L.aantal, label: (B.lijnen.length > 1 ? 'Optie ' + (i + 1) + ': ' : '') + P().label(c) + (L.aantal > 1 ? ' × ' + L.aantal : ''), eenheid: String(q.eenheid || 'maand').replace(' (jaar 1)', '') }; });
-      const lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId), q = reken(L); return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', formule: L.f, periode: periodeTekst(L), looptijd: L.f === 'kort' || L.f === 'maand' ? null : L.lt, km: L.f === 'maand' ? L.kmM : L.km, prijs: q.prijs, eenheid: q.eenheid, waarborg: L.waarborg, waarborgStandaard: waarborgStd(L.f), aantal: L.aantal }; });
+      const lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId), q = reken(L); return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', formule: L.f, periode: periodeTekst(L), looptijd: L.f === 'kort' || L.f === 'maand' ? null : L.lt, km: L.f === 'maand' ? L.kmM : L.km, prijs: q.prijs, eenheid: q.eenheid, waarborg: L.waarborg, waarborgStandaard: waarborgStd(L.f), aantal: L.aantal, banden: L.banden || BANDEN[0], prijsAfspraak: q.manueel ? { manueel: true, standaard: q.standaard } : null }; });
       btn.textContent = 'Versturen…';
       const { data: { session } } = await sbc().auth.getSession(); if (!session) throw new Error('Meld je opnieuw aan.');
       const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + session.access_token },
@@ -10467,9 +10548,10 @@ ${B} .btn{border-radius:10px}
       const t = e.target;
       if (t === d || t.closest('[data-x]')) { d.remove(); return; }
       const ds = t.closest('button') ? t.closest('button').dataset : {};
-      if (ds.cat) { leesVelden(); if (ds.cat !== B.cat && B.lijnen.length) { B.lijnen = B.lijnen.filter(L => { const c = P().cars().find(x => x.id === L.carId); return c && kan(c, ds.cat); }); } B.cat = ds.cat; B.lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId); const n = nieuweLijn(c); return { ...n, id: L.id, aantal: L.aantal }; }); teken(); return; }
+      if (ds.cat) { leesVelden(); if (ds.cat !== B.cat && B.lijnen.length) { B.lijnen = B.lijnen.filter(L => { const c = P().cars().find(x => x.id === L.carId); return c && kan(c, ds.cat); }); } B.cat = ds.cat; B.lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId); const n = nieuweLijn(c); return { ...n, id: L.id, aantal: L.aantal, banden: L.banden || n.banden }; }); teken(); return; }
       if (ds.mode) { leesVelden(); B.mode = ds.mode; teken(); return; }
       if (ds.weg) { leesVelden(); B.lijnen = B.lijnen.filter(L => L.id !== ds.weg); teken(); return; }
+      if (ds.std) { leesVelden(); const L = B.lijnen.find(x => x.id === ds.std); if (L) L.prijsHand = ''; teken(); return; }
       if (ds.plus || ds.min) { leesVelden(); const L = B.lijnen.find(x => x.id === (ds.plus || ds.min)); if (L) L.aantal = Math.max(1, Math.min(20, L.aantal + (ds.plus ? 1 : -1))); teken(); return; }
       if (t.id === 'obKlLos') { e.preventDefault(); leesVelden(); B.klantId = ''; B.klant = {}; teken(); return; }
       if (t.id === 'obAdd') { kiesWagen(); return; }
@@ -10479,6 +10561,8 @@ ${B} .btn{border-radius:10px}
     d.addEventListener('input', e => {
       const k = e.target.dataset.k, kaartEl = e.target.closest('[data-l]'); if (!k || !kaartEl) return;
       const L = B.lijnen.find(x => x.id === kaartEl.dataset.l); if (!L) return;
+      if (k === 'prijsHand') { L.prijsHand = e.target.value; const kd = e.target.closest('.ob-k'), sb = kd.querySelector('[data-std]'); if (sb) sb.hidden = !e.target.value; kd.querySelector('.ob-prijs').innerHTML = prijsHtml(L);
+        pogingen = 0; naRekenen(); if (B.mode === 'alles') { const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((t, x) => { const q = reken(x); return t + (q && q.prijs ? q.prijs * x.aantal : 0); }, 0)); } return; }
       if (k === 'km' || k === 'kmM' || k === 'waarborg') { L[k] = +e.target.value; leesVelden(); const kd = e.target.closest('.ob-k'); const v = n => kd.querySelector('[data-v="' + n + '"]');
         if (k === 'waarborg') { v('waarborg').textContent = eur(L.waarborg, 0); const std = waarborgStd(L.f); v('wtag').textContent = L.waarborg < std ? 'verlaagd (standaard ' + eur(std, 0) + ')' : ''; }
         else { v(k).textContent = km(L[k]); kd.querySelector('.ob-prijs').innerHTML = prijsHtml(L); }
@@ -10500,7 +10584,9 @@ ${B} .btn{border-radius:10px}
       const t = e.target;
       const k = t.dataset.k, kaartEl = t.closest('[data-l]'); if (!k || !kaartEl) return;
       const L = B.lijnen.find(x => x.id === kaartEl.dataset.l); if (!L) return; leesVelden();
-      if (k === 'periode') { if (MAANDEN.includes(t.value)) { L.f = 'maand'; L.maandLt = t.value; } else { L.f = 'kort'; L.kort = t.value; } L.waarborg = Math.min(L.waarborg, waarborgStd(L.f)) || waarborgStd(L.f); }
+      if (k === 'periode') { const e0 = eenheidVan(L); if (MAANDEN.includes(t.value)) { L.f = 'maand'; L.maandLt = t.value; } else { L.f = 'kort'; L.kort = t.value; } L.waarborg = Math.min(L.waarborg, waarborgStd(L.f)) || waarborgStd(L.f); if (eenheidVan(L) !== e0) L.prijsHand = ''; }
+      if (k === 'banden' && BANDEN.includes(t.value)) L.banden = t.value;
+      if (k === 'prijsHand') return;
       if (k === 'lt') L.lt = +t.value;
       teken();
     });
@@ -10534,6 +10620,10 @@ ${B} .btn{border-radius:10px}
     .ob-r{margin:8px 0 0}.ob-r label{display:block;font-size:13px;margin:0 0 3px}.ob-r input[type=range]{width:100%;accent-color:#37B63F}.ob-r select{font:inherit;padding:6px 8px;border-radius:8px}
     .ob-aantal{display:flex;align-items:center;gap:10px}.ob-aantal label{margin:0 6px 0 0}.ob-aantal button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font-size:16px;cursor:pointer}
     .ob-tag{font-size:11.5px;color:#D08A1E;font-weight:600}
+    .ob-inb{border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:6px 10px 8px;margin:10px 0 0}.ob-inb legend{font-size:13px;font-weight:700;padding:0 4px}
+    .ob-bd{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}.ob-bd label{display:flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer}.ob-bd input{accent-color:#37B63F;width:16px;height:16px;margin:0}
+    .ob-hp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ob-hp input{width:150px;font:inherit;padding:6px 8px;border-radius:8px}
+    .ob-hand{display:inline-block;background:rgba(208,138,30,.14);border:1px solid rgba(208,138,30,.45);border-radius:999px;padding:1px 8px;margin-bottom:2px}
     .ob-prijs{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}.ob-big{font:700 24px "Space Grotesk",Inter,sans-serif;color:#37B63F}.ob-tot{font-weight:700;margin-top:4px}
     .ob-som{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-radius:14px;padding:12px 16px;margin-top:10px;background:rgba(55,182,63,.12);border:1px solid rgba(55,182,63,.4)}.ob-som b{font-size:20px;color:#37B63F}
     .ob-kies{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:8px;margin:0 0 8px;cursor:pointer}
@@ -10657,12 +10747,14 @@ ${B} .btn{border-radius:10px}
     const z = document.getElementById('vZoek'); if (!z) return;
     const w = (window.M2G_VZOEK || '').toLowerCase().split(/\s+/).filter(Boolean), t = window.M2G_VTYPE || '';
     let n = 0, tot = 0;
-    const TAB = window.M2G_VTAB || {}, alles = !!window.M2G_VALLES; let vh = 0, vk = 0;
-    document.querySelectorAll('table.m2gVrd tbody tr[data-vz]').forEach(tr => { const tb = TAB[tr.dataset.sw]; if (tb === 'verhuurd') vh++; if (tb === 'verkocht') vk++;
+    const TAB = window.M2G_VTAB || {}, alles = !!window.M2G_VALLES; let vh = 0, vk = 0, en = 0;
+    const CS = (((window.M2G_S || {}).cars) || []), ENK = new Set(CS.filter(c => c.nietOpPlatform && c.status === 'archief').map(c => c.id));
+    const ST = Object.fromEntries(CS.map(c => [c.id, c.status]));
+    document.querySelectorAll('table.m2gVrd tbody tr[data-vz]').forEach(tr => { const s0 = ST[tr.dataset.sw], tb = TAB[tr.dataset.sw] || (s0 === 'verkocht' || s0 === 'archief' ? 'verkocht' : undefined); if (tb === 'verhuurd') vh++; if (tb === 'verkocht') { if (ENK.has(tr.dataset.sw)) en++; else vk++; }
       const weg = !alles && (tb === 'verhuurd' || tb === 'verkocht'); if (!weg) tot++;
       const ok = !weg && w.every(x => tr.dataset.vz.includes(x)) && (!t || tr.dataset.vt === t); tr.style.display = ok ? '' : 'none'; if (ok) n++; });
     const tl = document.getElementById('vTel'), tx = (w.length || t) ? n + ' van ' + tot + ' wagens' : tot + ' wagens'; if (tl && tl.textContent !== tx) tl.textContent = tx;
-    const el = document.getElementById('vElders'), ex = !alles && (vh || vk) ? `${vh} verhuurde en ${vk} verkochte wagen${vh + vk === 1 ? '' : 's'} staan niet in deze lijst: je vindt ze in Lopende contracten en in Vloot › Verhuurd of Verkocht.` : '';
+    const el = document.getElementById('vElders'), ex = !alles && (vh || vk || en) ? [vh || vk ? `${vh} verhuurde en ${vk} verkochte wagen${vh + vk === 1 ? '' : 's'} staan niet in deze lijst: je vindt ze in Lopende contracten en in Vloot › Verhuurd of Verkocht.` : '', en ? `${en} wagen${en === 1 ? ' staat' : 's staan'} enkel in BBT (overname of occasie): zie Wagens uit BBT.` : ''].filter(Boolean).join(' ') : '';
     if (el && el.textContent !== ex) el.textContent = ex;
   };
   document.addEventListener('input', e => { if (e.target && e.target.id === 'vZoek') { window.M2G_VZOEK = e.target.value; vFilter(); } });
@@ -12030,6 +12122,40 @@ button[data-ic="1"]:not(.tabs.veel button){display:inline-flex;align-items:cente
     setInterval(() => { if (document.body.classList.contains('m2g-shell')) { innTel(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); } }, 90000);
   })();
   window.M2G_MENU_ZET = () => zet();
+})();
+
+/* Voorraad: de prijzen worden elke nacht automatisch berekend volgens de moeder-Excel (geen knop meer).
+   Hier enkel de stand van de laatste nachtelijke berekening tonen, met de wagens die offline gingen of een fout gaven. */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const uur = s => { try { return new Date(s).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' }); } catch (e) { return ''; } };
+  const wagen = x => [x.naam, x.plaat].filter(Boolean).join(' · ') || x.id;
+  let laatst = 0, bezig = false;
+  async function haal() {
+    if (bezig || Date.now() - laatst < 5 * 60000) return; bezig = true;
+    try {
+      const r = await W().rpc('m2g_prijzen_status'); laatst = Date.now();
+      const L = r.laatste || {}, vd = L.dag === r.vandaag;
+      let t = 'Prijzen: elke nacht automatisch berekend volgens de moeder-Excel. Een wijziging in de moeder-Excel rekent meteen alle wagens opnieuw.';
+      if (L.dag) t += ` Laatste nachtelijke berekening: ${dnl(L.dag)}${L.klaarOp ? ' om ' + uur(L.klaarOp) : ''}, ${L.verwerkt || 0} wagen${L.verwerkt === 1 ? '' : 's'}${L.gewijzigd ? ', waarvan ' + L.gewijzigd + ' met een nieuwe prijs' : ''}.`;
+      if (vd && L.rest > 0) t += ` Nog ${L.rest} te berekenen.`;
+      let h = esc(t);
+      if (vd && (L.offline || []).length) h += ` <b style="color:#D08A1E">Offline gezet door een zware fout in de Excel: ${esc(L.offline.map(wagen).join(', '))}. Nakijken bij Rekencontrole.</b>`;
+      if (vd && (L.fouten || []).length) h += ` <b style="color:#D9534F">Niet berekend: ${esc(L.fouten.map(wagen).join(', '))}.</b>`;
+      window.M2G_PRIJSDAG_TXT = h;
+      const el = document.getElementById('m2gPrijsDag'); if (el) el.innerHTML = h;
+    } catch (e) { /* geen medewerker of geen verbinding: niets tonen */ }
+    finally { bezig = false; }
+  }
+  window.M2G_PRIJSDAG = () => { laatst = 0; return haal(); };
+  (async () => {
+    let st; try { st = await W().ready; } catch (e) { return; }
+    if (!st || !st.user || !(st.admin || st.personeel)) return;
+    haal();
+    setInterval(() => { if (document.getElementById('m2gPrijsDag')) haal(); }, 60000);
+  })();
 })();
 
 </script>
