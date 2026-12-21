@@ -12124,6 +12124,7 @@ button[data-ic][hidden]{display:none!important}`;
     hoe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
     zoek: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
     assistent: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
+    bestek: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h4M9 17h3"/><circle cx="16.5" cy="16.5" r="2.5"/><path d="M16.5 15.4v1.2l.8.6"/>',
     autozoek: '<circle cx="10.5" cy="10.5" r="7"/><path d="m20.5 20.5-4.9-4.9"/><path d="M7 12.5v-1.6l1-2.2a1 1 0 0 1 .9-.6h3.2a1 1 0 0 1 .9.6l1 2.2v1.6z"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     website: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -12162,6 +12163,7 @@ button[data-ic][hidden]{display:none!important}`;
       ['controle', 'Dagelijkse controle', fn('M2G_CONTROLE_DLG')],
       ['vloot', 'Vloot en alarmen', fn('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })],
       ['innames', 'Innames te controleren', fn('M2G_INNAMES_DLG'), { inn: 1, werkplaats: 1 }],
+      ['bestek', 'Schadebestekken', fn('M2G_BESTEK_DLG')],
       ['aflever', 'Aflever en inname', () => { location.href = 'aflever.html'; }, { werkplaats: 1 }],
       ['fotos', 'Fotobibliotheek', tab('fotos'), { tab: 'fotos' }],
       ['cat', 'Advertenties per model', fn('M2G_CAT_DLG')],
@@ -14123,6 +14125,65 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 .m2b-doc{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid rgba(127,127,127,.35);font-size:12px;text-decoration:none;color:inherit}.m2b-weg{opacity:.5;pointer-events:none}`;
   document.head.appendChild(css);
   window.M2G_BIJLAGEN = { kiezer, opladen, html, vulUrls, MAX };
+})();
+
+/* Beheer: schadebestekken na een inname. De klant krijgt binnen 14 werkdagen het schadebestek, of de melding dat er geen schade is.
+   De taken komen elk uur uit de innamedocumenten (m2g.form_opvolging); hier duid je ze aan als verstuurd of geen schade. */
+(function () {
+  const W = () => window.M2G_WEB, UI = () => window.M2G_UI || { melding: m => console.warn(m) };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const dt = s => s ? new Date(s).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const vandaag = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const dagenTot = tot => tot ? Math.round((Date.parse(tot) - Date.parse(vandaag())) / 864e5) : null;
+
+  async function dlg() {
+    document.getElementById('m2gBestek')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gBestek'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="width:min(900px,100%)"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild; let tab = 'open'; const data = {};
+    const laad = async () => { const r = await W().rpc('m2g_taken', { p_soort: 'schadebestek', p_status: tab }); data[tab] = (r && r.lijst) || []; };
+    const formId = t => (t.data || {}).form || t.objectId || '';
+    const teken = () => {
+      const L = (data[tab] || []).slice().sort((a, b) => String((a.data || {}).tot || '').localeCompare(String((b.data || {}).tot || '')));
+      C.innerHTML = `<div class="vl-kop"><div><h3 style="margin:0">Schadebestekken</h3><p class="note" style="margin:2px 0 0">Na elke inname krijgt de klant binnen 14 werkdagen (zonder weekends en feestdagen) het schadebestek, of de melding dat er geen schade is. Duid het hier aan: de klant ziet het op zijn innamedocument.</p></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn q sm" type="button" data-xls>Excel</button><button class="btn q sm" type="button" data-x>Sluiten</button></div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px">${[['open', 'Open'], ['opgelost', 'Afgehandeld, laatste 30 dagen']].map(([k, t]) => `<button type="button" class="btn sm ${tab === k ? 'p' : 'q'}" data-tab="${k}">${t}</button>`).join('')}</div>
+        ${L.length ? L.map(t => {
+          const tot = (t.data || {}).tot, n = dagenTot(tot), laat = n != null && n < 0, kort = n != null && n <= 3;
+          const rand = tab !== 'open' ? 'rgba(127,127,127,.25)' : laat ? 'rgba(229,83,75,.75)' : kort ? 'rgba(232,161,59,.75)' : 'rgba(127,127,127,.25)';
+          const laatst = (t.log || []).slice(-1)[0] || {};
+          return `<div style="border:1px solid ${rand};border-radius:12px;padding:12px 14px;margin-top:8px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${esc(t.titel)}</b><span style="flex:1"></span>${tab === 'open' && tot ? `<span class="note" style="font-weight:600;color:${laat ? '#E5534B' : kort ? '#E8A13B' : 'inherit'}">${laat ? 'te laat sinds ' + dnl(tot) : n === 0 ? 'vandaag' : 'nog ' + n + ' dag' + (n === 1 ? '' : 'en') + ' (' + dnl(tot) + ')'}</span>` : ''}</div>
+            <p class="note" style="margin:4px 0 0">${esc(t.omschrijving || '')}</p>
+            ${tab === 'open' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center"><input data-nota="${esc(t.id)}" maxlength="400" placeholder="Nota (optioneel), bv. bestek per mail verstuurd" style="flex:1;min-width:220px">
+                <button class="btn p sm" type="button" data-best="verstuurd" data-f="${esc(formId(t))}" data-t="${esc(t.id)}">Schadebestek verstuurd</button><button class="btn q sm" type="button" data-best="geen schade" data-f="${esc(formId(t))}" data-t="${esc(t.id)}">Geen schade</button></div>`
+              : `<p class="note" style="margin:6px 0 0">${esc(laatst.x || 'Afgehandeld')}${t.afgeslotenDoor ? ' · ' + esc(t.afgeslotenDoor) : ''}${t.afgesloten ? ' · ' + esc(dt(t.afgesloten)) : ''}</p>`}
+          </div>`;
+        }).join('') : `<p class="note" style="margin-top:12px">${tab === 'open' ? 'Geen open schadebestekken.' : 'Niets afgehandeld de laatste 30 dagen.'}</p>`}`;
+    };
+    const her = async () => { try { await laad(); } catch (e) { C.innerHTML = `<p>Geen toegang of niet bereikbaar: ${esc(e.message || e)}</p><button class="btn q" type="button" data-x>Sluiten</button>`; return; } teken(); };
+    C.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.x !== undefined) return d.remove();
+      if (b.dataset.tab) { tab = b.dataset.tab; if (!data[tab]) await her(); else teken(); return; }
+      if (b.dataset.xls !== undefined) {
+        if (typeof window.M2G_EXCEL !== 'function') return UI().melding('Excel-export is nog aan het laden. Probeer zo meteen opnieuw.');
+        return window.M2G_EXCEL('Schadebestekken ' + (tab === 'open' ? 'open' : 'afgehandeld'), [
+          { t: 'Taak', x: t => t.titel }, { t: 'Nummerplaat', x: t => (t.data || {}).plaat || '' }, { t: 'Uiterlijk', x: t => dnl((t.data || {}).tot) },
+          { t: 'Status', x: t => tab === 'open' ? 'open' : (((t.log || []).slice(-1)[0] || {}).x || 'afgehandeld') }, { t: 'Door', x: t => t.afgeslotenDoor || '' }, { t: 'Afgehandeld op', x: t => dt(t.afgesloten) }], data[tab] || []);
+      }
+      if (b.dataset.best) {
+        const nota = (C.querySelector(`[data-nota="${CSS.escape(b.dataset.t)}"]`) || {}).value || '';
+        if (!b.dataset.f) return UI().melding('Het innamedocument van deze taak is niet gekend.');
+        b.disabled = true;
+        try { await W().rpc('m2g_form_bestek', { p_id: b.dataset.f, p_status: b.dataset.best, p_nota: nota.trim() || null }); delete data.opgelost; await her(); }
+        catch (err) { b.disabled = false; UI().melding('Bewaren lukte niet: ' + (err.message || err)); }
+      }
+    });
+    await her();
+  }
+  window.M2G_BESTEK_DLG = dlg;
 })();
 
 </script>

@@ -306,6 +306,7 @@ window.M2G_WEB = (() => {
       st.user = data && data.session ? data.session.user : null;
       if (st.user) { try { const ik = await rpc('m2g_ik'); st.admin = !!(ik && ik.beheerder); st.mw = (ik && ik.medewerker) || null; } catch (e) {} }
       st.rol = st.admin ? 'beheerder' : (st.mw && st.mw.status === 'actief' ? st.mw.rol : null); window.M2G_ROL = st.rol; window.M2G_ROL_TABS = st.rol === 'administratie' ? ['rentright', 'melden', 'aanvragen', 'contracten', 'voorraad'] : st.rol === 'werkplaats' ? ['agenda', 'voorraad'] : null;
+      if (st.rol && st.rol !== 'beheerder' && st.mw && Array.isArray(st.mw.tabs)) { const BASIS = ['taken', 'agenda', 'melden', 'voorraad', 'fotos', 'aanvragen', 'contracten', 'rentright', 'sim', 'huurkorting', 'moeder', 'controle', 'mails', 'instellingen', 'hoe']; const t = st.mw.tabs.filter(x => BASIS.includes(x)); window.M2G_ROL_TABS = t.length ? t : ['hoe']; }
       st.personeel = st.rol === 'administratie' || st.rol === 'werkplaats';
       if (st.personeel) { try { st.persCars = await rpc('m2g_personeel_cars'); } catch (e) { st.persCars = []; } document.documentElement.classList.add('m2g-rol-' + st.rol); }
     } catch (e) {}
@@ -316,7 +317,9 @@ window.M2G_WEB = (() => {
 
   /* ---------- rekenmotor ---------- */
   const cache = new Map(), wacht = new Map(); let tm = null;
-  const sleutel = (car, opt) => JSON.stringify([car.id, car.risico || null, (car.excel || {})['Korte termijn!B18'] || null, opt || {}]);
+  const sleutel = (car, opt) => JSON.stringify([car.id, car.risico || null, (car.excel || {})['Korte termijn!B18'] || null, (car.excel || {})['Hoofdblad!I7'] || null, opt || {}]);
+  // enkel deze Excel-aanpassingen gaan mee naar de server: km per maand (korte termijn) en de bandenkeuze (Hoofdblad I7)
+  const xlMee = car => { const e = car.excel || {}, o = {}; if (e['Korte termijn!B18']) o['Korte termijn!B18'] = e['Korte termijn!B18']; if (e['Hoofdblad!I7']) o['Hoofdblad!I7'] = e['Hoofdblad!I7']; return Object.keys(o).length ? o : undefined; };
   async function flush() {
     tm = null; const L = [...wacht.entries()].slice(0, 30); for (const [k] of L) wacht.delete(k); if (wacht.size) tm = setTimeout(flush, 20);
     try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); const j = await r.json(); (j.results || []).forEach((x, i) => cache.set(L[i][0], x || { fout: 1 })); }
@@ -326,10 +329,14 @@ window.M2G_WEB = (() => {
   function calcOpServer(car, opt) {
     if (!car || !car.id) return null; const k = sleutel(car, opt);
     if (cache.has(k)) { const v = cache.get(k); return v && v.fout ? null : v; }
-    if (!wacht.has(k)) { wacht.set(k, { carId: car.id, risico: car.risico, excel: car.excel && car.excel['Korte termijn!B18'] ? { 'Korte termijn!B18': car.excel['Korte termijn!B18'] } : undefined, opt }); if (!tm) tm = setTimeout(flush, 15); }
+    if (!wacht.has(k)) { wacht.set(k, { carId: car.id, risico: car.risico, excel: xlMee(car), opt }); if (!tm) tm = setTimeout(flush, 15); }
     return null;
   }
-  const intern = async f => { const { data, error } = await sb.storage.from('m2g-intern').download(f); if (error || !data) throw new Error('niet beschikbaar: ' + f); return await data.text(); };
+  /* interne rekenbestanden altijd vers ophalen (nooit uit de browsercache), zodat een nieuwe Excel meteen geldt */
+  const intern = async f => {
+    try { const { data: s } = await sb.storage.from('m2g-intern').createSignedUrl(f, 120); if (s && s.signedUrl) { const r = await fetch(s.signedUrl, { cache: 'no-store' }); if (r.ok) return await r.text(); } } catch (e) { }
+    const { data, error } = await sb.storage.from('m2g-intern').download(f); if (error || !data) throw new Error('niet beschikbaar: ' + f); return await data.text();
+  };
   async function engine() {
     await ready;
     if (st.admin) {
@@ -351,8 +358,8 @@ window.M2G_WEB = (() => {
 
   /* ---------- database ---------- */
   const isDoc = p => String(p).replace(/^\/+|\/+$/g, '').split('/').length % 2 === 0;
-  const PUBLIEK = new Set(['cars', 'modelfotos', 'dealsWeb']);
-  const pubCol = col => { const P = st.pub || {}; if (col === 'cars' && st.persCars) return st.persCars.map(c => ({ path: 'cars/' + c.id, data: c })); if (col === 'cars') return (P.cars || []).map(c => ({ path: 'cars/' + c.id, data: c })); if (col === 'modelfotos') return Object.entries(P.mf || {}).map(([k, f]) => ({ path: 'modelfotos/' + k, data: { foto: f } })); if (col === 'dealsWeb') return (P.dealsWeb || []).map(d => ({ path: 'dealsWeb/' + d.id, data: d })); return []; };
+  const PUBLIEK = new Set(['cars', 'modelfotos', 'dealsWeb', 'categorieen']);
+  const pubCol = col => { const P = st.pub || {}; if (col === 'cars' && st.persCars) return st.persCars.map(c => ({ path: 'cars/' + c.id, data: c })); if (col === 'cars') return (P.cars || []).map(c => ({ path: 'cars/' + c.id, data: c })); if (col === 'modelfotos') return Object.entries(P.mf || {}).map(([k, f]) => ({ path: 'modelfotos/' + k, data: { foto: f } })); if (col === 'dealsWeb') return (P.dealsWeb || []).map(d => ({ path: 'dealsWeb/' + d.id, data: d })); if (col === 'categorieen') return (P.cats || []).map(d => ({ path: 'categorieen/' + d.id, data: d })); return []; };
   const pubDoc = p => { const P = st.pub || {}; if (p === 'settings/main') return P.main ? { path: p, data: P.main } : null; if (p === 'settings/excel') return { path: p, data: { cells: {}, log: [] } }; const [c, id] = p.split('/'); if (PUBLIEK.has(c)) return pubCol(c).find(r => r.path === p) || null; return null; };
   const viaPubliek = p => !st.admin && (PUBLIEK.has(p.split('/')[0]) || p === 'settings/main' || p === 'settings/excel');
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
@@ -562,7 +569,7 @@ window.M2G_AFL_GUARD = async () => {
   }
   if (code && !st.user) { await uitnodigingKaart(code); return true; }
   if (!st.admin && mw && mw.status === 'verlopen') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je toegang is verlopen. Vraag Move2Green om je opnieuw uit te nodigen.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
-  if (!st.admin && mw && mw.status === 'actief' && mw.rol === 'administratie' && !(Array.isArray(mw.tabs) && mw.tabs.includes('aflever'))) { m2gKaart(`<p>Dag ${esc(mw.naam)}, je werkt in Beheer${mw.groepNaam ? ' als <b>' + esc(mw.groepNaam) + '</b>' : ''}. Aflever &amp; inname staat niet bij jouw tabbladen.</p><p><a class="btn primary" href="index.html#beheer">Naar Beheer</a> <button class="btn" type="button" id="m2gUit">Afmelden</button></p>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
+  if (!st.admin && mw && mw.status === 'actief' && mw.rol === 'administratie') { m2gKaart(`<p>Dag ${esc(mw.naam)}, met de rol <b>Administratie</b> werk je in Beheer. Aflever &amp; inname is voor de werkplaats.</p><p><a class="btn primary" href="index.html#beheer">Naar Beheer</a> <button class="btn" type="button" id="m2gUit">Afmelden</button></p>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
   if (st.admin || (mw && mw.status === 'actief')) {
     const naam = st.admin ? ((st.user.user_metadata && st.user.user_metadata.naam) || st.user.email) : mw.naam;
     currentStaff = () => naam;
@@ -575,7 +582,7 @@ window.M2G_AFL_GUARD = async () => {
 async function uitnodigingKaart(code) {
   let u = null; try { u = await M2G_WEB.rpc('m2g_team_uitnodiging_info', { p_code: code }); } catch (e) { }
   if (!u || !u.geldig) { try { sessionStorage.removeItem('m2gTeamCode'); } catch (e) { } m2gKaart('<p>Deze uitnodiging is niet (meer) geldig. Vraag Move2Green om een nieuwe link.</p>'); return; }
-  const wat = u.rol === 'extern' ? 'het aflever- en innamedocument: een wagen ontvangen of afgeven en de klant laten aftekenen' : u.rol === 'werkplaats' ? 'aflever &amp; inname, de innames en de voorraad' : 'Beheer, als <b>' + esc(u.groepNaam || 'Administratie') + '</b>';
+  const wat = u.rol === 'extern' ? 'het aflever- en innamedocument: een wagen ontvangen of afgeven en de klant laten aftekenen' : u.rol === 'werkplaats' ? 'aflever &amp; inname, de innames en de voorraad' : 'de administratie in Beheer';
   m2gKaart(`<p><b>Je bent uitgenodigd door Move2Green</b>${u.filiaal ? ' (' + esc(u.filiaal) + ')' : ''}.</p><p>Je krijgt toegang tot ${wat}.</p>
     <p class="muted">${u.email ? 'De uitnodiging is voor <b>' + esc(u.email) + '</b>. ' : ''}${u.bestaat ? 'Je hebt al een account: meld je aan met dat adres.' : 'Maak je account met dat e-mailadres en kies zelf een wachtwoord.'}</p>
     <button class="btn primary" type="button" id="m2gUReg" style="width:100%;margin-bottom:8px">Account maken</button><button class="btn" type="button" id="m2gUAan" style="width:100%">Ik heb al een account: aanmelden</button>`);
@@ -659,6 +666,7 @@ async function klantModus(id, code) {
   if (status === 403) { app.innerHTML = kop('Document') + '<div class="wrap"><div class="card">Dit document hoort bij een ander account. Meld je aan met het account waarmee je bij Move2Green geregistreerd bent, of neem contact op: info@move2green.be · 0498 54 65 06.</div></div>'; return; }
   if (!r || !r.form) { app.innerHTML = kop('Document') + '<div class="wrap"><div class="card">Deze link is niet (meer) geldig. Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</div></div>'; return; }
   const f = r.form; Object.assign(photoCache, r.fotos || {});
+  const aanvulTot = r.aanvulTot ? new Date(r.aanvulTot) : null, bestekTot = r.bestekTot || null; if (!window.M2G_AANV) window.M2G_AANV = [];
   const st = document.createElement('style'); st.textContent = '#modal [data-a=nosig],#modal [data-a=rm]{display:none}'; document.head.appendChild(st);
   cur = { form: f };
   const getekend = () => !!(f.sigDriver && f.sigDriver.img && (f.sigDriver.via === 'klantlink' || f._ok || !f._nieuw));
@@ -681,6 +689,40 @@ async function klantModus(id, code) {
       b.onclick = e => { const a = e.target.closest('[data-f]')?.dataset.f; if (!a) return; if (a === 'x') return closeModal(); k = (k + +a + fotos.length) % fotos.length; toon(); }; };
     toon();
   };
+  /* aanvullen door de klant: tot 24 uur na de overdracht, daarna definitief; bij een inname: wanneer het schadebestek komt */
+  const isFoto = b => /^image\/(jpeg|png|webp)$/.test(b.type || '');
+  const aanvOpen = () => !!(aanvulTot && Date.now() < aanvulTot.getTime() && f.status === 'afgerond');
+  const aanvulHTML = () => {
+    const A = f.klantAanvullingen || [], open = aanvOpen(), inn = f.kind === 'inname';
+    if (!open && !A.length && !inn && !aanvulTot) return '';
+    const lijst = A.map(a => `<div style="border-top:1px solid #eee;padding:10px 0"><div class="muted" style="font-size:13px">${fmtDT(a.at)}${a.naam ? ' · ' + esc(a.naam) : ''}${a.ticket ? ' · ticket ' + esc(a.ticket) : ''}</div>${a.tekst ? `<p style="white-space:pre-line;margin:4px 0">${esc(a.tekst)}</p>` : ''}
+      ${(a.bijlagen || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">${a.bijlagen.map(b => b.url && isFoto(b) ? `<a href="${esc(b.url)}" target="_blank" rel="noopener"><img src="${esc(b.url)}" alt="${esc(b.naam || 'Foto')}" style="width:96px;height:72px;object-fit:cover;border-radius:8px;display:block"></a>` : `<a class="btn" style="min-height:36px;font-size:13px" href="${esc(b.url || '#')}" target="_blank" rel="noopener">${esc(b.naam || 'Document')}</a>`).join('')}</div>` : ''}</div>`).join('');
+    const bt = f.bestek || null, bestek = inn ? `<div class="sub">Schadebestek</div><p style="margin:4px 0">${bt ? (bt.status === 'geen schade' ? 'Move2Green stelde <b>geen schade</b> vast' : 'Move2Green verstuurde het <b>schadebestek</b>') + (bt.op ? ' op ' + fmtD(String(bt.op).slice(0, 10)) : '') + '.' : bestekTot ? 'Move2Green bezorgt je het schadebestek, of de melding dat er geen schade is, uiterlijk op <b>' + fmtD(bestekTot) + '</b> (14 werkdagen na de inname).' : 'Move2Green bezorgt je binnen 14 werkdagen het schadebestek, of de melding dat er geen schade is.'}</p>` : '';
+    return `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">${open ? 'Iets niet genoteerd of klopt er iets niet?' : 'Aanvullingen'}</div>
+      ${open ? `<p style="margin:4px 0 8px">Vul het document aan met tekst en foto's, uiterlijk tot <b>${fmtDT(aanvulTot.getTime())}</b>. Daarna is het document definitief.</p>
+        <textarea id="klAanv" rows="3" maxlength="2000" style="width:100%" placeholder="Bv. een kras op de achterbumper links die niet genoteerd werd"></textarea>
+        <div id="klAanvF" style="margin-top:6px"></div><p id="klAanvM" class="muted" style="min-height:1.2em;margin:6px 0"></p>
+        <button class="btn primary" type="button" id="klAanvOk" style="width:100%">Aanvulling versturen</button>`
+        : aanvulTot ? `<p class="muted" style="margin:4px 0">Dit document is definitief sinds ${fmtDT(aanvulTot.getTime())}.${A.length ? '' : ' Er werd niets aangevuld.'}</p>` : ''}
+      ${lijst}${bestek}</section>`;
+  };
+  const aanvBind = () => {
+    const F = $('#klAanvF'), ok = $('#klAanvOk'); if (!F || !ok) return;
+    if (window.M2G_BIJLAGEN) window.M2G_BIJLAGEN.kiezer(F, { lijst: window.M2G_AANV, label: "Foto's toevoegen", info: 'Foto\'s of PDF, maximaal 12.' });
+    ok.onclick = async () => {
+      const M = $('#klAanvM'), tx = ($('#klAanv').value || '').trim(), L = window.M2G_AANV.slice();
+      if (tx.length < 3 && !L.length) { M.textContent = 'Schrijf wat er niet klopt, of voeg een foto toe.'; return; }
+      ok.disabled = true;
+      try {
+        const bl = L.length ? await window.M2G_BIJLAGEN.opladen(L, (i, n) => { M.textContent = 'Foto\'s opladen: ' + i + ' van ' + n + '…'; }) : null;
+        M.textContent = 'Versturen…';
+        const x = await M2G_WEB.rpc('m2g_form_aanvul', { p_id: id, p_code: code, p_tekst: tx, p_bijlagen: bl });
+        window.M2G_AANV.splice(0).forEach(z => z._url && URL.revokeObjectURL(z._url));
+        toast('Bedankt: je aanvulling is bewaard' + (x && x.ticket ? ' (ticket ' + x.ticket + ')' : '') + '. Move2Green bekijkt ze.', 5000);
+        return klantModus(id, code);
+      } catch (e) { ok.disabled = false; M.textContent = 'Versturen lukte niet: ' + (e && e.message || e); }
+    };
+  };
   render = async () => {
     const s = f.sigDriver, D = f.damages || [], ns = newSet(f), b = f.bestuurder || {}, w = f.werkgever || {};
     const rond = (typeof SLOTS !== 'undefined' ? SLOTS : []).filter(([k]) => f.around && f.around[k] && f.around[k].url).map(([k, l]) => ({ ...f.around[k], l }));
@@ -699,7 +741,8 @@ async function klantModus(id, code) {
       <div class="card" style="margin-top:14px">
       ${s && s.img ? `<div class="sigbox" style="cursor:default"><img src="${s.img}" alt="handtekening"><span class="who">Ondertekend door ${esc(s.name || '')} · ${fmtDT(s.at)}</span></div>`
         : `<p style="margin-top:0">Kijk de schade en de foto's na. Klopt alles, onderteken dan namens de bestuurder.</p><button class="btn primary" type="button" id="klTeken" style="width:100%">Ik heb het document nagekeken en onderteken</button>`}
-      <p class="muted" style="margin-bottom:0">Vragen of klopt er iets niet? Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</p></div></div>`;
+      <p class="muted" style="margin-bottom:0">Vragen of klopt er iets niet? Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</p></div>${aanvulHTML()}</div>`;
+    aanvBind();
     $('#klPdf').onclick = async () => { toast('PDF maken…', 6000); try { const doc = await buildPdf(f); previewPdf(doc.output('blob')); } catch (e) { console.error(e); toast('De PDF kon niet gemaakt worden.'); } };
     const t = $('#klTeken'); if (t) t.onclick = () => sigModal('driver');
     if (!app._klDmg) { app._klDmg = 1; app.addEventListener('click', e => { const el = e.target.closest('[data-dmg]'); if (!el || !app.contains(el)) return; e.preventDefault(); e.stopImmediatePropagation(); app._klOpen && app._klOpen(el); }, true); }
@@ -729,6 +772,100 @@ document.addEventListener('click', async e => {
     <div class="mfoot"><button class="btn" onclick="closeModal()">Sluiten</button><a class="btn" href="${esc(mail)}">Mailen</a><button class="btn primary" type="button" id="klCopy">Kopiëren</button></div>`);
   $('#klCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link gekopieerd'); } catch (x) { $('#klLink').select(); toast('Selecteer en kopieer de link'); } };
 }, true);
+
+/* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
+   Kiezen (gsm: camera of galerij), foto's verkleinen, opladen naar privé-opslag 'm2g-schade' in de eigen map van de gebruiker,
+   en tonen met tijdelijke links (1 uur). Enkel de eigenaar en Move2Green (beheer of administratie) kunnen ze openen. */
+(function () {
+  const W = () => window.M2G_WEB, BUCKET = 'm2g-schade', MAX = 12, MAXMB = 15;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const isHeic = f => /^image\/hei[cf]$/.test(f.type) || /\.(heic|heif)$/i.test(f.name || '');
+  const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+  const magType = f => /^image\/(jpeg|png|webp)$/.test(f.type) || isHeic(f) || isPdf(f);
+
+  /* grote foto's verkleinen tot max. 2000 px (JPEG): sneller opladen op de gsm; HEIC en PDF blijven zoals ze zijn */
+  async function verklein(f) {
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return f;
+    try {
+      const bmp = await createImageBitmap(f), s = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      if (s === 1 && f.size < 1.5e6) return f;
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+      return b && b.size < f.size ? new File([b], String(f.name || 'foto').replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : f;
+    } catch (e) { return f; }
+  }
+  const veiligeNaam = n => (String(n || 'bestand').normalize('NFKD').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(-80)) || 'bestand';
+
+  /* kiezer in een element; 'lijst' mag een bestaande array zijn, zodat de keuze blijft als het scherm herbouwt */
+  function kiezer(doel, opts = {}) {
+    const L = opts.lijst || [];
+    doel.innerHTML = `<div class="m2b"><label class="m2b-knop"><input type="file" accept="image/*,application/pdf" multiple><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>${esc(opts.label || "Foto's of documenten toevoegen")}</span></label>${opts.info ? `<span class="m2b-info">${esc(opts.info)}</span>` : ''}<div class="m2b-lijst"></div><p class="m2b-m" role="alert"></p></div>`;
+    const inp = doel.querySelector('input'), lijst = doel.querySelector('.m2b-lijst'), M = doel.querySelector('.m2b-m');
+    const teken = () => { lijst.innerHTML = L.map((f, i) => `<span class="m2b-item">${f._url ? `<img src="${f._url}" alt="">` : `<b>${isPdf(f) ? 'PDF' : 'Foto'}</b>`}<span>${esc(f.name)}</span><button type="button" aria-label="${esc(f.name)} weghalen" data-m2bi="${i}">×</button></span>`).join(''); };
+    inp.onchange = () => {
+      M.textContent = '';
+      for (const f of inp.files) {
+        if (L.length >= MAX) { M.textContent = 'Maximaal ' + MAX + ' bestanden per bericht.'; break; }
+        if (!magType(f)) { M.textContent = f.name + ': enkel foto\'s of PDF.'; continue; }
+        if (f.size > MAXMB * 1048576) { M.textContent = f.name + ': groter dan ' + MAXMB + ' MB.'; continue; }
+        if (/^image\/(jpeg|png|webp)$/.test(f.type)) { try { f._url = URL.createObjectURL(f); } catch (e) { } }
+        L.push(f);
+      }
+      inp.value = ''; teken(); opts.bijWijziging && opts.bijWijziging(L.length);
+    };
+    lijst.onclick = e => { const b = e.target.closest('[data-m2bi]'); if (!b) return; const f = L.splice(+b.dataset.m2bi, 1)[0]; if (f && f._url) URL.revokeObjectURL(f._url); teken(); opts.bijWijziging && opts.bijWijziging(L.length); };
+    teken();
+    return { aantal: () => L.length, bestanden: () => L.slice(), wis: () => { L.splice(0).forEach(f => f._url && URL.revokeObjectURL(f._url)); teken(); } };
+  }
+
+  /* opladen in de eigen map; geeft [{pad, naam}] terug voor het ticket */
+  async function opladen(files, voortgang) {
+    const st = (W() && W().st) || {}, uid = st.user && st.user.id;
+    if (!uid) throw new Error('Meld je eerst aan.');
+    if (window.M2G_ALS_KLANT) throw new Error('Je bekijkt het portaal van een klant: hier kan je niets opladen.');
+    const map = uid + '/' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8), uit = [];
+    for (let i = 0; i < files.length; i++) {
+      voortgang && voortgang(i + 1, files.length);
+      const f = await verklein(files[i]), pad = map + '/' + (i + 1) + '-' + veiligeNaam(f.name);
+      const type = /^image\/(jpeg|png|webp)$/.test(f.type) ? f.type : isPdf(f) ? 'application/pdf' : isHeic(f) ? 'image/heic' : (f.type || 'application/octet-stream');
+      const { error } = await W().sb.storage.from(BUCKET).upload(pad, f, { contentType: type, upsert: false });
+      if (error) throw new Error('Opladen van ' + files[i].name + ' lukte niet: ' + (error.message || error));
+      uit.push({ pad, naam: String(files[i].name || '').slice(0, 120) });
+    }
+    return uit;
+  }
+
+  /* tonen: miniaturen en documentlinks; de echte links komen pas met vulUrls() */
+  const html = B => Array.isArray(B) && B.length ? `<div class="m2b-toon">${B.map(b => /^image\//.test(b.type || '') && !/hei[cf]/.test(b.type)
+    ? `<a data-bpad="${esc(b.pad)}" target="_blank" rel="noopener" title="${esc(b.naam || 'Foto')}" class="m2b-foto"><img alt="${esc(b.naam || 'Foto')}" loading="lazy"></a>`
+    : `<a data-bpad="${esc(b.pad)}" target="_blank" rel="noopener" class="m2b-doc">${esc(b.naam || (/pdf/.test(b.type || '') ? 'Document (PDF)' : 'Foto'))}</a>`).join('')}</div>` : '';
+  async function vulUrls(root) {
+    const A = [...(root || document).querySelectorAll('a[data-bpad]:not([href])')]; if (!A.length) return;
+    const paden = [...new Set(A.map(a => a.dataset.bpad))];
+    try {
+      const { data } = await W().sb.storage.from(BUCKET).createSignedUrls(paden, 3600); const U = {};
+      (data || []).forEach(d => { if (d && d.signedUrl && d.path) U[d.path] = d.signedUrl; });
+      A.forEach(a => {
+        const u = U[a.dataset.bpad]; if (!u) { a.classList.add('m2b-weg'); a.title = 'Niet beschikbaar'; return; }
+        a.href = u; const im = a.querySelector('img');
+        if (im) { im.onerror = () => { a.textContent = a.title || 'Foto'; a.className = 'm2b-doc'; }; im.src = u; }
+      });
+    } catch (e) { }
+  }
+
+  const css = document.createElement('style'); css.id = 'm2gBijlagenCss';
+  css.textContent = `.m2b{margin:6px 0}.m2b-knop{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px dashed rgba(127,127,127,.6);cursor:pointer;font-weight:600;font-size:14px}
+.m2b-knop input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.m2b-knop:focus-within{outline:2px solid #37B63F;outline-offset:2px}.m2b-info{display:block;font-size:12px;opacity:.75;margin:6px 0 0}
+.m2b-lijst{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.m2b-item{position:relative;display:flex;flex-direction:column;width:92px;font-size:11px;gap:3px}
+.m2b-item img,.m2b-item b{width:92px;height:70px;object-fit:cover;border-radius:10px;background:rgba(127,127,127,.15);display:flex;align-items:center;justify-content:center;font-size:12px}
+.m2b-item>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.m2b-item button{position:absolute;top:-7px;right:-7px;width:26px;height:26px;border-radius:50%;border:0;background:#110F0D;color:#fff;cursor:pointer;font-size:15px;line-height:26px;padding:0}
+.m2b-m{color:#E2574C;font-size:13px;min-height:1em;margin:4px 0 0}
+.m2b-toon{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.m2b-foto{display:block}.m2b-toon img{width:84px;height:64px;object-fit:cover;border-radius:8px;background:rgba(127,127,127,.15);display:block}
+.m2b-doc{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid rgba(127,127,127,.35);font-size:12px;text-decoration:none;color:inherit}.m2b-weg{opacity:.5;pointer-events:none}`;
+  document.head.appendChild(css);
+  window.M2G_BIJLAGEN = { kiezer, opladen, html, vulUrls, MAX };
+})();
 
 </script>
 
@@ -2077,6 +2214,17 @@ async function buildPdf(f,opt={}){
         doc.addImage(j.data,'JPEG',x,y,j.w*sc,j.h*sc);doc.text(fit(it.cap,bw),x,y+bh+10);x+=bw+10}catch(e){console.warn(e)}}
     }
   }
+  if(!opt.doc&&((f.klantAanvullingen||[]).length||(f.kind==='inname'&&(f.bestek||f.bestekTot)))){doc.addPage();let y=50;doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(15,20,40);
+    doc.text((f.klantAanvullingen||[]).length?'Aanvullingen door de klant':'Schadebestek',40,y);y+=16;doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(90,90,90);
+    if((f.klantAanvullingen||[]).length){doc.text('Toegevoegd door de klant binnen 24 uur na de overdracht.',40,y);y+=22}
+    for(const a of (f.klantAanvullingen||[])){if(y>760){doc.addPage();y=50}doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(15,20,40);doc.text(fmtDT(a.at)+(a.naam?' · '+a.naam:'')+(a.ticket?' · ticket '+a.ticket:''),40,y);y+=14;doc.setFont('helvetica','normal');
+      for(const r of (a.tekst?doc.splitTextToSize(String(a.tekst),515):[])){if(y>805){doc.addPage();y=50}doc.text(r,40,y);y+=13}
+      let x=40;const bw=160,bh=120;for(const b of (a.bijlagen||[])){if(!/^image\/(jpeg|png|webp)$/.test(b.type||''))continue;let src=b.url;
+        if(!src&&window.M2G_WEB){try{const {data}=await window.M2G_WEB.sb.storage.from('m2g-schade').createSignedUrl(b.pad,600);src=data&&data.signedUrl}catch(e){}}if(!src)continue;
+        try{const j=await imgToJpeg(src,900);const sc=Math.min(bw/j.w,bh/j.h);if(x+bw>560){x=40;y+=bh+12}if(y+bh>815){doc.addPage();y=50;x=40}doc.addImage(j.data,'JPEG',x,y,j.w*sc,j.h*sc);x+=bw+10}catch(e){console.warn(e)}}
+      y+=x>40?bh+18:8}
+    if(f.kind==='inname'){if(y>780){doc.addPage();y=50}y+=6;doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(15,20,40);doc.text('Schadebestek',40,y);y+=14;doc.setFont('helvetica','normal');
+      const bt=f.bestek;doc.text(bt?(bt.status==='geen schade'?'Geen schade vastgesteld':'Schadebestek verstuurd')+(bt.op?' op '+fmtD(String(bt.op).slice(0,10)):'')+(bt.nota?' · '+String(bt.nota).slice(0,120):''):'Uiterlijk op '+fmtD(f.bestekTot)+' (14 werkdagen na de inname).',40,y)}}
   for(const [k,p] of (f.scans||[]).entries()){try{const j=await imgToJpeg(await photoSrc(p),1700);doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(15,20,40);doc.text('Origineel formulier – pagina '+(k+1),40,36);
     const sc=Math.min(515/j.w,760/j.h);doc.addImage(j.data,'JPEG',40,48,j.w*sc,j.h*sc)}catch(e){console.warn(e)}}
   if(afl&&SETTINGS.pdfAflBij!==false){try{await buildPdf(afl,{doc,banner:'BIJLAGE – afleverformulier bij de start van de huur ('+fmtD(afl.datum)+'), ter vergelijking met de inname'})}catch(e){console.warn('aflever bijlage',e)}}
