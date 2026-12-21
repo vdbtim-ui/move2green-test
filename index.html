@@ -12286,7 +12286,8 @@ button[data-ic][hidden]{display:none!important}`;
       ['fotos', 'Fotobibliotheek', tab('fotos'), { tab: 'fotos' }],
       ['verzdocs', 'Verzekeringsdocumenten opladen', fn('M2G_VERZ_BEHEER'), { zoals: 'voorraad' }],
       ['huurkorting', 'Huurkorting', tab('huurkorting'), { tab: 'huurkorting' }],
-      ['autozoek', "Auto's zoeken", fn('M2G_AUTOZOEK_DLG'), { admin: 1 }]]],
+      ['autozoek', "Auto's zoeken", fn('M2G_AUTOZOEK_DLG'), { admin: 1 }],
+      ['inmotiv', 'Opzoeken op chassisnummer', fn('M2G_INMOTIV_DLG'), { admin: 1 }]]],
     ['Vloot', 'voertuigen', [
       ['vlootov', 'Vlootoverzicht', fn('M2G_VLOOT_DLG'), { zoals: 'voorraad' }],
       ['voertuigen', 'Voertuigen', fn('M2G_VOERTUIGEN_DLG')],
@@ -14797,6 +14798,165 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 .wp-t td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;white-space:normal;max-width:none;text-align:right}.wp-t td::before{content:attr(data-l);color:var(--mut);font-size:12.5px;text-align:left}
 .wp-t td:empty{display:none}.wp-tab{padding:8px 10px}
 .wp-keuze,.wp-2{grid-template-columns:1fr}.wp-bar input[type=search]{min-width:100%}}`;
+  document.head.appendChild(css);
+})();
+
+/* inMotiv LOOKUP: voertuiggegevens van de DIV op chassisnummer. Enkel intern in Beheer (licentie inMotiv: eigen interne bedrijfsdoeleinden).
+   Elke opzoeking kost geld: de knop toont de prijs vooraf, elke opzoeking wordt bewaard (wie, wanneer, welke wagen, kost),
+   en een wagen die al opgezocht is, bekijk je opnieuw zonder kosten. */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const eur = n => '€ ' + Number(n || 0).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const tijd = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const datum = s => { const t = String(s || ''); const m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : t; };
+  const toast = t => { if (typeof window.toast === 'function') window.toast(t, 3500); else M2G_UI.melding(t); };
+  const PRIJS = { S: 0.02, B: 0.06, X: 0.09, E: 0.12, M: 0.12, R: 0.10, T: 0.08, C: 0.20 };
+  const BLOK = [['B', 'Basis', 'merk, model, brandstof, kleur'], ['X', 'Uitgebreid', 'bouwdatum, vermogen, afmetingen, zitplaatsen, euronorm'],
+    ['R', 'Inschrijving', 'eerste en laatste inschrijving, schrapping'], ['T', 'Keuring', 'geldig tot, kilometerstand bij de laatste keuringen'],
+    ['C', 'Catalogusprijs', 'mogelijke versies met catalogusprijs; vraagt ook basis en inschrijving'], ['E', 'Milieu', 'CO2, verbruik, geluid'],
+    ['M', 'Aandrijving', 'versnellingsbak en aandrijving'], ['S', 'Bestaat het chassisnummer', 'enkel ja of nee']];
+  const STANDAARD = ['B', 'X', 'R', 'T'];
+  const VELD = [['merk', 'Merk'], ['model', 'Model'], ['versie', 'Versie'], ['brandstof', 'Brandstof'], ['kleur', 'Kleur'], ['bouwdatum', 'Bouwdatum', datum],
+    ['eersteInschrijving', 'Eerste inschrijving', datum], ['laatsteInschrijving', 'Laatste inschrijving', datum], ['schrapping', 'Geschrapt op', datum],
+    ['gesloopt', 'Gesloopt', v => String(v) === '1' ? 'ja' : 'nee'], ['keuringGeldigTot', 'Keuring geldig tot', datum],
+    ['kmLaatsteKeuring', 'Km bij de laatste keuring', v => Number(v).toLocaleString('nl-BE')], ['kmVorigeKeuring', 'Km bij de keuring daarvoor', v => Number(v).toLocaleString('nl-BE')],
+    ['vermogenKw', 'Vermogen', v => v + ' kW'], ['cilinderinhoud', 'Cilinderinhoud', v => v + ' cc'], ['euronorm', 'Euronorm'], ['co2', 'CO2', v => v + ' g/km'],
+    ['verbruik', 'Verbruik', v => v + ' l/100 km'], ['versnellingsbak', 'Versnellingsbak'], ['aandrijving', 'Aandrijving'], ['zitplaatsen', 'Zitplaatsen'],
+    ['categorie', 'Categorie'], ['carrosserie', 'Carrosserie'], ['status', 'Status'], ['leeggewicht', 'Gewicht rijklaar', v => v + ' kg'],
+    ['lengte', 'Lengte', v => v + ' mm'], ['breedte', 'Breedte', v => v + ' mm'], ['hoogte', 'Hoogte', v => v + ' mm'], ['bestaat', 'Bekend bij de DIV', v => /^y/i.test(v) ? 'ja' : 'nee']];
+
+  async function fnInmotiv(body) {
+    const { data: { session } } = await W().sb.auth.getSession();
+    const r = await fetch(W().SB + '/functions/v1/m2g-inmotiv', { method: 'POST', headers: { 'content-type': 'application/json', apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : '') }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); if (!r.ok && !j.fout) throw new Error('mislukt (' + r.status + ')'); return j;
+  }
+  const venster = (id, breed) => {
+    document.getElementById(id)?.remove();
+    const d = document.createElement('div'); d.id = id; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="card im-card" style="max-width:${breed || 760}px"></div>`; document.body.appendChild(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+    return [d, d.firstElementChild];
+  };
+  const resultaatHtml = (r, extra) => {
+    const s = r.samenvatting || {}, g = r.gegevens || {};
+    const rijen = VELD.filter(([k]) => s[k] != null && String(s[k]).trim() !== '').map(([k, t, f]) => `<span>${t}</span><b>${esc(f ? f(s[k]) : s[k])}</b>`).join('');
+    const vs = Array.isArray(s.versies) ? s.versies : [];
+    const G = Object.entries(g);
+    return `<div class="im-res">${extra || ''}
+      ${rijen ? `<div class="im-info">${rijen}</div>` : '<p class="note">inMotiv gaf geen gegevens terug voor deze blokken.</p>'}
+      ${vs.length ? `<div class="im-sec"><b>Mogelijke versies (catalogusprijs excl. btw)</b></div>${vs.map(v => `<div class="im-lijn"><span>${esc([v.model, v.naam].filter(Boolean).join(' · '))}${v.carrosserie ? ' <span class="note">· ' + esc(v.carrosserie) + '</span>' : ''}</span><span>${v.catalogusprijs != null && v.catalogusprijs !== '' ? esc(eur(v.catalogusprijs)) : ''}${v.score != null ? ` <span class="note">· score ${esc(v.score)}</span>` : ''}</span></div>`).join('')}` : ''}
+      ${G.length ? `<details class="im-det"><summary>Alle gegevens van inMotiv (${G.length})</summary><div class="im-alle">${G.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div></details>` : ''}</div>`;
+  };
+
+  async function dlg(opt = {}) {
+    const [d, C] = venster('m2gInmotiv', 820);
+    const S = { tab: 'zoek', vin: String(opt.vin || '').toUpperCase(), carPath: opt.carPath || null, blok: new Set(STANDAARD), res: null, fout: '', bezig: false, L: null, sleutel: null };
+    const kost = () => { const b = new Set(S.blok); if (b.has('C')) { b.add('B'); b.add('R'); } return Math.round([...b].reduce((s, x) => s + (PRIJS[x] || 0), 0) * 100) / 100; };
+    const vinOk = v => /^[A-HJ-NPR-Z0-9]{17}$/.test(String(v || '').toUpperCase().replace(/[\s.-]/g, ''));
+    const eerder = () => { const v = S.vin.replace(/[\s.-]/g, ''); return S.L && vinOk(v) ? (S.L.opzoekingen || []).filter(o => o.vin === v && o.status === 'ok') : []; };
+    const lijst = async () => { try { S.L = await W().rpc('m2g_inmotiv_lijst', { p_vin: null }); } catch (e) { S.L = { fout: e.message, opzoekingen: [] }; } };
+    const teken = () => {
+      const L = S.L || { opzoekingen: [] }, E = eerder(), k = kost(), b = new Set(S.blok); if (b.has('C')) { b.add('B'); b.add('R'); }
+      C.innerHTML = `<div class="im-kop"><div><h3>Opzoeken op chassisnummer</h3><p class="note">Gegevens van de DIV via inMotiv LOOKUP. Enkel voor intern gebruik: niet doorsturen naar klanten.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        ${S.sleutel === false ? '<div class="im-band">De sleutel van inMotiv staat nog niet in Supabase (secret <b>INMOTIV_API_KEY</b>). Zonder sleutel werkt opzoeken niet.</div>' : ''}
+        <div class="im-tabs"><button type="button" class="im-tab${S.tab === 'zoek' ? ' on' : ''}" data-tab="zoek">Opzoeken</button><button type="button" class="im-tab${S.tab === 'gesch' ? ' on' : ''}" data-tab="gesch">Geschiedenis <span>${(L.opzoekingen || []).length}</span></button>
+          <span class="note im-maand">Deze maand: <b>${esc(eur(L.dezeMaand))}</b> · vorige maand: ${esc(eur(L.vorigeMaand))} <span>(excl. btw)</span></span></div>
+        ${S.tab === 'zoek' ? `
+        <div class="fld"><label for="imVin">Chassisnummer (VIN)</label><input id="imVin" value="${esc(S.vin)}" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="17 tekens, bv. YSMVSEGE5PL157793"></div>
+        ${E.length ? `<div class="im-band im-groen">Deze wagen is al opgezocht op ${esc(tijd(E[0].tijd))} (${esc(E[0].blokken)}). <button type="button" class="im-link" data-bekijk="${esc(E[0].id)}">Bekijk zonder kosten</button></div>` : ''}
+        <div class="im-sec"><b>Welke gegevens?</b><span class="note">Je betaalt per blok.</span></div>
+        <div class="im-blokken">${BLOK.map(([x, t, u]) => `<label class="im-blok${b.has(x) ? ' on' : ''}"><input type="checkbox" data-blok="${x}"${S.blok.has(x) ? ' checked' : ''}${x !== 'C' && S.blok.has('C') && (x === 'B' || x === 'R') ? ' disabled' : ''}><span><b>${t}</b> <em>${esc(eur(PRIJS[x]))}</em><small>${esc(u)}</small></span></label>`).join('')}</div>
+        <p id="imF" role="alert" class="im-fout">${esc(S.fout)}</p>
+        <div class="im-knoppen"><button type="button" class="btn p" data-zoek${S.bezig || !b.size ? ' disabled' : ''}>${S.bezig ? 'Bezig bij inMotiv…' : 'Opzoeken · ' + esc(eur(k)) + ' excl. btw'}</button></div>
+        ${S.res ? resultaatHtml(S.res, `<div class="im-sec"><b>${esc(S.res.vin || '')}</b><span class="note">${S.res.hergebruikt ? 'Bewaard resultaat van ' + esc(tijd(S.res.tijd)) + ', zonder nieuwe kost' : 'Opgezocht: ' + esc(S.res.blokken || '') + ' · ' + esc(eur(S.res.kost))}</span></div>`) : ''}`
+        : `<div class="im-bar"><button type="button" class="btn q sm" data-xl>Exporteren naar Excel</button>${L.fout ? `<span class="im-fout">${esc(L.fout)}</span>` : ''}</div>
+        <div class="im-wrap">${(L.opzoekingen || []).length ? `<table class="im-t"><thead><tr><th>Wanneer</th><th>Door</th><th>Chassisnummer</th><th>Wagen</th><th>Blokken</th><th>Kost</th><th>Resultaat</th></tr></thead><tbody>${L.opzoekingen.map(o => `<tr data-id="${esc(o.id)}" tabindex="0"><td data-l="Wanneer">${esc(tijd(o.tijd))}</td><td data-l="Door">${esc(o.door || '')}</td><td data-l="Chassisnummer">${esc(o.vin || '')}</td><td data-l="Wagen">${esc([o.merk, o.model].filter(Boolean).join(' '))}</td><td data-l="Blokken">${esc(o.blokken)}</td><td data-l="Kost">${esc(eur(o.kost))}</td><td data-l="Resultaat">${o.status === 'ok' ? 'gevonden' : `<span class="im-fout">${esc(o.fout || 'fout')}</span>`}</td></tr>`).join('')}</tbody></table>` : '<p class="note" style="padding:16px">Nog geen opzoekingen.</p>'}</div>`}`;
+    };
+    const bekijk = async id => {
+      try { const o = await W().rpc('m2g_inmotiv_get', { p_id: id }); if (!o) return;
+        const r = o.resultaat || {};
+        S.res = { vin: o.vin, hergebruikt: true, tijd: o.tijd, blokken: o.blokken, kost: 0, samenvatting: r.samenvatting || {}, gegevens: plat(r.gegevens || {}) };
+        S.vin = o.vin || S.vin; S.tab = 'zoek'; S.fout = o.status === 'ok' ? '' : (o.fout || ''); teken();
+      } catch (e) { M2G_UI.melding('Kon de opzoeking niet openen: ' + e.message); }
+    };
+    const plat = (o, pad = '', uit = {}) => { if (o && typeof o === 'object') { if (Array.isArray(o)) o.forEach((x, i) => plat(x, pad + '[' + i + ']', uit)); else for (const [k, x] of Object.entries(o)) plat(x, pad ? pad + '.' + k : k, uit); } else if (pad) uit[pad] = o; return uit; };
+    const zoek = async (opnieuw) => {
+      const v = S.vin.toUpperCase().replace(/[\s.-]/g, '');
+      if (!vinOk(v)) { S.fout = 'Geef een geldig chassisnummer: 17 tekens, zonder de letters I, O en Q.'; teken(); return; }
+      S.fout = ''; S.bezig = true; S.res = null; teken();
+      try {
+        const r = await fnInmotiv({ actie: 'opzoeken', vin: v, blokken: [...S.blok].join(''), carPath: S.carPath, opnieuw: !!opnieuw });
+        S.bezig = false;
+        if (!r.ok) { S.fout = r.fout || 'Opzoeken lukte niet.'; }
+        else { S.res = { ...r, vin: v }; if (!r.hergebruikt) toast('Opgezocht bij inMotiv: ' + eur(r.kost) + ' excl. btw.'); }
+      } catch (e) { S.bezig = false; S.fout = 'Opzoeken lukte niet: ' + e.message; }
+      await lijst(); teken();
+    };
+    C.addEventListener('click', async e => {
+      const t = e.target.closest('[data-tab]'); if (t) { S.tab = t.dataset.tab; teken(); return; }
+      const bk = e.target.closest('[data-bekijk]'); if (bk) { bekijk(bk.dataset.bekijk); return; }
+      const r = e.target.closest('tr[data-id]'); if (r) { bekijk(r.dataset.id); return; }
+      if (e.target.closest('[data-zoek]')) { S.vin = C.querySelector('#imVin').value; const E = eerder();
+        const gevraagd = new Set(S.blok); if (gevraagd.has('C')) { gevraagd.add('B'); gevraagd.add('R'); }
+        const norm = 'SBXEMRTC'.split('').filter(x => gevraagd.has(x)).join('');
+        if (E.length && E.some(o => o.blokken === norm)) {
+          const ok = await M2G_UI.bevestig('Dit chassisnummer is op ' + tijd(E[0].tijd) + ' al opgezocht. Je kan dat resultaat gratis bekijken. Toch opnieuw opzoeken voor ' + eur(kost()) + '?', { titel: 'Al opgezocht', ok: 'Toch opnieuw opzoeken', annuleer: 'Niet opnieuw' });
+          if (!ok) return; zoek(true); return; }
+        zoek(false); return; }
+      if (e.target.closest('[data-xl]')) {
+        window.M2G_EXCEL('Move2Green opzoekingen inMotiv', [{ t: 'Wanneer', x: o => tijd(o.tijd) }, { t: 'Door', x: o => o.door || '' }, { t: 'Chassisnummer', x: o => o.vin || '' },
+          { t: 'Wagen', x: o => [o.merk, o.model].filter(Boolean).join(' ') }, { t: 'Blokken', x: o => o.blokken }, { t: 'Kost excl. btw', x: o => Number(o.kost || 0) },
+          { t: 'Resultaat', x: o => o.status === 'ok' ? 'gevonden' : (o.fout || 'fout') }], (S.L || {}).opzoekingen || []);
+      }
+    });
+    C.addEventListener('change', e => {
+      const b = e.target.closest('[data-blok]'); if (!b) return;
+      S.vin = C.querySelector('#imVin')?.value ?? S.vin;
+      if (b.checked) S.blok.add(b.dataset.blok); else S.blok.delete(b.dataset.blok);
+      if (S.blok.has('C')) { S.blok.add('B'); S.blok.add('R'); }
+      teken();
+    });
+    C.addEventListener('input', e => { if (e.target.id === 'imVin') { const p = e.target.selectionStart; S.vin = e.target.value.toUpperCase(); const had = !!C.querySelector('[data-bekijk]'); const nu = eerder().length > 0;
+      if (had !== nu) { teken(); const i = C.querySelector('#imVin'); i.focus(); try { i.setSelectionRange(p, p); } catch (x) { } } } });
+    C.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'imVin') { e.preventDefault(); C.querySelector('[data-zoek]')?.click(); }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-id]')) { e.preventDefault(); e.target.click(); } });
+    C.innerHTML = '<p class="note">Laden…</p>';
+    await Promise.all([lijst(), fnInmotiv({ actie: 'status' }).then(r => { S.sleutel = r.ok ? !!r.sleutel : null; }).catch(() => { S.sleutel = null; })]);
+    if (document.body.contains(d)) teken();
+  }
+  window.M2G_INMOTIV_DLG = dlg;
+
+  const css = document.createElement('style');
+  css.textContent = `.m-dlg>.card.im-card{width:100%}
+.im-kop{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.im-kop h3{margin:0}.im-kop .note{margin:3px 0 0}
+.im-band{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:rgba(232,161,59,.13);border:1px solid rgba(232,161,59,.45);font-size:14px}
+.im-band.im-groen{background:rgba(55,182,63,.1);border-color:rgba(55,182,63,.45);margin:0 0 12px}
+.im-link{background:none;border:0;padding:0;color:#37B63F;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.im-tabs{display:flex;gap:4px;align-items:center;margin:14px 0 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.im-tab{flex:none;background:none;border:0;padding:8px 14px;font:600 14px Inter,system-ui,sans-serif;color:inherit;opacity:.65;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px}
+.im-tab.on{opacity:1;border-bottom-color:#37B63F}.im-tab span{display:inline-block;min-width:22px;padding:1px 7px;border-radius:999px;background:rgba(127,127,127,.18);font-size:12px;margin-left:4px}
+.im-maand{margin-left:auto;font-size:13px}.im-maand span{color:var(--mut)}
+.im-sec{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0 8px;flex-wrap:wrap}
+.im-blokken{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.im-blok{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-size:14px}
+.im-blok.on{border-color:#37B63F;background:rgba(55,182,63,.08)}.im-blok input{margin-top:3px;accent-color:#37B63F}
+.im-blok em{font-style:normal;color:var(--mut);font-size:13px;margin-left:4px}.im-blok small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.im-fout{color:#E5534B;min-height:1.2em;margin:10px 0 6px}
+.im-knoppen{display:flex;gap:8px;flex-wrap:wrap}
+.im-res{margin-top:14px;border-top:1px solid var(--line)}
+.im-info,.im-alle{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:14px;margin:6px 0 10px}.im-info>span,.im-alle>span{color:var(--mut)}.im-info>b,.im-alle>b{font-weight:600;word-break:break-word}
+.im-alle{font-size:12.5px;gap:4px 14px}.im-alle>b{font-weight:500}
+.im-det{margin:8px 0}.im-det summary{cursor:pointer;font-weight:600;font-size:14px;padding:4px 0}
+.im-lijn{display:flex;gap:10px;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);font-size:14px;flex-wrap:wrap}
+.im-bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.im-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:60vh}
+.im-t{width:100%;border-collapse:collapse;font-size:13.5px}
+.im-t th{position:sticky;top:0;background:var(--card);text-align:left;padding:9px 10px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);white-space:nowrap;border-bottom:1px solid var(--line)}
+.im-t td{padding:8px 10px;border-top:1px solid var(--line);white-space:nowrap}.im-t tbody tr{cursor:pointer}.im-t tbody tr:hover td{background:rgba(127,127,127,.09)}
+@media (max-width:700px){.im-blokken{grid-template-columns:1fr}.im-maand{margin-left:0;width:100%;padding:6px 0}
+.im-wrap{max-height:none}.im-t thead{display:none}.im-t,.im-t tbody{display:block}.im-t tr{display:block;border-top:1px solid var(--line);padding:8px 12px}
+.im-t td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;white-space:normal;text-align:right}.im-t td::before{content:attr(data-l);color:var(--mut);font-size:12.5px;text-align:left}.im-t td:empty{display:none}}`;
   document.head.appendChild(css);
 })();
 
