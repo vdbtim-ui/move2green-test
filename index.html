@@ -5398,6 +5398,9 @@ render();
   const naamVan = l => [((l.persoon || {}).voornaam), ((l.persoon || {}).achternaam)].filter(Boolean).join(' ') || l.email || 'Onbekend';
   const fld = (id, l, v, t = 'text', ph = '') => `<div class="fld" style="margin:0"><label for="${id}">${l}</label><input id="${id}" type="${t}" value="${esc(v ?? '')}" placeholder="${esc(ph)}"></div>`;
   const deelLink = (c, wie, bedrijf) => { const u = link(c); return `<div style="background:#F1FAF1;border-radius:12px;padding:10px;margin-top:8px"><b>Uitnodiging klaar.</b> Stuur deze link door. Ze werkt alleen voor ${esc(wie)} en 30 dagen lang.<input readonly value="${esc(u)}" style="width:100%;margin:6px 0" onclick="this.select()"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn q sm" data-kop="${esc(u)}">Kopiëren</button><a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Je bent uitgenodigd door ' + bedrijf + ' voor je wagen bij Move2Green. Maak je account aan en kies zelf je wachtwoord: ' + u)}">Doorsturen via WhatsApp</a></div></div>`; };
+  const waNr = t => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('0')) d = '32' + d.slice(1); return d; };
+  // link voor de bestuurder: identiteitskaart en rijbewijs opladen (30 dagen geldig)
+  const bstLink = (x, tel, mail) => `<div style="background:#F1FAF1;border-radius:12px;padding:10px;margin-top:8px"><b>Bestuurder van ${esc(x.w)}.</b> Stuur ${esc(x.n || 'deze persoon')} deze link om identiteitskaart en rijbewijs op te laden. De link werkt 30 dagen.<input readonly value="${esc(x.u)}" style="width:100%;margin:6px 0" onclick="this.select()"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn q sm" data-kop="${esc(x.u)}">Kopiëren</button>${mail ? `<a class="btn q sm" href="mailto:${esc(mail)}?subject=${encodeURIComponent('Je identiteitskaart en rijbewijs voor je wagen bij Move2Green')}&body=${encodeURIComponent('Dag ' + (x.n || '') + ',\n\nLaad hier je identiteitskaart en rijbewijs op voor je wagen bij Move2Green:\n' + x.u + '\n\nMet vriendelijke groeten')}">Mailen</a>` : ''}<a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/${waNr(tel)}?text=${encodeURIComponent('Dag ' + (x.n || '') + ', laad hier je identiteitskaart en rijbewijs op voor je wagen bij Move2Green: ' + x.u)}">Doorsturen via WhatsApp</a></div></div>`;
   const kopKnoppen = el => el.querySelectorAll('[data-kop]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.kop); toast('Link gekopieerd.'); } catch (e) { await M2G_UI.invoer('Kopieer de link:', b.dataset.kop); } });
 
   /* ---------- Move2Green maakt een contract op voor een bedrijf ---------- */
@@ -5596,7 +5599,7 @@ render();
         ${fld('lK', 'Kostenplaats', p.kostenplaats)}${fld('lC', 'Klantreferentie', p.klantref)}
         ${fld('lBu', 'Budget per maand (€ excl. btw)', ((lid && lid.keuze) || {}).budget || '', 'number', 'bv. 650')}${fld('lKm', 'Max. km per jaar (optioneel)', ((lid && lid.keuze) || {}).maxKm || '', 'number', 'bv. 25000')}
         ${fld('lP', 'Nummerplaat', p.kenteken)}<div class="fld" style="margin:0"><label for="lL">Taal</label><select id="lL">${['Nederlands', 'Frans', 'Engels', 'Duits'].map(x => `<option${(p.taal || 'Nederlands') === x ? ' selected' : ''}>${x}</option>`).join('')}</select></div></div>
-      ${C.length ? `<div class="fld"><label>Wagens van deze bestuurder</label>${C.map(a => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-w="${esc(a.path)}" ${(lid && (lid.wagens || []).includes(a.path)) ? 'checked' : ''} style="width:20px;height:20px">${esc(a.wagen || '')} ${a.plaat ? '· ' + esc(a.plaat) : ''}</label>`).join('')}</div>` : ''}
+      ${C.length ? `<div class="fld"><label>Wagens van deze bestuurder</label><p class="note" style="margin:0 0 4px">Vink je een wagen aan, dan wordt deze persoon bestuurder van die wagen en krijgt hij of zij een link om identiteitskaart en rijbewijs op te laden. Maximum 2 bestuurders per wagen.</p>${C.map(a => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-w="${esc(a.path)}" ${(lid && (lid.wagens || []).includes(a.path)) ? 'checked' : ''} style="width:20px;height:20px">${esc(a.wagen || '')} ${a.plaat ? '· ' + esc(a.plaat) : ''}</label>`).join('')}</div>` : ''}
       <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="lPz" ${(lid || {}).prijsZien ? 'checked' : ''} style="width:20px;height:20px;flex:none"> <span>Deze medewerker mag de prijs van zijn wagen zien<br><span class="note">Bij RentRight ziet de bestuurder de prijs altijd.</span></span></label>
       ${lid && lid.uid ? `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="lB" ${lid.status === 'geblokkeerd' ? 'checked' : ''} style="width:20px;height:20px"> Geblokkeerd (kan niet meer inloggen bij jullie wagens)</label>` : ''}
       <p id="lM" role="alert" style="color:#c62828;min-height:1.2em;margin:6px 0"></p><button class="btn p" data-ok>${lid ? 'Opslaan' : 'Toevoegen en uitnodigen'}</button><div id="lD"></div>
@@ -5612,8 +5615,14 @@ render();
       try {
         const r = await W().rpc('m2g_bedrijf_lid', { p_bedrijf: B.id, p_lid: lid ? lid.id : null, p_data: data });
         const lidId = r.id;
-        for (const c of card.querySelectorAll('[data-w]')) { const was = !!(lid && (lid.wagens || []).includes(c.dataset.w)); if (c.checked !== was) await W().rpc('m2g_bedrijf_bestuurder', { p_lid: lidId, p_aanvraag: c.dataset.w, p_aan: c.checked }); }
-        if (r.code) { card.querySelector('#lD').innerHTML = deelLink(r.code, data.email, (B.gegevens || {}).naam || ''); kopKnoppen(card); card.querySelector('[data-ok]').remove(); toast('Toegevoegd. Stuur de uitnodiging door.'); }
+        const bl = [];
+        for (const c of card.querySelectorAll('[data-w]')) { const was = !!(lid && (lid.wagens || []).includes(c.dataset.w)); if (c.checked !== was) {
+          const rb = await W().rpc('m2g_bedrijf_bestuurder', { p_lid: lidId, p_aanvraag: c.dataset.w, p_aan: c.checked });
+          if (lid) lid.wagens = c.checked ? [...(lid.wagens || []), c.dataset.w] : (lid.wagens || []).filter(x => x !== c.dataset.w);
+          if (c.checked && rb && rb.link) bl.push({ u: new URL(rb.link, location.href).href, w: c.parentElement.textContent.trim(), n: rb.naam || '' }); } }
+        const blHTML = bl.map(x => bstLink(x, data.persoon.tel, data.email)).join('');
+        if (r.code) { card.querySelector('#lD').innerHTML = deelLink(r.code, data.email, (B.gegevens || {}).naam || '') + blHTML; kopKnoppen(card); card.querySelector('[data-ok]').remove(); toast('Toegevoegd. Stuur de uitnodiging door.'); }
+        else if (bl.length) { card.querySelector('#lD').innerHTML = blHTML; kopKnoppen(card); card.querySelector('[data-ok]').remove(); toast('Opgeslagen. Stuur de bestuurder de link.'); }
         else { toast('Opgeslagen.'); d.remove(); klaar && klaar(); }
       } catch (e) { M.textContent = 'Dat lukte niet: ' + e.message; }
     };
