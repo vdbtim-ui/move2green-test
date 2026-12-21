@@ -4258,6 +4258,7 @@ render();
   function hulpDlg() { dlg(`<h2 style="margin:0 0 6px">Hulp onderweg</h2><p class="muted" style="margin:0 0 8px">Wat doe je bij een ongeval, glasbreuk, pech of versleten banden? Tik op een onderwerp.</p>${hulpHTML()}`, 600); }
 
   /* ---------- 1. Verzekeringsdocumenten (publiek) ---------- */
+  window.M2G_VERZ_DLG = (pl, nr) => verzDlg(pl, nr);
   function verzDlg(pl, nr) {
     if (!W().st.user) { const tg = BASIS + '#verzekering'; const c0 = dlg(`<h2 style="margin:0 0 6px">Verzekeringsdocumenten</h2><p class="muted" style="margin:0 0 14px">Om je documenten te bekijken, meld je je eerst aan. Nog geen account? Maak er gratis een aan.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" data-vl="nieuw">Account aanmaken</button><button type="button" class="btn q" data-vl="aan">Aanmelden</button></div><details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Wat te doen bij ongeval, glasbreuk, pech of banden?</summary><div style="margin-top:6px">${hulpHTML()}</div></details>`, 480); c0.querySelectorAll('[data-vl]').forEach(b => b.onclick = () => { sluit(); W().login(b.dataset.vl, tg); }); return; }
     const c = dlg(`<h2 style="margin:0 0 6px">Verzekeringsdocumenten</h2>
@@ -4563,7 +4564,7 @@ render();
     if (st.admin || st.rol === 'administratie') setTimeout(() => window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(), 50);
     rij.querySelectorAll('[data-xo]').forEach(b => b.onclick = () => uitnDlg(b.dataset.xo));
     const on2 = (sel, f) => { const b = rij.querySelector(sel); if (b) b.onclick = f; };
-    on2('[data-xv]', verzBeheer);
+    on2('[data-xv]', () => (window.M2G_VERZ_BEHEER || verzBeheer)());
     on2('[data-xrk]', () => window.M2G_RR_ALS_KLANT && window.M2G_RR_ALS_KLANT());
     on2('[data-xrz]', () => window.M2G_RR_ZICHTBAAR && window.M2G_RR_ZICHTBAAR());
     on2('[data-xi]', () => window.M2G_INNAMES_DLG && window.M2G_INNAMES_DLG());
@@ -13680,6 +13681,208 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   }
 
   window.M2G_ASSISTENT_DLG = open;
+})();
+
+/* Beheer › Verzekeringsdocumenten: alles in één keer opladen, automatisch per nummerplaat sorteren.
+   Per bestand leest het platform de nummerplaat en de soort: eerst uit de bestandsnaam, anders (of bij een PDF met
+   meerdere pagina's) met de AI (edge function m2g-ai). Een PDF met meerdere nummerplaten wordt per nummerplaat gesplitst.
+   De medewerker kijkt alles na en klikt op Opladen. Overzicht per nummerplaat (gesorteerd), en welke wagens van de
+   vloot nog geen verzekeringsbewijs hebben. Verwijderen gebeurt niet definitief: het document verdwijnt uit de lijst
+   voor de huurder, het bestand blijft bewaard (lijst verwijderd). */
+(function () {
+  'use strict';
+  const W = () => window.M2G_WEB;
+  const UI = () => window.M2G_UI || { melding: t => alert(t), bevestig: async t => confirm(t) };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const toon = p => { const n = norm(p); const m = n.match(/^([1-9])([A-Z]{3})(\d{3})$/); return m ? m[1] + '-' + m[2] + '-' + m[3] : (/^[A-Z]{3}\d{3}$/.test(n) ? n.slice(0, 3) + '-' + n.slice(3) : /^\d{3}[A-Z]{3}$/.test(n) ? n.slice(0, 3) + '-' + n.slice(3) : String(p || '').toUpperCase()); };
+  const okPlaat = p => /^([1-9][A-Z]{3}\d{3}|[A-Z]{3}\d{3}|\d{3}[A-Z]{3})$/.test(norm(p));
+  const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const dt = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
+  const ik = () => { const S = window.M2G_S || {}, u = W() && W().st && W().st.user; return S.myName || (u && u.email) || ''; };
+  const SOORTEN = ['Verzekeringsbewijs (groene kaart)', 'Inschrijvingsbewijs', 'Aanrijdingsformulier', 'Pechhulp', 'Gelijkvormigheidsattest', 'Keuringsbewijs', 'Ander document'];
+  const GROEN = SOORTEN[0];
+
+  /* nummerplaat en soort uit de bestandsnaam */
+  const PLAAT_RE = /(?:^|[^A-Z0-9])([1-9][-\s_.]?[A-Z]{3}[-\s_.]?\d{3}|[A-Z]{3}[-\s_.]?\d{3}|\d{3}[-\s_.]?[A-Z]{3})(?=[^A-Z0-9]|$)/g;
+  const uitNaam = naam => { const s = String(naam || '').toUpperCase().replace(/\.[A-Z0-9]{2,4}$/, ''); const L = [...s.matchAll(PLAAT_RE)].map(m => norm(m[1])).filter(okPlaat); return [...new Set(L)]; };
+  const soortUitNaam = naam => { const s = String(naam || '').toLowerCase();
+    if (/groene|green|verzekering|insurance|attest.?verz|carte.?verte|polis/.test(s)) return GROEN;
+    if (/inschrijving|kentekenbewijs|registr|immatric/.test(s)) return 'Inschrijvingsbewijs';
+    if (/gelijkvormig|coc\b|conformit/.test(s)) return 'Gelijkvormigheidsattest';
+    if (/keuring|controle.?technique|keuringsbewijs/.test(s)) return 'Keuringsbewijs';
+    if (/pech|assistance|bijstand|touring|vab\b/.test(s)) return 'Pechhulp';
+    if (/aanrijding|constat|unfall/.test(s)) return 'Aanrijdingsformulier';
+    return ''; };
+
+  /* AI: nummerplaat per pagina en de soort */
+  let sampleP = null;
+  const sample = () => (sampleP = sampleP || (async () => { try { return await window.claude?.use('sample'); } catch (e) { return null; } })());
+  const PROMPT = 'This is a Belgian vehicle document, usually an insurance certificate (verzekeringsbewijs / groene kaart / carte verte), a registration certificate (inschrijvingsbewijs), a certificate of conformity, an inspection certificate or a roadside assistance card. '
+    + 'Read only what is printed. For every page, give the licence plate (Belgian format like 1-ABC-123, ABC-123 or 123-ABC) of the vehicle on that page, or null if no plate is printed on that page. '
+    + 'Reply with only JSON: {"soort": one of ' + JSON.stringify(SOORTEN) + ', "paginas": [{"pagina": number starting at 1, "plaat": string or null}], "verzekeraar": string or null, "geldigTot": "YYYY-MM-DD" or null}. '
+    + 'Never include a national register number, a policy number, a chassis number or any personal data.';
+  async function leesAI(f) {
+    if (f.size > 15e6) return { fout: 'bestand te groot om automatisch te lezen' };
+    const s = await sample(); if (!s || typeof s.json !== 'function') return null;
+    try { const j = await s.json(PROMPT, { images: [f], modelTier: 'default' }); return j && typeof j === 'object' ? j : null; } catch (e) { return { fout: e && e.message || 'lezen mislukt' }; }
+  }
+
+  /* PDF splitsen per nummerplaat (pdf-lib, enkel geladen als het nodig is) */
+  let pdfLibP = null;
+  const laadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('laden mislukt')); }; document.head.appendChild(s); });
+  const pdfLib = () => (pdfLibP = pdfLibP || (async () => {
+    if (window.PDFLib) return window.PDFLib;
+    const B = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/';
+    try { await laadScript(B + 'pdf-lib.min.js'); } catch (e) { await laadScript(B + 'pdf-lib.js'); }
+    if (!window.PDFLib) throw new Error('pdf-lib');
+    return window.PDFLib;
+  })().catch(e => { pdfLibP = null; throw e; }));
+  async function splits(f, groepen) {
+    const L = await pdfLib(), bron = await L.PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }), n = bron.getPageCount(), uit = [];
+    for (const [pl, pag] of groepen) {
+      const doel = await L.PDFDocument.create(), idx = pag.map(p => p - 1).filter(i => i >= 0 && i < n);
+      if (!idx.length) continue;
+      (await doel.copyPages(bron, idx)).forEach(p => doel.addPage(p));
+      const naam = f.name.replace(/\.pdf$/i, '') + ' - ' + toon(pl) + '.pdf';
+      uit.push({ plaat: pl, paginas: idx.map(i => i + 1), file: new File([await doel.save()], naam, { type: 'application/pdf' }) });
+    }
+    return uit;
+  }
+
+  async function dlg() {
+    try { await W().ready; } catch (e) { }
+    const st = W().st || {};
+    if (!st.user || !(st.admin || st.mw)) { UI().melding('Enkel voor medewerkers van Move2Green.'); return; }
+    document.getElementById('m2gVz')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gVz'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="width:min(1000px,100%)"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild;
+    let rijen = [], docs = [], vloot = [], bezig = false, vlootFout = false;
+    const wagenVan = pl => vloot.find(v => norm(v.plaat) === pl);
+    const laad = async () => {
+      try { docs = ((await W().rpc('m2g_list', { p_col: 'verzDocs', p_where: [], p_order: null, p_desc: false, p_limit: null })) || []).map(r => ({ pl: String(r.path).split('/').pop(), ...(r.data || {}) })); } catch (e) { docs = []; }
+      docs.sort((a, b) => a.pl.localeCompare(b.pl, 'nl', { numeric: true }));
+      try { vloot = ((await W().rpc('m2g_vloot_overzicht')) || []).filter(r => r.plaat && (r.tab === 'stock' || r.tab === 'verhuurd')); vlootFout = false; } catch (e) { vloot = []; vlootFout = true; }
+    };
+
+    const teken = () => {
+      const klaar = rijen.filter(r => r.status === 'klaar' && okPlaat(r.plaat));
+      const zonder = vloot.filter(v => { const x = docs.find(y => y.pl === norm(v.plaat)); return !(x && (x.docs || []).some(z => z.soort === GROEN)); })
+        .sort((a, b) => norm(a.plaat).localeCompare(norm(b.plaat), 'nl', { numeric: true }));
+      C.innerHTML = `<div class="vl-kop"><div style="min-width:0"><h3 style="margin:0">Verzekeringsdocumenten</h3><p class="note" style="margin:2px 0 0">Laad alles in één keer op. Per bestand lees ik de nummerplaat en de soort (uit de bestandsnaam of met de AI). Jij kijkt na en klikt op Opladen. De huurder vindt ze via Verzekeringsdocumenten op de website.</p></div><button type="button" class="btn q sm" data-x style="flex-shrink:0">Sluiten</button></div>
+        <div style="margin:14px 0;padding:14px;border:1px dashed rgba(127,127,127,.45);border-radius:12px" data-drop>
+          <label class="btn p" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center">Documenten kiezen<input type="file" accept="application/pdf,image/*" multiple data-files style="display:none"></label>
+          <span class="note" style="margin-left:8px">of sleep ze hierheen · PDF of foto · meerdere tegelijk</span>
+          ${rijen.length ? `<div class="ka-wrap" style="margin-top:12px"><table class="ka-t"><thead><tr><th>Bestand</th><th>Nummerplaat</th><th>Soort</th><th>Wagen in de vloot</th><th></th></tr></thead><tbody>
+            ${rijen.map((r, i) => { const w = okPlaat(r.plaat) ? wagenVan(norm(r.plaat)) : null; return `<tr>
+              <td><span style="overflow-wrap:anywhere">${esc(r.file.name)}</span>${r.paginas ? `<br><span class="note">pagina ${esc(r.paginas.join(', '))}</span>` : ''}<br><span class="note">${esc(r.bron || '')}</span></td>
+              <td>${r.status === 'lezen' ? '<span class="note">Lezen…</span>' : `<input data-pl="${i}" value="${esc(r.plaat ? toon(r.plaat) : '')}" placeholder="1-ABC-123" style="width:120px;${r.plaat && !okPlaat(r.plaat) ? 'border-color:#c62828' : ''}">`}</td>
+              <td>${r.status === 'lezen' ? '' : `<select data-so="${i}">${SOORTEN.map(s => `<option${s === r.soort ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>`}</td>
+              <td>${r.status === 'lezen' ? '' : !okPlaat(r.plaat) ? '<span class="note" style="color:#c62828">nummerplaat invullen</span>' : w ? esc([w.merk, w.model].filter(Boolean).join(' ')) + `<br><span class="note">${w.tab === 'verhuurd' ? 'verhuurd' + (w.klant ? ' aan ' + esc(w.klant) : '') : 'in stock'}</span>` : `<span class="note">${vlootFout ? 'vloot niet beschikbaar' : 'niet gevonden in de vloot'}</span>`}</td>
+              <td><button type="button" class="btn q sm" data-weg="${i}" title="Niet opladen">Weg</button></td></tr>`; }).join('')}
+          </tbody></table></div>
+          <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:10px"><span class="note" data-msg></span><button type="button" class="btn p" data-op ${!klaar.length || bezig || rijen.some(r => r.status === 'lezen') ? 'disabled' : ''}>Opladen (${klaar.length})</button></div>` : ''}
+        </div>
+        ${vloot.length ? `<details ${zonder.length ? 'open' : ''} style="margin:0 0 12px"><summary style="cursor:pointer"><b>Nog zonder verzekeringsbewijs: ${zonder.length} van ${vloot.length} wagens in de vloot</b></summary>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${zonder.map(v => `<span style="display:inline-block;padding:4px 10px;border:1px solid rgba(127,127,127,.35);border-radius:99px;font-size:13px"><b>${esc(toon(v.plaat))}</b> <span class="note">${esc([v.merk, v.model].filter(Boolean).join(' '))}${v.tab === 'verhuurd' ? ' · verhuurd' : ''}</span></span>`).join('') || '<span class="note">Alle wagens hebben een verzekeringsbewijs.</span>'}</div></details>` : ''}
+        <h4 style="margin:6px 0">Per nummerplaat (${docs.length})</h4>
+        ${docs.length ? docs.map(v => { const w = wagenVan(v.pl); return `<div style="padding:12px 14px;margin-top:8px;border:1px solid rgba(127,127,127,.25);border-radius:12px">
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><span><b>${esc(toon(v.plaat || v.pl))}</b> <span class="note">${w ? esc([w.merk, w.model].filter(Boolean).join(' ')) + (w.tab === 'verhuurd' ? ' · verhuurd' : ' · in stock') : ''}</span></span>
+              <span class="note">Extra code voor de huurder: <input data-vc="${esc(v.pl)}" value="${esc(v.code || '')}" placeholder="optioneel" style="width:120px;min-height:32px;padding:0 8px"> <button type="button" class="btn sm q" data-vcs="${esc(v.pl)}" style="min-height:32px">Bewaar</button></span></div>
+            ${(v.docs || []).map((x, i) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid rgba(127,127,127,.2);padding:8px 0;margin-top:6px;flex-wrap:wrap"><span>${esc(x.soort)} · <span class="note">${esc(x.naam)}${x.op ? ' · ' + esc(dt(x.op)) : ''}${x.geldigTot ? ' · geldig tot ' + esc(dt(x.geldigTot)) : ''}</span></span><span style="display:flex;gap:6px"><button type="button" class="btn sm q" data-vo="${esc(v.pl)}|${i}" style="min-height:32px">Bekijk</button><button type="button" class="btn sm q" data-vd="${esc(v.pl)}|${i}" style="min-height:32px">Verwijder</button></span></div>`).join('') || '<p class="note" style="margin:6px 0 0">Geen documenten.</p>'}
+            <button type="button" class="btn sm q" data-vt="${esc(v.plaat || v.pl)}" style="margin-top:6px">Test als huurder</button></div>`; }).join('') : '<p class="note">Nog geen documenten opgeladen.</p>'}`;
+      C.querySelector('[data-x]').onclick = () => d.remove();
+      const fi = C.querySelector('[data-files]'); fi.onchange = () => { const L = [...fi.files]; fi.value = ''; voegToe(L); };
+      const dz = C.querySelector('[data-drop]');
+      dz.addEventListener('dragover', e => { e.preventDefault(); dz.style.borderColor = '#37B63F'; });
+      dz.addEventListener('dragleave', () => { dz.style.borderColor = ''; });
+      dz.addEventListener('drop', e => { e.preventDefault(); dz.style.borderColor = ''; voegToe([...(e.dataTransfer.files || [])]); });
+      C.querySelectorAll('[data-pl]').forEach(x => x.onchange = () => { rijen[+x.dataset.pl].plaat = norm(x.value); rijen[+x.dataset.pl].bron = (rijen[+x.dataset.pl].bron || '').replace(/ · aangepast$/, '') + ' · aangepast'; teken(); });
+      C.querySelectorAll('[data-so]').forEach(x => x.onchange = () => { rijen[+x.dataset.so].soort = x.value; });
+      C.querySelectorAll('[data-weg]').forEach(x => x.onclick = () => { rijen.splice(+x.dataset.weg, 1); teken(); });
+      const op = C.querySelector('[data-op]'); if (op) op.onclick = opladen;
+      const doc = pl => docs.find(x => x.pl === pl);
+      C.querySelectorAll('[data-vcs]').forEach(b => b.onclick = async () => { const pl = b.dataset.vcs, code = C.querySelector(`[data-vc="${pl}"]`).value.trim(); try { await W().rpc('m2g_patch', { p_path: 'verzDocs/' + pl, p_patch: { code } }); UI().melding(code ? 'Code bewaard. De huurder kan nu ook ' + toon(pl) + ' met die code gebruiken.' : 'Code gewist.'); } catch (e) { UI().melding('Bewaren mislukt.'); } });
+      C.querySelectorAll('[data-vo]').forEach(b => b.onclick = async () => { const [pl, i] = b.dataset.vo.split('|'), x = doc(pl).docs[+i]; const { data } = await W().sb.storage.from('m2g-documenten').createSignedUrl(x.pad, 300); if (data && data.signedUrl) window.open(data.signedUrl, '_blank', 'noopener'); });
+      C.querySelectorAll('[data-vd]').forEach(b => b.onclick = async () => {
+        const [pl, i] = b.dataset.vd.split('|'), r = doc(pl), x = r.docs[+i];
+        if (!await UI().bevestig('"' + x.naam + '" weghalen bij ' + toon(pl) + '? De huurder ziet het dan niet meer; het bestand blijft bewaard.')) return;
+        const verwijderd = [...(r.verwijderd || []), { ...x, verwijderdOp: new Date().toISOString(), door: ik() }];
+        try { await W().rpc('m2g_patch', { p_path: 'verzDocs/' + pl, p_patch: { docs: r.docs.filter((_, j) => j !== +i), verwijderd } }); } catch (e) { UI().melding('Weghalen mislukt.'); return; }
+        await laad(); teken();
+      });
+      C.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => typeof window.M2G_VERZ_DLG === 'function' ? window.M2G_VERZ_DLG(b.dataset.vt, '') : UI().melding('Test als huurder is nog aan het laden.'));
+    };
+
+    const voegToe = async L => {
+      L = L.filter(f => f && (/pdf$/i.test(f.type) || /^image\//.test(f.type) || /\.pdf$/i.test(f.name)));
+      for (const f of L) {
+        if (f.size > 20e6) { UI().melding(f.name + ' is te groot (max. 20 MB).'); continue; }
+        const uitN = uitNaam(f.name), r = { file: f, plaat: uitN.length === 1 ? uitN[0] : '', soort: soortUitNaam(f.name) || GROEN, bron: uitN.length === 1 ? 'nummerplaat uit de bestandsnaam' : '', status: 'lezen' };
+        rijen.push(r);
+      }
+      teken();
+      // lezen: één bestand tegelijk (de AI leest ook PDF's met meerdere pagina's)
+      for (const r of rijen.filter(x => x.status === 'lezen')) {
+        const isPdf = /pdf$/i.test(r.file.type) || /\.pdf$/i.test(r.file.name);
+        if (r.plaat && !isPdf) { r.status = 'klaar'; teken(); continue; }
+        const j = await leesAI(r.file);
+        if (j && !j.fout) {
+          const pag = (Array.isArray(j.paginas) ? j.paginas : []).map(p => ({ p: +p.pagina || 0, pl: okPlaat(p.plaat) ? norm(p.plaat) : '' })).filter(p => p.p > 0);
+          const platen = [...new Set(pag.map(p => p.pl).filter(Boolean))];
+          if (SOORTEN.includes(j.soort) && !soortUitNaam(r.file.name)) r.soort = j.soort;
+          if (j.geldigTot && /^\d{4}-\d{2}-\d{2}$/.test(j.geldigTot)) r.geldigTot = j.geldigTot;
+          if (j.verzekeraar) r.verzekeraar = String(j.verzekeraar).slice(0, 60);
+          if (platen.length > 1 && isPdf) {
+            // meerdere nummerplaten: per nummerplaat een eigen PDF (pagina's zonder nummerplaat horen bij de vorige)
+            const groepen = new Map(); let vorige = '';
+            for (const p of pag.sort((a, b) => a.p - b.p)) { const pl = p.pl || vorige; if (!pl) continue; vorige = pl; groepen.set(pl, [...(groepen.get(pl) || []), p.p]); }
+            try {
+              const delen = await splits(r.file, [...groepen.entries()]);
+              const i = rijen.indexOf(r);
+              rijen.splice(i, 1, ...delen.map(x => ({ file: x.file, plaat: x.plaat, paginas: x.paginas, soort: r.soort, geldigTot: r.geldigTot, verzekeraar: r.verzekeraar, bron: 'gesplitst uit ' + r.file.name + ' (AI)', status: 'klaar' })));
+              teken(); continue;
+            } catch (e) { r.bron = 'bevat ' + platen.length + ' nummerplaten (' + platen.map(toon).join(', ') + '); splitsen lukte niet, kies er één of splits het bestand zelf'; r.plaat = r.plaat || ''; }
+          } else if (platen.length === 1) {
+            if (!r.plaat) { r.plaat = platen[0]; r.bron = 'nummerplaat gelezen door de AI'; }
+            else if (r.plaat !== platen[0]) r.bron = 'let op: bestandsnaam zegt ' + toon(r.plaat) + ', document zegt ' + toon(platen[0]);
+            else r.bron = 'nummerplaat uit de bestandsnaam, bevestigd door de AI';
+          } else if (!r.plaat) r.bron = 'geen nummerplaat gevonden: vul ze zelf in';
+        } else if (!r.plaat) r.bron = j && j.fout ? 'automatisch lezen lukte niet (' + j.fout + '): vul de nummerplaat in' : 'automatisch lezen is niet beschikbaar: vul de nummerplaat in';
+        r.status = 'klaar'; teken();
+      }
+    };
+
+    async function opladen() {
+      const L = rijen.filter(r => r.status === 'klaar' && okPlaat(r.plaat)); if (!L.length || bezig) return;
+      bezig = true; teken(); const M = () => C.querySelector('[data-msg]');
+      const perPlaat = new Map(); L.forEach(r => perPlaat.set(norm(r.plaat), [...(perPlaat.get(norm(r.plaat)) || []), r]));
+      let n = 0; const fouten = [];
+      for (const [pl, R] of perPlaat) {
+        let cur; try { cur = ((await W().rpc('m2g_get', { p_path: 'verzDocs/' + pl })) || {}).data || null; } catch (e) { cur = null; }
+        cur = cur || { plaat: toon(pl), docs: [] };
+        const nieuw = [], gelukt = [];
+        for (const r of R) {
+          const f = r.file, veilig = f.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'document.pdf', pad = 'verz/' + pl + '/' + hex(4) + '-' + veilig;
+          const { error } = await W().sb.storage.from('m2g-documenten').upload(pad, f, { contentType: f.type || 'application/pdf', upsert: false });
+          if (error) { fouten.push(f.name + ': ' + error.message); continue; }
+          nieuw.push({ pad, naam: f.name.slice(-80), soort: r.soort || GROEN, op: new Date().toISOString(), door: ik(), ...(r.geldigTot ? { geldigTot: r.geldigTot } : {}), ...(r.verzekeraar ? { verzekeraar: r.verzekeraar } : {}) });
+          gelukt.push(r); if (M()) M().textContent = 'Opladen… ' + (n + gelukt.length) + ' van ' + L.length;
+        }
+        if (!nieuw.length) continue;
+        try { await W().rpc('m2g_put', { p_path: 'verzDocs/' + pl, p_data: { ...cur, plaat: cur.plaat || toon(pl), docs: [...(cur.docs || []), ...nieuw] } }); gelukt.forEach(r => { r.status = 'op'; }); n += gelukt.length; }
+        catch (e) { fouten.push('bewaren bij ' + toon(pl) + ' mislukt'); }
+      }
+      rijen = rijen.filter(r => r.status !== 'op'); bezig = false;
+      await laad(); teken();
+      UI().melding(n ? n + ' document' + (n === 1 ? '' : 'en') + ' opgeladen en per nummerplaat gesorteerd.' + (fouten.length ? ' Niet gelukt: ' + fouten.join('; ') : '') : 'Niets opgeladen. ' + (fouten.join('; ') || 'Probeer opnieuw.'));
+    }
+
+    await laad(); teken();
+  }
+
+  window.M2G_VERZ_BEHEER = dlg;
 })();
 
 </script>
