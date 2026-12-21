@@ -3428,7 +3428,7 @@ function bHuurkorting(){const s=hkSet(),L=S.deals||[],cnt=k=>L.filter(d=>k==='af
  const act=d=>(d.uitnodiging&&!d.dealerUid&&!d.eigen?`<button class="btn sm q" data-hkinv="${esc(d.id)}" title="Kopieert de mailtekst met link">Uitnodiging verkoper</button>`:'')+act0(d),act0=d=>{const st=hkSt(d),k=d.koper||{},id=esc(d.id),h=d.huurder||{};
   if(st==='aangeboden')return `<a class="btn sm q" href="#hk-aanbieden-${id}">Nakijken</a><button class="btn sm p" data-hkok="${id}" ${hkGo(d).ok?'':'disabled title="Gaat niet online: open Nakijken"'}>Goedkeuren en online</button><button class="btn sm q" data-hkrej="${id}">Afwijzen</button>`;
   if(st==='aanbod')return `<button class="btn sm p" data-hkkop="${id}">Koper registreren</button><a class="btn sm q" href="#hk-${id}">Advertentie</a><a class="btn sm q" href="#hk-aanbieden-${id}">Bewerken</a>`;
-  if(st==='koper')return `<span class="note">${esc(k.naam||'')} · ${esc(k.termijn)} mnd · voorschot ${eur(inc(+k.voorschot),0)} incl. btw${k.garantie?' · + Max Premium Garantie':''}</span><button class="btn sm p" data-hkvs="${id}">Voorschot ontvangen → te huur</button><button class="btn sm q" data-hkkweg="${id}">Koper haakt af</button>`;
+  if(st==='koper')return `<span class="note">${esc(k.naam||'')} · ${esc(k.termijn)} mnd · voorschot ${eur(inc(+k.voorschot),0)} incl. btw${k.garantie?' · + Max Premium Garantie':''}${k.bron==='offerte'?' · offerte '+esc(k.offerte||'')+', online ondertekend':''}</span><button class="btn sm p" data-hkvs="${id}">Voorschot ontvangen → te huur</button><button class="btn sm q" data-hkkweg="${id}">Koper haakt af</button>`;
   if(st==='tehuur'){const dl=d.zoekTot?dagenTot(d.zoekTot):null;return `<span class="note">${esc(k.naam||'')} · ${esc(k.termijn)} mnd · ${dl==null?'':dl>=0?'nog '+dl+' dagen om een huurder te vinden':'<b style="color:#c62828">zoektermijn '+(-dl)+' dagen voorbij</b>'}</span><a class="btn sm p" href="#hk-contract-${id}">Huurder registreren</a>${dl!=null&&dl<=3?`<button class="btn sm q" data-hkverl="${id}">Koper wacht: +${s.zoekDagen} dagen</button><button class="btn sm q" data-hkstop="${id}">Koper stopt: voorschot terug</button>`:''}`}
   if(st==='match'){const C=d.check||{},ok=['contract','waarborg','inkoop'].every(x=>C[x]);return `<span class="note">Huurder ${esc(h.naam||'')} · start ${h.start?dnl(h.start):'–'}</span>${[['contract','Contract getekend'],['waarborg','Waarborg ontvangen'],['inkoop','Wagen ingekocht bij '+(d.verkBedrijf||'verkoper')]].map(([x,l])=>`<label class="hk-chk"><input type="checkbox" data-hkchk="${id}|${x}" ${C[x]?'checked':''}> ${esc(l)}</label>`).join('')}<a class="btn sm q" href="#hk-contract-${id}">Contract</a><button class="btn sm p" data-hkstart="${id}" ${ok?'':'disabled'}>Start verhuur</button>`}
   if(st==='lopend')return `<span class="note">Huurder ${esc(h.naam||'')} · tot ${h.start?dnl(plusM(h.start,+k.termijn||6)):'–'} · daarna naar ${esc(k.naam||'de koper')}</span>${(d.einde||{}).klaar?`<button class="btn sm p" data-hkdone="${id}">Geleverd aan de koper</button>`:''}${hkEind(d)}`;
@@ -3969,7 +3969,7 @@ app.addEventListener('click',async e=>{
  if(d.hkksave&&S.hkK){const k={...S.hkK},x=hkD(k.id),r=x&&hkReken(x,+k.termijn);if(!k.naam||!(k.tel||k.email)){toast('Vul de naam en een telefoon of e-mail van de koper in.','w');return}if(!r){toast('De berekening voor deze wagen ontbreekt.','w');return}
   delete k.id;await hkUp(x.id,{status:'koper',online:true,koper:{...k,termijn:+k.termijn,prijs:Math.round(r.koper),voorschot:Math.round(r.voorschot),garantie:!!k.garantie,garPrijs:k.garantie?+hkSet().garPrijs:0,op:new Date().toISOString()}},'Koper geregistreerd. Wacht op het voorschot van '+eur(inc(r.voorschot),0)+' incl. btw.');S.hkK=null;render();return}
  if(d.hkvs){const x=hkD(d.hkvs),s=hkSet();if(await ask('Voorschot ontvangen?','De wagen komt nu te huur voor '+(x.koper&&x.koper.termijn)+' maanden. Jullie hebben '+s.zoekDagen+' dagen om een huurder te vinden.','Voorschot ontvangen',false))await hkUp(x.id,{status:'tehuur',koper:{...(x.koper||{}),betaald:true,betaaldOp:vandaag()},zoekTot:plusD(vandaag(),+s.zoekDagen),startVanaf:plusD(vandaag(),+s.zoekDagen)},'De wagen staat te huur.');return}
- if(d.hkkweg){const x=hkD(d.hkkweg);if(await ask('Koper haakt af?','De wagen komt terug te koop. Een betaald voorschot betaal je niet terug volgens de voorwaarden.','Koper haakt af',true))await hkUp(x.id,{status:'aanbod',koper:null,koperLog:[...(x.koperLog||[]),{...(x.koper||{}),weg:new Date().toISOString()}]},'De wagen staat weer te koop.');return}
+ if(d.hkkweg){const x=hkD(d.hkkweg),terug=x.voorKoper==='aangeboden'&&!x.goedgekeurdOp;if(await ask('Koper haakt af?',(terug?'De wagen gaat terug naar Goedkeuren: hij kwam uit een ondertekende offerte en werd nog niet nagekeken. ':'De wagen komt terug te koop. ')+'Een betaald voorschot betaal je niet terug volgens de voorwaarden.','Koper haakt af',true))await hkUp(x.id,{status:terug?'aangeboden':'aanbod',...(terug?{online:false}:{}),koper:null,koperLog:[...(x.koperLog||[]),{...(x.koper||{}),weg:new Date().toISOString()}]},terug?'De wagen staat terug bij Goedkeuren.':'De wagen staat weer te koop.');return}
  if(d.hkverl){const x=hkD(d.hkverl),s=hkSet(),van=x.zoekTot&&x.zoekTot>vandaag()?x.zoekTot:vandaag();await hkUp(x.id,{zoekTot:plusD(van,+s.zoekDagen),startVanaf:plusD(van,+s.zoekDagen),verlengd:(+x.verlengd||0)+1},'Zoektermijn verlengd: de koper wacht nog '+s.zoekDagen+' dagen.');return}
  if(d.hkstop){const x=hkD(d.hkstop);if(await ask('Koper stopt?','Geen huurder gevonden: de koper krijgt zijn voorschot volledig terug en de deal stopt. Betaal het voorschot terug via overschrijving.','Deal stoppen',true))await hkUp(x.id,{status:'gestopt',online:false,voorschotTerug:vandaag()},'Deal gestopt. Vergeet het voorschot niet terug te storten.');return}
  if(d.hkstart){const x=hkD(d.hkstart);await hkUp(x.id,{status:'lopend',online:false,verhuurStart:(x.huurder&&x.huurder.start)||vandaag()},'Verhuur gestart.');return}
@@ -6766,7 +6766,11 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     return { ...(o || {}), innames: inn || 0, fotos: +fw || 0, ok: !!o };
   }
   /* wat vraagt vandaag aandacht: [aantal, tekst, ernst, actie] */
-  const PUNTEN = t => [
+  /* Huurkorting: naar Beheer › Huurkorting (fase Wacht op voorschot) */
+  const naarHuurkorting = () => { document.getElementById('m2gWerk')?.remove(); const S = (window.M2G_CAT_CTX || {}).S; if (S) S.btab = 'huurkorting'; if (location.hash !== '#beheer') location.hash = '#beheer'; else window.dispatchEvent(new HashChangeEvent('hashchange')); };
+  const PUNTEN = t => { const adm = !!(W().st || {}).admin; return [
+    [adm ? t.hk_offerte : 0, n => `${n} ondertekende ${n === 1 ? 'offerte' : 'offertes'} met huurkorting: koper niet automatisch geregistreerd`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_OFFERTES_SAMENGESTELD && window.M2G_OFFERTES_SAMENGESTELD(); }],
+    [adm ? t.hk_voorschot : 0, n => `${n} ${n === 1 ? 'koper' : 'kopers'} met huurkorting: voorschot opvolgen`, 'oranje', naarHuurkorting],
     [t.mail_leads, n => `${n} ${n === 1 ? 'nieuwe lead' : 'nieuwe leads'} uit de mailbox (AutoScout24, website) op te volgen`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_LEADS_DLG && window.M2G_LEADS_DLG({ soort: 'lead' }); }],
     [t.mail_fin, n => `${n} ${n === 1 ? 'antwoord' : 'antwoorden'} van een leasingmaatschappij of bank (goedkeuring, order, factuur)`, 'oranje', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_LEADS_DLG && window.M2G_LEADS_DLG({ soort: 'financiering' }); }],
     [t.borderel, n => `${n} ${n === 1 ? 'aankoopborderel' : 'aankoopborderellen'} van klanten te beslissen`, 'oranje', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_TEKEN_BEHEER && window.M2G_TEKEN_BEHEER({}); }],
@@ -6790,7 +6794,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     [t.bedrijven, n => `${n} ${n === 1 ? 'bedrijf wacht' : 'bedrijven wachten'} op goedkeuring`, 'oranje', open('M2G_BEDRIJVEN_DLG')],
     [t.pauze, n => `${n} ${n === 1 ? 'post' : 'posten'} op pauze (in behandeling)`, 'grijs', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
     [t.vloot_oranje, n => `${n} ${n === 1 ? 'wagen' : 'wagens'} met een oranje melding (bv. keuring binnenkort)`, 'grijs', open('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })]
-  ].filter(p => +p[0] > 0);
+  ].filter(p => +p[0] > 0); };
   async function fotosVerwerken() {
     document.getElementById('m2gWerk')?.remove();
     let ok = 0, fout = 0, rondes = 0;
@@ -10709,7 +10713,9 @@ ${B} .btn{border-radius:10px}
   const isHuur = c => String(((c && c.bbtStock) || {}).type ?? '') === '7' || !!(c && c.bbtVerhuur);
   // Kopen met huurkorting: enkel wagens uit de verkoopvoorraad van BBT (beschikbaar, geen huurwagen) of een nieuwe wagen zonder chassis
   const verkoopVoorraad = c => !!c && !isHuur(c) && !['verkocht', 'archief'].includes(c.status) && (c.zonderChassis || (c.bbtStock && String(c.bbtStock.stockStatus ?? '1') === '1'));
-  const kan = (c, cat) => { const f = c.formules || {}; return cat === 'huurkorting' ? verkoopVoorraad(c) : cat === 'kort' ? !!(f.kort || f.maand) && isHuur(c) : !!f[cat]; };
+  // heeft de wagen bij Huurkorting al een koper (of loopt de verhuur al)? Dan niet nog eens aanbieden
+  const hkBezet = c => (((O() || {}).S || {}).deals || []).find(d => d && d.carId === c.id && ['koper', 'tehuur', 'match', 'lopend'].includes(d.status));
+  const kan = (c, cat) => { const f = c.formules || {}; return cat === 'huurkorting' ? verkoopVoorraad(c) && !hkBezet(c) : cat === 'kort' ? !!(f.kort || f.maand) && isHuur(c) : !!f[cat]; };
   const num = v => { const x = +String(v ?? '').replace(/\s/g, '').replace(',', '.'); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : null; };
   // prijzen voor huurkorting: van de wagen zelf, anders uit BBT (kijk na: excl. btw)
   const hkBron = c => { const b = (c && c.bbtStock) || {}; return { verkoop: +c.verkoopprijsEx || (+c.verkoopprijsIncl ? Math.round(+c.verkoopprijsIncl / 1.21 * 100) / 100 : null) || (+b.verkoop || null), inkoop: +c.aankoopprijs || (+b.aankoop || null), catalogus: +c.catalogusprijs || null, uitBbt: !(+c.verkoopprijsEx || +c.verkoopprijsIncl) && +b.verkoop > 0 }; };
@@ -10865,7 +10871,7 @@ ${B} .btn{border-radius:10px}
     const w = document.createElement('div'); w.className = 'm-dlg'; w.id = 'm2gBouwKies';
     w.innerHTML = `<div class="card" style="max-width:720px;width:100%;max-height:88vh;overflow:auto"><div class="ob-kop"><h2 style="margin:0">Wagen uit de voorraad · ${esc(CAT[B.cat])}</h2><button class="btn q sm" type="button" data-x>Sluiten</button></div>
       ${B.cat === 'kort' ? '<p class="ob-n" style="margin:0 0 8px">Enkel huurwagens uit BBT (categorie Verhuur). Voorraadwagens verhuur je vanaf 12 maanden met RentRight, Renting of Huurkoop.</p>' : ''}
-      ${B.cat === 'huurkorting' ? '<p class="ob-n" style="margin:0 0 8px">Wagens die in BBT te koop staan (beschikbaar), en wagens zonder chassis. Staat de wagen er nog niet, maak hem dan aan.</p><button type="button" class="btn p" data-nieuwewagen style="margin:0 0 10px">Nieuwe wagen aanmaken (zonder chassis)</button>' : ''}
+      ${B.cat === 'huurkorting' ? '<p class="ob-n" style="margin:0 0 8px">Wagens die in BBT te koop staan (beschikbaar), en wagens zonder chassis. Staat de wagen er nog niet, maak hem dan aan.' + ((n => n ? ' ' + n + (n === 1 ? ' wagen heeft' : ' wagens hebben') + ' al een koper bij Huurkorting en ' + (n === 1 ? 'staat' : 'staan') + ' er niet bij.' : '')(P().cars().filter(c => verkoopVoorraad(c) && hkBezet(c)).length)) + '</p><button type="button" class="btn p" data-nieuwewagen style="margin:0 0 10px">Nieuwe wagen aanmaken (zonder chassis)</button>' : ''}
       <div class="fld"><input id="obZ" placeholder="Zoek op merk, model of nummerplaat"></div><div id="obZL"></div></div>`;
     document.body.appendChild(w);
     const lijst = z => { z = (z || '').toLowerCase(); w.querySelector('#obZL').innerHTML = L.filter(c => !z || (P().label(c) + ' ' + (c.plaat || '')).toLowerCase().includes(z)).slice(0, 60).map(c => { const lo = P().lowest(c), f = foto(c);
@@ -10976,7 +10982,7 @@ ${B} .btn{border-radius:10px}
         : B.mode === 'alles' ? [{ f: 'alles', prijs: B.lijnen.reduce((s, L) => s + (reken(L).prijs * L.aantal), 0), label: 'Alle wagens samen', eenheid: 'periode' }]
         : B.lijnen.map((L, i) => { const c = P().cars().find(x => x.id === L.carId), q = reken(L); return { f: L.id, prijs: q.prijs * L.aantal, label: (B.lijnen.length > 1 ? 'Optie ' + (i + 1) + ': ' : '') + P().label(c) + (L.aantal > 1 ? ' × ' + L.aantal : ''), eenheid: String(q.eenheid || 'maand').replace(' (jaar 1)', '') }; });
       const lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId), q = reken(L);
-        if (L.f === 'huurkorting') return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', zonderChassis: !!c.zonderChassis, formule: 'huurkorting', verkoop: +L.hkVerkoop, catalogus: +L.hkCatalogus || null, termijnen: q.hk.map(r => ({ n: r.n, korting: Math.round(r.korting * 100) / 100, koper: Math.round(r.koper * 100) / 100, voorschot: Math.round(r.voorschot * 100) / 100 })), aantal: 1 };
+        if (L.f === 'huurkorting') return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', zonderChassis: !!c.zonderChassis, formule: 'huurkorting', verkoop: +L.hkVerkoop, inkoop: +L.hkInkoop, catalogus: +L.hkCatalogus || null, termijnen: q.hk.map(r => ({ n: r.n, korting: Math.round(r.korting * 100) / 100, koper: Math.round(r.koper * 100) / 100, voorschot: Math.round(r.voorschot * 100) / 100 })), aantal: 1 };
         return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', formule: L.f, periode: periodeTekst(L), looptijd: L.f === 'kort' || L.f === 'maand' ? null : L.lt, km: L.f === 'maand' ? L.kmM : L.km, prijs: q.prijs, eenheid: q.eenheid, waarborg: L.waarborg, waarborgStandaard: waarborgStd(L.f), aantal: L.aantal, banden: L.banden || BANDEN[0], prijsAfspraak: q.manueel ? { manueel: true, standaard: q.standaard } : null }; });
       btn.textContent = 'Versturen…';
       const { data: { session } } = await sbc().auth.getSession(); if (!session) throw new Error('Meld je opnieuw aan.');
@@ -11063,11 +11069,26 @@ ${B} .btn{border-radius:10px}
   /* ---------- lijst van samengestelde offertes + knop ---------- */
   async function lijst() {
     let L = []; try { const { data, error } = await sbc().rpc('m2g_offertes_bouw'); if (error) throw error; L = data || []; } catch (e) { M2G_UI.melding('De lijst kon niet geladen worden.', { soort: 'fout' }); return; }
-    const st = x => x.status === 'ondertekend' ? `<span class="m-tag ok">Ondertekend${x.gekozen ? ': ' + esc(x.gekozen.wagen) : ''}</span>` : x.geopend ? '<span class="m-tag">Geopend</span>' : x.status === 'verzonden' ? '<span class="m-tag">Verstuurd</span>' : '<span class="m-tag">Concept</span>';
+    const hkInfo = x => { const h = x.hk; if (!h) return '';
+      if (['geregistreerd', 'bijgewerkt'].includes(h.status)) return '<br><span class="ob-n">Koper geregistreerd bij Huurkorting: wacht op voorschot</span>';
+      return `<br><span class="ob-n" style="color:#D08A1E">Koper niet automatisch geregistreerd: ${esc(h.reden || '')}</span>`
+        + (h.afgehandeld ? `<br><span class="ob-n">Afgehandeld: ${esc(h.afgehandeld.reden || '')}</span>`
+          : window.M2G_ROL === 'beheerder' ? `<span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn q sm" type="button" data-hkop="${esc(x.id)}">Opnieuw registreren</button><button class="btn q sm" type="button" data-hkaf="${esc(x.id)}">Afgehandeld</button></span>` : ''); };
+    const st = x => x.status === 'ondertekend' ? `<span class="m-tag ok">Ondertekend${x.gekozen ? ': ' + esc(x.gekozen.wagen) + (x.gekozen.termijn ? ' · eerst ' + esc(x.gekozen.termijn) + ' mnd verhuurd' : '') : ''}</span>${hkInfo(x)}` : x.geopend ? '<span class="m-tag">Geopend</span>' : x.status === 'verzonden' ? '<span class="m-tag">Verstuurd</span>' : '<span class="m-tag">Concept</span>';
     const d = document.createElement('div'); d.className = 'm-dlg';
     d.innerHTML = `<div class="card" style="max-width:900px;width:100%;max-height:90vh;overflow:auto"><div class="ob-kop"><h2 style="margin:0">Samengestelde offertes</h2><button class="btn q sm" type="button" data-x>Sluiten</button></div>
-      ${L.length ? `<table class="l" style="width:100%"><thead><tr><th>Nummer</th><th>Klant</th><th>Categorie</th><th>Wagens</th><th>Status</th><th>Geldig tot</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.nr)}</td><td>${esc((x.klant || {}).bedrijf || [(x.klant || {}).voornaam, (x.klant || {}).naam].filter(Boolean).join(' '))}</td><td>${esc(CAT[x.categorie] || x.categorie || '')}</td><td>${x.wagens}</td><td>${st(x)}${x.handtekening ? '<br><span class="ob-n">' + esc(x.handtekening) + ', ' + esc(new Date(x.getekendOp).toLocaleDateString('nl-BE')) + '</span>' : ''}</td><td>${esc(dnl(x.geldig))}</td></tr>`).join('')}</tbody></table>` : '<p class="ob-n">Nog geen samengestelde offertes.</p>'}</div>`;
-    document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+      ${L.length ? `<table class="l ob-lst" style="width:100%"><thead><tr><th>Nummer</th><th>Klant</th><th>Categorie</th><th>Wagens</th><th>Status</th><th>Geldig tot</th></tr></thead><tbody>${L.map(x => `<tr><td data-l="Nummer"><b>${esc(x.nr)}</b></td><td data-l="Klant">${esc((x.klant || {}).bedrijf || [(x.klant || {}).voornaam, (x.klant || {}).naam].filter(Boolean).join(' '))}</td><td data-l="Categorie">${esc(CAT[x.categorie] || x.categorie || '')}</td><td data-l="Wagens">${x.wagens}</td><td data-l="Status">${st(x)}${x.handtekening ? '<br><span class="ob-n">' + esc(x.handtekening) + ', ' + esc(new Date(x.getekendOp).toLocaleDateString('nl-BE')) + '</span>' : ''}</td><td data-l="Geldig tot">${esc(dnl(x.geldig))}</td></tr>`).join('')}</tbody></table>` : '<p class="ob-n">Nog geen samengestelde offertes.</p>'}</div>`;
+    document.body.appendChild(d); d.addEventListener('click', async e => {
+      if (e.target === d || e.target.closest('[data-x]')) { d.remove(); return; }
+      const op = e.target.closest('[data-hkop]'), af = e.target.closest('[data-hkaf]'); if (!op && !af) return;
+      let reden = '';
+      if (af) { reden = await M2G_UI.invoer('Wat gebeurde er met deze ondertekende offerte? Dit komt in het logboek van de offerte.', '', { titel: 'Afgehandeld', label: 'Wat deed je', ok: 'Bewaren' }); if (reden == null) return; }
+      (op || af).disabled = true;
+      try { const { data, error } = await sbc().rpc('m2g_hk_offerte_koper', { p_id: (op || af).dataset[op ? 'hkop' : 'hkaf'], p_actie: op ? 'opnieuw' : 'afgehandeld', p_reden: reden }); if (error) throw error;
+        if (op) M2G_UI.melding(['geregistreerd', 'bijgewerkt'].includes((data || {}).status) ? 'De koper staat nu bij Beheer › Huurkorting, fase Wacht op voorschot.' : 'Nog niet geregistreerd: ' + ((data || {}).reden || ''), { soort: ['geregistreerd', 'bijgewerkt'].includes((data || {}).status) ? 'ok' : 'let' });
+      } catch (er) { M2G_UI.melding('Lukte niet: ' + (er.message || er), { soort: 'fout' }); }
+      d.remove(); lijst(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(true);
+    });
   }
   const knop = () => {
     const l = document.getElementById('olist'); if (!l || document.getElementById('obKnop')) return;
@@ -11100,9 +11121,10 @@ ${B} .btn{border-radius:10px}
     .ob-kies{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:8px;margin:0 0 8px;cursor:pointer}
     .ob-kr{position:absolute;left:0;right:0;top:100%;z-index:5;display:flex;flex-direction:column;background:#fff;color:#110F0D;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.35);overflow:hidden}.ob-kr button{text-align:left;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px solid rgba(127,127,127,.2);padding:8px 12px;cursor:pointer}.ob-kr button:hover{background:rgba(55,182,63,.12)}.ob-kr b{display:block}@media (prefers-color-scheme:dark){.ob-kr{background:#1f1e1c;color:#f4f2ee}}
     .ob-kies:hover{border-color:#37B63F}.ob-kies img,.ob-leeg{width:96px;height:64px;object-fit:cover;border-radius:8px;flex:none;background:rgba(127,127,127,.12)}.ob-kies b{display:block}
+    @media (max-width:760px){table.ob-lst thead{display:none}table.ob-lst,table.ob-lst tbody,table.ob-lst tr,table.ob-lst td{display:block;width:100%}table.ob-lst tr{border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:8px 12px;margin:0 0 8px}table.ob-lst td{border:0!important;padding:3px 0!important}table.ob-lst .m-tag{white-space:normal;min-width:0;flex:initial}table.ob-lst td[data-l]::before{content:attr(data-l) ': ';opacity:.65;font-size:12.5px}table.ob-lst td[data-l="Nummer"]::before,table.ob-lst td[data-l="Status"]::before{content:none}}
     @media (max-width:760px){.ob-k{grid-template-columns:1fr}.ob-foto img{width:100%;height:160px}.ob-prijs{align-items:flex-start;text-align:left}}`;
   document.head.appendChild(css);
-  window.M2G_OFFERTE_BOUWER = open;
+  window.M2G_OFFERTE_BOUWER = open; window.M2G_OFFERTES_SAMENGESTELD = lijst;
   /* Nieuwe offerte (stap Klant): zoeken in alle klanten, ook die uit BBT */
   document.addEventListener('input', e => {
     if (e.target.id !== 'kZoek') return;
