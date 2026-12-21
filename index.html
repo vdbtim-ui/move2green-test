@@ -2711,6 +2711,7 @@ function bMoeder(){
  <p class="hint" style="margin:0">De gegevens van een wagen zelf (merk, model, prijs, CO2…) vul je in bij die wagen. Een aanpassing die je bij één wagen doet, gaat voor op de Moeder-Excel.${perCar.length?` Wagens met een eigen aanpassing: ${perCar.map(c=>esc(label(c))).join(', ')}.`:''} Lopende contracten veranderen niet mee.</p>
  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px"><div class="fld" style="margin:0;min-width:240px"><label for="xgCar">Voorbeeldwagen om mee te rekenen</label><select id="xgCar">${cand.map(c=>`<option value="${esc(c.id)}" ${c.id===ref.id?'selected':''}>${esc(label(c))}${c.plaat?' · '+esc(c.plaat):''}</option>`).join('')||'<option>Voorbeeld Polestar 4</option>'}</select></div>
  <button class="btn p" id="xgSave" ${dirty?'':'disabled'}>Opslaan voor alle wagens en prijzen herberekenen</button>${dirty?'<button class="btn q" id="xgUndo">Wijzigingen annuleren</button><span class="m-tag warn">Nog niet opgeslagen</span>':''}</div></div>
+ ${window.M2G_RENTE_KAART?window.M2G_RENTE_KAART(refNoOv,ref):''}
  ${panel}
  ${log.length?`<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Wijzigingen aan de Moeder-Excel</h3><div class="scroll"><table class="stack"><thead><tr><th>Datum</th><th>Door</th><th>Wijziging</th></tr></thead><tbody>${log.slice().reverse().slice(0,30).map(l=>`<tr><td>${dnl((l.t||'').slice(0,10))} ${esc((l.t||'').slice(11,16))}</td><td>${esc(l.door||'')}</td><td>${esc(l.x||'')}</td></tr>`).join('')}</tbody></table></div></div>`:''}`;
 }
@@ -13122,6 +13123,88 @@ html.m2g-kz #m2gApp>#m2gBedrijf{display:none!important}
   }
 
   window.M2G_ATTESTEN_DLG = async (o = {}) => { if (o.tab) TAB = o.tab; const d = venster(); await lijst(d); };
+})();
+
+/* Beheer → Moeder-Excel: rente renting duidelijk aanpasbaar (Hoofdblad R5), met het effect op een voorbeeldwagen.
+   Opslaan gebeurt met de bestaande knop "Opslaan voor alle wagens en prijzen herberekenen": die schrijft het logboek
+   en rekent alle wagenprijzen opnieuw. Zolang er niet opgeslagen is, verandert er niets aan de prijzen. */
+(function () {
+  const R5 = 'Hoofdblad!R5', J6 = 'Hoofdblad!J6';
+  const St = () => window.M2G_S || {}, herteken = () => { if (window.M2G_RENDER) window.M2G_RENDER(); };
+  const pct = x => (typeof x === 'number' && isFinite(x)) ? (Math.round(x * 10000) / 100).toLocaleString('nl-BE', { maximumFractionDigits: 2 }) + '%' : '–';
+  const geld = x => (typeof x === 'number' && isFinite(x)) ? '€ ' + x.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–';
+  const xe = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* waarde zoals ze in het Excel-bestand zelf staat (zonder aanpassing op het platform) */
+  const excelWaarde = (rij, kol) => { try { const v = St().wbRaw.sheets.Hoofdblad[rij][kol]; return v === undefined ? null : v; } catch (e) { return null; } };
+
+  function reken(car, glob, lt, km) {
+    const keep = St().eng.global;
+    St().eng.global = glob;
+    try { return St().eng.calc(car, { looptijd: lt, km }); } catch (e) { return null; } finally { St().eng.global = keep; }
+  }
+  function cijfers(a) {
+    if (!a) return null;
+    return { renting: a.renting && a.renting.maand, rr1: a.rentright && a.rentright.length ? a.rentright[0].prijs : null,
+      winst: a.renting && a.renting.winst, winst20: a.renting && a.renting.winstRisico };
+  }
+
+  window.M2G_RENTE_KAART = function (car, ref) {
+    try {
+      if (!St().eng || !St().xgEdit) return '';
+      const opgeslagen = (St().xlg && St().xlg.cells) || {}, nieuw = St().xgEdit;
+      const xlR5 = excelWaarde(4, 17), xlR7 = excelWaarde(6, 17), xlJ6 = excelWaarde(5, 9);
+      const nuR5 = R5 in opgeslagen ? +opgeslagen[R5] : (typeof xlR5 === 'number' ? xlR5 : null);
+      const nwR5 = R5 in nieuw ? +nieuw[R5] : (typeof xlR5 === 'number' ? xlR5 : null);
+      const metJ6 = xlJ6 === 'Ja' || xlJ6 === 'Nee';
+      const nuJ6 = J6 in opgeslagen ? opgeslagen[J6] : xlJ6, nwJ6 = J6 in nieuw ? nieuw[J6] : xlJ6;
+      const lt = +((ref || car).stdLooptijd) || 36, km = +((ref || car).stdKm) || 15000;
+      const anders = JSON.stringify(opgeslagen) !== JSON.stringify(nieuw);
+      const nu = cijfers(reken(car, opgeslagen, lt, km));
+      const nw = anders ? cijfers(reken(car, nieuw, lt, km)) : nu; // laatste berekening = de aangepaste stand, zoals de rest van dit scherm
+      const rij = (label, k, uitleg, isWinst) => {
+        const a = nu ? nu[k] : null, b = nw ? nw[k] : null, d = (typeof a === 'number' && typeof b === 'number') ? b - a : null;
+        const kleur = !isWinst ? 'var(--muted,#8a8a8a)' : d > 0 ? '#37B63F' : '#E5534B';
+        return `<tr><td>${label}${uitleg ? `<div class="hint" style="margin:2px 0 0">${uitleg}</div>` : ''}</td><td style="text-align:right;white-space:nowrap">${geld(a)}</td>${anders ? `<td style="text-align:right;white-space:nowrap"><strong>${geld(b)}</strong>${d ? `<div class="hint" style="margin:2px 0 0;color:${kleur}">${d > 0 ? '+' : '−'} ${geld(Math.abs(d)).slice(2)}</div>` : ''}</td>` : ''}</tr>`;
+      };
+      const naam = [car.merk, car.model, car.uitvoering].filter(Boolean).join(' ');
+      return `<div class="card" id="m2gRente" style="margin-bottom:14px">
+<h3 style="margin-top:0">Rente renting</h3>
+<p style="margin:0 0 6px">De rente die de klant betaalt op wat in de wagen vastzit: onze prijs min de restwaarde. Ze zit in de maandprijs van <strong>renting</strong> en <strong>RentRight</strong>, niet in korte termijn, maandhuur, huurkoop of verkoop.</p>
+<p class="hint" style="margin:0 0 12px">Je eigen geldkost staat in de Excel op ${pct(xlR7)} (Hoofdblad R7); wat de klant daarboven betaalt, is marge. In het Excel-bestand zelf staat de rente renting op ${pct(xlR5)}${R5 in opgeslagen ? `; op het platform geldt nu ${pct(nuR5)}` : ''}.</p>
+<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+ <div class="fld" style="margin:0;max-width:220px"><label for="m2gR5">Rente renting (% per jaar)</label><input id="m2gR5" type="number" inputmode="decimal" min="0" max="25" step="0.5" value="${typeof nwR5 === 'number' ? Math.round(nwR5 * 10000) / 100 : ''}"></div>
+ ${metJ6 ? `<div class="fld" style="margin:0;min-width:300px;max-width:340px"><label for="m2gJ6">Km-kost maandelijks aanrekenen bij renting</label><select id="m2gJ6"><option value="Nee" ${nwJ6 !== 'Ja' ? 'selected' : ''}>Nee (km na afloop afrekenen)</option><option value="Ja" ${nwJ6 === 'Ja' ? 'selected' : ''}>Ja</option></select></div>` : ''}
+</div>
+<div class="scroll" style="margin-top:12px"><table class="stack" aria-label="Effect op de voorbeeldwagen">
+<thead><tr><th>${xe(naam)} · ${lt} maanden · ${km.toLocaleString('nl-BE')} km per jaar · excl. btw</th><th style="text-align:right">Nu (${pct(nuR5)}${metJ6 ? ', km-kost ' + xe(nuJ6 || 'Nee') : ''})</th>${anders ? `<th style="text-align:right">Nieuw (${pct(nwR5)}${metJ6 ? ', km-kost ' + xe(nwJ6 || 'Nee') : ''})</th>` : ''}</tr></thead>
+<tbody>
+${rij('Renting all-in per maand', 'renting')}
+${rij('RentRight, jaar 1, per maand', 'rr1')}
+${rij('Verwachte winst renting na afloop', 'winst', 'Rente, km-kost, diensten en aankoopmarge, min de geldkost', true)}
+${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20% van de restwaarde', true)}
+</tbody></table></div>
+<p class="hint" style="margin:10px 0 0">${anders ? '<strong>Nog niet opgeslagen.</strong> Klik bovenaan op "Opslaan voor alle wagens en prijzen herberekenen": dan krijgen alle wagens hun nieuwe prijs en komt de wijziging in het logboek. Lopende contracten veranderen niet mee.' : 'Pas de rente aan om het effect te zien. Er verandert niets tot je opslaat.'} Een andere voorbeeldwagen kies je bovenaan.${(car.aankoopprijs || 0) > 0 ? '' : ' Voor deze wagen is geen aankoopprijs ingevuld, dus de winst telt zonder aankoopmarge.'}</p>
+</div>`;
+    } catch (e) {
+      console.error('rentekaart', e);
+      return '';
+    }
+  };
+
+  document.addEventListener('change', ev => {
+    const t = ev.target;
+    if (!t || !St().xgEdit) return;
+    if (t.id === 'm2gR5') {
+      const n = Number(String(t.value).replace(',', '.'));
+      if (!isFinite(n) || n < 0 || n > 25) { if (window.M2G_UI && M2G_UI.melding) M2G_UI.melding('Geef een rente tussen 0 en 25%.'); return; }
+      St().xgEdit = { ...St().xgEdit, [R5]: Math.round(n * 100) / 10000 };
+      herteken();
+    } else if (t.id === 'm2gJ6') {
+      St().xgEdit = { ...St().xgEdit, [J6]: t.value === 'Ja' ? 'Ja' : 'Nee' };
+      herteken();
+    }
+  });
+
 })();
 
 </script>
