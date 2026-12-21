@@ -12041,6 +12041,7 @@ button[data-ic][hidden]{display:none!important}`;
     prullenbak: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     hoe: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
     zoek: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    assistent: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
     autozoek: '<circle cx="10.5" cy="10.5" r="7"/><path d="m20.5 20.5-4.9-4.9"/><path d="M7 12.5v-1.6l1-2.2a1 1 0 0 1 .9-.6h3.2a1 1 0 0 1 .9.6l1 2.2v1.6z"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     website: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -12060,7 +12061,8 @@ button[data-ic][hidden]{display:none!important}`;
       ['werk', 'Werkoverzicht', fn('M2G_WERK_DLG'), { werk: 1 }],
       ['taken', 'Vandaag', tab('taken'), { tab: 'taken' }],
       ['agenda', 'Agenda', tab('agenda'), { tab: 'agenda' }],
-      ['melden', 'Meldingen', tab('melden'), { tab: 'melden' }]]],
+      ['melden', 'Meldingen', tab('melden'), { tab: 'melden' }],
+      ['assistent', 'Assistent', fn('M2G_ASSISTENT_DLG'), { iedereen: 1 }]]],
     ['Klanten en verkoop', [
       ['klanten', 'Klanten', fn('M2G_KLANTEN_DLG')],
       ['bedrijven', 'Bedrijven', fn('M2G_BEDRIJVEN_DLG')],
@@ -12112,6 +12114,7 @@ button[data-ic][hidden]{display:none!important}`;
     o = o || {};
     if (!ST) return false;
     if (ST.admin) return true;
+    if (o.iedereen) return !!(ST.admin || ST.mw);
     if (o.admin) return false;
     // medewerker: precies de tabbladen die de beheerder hem gaf (Personeel)
     const T = ST.mw && Array.isArray(ST.mw.tabs) ? ST.mw.tabs : null;
@@ -13580,6 +13583,103 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   }
 
   window.M2G_AUTOZOEK_DLG = dlg;
+})();
+
+/* Beheer › Assistent: interne AI-assistent voor de beheerder en de medewerkers.
+   Zoekt klant, nummerplaat, wagen en contract op, haalt verzekeringsdocumenten op, legt uit hoe het platform werkt
+   en helpt bij ongeval en pech. Nooit bedragen of berekeningen. Antwoorden komen van de edge function m2g-assistent;
+   een link wordt enkel klikbaar als de server hem zelf meegaf (verzekeringsdocumenten). */
+(function () {
+  'use strict';
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const KEY = 'm2g-assistent';
+  let B = []; try { B = JSON.parse(sessionStorage.getItem(KEY) || '[]'); if (!Array.isArray(B)) B = []; } catch (e) { B = []; }
+  const bewaar = () => { try { sessionStorage.setItem(KEY, JSON.stringify(B.slice(-30))); } catch (e) { } };
+  let bezig = false;
+  const VOORBEELD = ['Welke wagen rijdt Jan Peeters?', 'Verzekeringsbewijs van 2-FFR-858', 'Hoe doe ik een inname?', 'Klant had een ongeval: wat moet hij doen?'];
+  const ICOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>';
+
+  const CSS = `#m2gAs{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:90;background:#161513;color:#f2efe9;display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(0,0,0,.35);font:15px/1.45 Inter,Arial,sans-serif}
+#m2gAs header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #2c2a26}
+#m2gAs header b{flex:1;font-size:16px}
+#m2gAs header button{background:none;border:1px solid #3a3731;color:#f2efe9;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+#m2gAs .as-m{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+#m2gAs .as-b{max-width:90%;padding:10px 12px;border-radius:14px;overflow-wrap:anywhere}
+#m2gAs .as-b.ik{align-self:flex-end;background:#1f5d27;color:#fff;border-bottom-right-radius:4px}
+#m2gAs .as-b.as{align-self:flex-start;background:#24221f;border:1px solid #33302b;border-bottom-left-radius:4px}
+#m2gAs .as-b.fout{border-color:#7a2a24}
+#m2gAs .as-b a{color:#7fe08a;font-weight:600}
+#m2gAs .as-q{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
+#m2gAs .as-q[hidden]{display:none}
+#m2gAs .as-q button{background:#24221f;color:#f2efe9;border:1px solid #3a3731;border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;text-align:left}
+#m2gAs form{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #2c2a26}
+#m2gAs textarea{flex:1;resize:none;height:46px;background:#1f1d1a;color:#f2efe9;border:1px solid #3a3731;border-radius:12px;padding:11px 12px;font:inherit}
+#m2gAs form button{background:#37B63F;color:#fff;border:0;border-radius:12px;padding:0 16px;font:inherit;font-weight:600;cursor:pointer}
+#m2gAs form button:disabled{opacity:.5;cursor:wait}
+#m2gAs .as-n{font-size:12px;color:#a8a39a;padding:0 16px 8px;margin:0}`;
+
+  // tekst veilig tonen; een link enkel als de server die url zelf meegaf
+  const opmaak = (t, links) => esc(t)
+    .replace(/\[([^\]\n]{1,140})\]\((https:\/\/[^\s)]+)\)/g, (m, txt, url) => { const u = url.replace(/&amp;/g, '&'); return (links || []).includes(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${txt}</a>` : txt; })
+    .replace(/\n/g, '<br>');
+
+  function teken() {
+    const P = document.getElementById('m2gAs'); if (!P) return;
+    const M = P.querySelector('.as-m');
+    M.innerHTML = `<div class="as-b as">Dag! Ik zoek voor je op welke wagen of nummerplaat een klant heeft, wie met een nummerplaat rijdt, welk contract erbij hoort, haal verzekeringsdocumenten op en leg uit hoe iets werkt in het platform. Bedragen of berekeningen geef ik niet.</div>`
+      + B.map(x => `<div class="as-b ${x.rol === 'ik' ? 'ik' : 'as'}${x.fout ? ' fout' : ''}">${x.rol === 'ik' ? esc(x.tekst).replace(/\n/g, '<br>') : opmaak(x.tekst, x.links)}</div>`).join('')
+      + (bezig ? '<div class="as-b as" aria-live="polite">Even opzoeken…</div>' : '');
+    M.scrollTop = M.scrollHeight;
+    const Q = P.querySelector('.as-q'); if (Q) Q.hidden = B.length > 0;
+    const k = P.querySelector('form button'); if (k) k.disabled = bezig;
+  }
+
+  async function stel(t) {
+    t = String(t || '').trim().slice(0, 1500); if (!t || bezig) return;
+    B.push({ rol: 'ik', tekst: t }); bezig = true; bewaar(); teken();
+    try {
+      const { data: { session } } = await W().sb.auth.getSession();
+      if (!session) throw new Error('Meld je opnieuw aan.');
+      const ac = new AbortController(), to = setTimeout(() => ac.abort(), 90000);
+      let r; try {
+        r = await fetch(W().SB + '/functions/v1/m2g-assistent', { method: 'POST', signal: ac.signal, headers: { apikey: W().KEY, authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' },
+          body: JSON.stringify({ berichten: B.filter(x => !x.fout).slice(-12).map(x => ({ rol: x.rol, tekst: x.tekst })) }) });
+      } finally { clearTimeout(to); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.fout || 'De assistent antwoordt niet.');
+      B.push({ rol: 'as', tekst: String(j.antwoord || ''), links: Array.isArray(j.links) ? j.links.filter(u => /^https:\/\//.test(u)) : [] });
+    } catch (e) {
+      B.push({ rol: 'as', fout: true, tekst: e && e.name === 'AbortError' ? 'Het antwoord duurt te lang. Probeer opnieuw.' : (e && e.message) || 'Er liep iets mis. Probeer opnieuw.' });
+    }
+    bezig = false; bewaar(); teken();
+    const I = document.getElementById('m2gAsI'); if (I) I.focus();
+  }
+
+  async function open() {
+    try { await W().ready; } catch (e) { }
+    const st = W().st || {};
+    if (!st.user || !(st.admin || st.mw)) { (window.M2G_UI || { melding: alert }).melding('De assistent is enkel voor medewerkers van Move2Green.'); return; }
+    if (!document.getElementById('m2gAsCss')) { const c = document.createElement('style'); c.id = 'm2gAsCss'; c.textContent = CSS; document.head.appendChild(c); }
+    document.getElementById('m2gAs')?.remove();
+    const P = document.createElement('aside'); P.id = 'm2gAs'; P.setAttribute('role', 'dialog'); P.setAttribute('aria-label', 'Assistent');
+    P.innerHTML = `<header>${ICOON}<b>Assistent</b><button type="button" data-nieuw>Nieuw gesprek</button><button type="button" data-x>Sluiten</button></header>
+      <div class="as-m" aria-live="polite"></div>
+      <div class="as-q">${VOORBEELD.map(v => `<button type="button" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+      <p class="as-n">Elke vraag wordt bewaard in het logboek. Links naar documenten zijn 15 minuten geldig.</p>
+      <form><label class="sr" for="m2gAsI" style="position:absolute;left:-9999px">Je vraag</label><textarea id="m2gAsI" maxlength="1500" placeholder="Vraag iets: een naam, een nummerplaat, hoe iets werkt…"></textarea><button type="submit">Vraag</button></form>`;
+    document.body.appendChild(P);
+    P.querySelector('[data-x]').onclick = () => P.remove();
+    P.querySelector('[data-nieuw]').onclick = () => { if (bezig) return; B = []; bewaar(); teken(); };
+    P.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const I = P.querySelector('#m2gAsI'); I.value = b.dataset.v; I.focus(); });
+    const I = P.querySelector('#m2gAsI');
+    P.querySelector('form').onsubmit = e => { e.preventDefault(); const t = I.value; I.value = ''; stel(t); };
+    I.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); P.querySelector('form').requestSubmit(); } });
+    document.addEventListener('keydown', function esc2(e) { if (e.key === 'Escape' && document.getElementById('m2gAs')) { P.remove(); document.removeEventListener('keydown', esc2); } });
+    teken(); I.focus();
+  }
+
+  window.M2G_ASSISTENT_DLG = open;
 })();
 
 </script>
