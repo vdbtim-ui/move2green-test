@@ -14818,13 +14818,23 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     ['M', 'Aandrijving', 'versnellingsbak en aandrijving'], ['S', 'Bestaat het chassisnummer', 'enkel ja of nee']];
   // standaard alles wat nuttig is (beslissing Tim 21/12): geen milieu (elektrisch: uitstoot 0) en geen restwaarde
   const STANDAARD = ['B', 'X', 'M', 'R', 'T', 'C'];
-  const VELD = [['merk', 'Merk'], ['model', 'Model'], ['versie', 'Versie'], ['brandstof', 'Brandstof'], ['kleur', 'Kleur'], ['bouwdatum', 'Bouwdatum', datum],
-    ['eersteInschrijving', 'Eerste inschrijving', datum], ['laatsteInschrijving', 'Laatste inschrijving', datum], ['schrapping', 'Geschrapt op', datum],
-    ['gesloopt', 'Gesloopt', v => String(v) === '1' ? 'ja' : 'nee'], ['keuringGeldigTot', 'Keuring geldig tot', datum],
-    ['kmLaatsteKeuring', 'Km bij de laatste keuring', v => Number(v).toLocaleString('nl-BE')], ['kmVorigeKeuring', 'Km bij de keuring daarvoor', v => Number(v).toLocaleString('nl-BE')],
-    ['vermogenKw', 'Vermogen', v => v + ' kW'], ['cilinderinhoud', 'Cilinderinhoud', v => v + ' cc'], ['euronorm', 'Euronorm'], ['versnellingsbak', 'Versnellingsbak'], ['aandrijving', 'Aandrijving'], ['zitplaatsen', 'Zitplaatsen'],
-    ['categorie', 'Categorie'], ['carrosserie', 'Carrosserie'], ['status', 'Status'], ['leeggewicht', 'Gewicht rijklaar', v => v + ' kg'],
-    ['lengte', 'Lengte', v => v + ' mm'], ['breedte', 'Breedte', v => v + ' mm'], ['hoogte', 'Hoogte', v => v + ' mm'], ['bestaat', 'Bekend bij de DIV', v => /^y/i.test(v) ? 'ja' : 'nee']];
+  const AANDR = { FWD: 'voorwielaandrijving', RWD: 'achterwielaandrijving', AWD: 'vierwielaandrijving', '4WD': 'vierwielaandrijving' };
+  const BAK = { Automatic: 'automaat', Manual: 'manueel' };
+  const getal = v => Number(v).toLocaleString('nl-BE');
+  // volgorde zoals in het overzicht; velden die inMotiv niet teruggeeft, verschijnen niet
+  const VELD = [['merk', 'Merk'], ['model', 'Model'], ['kleur', 'Kleur'], ['brandstof', 'Brandstof'], ['bouwjaar', 'Bouwjaar'], ['bouwdatum', 'Bouwdatum', datum],
+    ['eersteInschrijving', 'Eerste inschrijving', datum], ['laatsteInschrijving', 'Laatste inschrijving', datum],
+    ['vermogenKw', 'Vermogen', v => v + ' kW (' + Math.round(v * 1.35962) + ' pk)'], ['topsnelheid', 'Topsnelheid', v => v + ' km/u'],
+    ['aandrijving', 'Aandrijving', v => AANDR[v] || v], ['versnellingsbak', 'Versnellingsbak', v => BAK[v] || v], ['zitplaatsen', 'Zitplaatsen'],
+    ['keuring', 'Keuring'], ['keuringGeldigTot', 'Keuring geldig tot', datum], ['kmLaatsteKeuring', 'Km bij de laatste keuring', v => getal(v) + ' km'],
+    ['kmVorigeKeuring', 'Km bij de keuring daarvoor', v => getal(v) + ' km'], ['fiscaal', 'Fiscaal'], ['volledig', 'Volledigheid'],
+    ['schrapping', 'Geschrapt op', datum], ['gesloopt', 'Gesloopt', v => String(v) === '1' ? 'ja' : 'nee'],
+    ['typegoedkeuring', 'Typegoedkeuring'], ['versie', 'Versiecode'], ['variant', 'Variantcode'], ['carrosserie', 'Carrosserie'], ['categorie', 'Categorie'],
+    ['lengte', 'Lengte', v => getal(v) + ' mm'], ['breedte', 'Breedte', v => getal(v) + ' mm'], ['hoogte', 'Hoogte', v => getal(v) + ' mm'],
+    ['leeggewicht', 'Gewicht rijklaar', v => getal(v) + ' kg'], ['toegelatenMassa', 'Toegelaten massa', v => getal(v) + ' kg'],
+    ['cilinderinhoud', 'Cilinderinhoud', v => getal(v) + ' cc'], ['euronorm', 'Euronorm'], ['status', 'Status'], ['bestaat', 'Bekend bij de DIV', v => /^y/i.test(v) ? 'ja' : 'nee']];
+  const prijsVan = v => { const x = v && typeof v === 'object' ? (v.Price ?? v.price) : v; const n = parseFloat(String(x ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+  const kwVan = v => v.kw != null ? Number(v.kw) : ((String(v.naam || '').match(/(\d{2,4})\s*kW/i) || [])[1] ? Number(String(v.naam).match(/(\d{2,4})\s*kW/i)[1]) : null);
 
   async function fnInmotiv(body) {
     const { data: { session } } = await W().sb.auth.getSession();
@@ -14845,7 +14855,11 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     const G = Object.entries(g);
     return `<div class="im-res">${extra || ''}
       ${rijen ? `<div class="im-info">${rijen}</div>` : '<p class="note">inMotiv gaf geen gegevens terug voor deze blokken.</p>'}
-      ${vs.length ? `<div class="im-sec"><b>Mogelijke versies (catalogusprijs excl. btw)</b></div>${vs.map(v => `<div class="im-lijn"><span>${esc([v.model, v.naam].filter(Boolean).join(' · '))}${v.carrosserie ? ' <span class="note">· ' + esc(v.carrosserie) + '</span>' : ''}</span><span>${v.catalogusprijs != null && v.catalogusprijs !== '' ? esc(eur(v.catalogusprijs)) : ''}${v.score != null ? ` <span class="note">· score ${esc(v.score)}</span>` : ''}</span></div>`).join('')}` : ''}
+      ${vs.length ? (() => { const kw = Number(s.vermogenKw) || null, past = v => kw && kwVan(v) === kw, n = vs.filter(past).length;
+        return `<div class="im-sec"><b>Versies uit de prijslijst van inMotiv</b><span class="note">catalogusprijs excl. btw</span></div>
+        ${kw ? (n ? `<p class="note im-ok">${n === 1 ? '1 versie past' : n + ' versies passen'} bij het vermogen van deze wagen (${esc(kw)} kW).</p>`
+          : `<p class="im-waarsch">Geen enkele versie past bij het vermogen van deze wagen (${esc(kw)} kW). De catalogusprijs van deze wagen staat er dus niet bij: neem hier geen prijs over.</p>`) : ''}
+        ${vs.map(v => { const p = prijsVan(v.catalogusprijs); return `<div class="im-lijn${past(v) ? ' im-past' : ''}"><span>${esc([v.model, v.naam].filter(Boolean).join(' · '))}${v.modeljaar ? ' <span class="note">· modeljaar ' + esc(v.modeljaar) + '</span>' : ''}${past(v) ? ' <b class="im-ok">past</b>' : ''}</span><span>${p != null ? esc(eur(p)) : ''}</span></div>`; }).join('')}`; })() : ''}
       ${G.length ? `<details class="im-det"><summary>Alle gegevens van inMotiv (${G.length})</summary><div class="im-alle">${G.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div></details>` : ''}</div>`;
   };
 
@@ -14943,6 +14957,8 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 .im-blok.on{border-color:#37B63F;background:rgba(55,182,63,.08)}.im-blok input{margin-top:3px;accent-color:#37B63F}
 .im-blok em{font-style:normal;color:var(--mut);font-size:13px;margin-left:4px}.im-blok small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
 .im-fout{color:#E5534B;min-height:1.2em;margin:10px 0 6px}
+.im-waarsch{margin:4px 0 8px;padding:9px 12px;border-radius:10px;background:rgba(232,161,59,.13);border:1px solid rgba(232,161,59,.45);font-size:13.5px}
+.im-ok{color:#37B63F}.im-past{background:rgba(55,182,63,.07)}
 .im-knoppen{display:flex;gap:8px;flex-wrap:wrap}
 .im-res{margin-top:14px;border-top:1px solid var(--line)}
 .im-info,.im-alle{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:14px;margin:6px 0 10px}.im-info>span,.im-alle>span{color:var(--mut)}.im-info>b,.im-alle>b{font-weight:600;word-break:break-word}
