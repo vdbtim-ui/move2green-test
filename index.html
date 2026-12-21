@@ -3150,6 +3150,7 @@ function hkReken(d,n){if(d&&d.webR)return d.webR[n]||null;const s=hkSet(),k=hkKo
  const inkM=P-I,ons=Math.max(0,hkDoel(d,P)-inkM)/n+(g('x')||0),nodig=Math.ceil((kost+ons+g('k')/100*P/n)/10)*10,max=Math.round(g('m')/100*P/10)*10;
  const huur=+d['h'+n]>0?+d['h'+n]:Math.min(max,nodig),netto=huur-ons-kost,korting=netto*n,koper=P-korting;
  return {n,huur,kost,taks,ond,rente,verz:k.verzekering,ander:k.ander,ons,netto,korting,koper,pct:korting/P,marge:inkM+ons*n,inkM,voorschot:koper*(+s.voorschotKoper/100),plafond:huur<nodig}}
+window.M2G_HK={reken:(d,n)=>hkReken(d,n),set:()=>hkSet(),TERM:HK_TERM,kosten:d=>hkKosten(d)};
 function vangnet(d,n){const s=hkSet(),r=hkReken(d,n),M=hkMk(d);if(!r||!(M>0))return null;
  const markt=M*Math.max(0,1-(+s.afschrijving)/100*n),res=markt+r.voorschot+(r.huur-r.kost)*n-hkInk(d);return {n,markt,voorschot:r.voorschot,res,ok:res>=0}}
 function hkGo(d){if(d&&d.webR){const R=HK_TERM.map(n=>d.webR[n]||null);return {ok:!!d.webOk,R,redenen:[],let:[],V:[],mc:typeof marktcheck==='function'?marktcheck(d):null}}const s=hkSet(),mc=marktcheck(d),V=HK_TERM.map(t=>vangnet(d,t)),R=HK_TERM.map(t=>hkReken(d,t)),redenen=[],let_=[];
@@ -10687,7 +10688,8 @@ ${B} .btn{border-radius:10px}
   const plusDagen = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
   const kn = k => (k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' ') || '').trim();
-  const CAT = { kort: 'Dag, weekend, week of maand', rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop' };
+  const CAT = { kort: 'Dag, weekend, week of maand', rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop', huurkorting: 'Kopen met huurkorting' };
+  const HKT = [3, 6, 9, 12];
   const KORT = ['1 dag', 'Weekend (za + zo)', 'Week (7 dagen)'], MAANDEN = ['1 maand', '2 maanden', '3 maanden', '4 maanden', '5 maanden', '6 maanden', '7 maanden', '8 maanden', '9 maanden', '10 maanden', '11 maanden', '12 maanden', '18 maanden', '24 maanden'];
   const LT = { rentright: [12, 24, 36, 48, 60], renting: [12, 24, 36, 48, 60], huurkoop: [36, 48, 60] };
   // Inbegrepen: banden. Zelfde drie keuzes als in de moeder-Excel (Hoofdblad I7); de standaardprijs rekent ermee.
@@ -10705,10 +10707,23 @@ ${B} .btn{border-radius:10px}
   // korte termijn (dag, weekend, week, maand) enkel met huurwagens uit BBT: categorie Verhuur, of in BBT bij Wagenpark > Verhuur.
   // Voorraadwagens (te koop) verhuur je enkel vanaf 12 maanden: RentRight, renting of huurkoop.
   const isHuur = c => String(((c && c.bbtStock) || {}).type ?? '') === '7' || !!(c && c.bbtVerhuur);
-  const kan = (c, cat) => { const f = c.formules || {}; return cat === 'kort' ? !!(f.kort || f.maand) && isHuur(c) : !!f[cat]; };
+  // Kopen met huurkorting: enkel wagens uit de verkoopvoorraad van BBT (beschikbaar, geen huurwagen) of een nieuwe wagen zonder chassis
+  const verkoopVoorraad = c => !!c && !isHuur(c) && !['verkocht', 'archief'].includes(c.status) && (c.zonderChassis || (c.bbtStock && String(c.bbtStock.stockStatus ?? '1') === '1'));
+  const kan = (c, cat) => { const f = c.formules || {}; return cat === 'huurkorting' ? verkoopVoorraad(c) : cat === 'kort' ? !!(f.kort || f.maand) && isHuur(c) : !!f[cat]; };
+  const num = v => { const x = +String(v ?? '').replace(/\s/g, '').replace(',', '.'); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : null; };
+  // prijzen voor huurkorting: van de wagen zelf, anders uit BBT (kijk na: excl. btw)
+  const hkBron = c => { const b = (c && c.bbtStock) || {}; return { verkoop: +c.verkoopprijsEx || (+c.verkoopprijsIncl ? Math.round(+c.verkoopprijsIncl / 1.21 * 100) / 100 : null) || (+b.verkoop || null), inkoop: +c.aankoopprijs || (+b.aankoop || null), catalogus: +c.catalogusprijs || null, uitBbt: !(+c.verkoopprijsEx || +c.verkoopprijsIncl) && +b.verkoop > 0 }; };
+  // berekening per termijn met de rekenregels van huurkorting (zelfde als in Beheer › Huurkorting)
+  function hkRij(L, n) {
+    const c = P().cars().find(x => x.id === L.carId), H = window.M2G_HK; if (!c || !H || !(+L.hkVerkoop > 0) || !(+L.hkInkoop > 0)) return null;
+    const d = { merk: c.merk, model: c.model, uitvoering: c.uitvoering, startprijs: +L.hkVerkoop, dealerPrijs: +L.hkInkoop, eersteInschrijving: c.eersteInschrijving || 'Nieuw', brandstof: c.brandstof || 'Elektrisch' };
+    try { return H.reken(d, n); } catch (e) { return null; }
+  }
 
   function nieuweLijn(c) {
-    const cat = B.cat, d = P().cfg(c);
+    const cat = B.cat;
+    if (cat === 'huurkorting') { const p = hkBron(c); return { id: 'w' + (B.teller++), carId: c.id, aantal: 1, f: 'huurkorting', hkVerkoop: p.verkoop || '', hkInkoop: p.inkoop || '', hkCatalogus: p.catalogus || '', hkBbt: p.uitBbt, hkTerm: HKT.slice(), waarborg: 0, banden: BANDEN[0] }; }
+    const d = P().cfg(c);
     const L = { id: 'w' + (B.teller++), carId: c.id, aantal: 1, f: cat === 'kort' ? (c.formules?.kort ? 'kort' : 'maand') : cat,
       kort: '1 dag', maandLt: '1 maand', kmM: 4000, lt: cat === 'huurkoop' ? Math.max(36, +d.lt || 36) : (+d.lt || 36), km: +d.km || 15000, inbreng: 0, banden: BANDEN[0], prijsHand: '' };
     L.waarborg = waarborgStd(L.f); return L;
@@ -10720,6 +10735,11 @@ ${B} .btn{border-radius:10px}
     try { return P().quote(cc, g); } catch (e) { return null; }
   }
   function reken(L) {
+    if (L.f === 'huurkorting') {
+      const R = (L.hkTerm || []).map(n => hkRij(L, n)).filter(Boolean); if (!R.length) return null;
+      const best = R.reduce((a, b) => b.koper < a.koper ? b : a);
+      return { prijs: best.koper, eenheid: 'periode', rows: R.map(r => [r.n + ' maanden eerst verhuurd', 'korting ' + eur(r.korting) + ' · u betaalt ' + eur(r.koper)]), hk: R, vanaf: true };
+    }
     const q = rekenStd(L), m = handPrijs(L); if (m == null) return q;
     const n = L.f === 'maand' ? (parseInt(L.maandLt) || 1) : 1, rij = k => (q && q.rows || []).find(r => r[0] === k);
     // de opbouw van de standaardprijs klopt niet meer bij een afgesproken prijs: enkel wat afgesproken is blijft staan
@@ -10732,13 +10752,41 @@ ${B} .btn{border-radius:10px}
   const periodeTekst = L => L.f === 'kort' ? L.kort : L.f === 'maand' ? L.maandLt + ' · ' + km(L.kmM) + ' per maand' : L.lt + ' maanden · ' + km(L.km) + ' per jaar';
 
   function prijsHtml(L) {
+    if (L.f === 'huurkorting') {
+      const q = reken(L); if (!q) return `<span class="ob-n">${+L.hkVerkoop > 0 && +L.hkInkoop > 0 ? 'Wordt berekend…' : 'Vul de verkoopprijs en de aankoopprijs in.'}</span>`;
+      return `<span class="ob-n">Koper betaalt vanaf</span><span class="ob-big">${eur(q.prijs)}</span><span class="ob-n">excl. btw · ${eur(q.prijs * 1.21)} incl.</span><span class="ob-n">na ${Math.max(...q.hk.map(r => r.n))} maanden huur</span>`;
+    }
     const q = reken(L); if (!q || q.prijs == null) { const c0 = P().cars().find(x => x.id === L.carId); return c0 && !heeftData(c0) ? `<span class="ob-n">Geen standaardprijs: de prijsgegevens van deze wagen ontbreken.${L.f === 'rentright' ? ' Vul ze in bij Voorraad › wagen.' : ' Vul hiernaast de afgesproken prijs in, of vul de gegevens aan bij Voorraad › wagen.'}</span>` : '<span class="ob-n">Prijs wordt berekend…</span>'; }
     const per = String(q.eenheid || 'maand').replace(' (jaar 1)', '');
     return `${q.manueel ? '<span class="ob-tag ob-hand">Afgesproken prijs</span>' : ''}<span class="ob-big">${eur(q.prijs)}</span><span class="ob-n">per ${esc(per)} excl. btw</span><span class="ob-n">${eur(q.prijs * 1.21)} incl. btw</span>${q.manueel ? `<span class="ob-n">${esc(stdTekst(L, q))}</span>` : ''}${L.aantal > 1 ? `<span class="ob-tot">× ${L.aantal} = ${eur(q.prijs * L.aantal)}</span>` : ''}${q.km && L.f === 'kort' ? `<span class="ob-n">${km(q.km)} inbegrepen</span>` : ''}`;
   }
   /* ---------- kaartje per wagen ---------- */
+  function kaartHk(L, c) {
+    const f = foto(c), R = HKT.map(n => ({ n, r: hkRij(L, n), aan: (L.hkTerm || []).includes(n) }));
+    const vk = +L.hkVerkoop || 0, cat = +L.hkCatalogus || 0;
+    return `<div class="ob-k" data-l="${L.id}">
+      <div class="ob-foto">${f ? `<img src="${esc(f)}" alt="">` : ''}</div>
+      <div class="ob-mid">
+        <div class="ob-t"><b>${esc(P().label(c))}</b><button type="button" class="ob-x" data-weg="${L.id}" aria-label="Wagen verwijderen">×</button></div>
+        <div class="ob-n">${[c.zonderChassis ? 'Zonder chassis' : c.plaat || 'Uit de BBT-voorraad', c.staat, c.bouwjaar, c.km != null && c.km !== '' ? km(+c.km || 0) : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="ob-g3">
+          <div class="ob-r"><label for="hv-${L.id}">Verkoopprijs excl. btw</label><input id="hv-${L.id}" type="number" min="0" step="0.01" inputmode="decimal" data-k="hkVerkoop" value="${esc(L.hkVerkoop)}"><span class="ob-n" data-v="hvi">${vk ? eur(vk * 1.21) + ' incl. btw' : ''}</span></div>
+          <div class="ob-r"><label for="hi-${L.id}">Aankoopprijs excl. btw <span class="ob-tag">intern</span></label><input id="hi-${L.id}" type="number" min="0" step="0.01" inputmode="decimal" data-k="hkInkoop" value="${esc(L.hkInkoop)}"></div>
+          <div class="ob-r"><label for="hc-${L.id}">Catalogusprijs nieuw incl. btw</label><input id="hc-${L.id}" type="number" min="0" step="0.01" inputmode="decimal" data-k="hkCatalogus" value="${esc(L.hkCatalogus)}"><span class="ob-n" data-v="hci">${cat ? 'ter info voor de klant' : 'ter info, optioneel'}</span></div>
+        </div>
+        ${L.hkBbt ? '<p class="ob-n ob-let">De prijzen komen uit BBT. Kijk na dat ze excl. btw zijn.</p>' : ''}
+        <div class="ob-r"><span class="ob-n">Termijnen in de offerte</span><div class="ob-bd">${HKT.map(n => `<label><input type="checkbox" data-hkt="${n}" ${(L.hkTerm || []).includes(n) ? 'checked' : ''}> ${n} maanden</label>`).join('')}</div></div>
+        <div class="ob-hkw"><table class="ob-hkt"><thead><tr><th>Eerst verhuurd</th><th>Korting koper</th><th>Koper betaalt</th><th>Voorschot</th><th class="ob-int">Huur/maand</th><th class="ob-int">Marge</th></tr></thead><tbody>
+          ${R.map(({ n, r, aan }) => `<tr class="${aan ? '' : 'ob-uit'}"><td>${n} maanden</td><td>${r ? eur(r.korting, 0) + ' <span class="ob-n">(' + (r.pct * 100).toFixed(1).replace('.', ',') + '%)</span>' : '–'}</td><td>${r ? '<b>' + eur(r.koper, 0) + '</b><br><span class="ob-n">' + eur(r.koper * 1.21, 0) + ' incl.</span>' : '–'}</td><td>${r ? eur(r.voorschot, 0) : '–'}</td><td class="ob-int">${r ? eur(r.huur, 0) + (r.plafond ? '<br><span class="ob-n">aan het plafond</span>' : '') : '–'}</td><td class="ob-int">${r ? eur(r.marge, 0) : '–'}</td></tr>`).join('')}
+        </tbody></table></div>
+        <p class="ob-n" style="margin:6px 0 0">Huur en marge zijn intern en komen niet in de offerte. Rekenregels: Beheer › Huurkorting.${R.some(x => !x.r) && +L.hkVerkoop > 0 && +L.hkInkoop > 0 ? ' Nog niet alles berekend: de rekenmotor laadt nog of er ontbreken gegevens.' : ''}</p>
+      </div>
+      <div class="ob-prijs">${prijsHtml(L)}</div>
+    </div>`;
+  }
   function kaart(L) {
     const c = P().cars().find(x => x.id === L.carId); if (!c) return '';
+    if (L.f === 'huurkorting') return kaartHk(L, c);
     const q = reken(L), std = waarborgStd(L.f), f = foto(c), beschikbaar = P().avail(c);
     const ctl = B.cat === 'kort'
       ? `<div class="ob-r"><label>Periode</label><select data-k="periode">${KORT.map(x => `<option value="${esc(x)}" ${L.f === 'kort' && L.kort === x ? 'selected' : ''}>${esc(kortLbl(x))}</option>`).join('')}${MAANDEN.map(x => `<option ${L.f === 'maand' && L.maandLt === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
@@ -10789,8 +10837,9 @@ ${B} .btn{border-radius:10px}
           <div class="fld"><label>Btw-nummer</label><input id="obBtw" value="${esc(B.klant.btw || '')}"></div>
         </div></div>
       <div class="ob-blok"><h3>2. Categorie</h3>
-        <div class="ob-seg">${Object.entries(CAT).map(([k, t]) => `<button type="button" data-cat="${k}" aria-pressed="${B.cat === k}">${t}</button>`).join('')}</div>
-        <div class="ob-seg" style="margin-top:8px"><button type="button" data-mode="een" aria-pressed="${B.mode === 'een'}">Klant kiest één wagen</button><button type="button" data-mode="alles" aria-pressed="${B.mode === 'alles'}">Klant neemt alle wagens</button></div></div>
+        <div class="ob-seg">${Object.entries(CAT).filter(([k]) => k !== 'huurkorting' || window.M2G_ROL === 'beheerder').map(([k, t]) => `<button type="button" data-cat="${k}" aria-pressed="${B.cat === k}">${t}</button>`).join('')}</div>
+        ${B.cat === 'huurkorting' ? '<p class="ob-n" style="margin:8px 0 0">De klant koopt de wagen. Wij verhuren hem eerst 3, 6, 9 of 12 maanden; elke maand huur gaat van zijn prijs af. Daarna krijgt hij de wagen, nagekeken en schadevrij. Bij akkoord betaalt hij een voorschot.</p>'
+          : `<div class="ob-seg" style="margin-top:8px"><button type="button" data-mode="een" aria-pressed="${B.mode === 'een'}">Klant kiest één wagen</button><button type="button" data-mode="alles" aria-pressed="${B.mode === 'alles'}">Klant neemt alle wagens</button></div>`}</div>
       <div class="ob-blok"><h3>3. Wagens</h3>
         ${B.lijnen.map(kaart).join('') || '<p class="ob-n">Nog geen wagens. Voeg er een toe uit de voorraad.</p>'}
         <button type="button" class="btn q" id="obAdd">+ Wagen toevoegen</button>
@@ -10812,17 +10861,20 @@ ${B} .btn{border-radius:10px}
 
   function kiesWagen() {
     leesVelden();
-    const L = P().cars().filter(c => kan(c, B.cat) && !['verkocht', 'inkoop'].includes(c.status));
+    const L = P().cars().filter(c => kan(c, B.cat) && (B.cat === 'huurkorting' || !['verkocht', 'inkoop'].includes(c.status)));
     const w = document.createElement('div'); w.className = 'm-dlg'; w.id = 'm2gBouwKies';
     w.innerHTML = `<div class="card" style="max-width:720px;width:100%;max-height:88vh;overflow:auto"><div class="ob-kop"><h2 style="margin:0">Wagen uit de voorraad · ${esc(CAT[B.cat])}</h2><button class="btn q sm" type="button" data-x>Sluiten</button></div>
       ${B.cat === 'kort' ? '<p class="ob-n" style="margin:0 0 8px">Enkel huurwagens uit BBT (categorie Verhuur). Voorraadwagens verhuur je vanaf 12 maanden met RentRight, Renting of Huurkoop.</p>' : ''}
+      ${B.cat === 'huurkorting' ? '<p class="ob-n" style="margin:0 0 8px">Wagens die in BBT te koop staan (beschikbaar), en wagens zonder chassis. Staat de wagen er nog niet, maak hem dan aan.</p><button type="button" class="btn p" data-nieuwewagen style="margin:0 0 10px">Nieuwe wagen aanmaken (zonder chassis)</button>' : ''}
       <div class="fld"><input id="obZ" placeholder="Zoek op merk, model of nummerplaat"></div><div id="obZL"></div></div>`;
     document.body.appendChild(w);
     const lijst = z => { z = (z || '').toLowerCase(); w.querySelector('#obZL').innerHTML = L.filter(c => !z || (P().label(c) + ' ' + (c.plaat || '')).toLowerCase().includes(z)).slice(0, 60).map(c => { const lo = P().lowest(c), f = foto(c);
-      return `<button type="button" class="ob-kies" data-car="${esc(c.id)}">${f ? `<img src="${esc(f)}" alt="">` : '<span class="ob-leeg"></span>'}<span><b>${esc(P().label(c))}</b><span class="ob-n">${[c.plaat, P().avail(c), lo.maand ? 'vanaf ' + eur(lo.maand, 0) + ' / maand' : lo.dag ? 'vanaf ' + eur(lo.dag, 0) + ' / dag' : ''].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('') || '<p class="ob-n">Geen wagens in de voorraad voor deze categorie.</p>'; };
+      const info = B.cat === 'huurkorting' ? [c.zonderChassis ? 'Zonder chassis' : c.plaat || 'BBT-voorraad', c.staat, c.bouwjaar, (p => p.verkoop ? eur(p.verkoop, 0) + ' excl. btw' : '')(hkBron(c))] : [c.plaat, P().avail(c), lo.maand ? 'vanaf ' + eur(lo.maand, 0) + ' / maand' : lo.dag ? 'vanaf ' + eur(lo.dag, 0) + ' / dag' : ''];
+      return `<button type="button" class="ob-kies" data-car="${esc(c.id)}">${f ? `<img src="${esc(f)}" alt="">` : '<span class="ob-leeg"></span>'}<span><b>${esc(P().label(c))}</b><span class="ob-n">${info.filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('') || '<p class="ob-n">Geen wagens in de voorraad voor deze categorie.</p>'; };
     lijst(''); w.querySelector('#obZ').oninput = e => lijst(e.target.value);
     w.addEventListener('click', e => {
       if (e.target === w || e.target.closest('[data-x]')) { w.remove(); return; }
+      if (e.target.closest('[data-nieuwewagen]')) { w.remove(); window.M2G_WAGEN_NIEUW && M2G_WAGEN_NIEUW({ doel: 'offerte huurkorting' }).then(c => { if (c) { B.lijnen.push(nieuweLijn(c)); } teken(); }); return; }
       const b = e.target.closest('[data-car]'); if (!b) return;
       const c = P().cars().find(x => x.id === b.dataset.car); if (c) B.lijnen.push(nieuweLijn(c)); w.remove(); teken();
     });
@@ -10837,6 +10889,16 @@ ${B} .btn{border-radius:10px}
     for (const L of B.lijnen) {
       const c = P().cars().find(x => x.id === L.carId), q = reken(L); if (!c || !q) continue;
       const f = foto(c), src = f ? (inline ? await alsData(f) : f) : '';
+      if (L.f === 'huurkorting') {
+        const cat = +L.hkCatalogus || 0, vk = +L.hkVerkoop || 0, spec = [c.staat, c.bouwjaar, c.vermogen ? c.vermogen + ' kW' : '', c.batterij ? c.batterij + ' kWh' : '', c.km ? km(+c.km) : '', c.kleur].filter(Boolean);
+        rijen.push(`<div class="w">${src ? `<img src="${src}" alt="">` : '<div class="nf"></div>'}<div class="wi">
+          <div class="wt">${B.lijnen.length > 1 ? `<span class="opt">Optie ${rijen.length + 1}</span>` : ''}${esc(P().label(c))}</div>
+          <div class="ch">${['Kopen met huurkorting', ...spec].map(x => `<span>${esc(x)}</span>`).join('')}</div>
+          <table>${cat ? `<tr><td>Nieuwprijs (catalogus)</td><td>${eur(cat)} incl. btw</td></tr>` : ''}<tr><td>Onze prijs zonder huurkorting</td><td>${eur(vk)} excl. btw · ${eur(vk * 1.21)} incl.</td></tr></table>
+          <table class="hk"><tr><th>Eerst verhuurd</th><th>Uw korting</th><th>U betaalt excl. btw</th><th>incl. btw</th></tr>${q.hk.map(r => `<tr><td>${r.n} maanden</td><td>${eur(r.korting, 0)}</td><td><b>${eur(r.koper, 0)}</b></td><td>${eur(r.koper * 1.21, 0)}</td></tr>`).join('')}</table></div>
+          <div class="pr"><b>${eur(q.prijs, 0)}</b><span>vanaf, excl. btw</span><span>${eur(q.prijs * 1.21, 0)} incl. btw</span>${cat && q.prijs * 1.21 < cat ? `<span class="t">${eur(cat - q.prijs * 1.21, 0)} onder de nieuwprijs</span>` : ''}</div></div>`);
+        continue;
+      }
       const per = String(q.eenheid || 'maand').replace(' (jaar 1)', '');
       rijen.push(`<div class="w">${src ? `<img src="${src}" alt="">` : '<div class="nf"></div>'}<div class="wi">
         <div class="wt">${B.mode === 'een' && B.lijnen.length > 1 ? `<span class="opt">Optie ${rijen.length + 1}</span>` : ''}${esc(P().label(c))}${L.aantal > 1 ? ` <span class="x">× ${L.aantal}</span>` : ''}</div>
@@ -10858,6 +10920,7 @@ ${B} .btn{border-radius:10px}
       .wi{flex:1}.wt{font:700 16px Georgia,serif}.wt .x{color:#37B63F}.opt{display:inline-block;background:#110F0D;color:#fff;border-radius:6px;padding:1px 7px;font:700 10px Inter,Arial;margin-right:6px;vertical-align:middle}
       .ch{margin:4px 0 6px}.ch span{display:inline-block;border:1px solid #D6D2CC;border-radius:999px;padding:1px 8px;margin:0 4px 4px 0;font-size:11px}
       table{width:100%;border-collapse:collapse;font-size:11.5px}td{padding:2px 0;border-bottom:1px solid #F1EFEB}td+td{text-align:right}
+      table.hk{margin-top:6px}table.hk th{text-align:left;font-size:10.5px;color:#5E5A55;font-weight:600;padding:2px 0;border-bottom:1px solid #E4E1DC;white-space:nowrap}table.hk th+th,table.hk td+td{text-align:right}table.hk td{white-space:nowrap}table.hk td+td,table.hk th+th{padding-left:14px}
       .pr{width:40mm;text-align:right;display:flex;flex-direction:column;gap:2px}.pr b{font:700 20px Georgia,serif;color:#2E9E44}.pr span{font-size:11px;color:#5E5A55}.pr .t{color:#110F0D;font-weight:700}
       .som{display:flex;justify-content:space-between;align-items:center;background:#110F0D;color:#fff;border-radius:12px;padding:12px 16px;margin:4px 0 14px}.som b{font:700 20px Georgia,serif;color:#5fd068}
       .vw{font-size:11.5px;color:#3a3732;border-top:1px solid #E4E1DC;padding-top:10px}.vw li{margin:2px 0}
@@ -10869,7 +10932,7 @@ ${B} .btn{border-radius:10px}
       <p class="b">${esc(aan)},\n\n${esc(B.boodschap || (B.mode === 'een' && B.lijnen.length > 1 ? 'Graag bezorgen wij u ons voorstel. U kiest de wagen die het best bij u past.' : 'Graag bezorgen wij u ons voorstel.'))}</p>
       ${rijen.join('')}
       ${B.mode === 'alles' && B.lijnen.length > 1 ? `<div class="som"><span>Totaal voor alle wagens</span><b>${eur(tot)}</b></div>` : ''}
-      <ul class="vw"><li>All-in: verzekering, onderhoud, banden en taksen inbegrepen, tenzij anders vermeld.</li><li>Alle prijzen exclusief btw. De waarborg betaalt u vóór de start; u krijgt hem terug op het einde van het contract.</li><li>${B.mode === 'een' && B.lijnen.length > 1 ? 'U kiest één van de opties hierboven en ondertekent online.' : 'U ondertekent deze offerte online.'} Daarna maken wij het contract op.</li><li>Onze <a href="${esc((P().set() || {}).av || 'https://move2green.be')}" style="color:#2E9E44">algemene voorwaarden</a> zijn van toepassing.</li></ul>
+      ${B.cat === 'huurkorting' ? `<ul class="vw"><li>Kopen met huurkorting: u koopt de wagen nu. Wij verhuren hem eerst gedurende de termijn die u kiest; elke maand huur gaat van uw prijs af.</li><li>Na die termijn krijgt u de wagen, nagekeken, gepoetst en schadevrij.</li><li>Bij uw akkoord betaalt u een voorschot van ${Math.round(+(((window.M2G_HK && M2G_HK.set()) || {}).voorschotKoper) || 10)}% van uw prijs, 100% terugbetaalbaar zolang er geen huurder is gevonden. De rest betaalt u pas bij de levering.</li><li>Tijdens de huur rijdt de huurder maximaal ${(+(((window.M2G_HK && M2G_HK.set()) || {}).kmMaand) || 2500).toLocaleString('nl-BE')} km per maand.</li><li>${B.lijnen.length > 1 ? 'U kiest één wagen en één termijn en ondertekent online.' : 'U kiest de termijn en ondertekent online.'}</li><li>Onze <a href="${esc((P().set() || {}).av || 'https://move2green.be')}" style="color:#2E9E44">algemene voorwaarden</a> zijn van toepassing.</li></ul>` : `<ul class="vw"><li>All-in: verzekering, onderhoud, banden en taksen inbegrepen, tenzij anders vermeld.</li><li>Alle prijzen exclusief btw. De waarborg betaalt u vóór de start; u krijgt hem terug op het einde van het contract.</li><li>${B.mode === 'een' && B.lijnen.length > 1 ? 'U kiest één van de opties hierboven en ondertekent online.' : 'U ondertekent deze offerte online.'} Daarna maken wij het contract op.</li><li>Onze <a href="${esc((P().set() || {}).av || 'https://move2green.be')}" style="color:#2E9E44">algemene voorwaarden</a> zijn van toepassing.</li></ul>`}
       <div class="voet"><span>Move2Green · www.move2green.be</span><span>Offerte ${esc(B.nr)}</span></div>
     </div></body></html>`;
   }
@@ -10887,6 +10950,11 @@ ${B} .btn{border-radius:10px}
     if (!B.lijnen.length) return 'Voeg minstens één wagen toe.';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(B.klant.email || '')) return 'Vul het e-mailadres van de klant in.';
     if (!(B.klant.bedrijf || B.klant.naam)) return 'Vul het bedrijf of de naam van de klant in.';
+    if (B.cat === 'huurkorting') {
+      if (B.lijnen.some(L => !(+L.hkVerkoop > 0) || !(+L.hkInkoop > 0))) return 'Vul per wagen de verkoopprijs en de aankoopprijs in.';
+      if (B.lijnen.some(L => !(L.hkTerm || []).length)) return 'Kies per wagen minstens één termijn.';
+      if (B.lijnen.reduce((s, L) => s + (L.hkTerm || []).length, 0) > 12) return 'Maximaal 12 keuzes per offerte (wagens × termijnen). Haal een wagen of een termijn weg.';
+    }
     if (B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null; })) return 'Voor minstens één wagen is er geen prijs. Vul de afgesproken prijs in, pas de keuze aan of verwijder de wagen.';
     if (!B.geldig || B.geldig < vandaag()) return 'Kies een geldigheidsdatum in de toekomst.';
     return '';
@@ -10904,9 +10972,12 @@ ${B} .btn{border-radius:10px}
       }
       btn.textContent = 'Offerte klaarmaken…';
       const html = await document_(true), pdf = await blobB64(await maakPdf(html));
-      const formules = B.mode === 'alles' ? [{ f: 'alles', prijs: B.lijnen.reduce((s, L) => s + (reken(L).prijs * L.aantal), 0), label: 'Alle wagens samen', eenheid: 'periode' }]
+      const formules = B.cat === 'huurkorting' ? B.lijnen.flatMap(L => { const c = P().cars().find(x => x.id === L.carId); return reken(L).hk.map(r => ({ f: L.id + 't' + r.n, prijs: Math.round(r.koper * 100) / 100, label: P().label(c) + ' · eerst ' + r.n + ' maanden verhuurd', eenheid: 'periode' })); })
+        : B.mode === 'alles' ? [{ f: 'alles', prijs: B.lijnen.reduce((s, L) => s + (reken(L).prijs * L.aantal), 0), label: 'Alle wagens samen', eenheid: 'periode' }]
         : B.lijnen.map((L, i) => { const c = P().cars().find(x => x.id === L.carId), q = reken(L); return { f: L.id, prijs: q.prijs * L.aantal, label: (B.lijnen.length > 1 ? 'Optie ' + (i + 1) + ': ' : '') + P().label(c) + (L.aantal > 1 ? ' × ' + L.aantal : ''), eenheid: String(q.eenheid || 'maand').replace(' (jaar 1)', '') }; });
-      const lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId), q = reken(L); return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', formule: L.f, periode: periodeTekst(L), looptijd: L.f === 'kort' || L.f === 'maand' ? null : L.lt, km: L.f === 'maand' ? L.kmM : L.km, prijs: q.prijs, eenheid: q.eenheid, waarborg: L.waarborg, waarborgStandaard: waarborgStd(L.f), aantal: L.aantal, banden: L.banden || BANDEN[0], prijsAfspraak: q.manueel ? { manueel: true, standaard: q.standaard } : null }; });
+      const lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId), q = reken(L);
+        if (L.f === 'huurkorting') return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', zonderChassis: !!c.zonderChassis, formule: 'huurkorting', verkoop: +L.hkVerkoop, catalogus: +L.hkCatalogus || null, termijnen: q.hk.map(r => ({ n: r.n, korting: Math.round(r.korting * 100) / 100, koper: Math.round(r.koper * 100) / 100, voorschot: Math.round(r.voorschot * 100) / 100 })), aantal: 1 };
+        return { id: L.id, carId: L.carId, wagen: P().label(c), plaat: c.plaat || '', formule: L.f, periode: periodeTekst(L), looptijd: L.f === 'kort' || L.f === 'maand' ? null : L.lt, km: L.f === 'maand' ? L.kmM : L.km, prijs: q.prijs, eenheid: q.eenheid, waarborg: L.waarborg, waarborgStandaard: waarborgStd(L.f), aantal: L.aantal, banden: L.banden || BANDEN[0], prijsAfspraak: q.manueel ? { manueel: true, standaard: q.standaard } : null }; });
       btn.textContent = 'Versturen…';
       const { data: { session } } = await sbc().auth.getSession(); if (!session) throw new Error('Meld je opnieuw aan.');
       const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + session.access_token },
@@ -10943,7 +11014,7 @@ ${B} .btn{border-radius:10px}
       const t = e.target;
       if (t === d || t.closest('[data-x]')) { d.remove(); return; }
       const ds = t.closest('button') ? t.closest('button').dataset : {};
-      if (ds.cat) { leesVelden(); if (ds.cat !== B.cat && B.lijnen.length) { B.lijnen = B.lijnen.filter(L => { const c = P().cars().find(x => x.id === L.carId); return c && kan(c, ds.cat); }); } B.cat = ds.cat; B.lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId); const n = nieuweLijn(c); return { ...n, id: L.id, aantal: L.aantal, banden: L.banden || n.banden }; }); teken(); return; }
+      if (ds.cat) { leesVelden(); if (ds.cat === 'huurkorting') B.mode = 'een'; if (ds.cat !== B.cat && B.lijnen.length) { B.lijnen = B.lijnen.filter(L => { const c = P().cars().find(x => x.id === L.carId); return c && kan(c, ds.cat); }); } B.cat = ds.cat; B.lijnen = B.lijnen.map(L => { const c = P().cars().find(x => x.id === L.carId); const n = nieuweLijn(c); return { ...n, id: L.id, aantal: L.aantal, banden: L.banden || n.banden }; }); teken(); return; }
       if (ds.mode) { leesVelden(); B.mode = ds.mode; teken(); return; }
       if (ds.weg) { leesVelden(); B.lijnen = B.lijnen.filter(L => L.id !== ds.weg); teken(); return; }
       if (ds.std) { leesVelden(); const L = B.lijnen.find(x => x.id === ds.std); if (L) L.prijsHand = ''; teken(); return; }
@@ -10956,6 +11027,7 @@ ${B} .btn{border-radius:10px}
     d.addEventListener('input', e => {
       const k = e.target.dataset.k, kaartEl = e.target.closest('[data-l]'); if (!k || !kaartEl) return;
       const L = B.lijnen.find(x => x.id === kaartEl.dataset.l); if (!L) return;
+      if (['hkVerkoop', 'hkInkoop', 'hkCatalogus'].includes(k)) { L[k] = e.target.value; if (k === 'hkVerkoop') { const v = kaartEl.querySelector('[data-v="hvi"]'), x = num(e.target.value); if (v) v.textContent = x ? eur(x * 1.21) + ' incl. btw' : ''; } clearTimeout(L._t); L._t = setTimeout(() => { if (!document.getElementById('m2gBouw')) return; const foc = document.activeElement && document.activeElement.id, pos = document.activeElement && document.activeElement.selectionStart; leesVelden(); teken(); const el = foc && document.getElementById(foc); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (x) { } } }, 500); return; }
       if (k === 'prijsHand') { L.prijsHand = e.target.value; const kd = e.target.closest('.ob-k'), sb = kd.querySelector('[data-std]'); if (sb) sb.hidden = !e.target.value; kd.querySelector('.ob-prijs').innerHTML = prijsHtml(L);
         pogingen = 0; naRekenen(); if (B.mode === 'alles') { const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((t, x) => { const q = reken(x); return t + (q && q.prijs ? q.prijs * x.aantal : 0); }, 0)); } return; }
       if (k === 'km' || k === 'kmM' || k === 'waarborg') { L[k] = +e.target.value; leesVelden(); const kd = e.target.closest('.ob-k'); const v = n => kd.querySelector('[data-v="' + n + '"]');
@@ -10977,6 +11049,7 @@ ${B} .btn{border-radius:10px}
     });
     d.addEventListener('change', e => {
       const t = e.target;
+      if (t.dataset.hkt) { const kaartEl = t.closest('[data-l]'), L = kaartEl && B.lijnen.find(x => x.id === kaartEl.dataset.l); if (!L) return; leesVelden(); const n = +t.dataset.hkt; L.hkTerm = HKT.filter(x => x === n ? t.checked : (L.hkTerm || []).includes(x)); teken(); return; }
       const k = t.dataset.k, kaartEl = t.closest('[data-l]'); if (!k || !kaartEl) return;
       const L = B.lijnen.find(x => x.id === kaartEl.dataset.l); if (!L) return; leesVelden();
       if (k === 'periode') { const e0 = eenheidVan(L); if (MAANDEN.includes(t.value)) { L.f = 'maand'; L.maandLt = t.value; } else { L.f = 'kort'; L.kort = t.value; } L.waarborg = Math.min(L.waarborg, waarborgStd(L.f)) || waarborgStd(L.f); if (eenheidVan(L) !== e0) L.prijsHand = ''; }
@@ -11015,6 +11088,9 @@ ${B} .btn{border-radius:10px}
     .ob-r{margin:8px 0 0}.ob-r label{display:block;font-size:13px;margin:0 0 3px}.ob-r input[type=range]{width:100%;accent-color:#37B63F}.ob-r select{font:inherit;padding:6px 8px;border-radius:8px}
     .ob-aantal{display:flex;align-items:center;gap:10px}.ob-aantal label{margin:0 6px 0 0}.ob-aantal button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font-size:16px;cursor:pointer}
     .ob-tag{font-size:11.5px;color:#D08A1E;font-weight:600}
+    .ob-g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}.ob-g3 input{width:100%;font:inherit;padding:6px 8px;border-radius:8px}
+    .ob-let{color:#D08A1E!important;margin:6px 0 0}.ob-hkw{overflow:auto;margin-top:8px}.ob-hkt{width:100%;border-collapse:collapse;font-size:13px}.ob-hkt th{text-align:left;font-size:11.5px;opacity:.75;padding:4px 6px;border-bottom:1px solid rgba(127,127,127,.3);white-space:nowrap}
+    .ob-hkt td{padding:5px 6px;border-bottom:1px solid rgba(127,127,127,.15);vertical-align:top}.ob-hkt .ob-int{color:#D08A1E}.ob-hkt tr.ob-uit td{opacity:.45}
     .ob-inb{border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:6px 10px 8px;margin:10px 0 0}.ob-inb legend{font-size:13px;font-weight:700;padding:0 4px}
     .ob-bd{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}.ob-bd label{display:flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer}.ob-bd input{accent-color:#37B63F;width:16px;height:16px;margin:0}
     .ob-hp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ob-hp input{width:150px;font:inherit;padding:6px 8px;border-radius:8px}
@@ -12399,6 +12475,7 @@ button[data-ic][hidden]{display:none!important}`;
       ['innames', 'Innames te controleren', fn('M2G_INNAMES_DLG'), { inn: 1, werkplaats: 1 }],
       ['bestek', 'Schadebestekken', fn('M2G_BESTEK_DLG')],
       ['vaa', 'VAA-gegevens voor HR', fn('M2G_VAA_DLG')],
+      ['zonderchassis', 'Wagen aanmaken zonder chassis', fn('M2G_WAGEN_NIEUW_DLG'), { admin: 1 }],
       ['aflever', 'Aflever en inname', () => { location.href = 'aflever.html'; }, { werkplaats: 1 }]]],
     ['Werkplaats', 'werkplaats', [
       ['werkorders', 'Werkorders', fn('M2G_WERKORDERS_DLG'), { werkplaats: 1 }],
@@ -12417,6 +12494,7 @@ button[data-ic][hidden]{display:none!important}`;
     ['Instellingen', 'instellingen', [
       ['regels', 'Bedrijfsinstellingen', fn('M2G_REGELS_DLG'), { admin: 1 }],
       ['toestemmingen', 'Nieuwsbrief en toestemmingen', fn('M2G_TOESTEMMINGEN_DLG'), { admin: 1 }],
+      ['modellen', 'Modellenlijst', fn('M2G_CATALOGUS_DLG'), { admin: 1 }],
       ['instellingen', 'Instellingen', tab('instellingen'), { tab: 'instellingen' }],
       ['moeder', 'Moeder-Excel', tab('moeder'), { tab: 'moeder' }],
       ['rekencontrole', 'Rekencontrole', tab('controle'), { tab: 'controle' }],
@@ -15465,6 +15543,290 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 @media (max-width:700px){.m-dlg>.card.ts-lcard{max-height:none;overflow:visible}.ts-wrap{overflow:visible;flex:none}.ts-t thead{display:none}.ts-t,.ts-t tbody{display:block}
 .ts-t tr{display:block;border-top:1px solid var(--line);padding:8px 12px}.ts-t tr:first-child{border-top:0}
 .ts-t td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;white-space:normal;text-align:right}.ts-t td::before{content:attr(data-l);color:var(--mut);font-size:12.5px;text-align:left}.ts-t td:empty{display:none}}`;
+  document.head.appendChild(css);
+})();
+
+/* Modellenlijst: merk > model > uitvoering, met bouwjaren, vermogen (kW), batterij (kWh) en aandrijving.
+   - Basis (SEED) opgezocht op 21/12/2026, met de bron per uitvoering. Waar geen betrouwbare bron was, blijft het veld leeg.
+   - Aanvullingen van Move2Green staan in settings/catalogus (extra) en gaan voor op de basis.
+   - Gebruikt door: wagen aanmaken zonder chassis (offertebouwer, huurkorting), Beheer › Instellingen › Modellenlijst.
+   window.M2G_CATALOGUS = { merken(), modellen(merk), uitvoeringen(merk, model, jaar), alles(), laad(), bewaar(rij), lijstDlg() } */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const W = () => window.M2G_WEB;
+  // n: naam van de uitvoering, van/tot: bouwjaren (tot leeg = nog te koop), kw: vermogen, kwh: batterij (netto, tenzij vermeld), a: aandrijving
+  const SEED = [
+    { merk: 'Tesla', model: 'Model 3', u: [
+      { n: 'Standard Range Plus', van: 2019, tot: 2020, kw: 175, a: 'RWD', bron: 'cars-data.com' },
+      { n: 'Long Range', van: 2019, tot: 2020, kw: 211, a: 'RWD', bron: 'cars-data.com' },
+      { n: 'Long Range AWD', van: 2019, tot: 2020, kw: 324, a: 'AWD', bron: 'cars-data.com' },
+      { n: 'Performance', van: 2019, tot: 2020, kw: 377, a: 'AWD', bron: 'cars-data.com' },
+      { n: 'Standard Range Plus / RWD', van: 2020, tot: 2023, kw: 239, a: 'RWD', bron: 'cars-data.com' },
+      { n: 'Long Range AWD', van: 2020, tot: 2023, kw: 324, a: 'AWD', bron: 'cars-data.com' },
+      { n: 'Performance', van: 2020, tot: 2023, kw: 377, a: 'AWD', bron: 'cars-data.com' },
+      { n: 'RWD (Highland)', van: 2023, tot: null, kw: 208, kwh: '57,5–60', a: 'RWD', bron: 'ev-database.org, cars-data.com' },
+      { n: 'Long Range RWD (Highland)', van: 2023, tot: null, kw: 235, a: 'RWD', bron: 'cars-data.com' },
+      { n: 'Long Range AWD (Highland)', van: 2023, tot: null, kw: 366, kwh: '75', a: 'AWD', bron: 'cars-data.com, alternative-fuels-observatory.ec.europa.eu' },
+      { n: 'Performance (Highland)', van: 2023, tot: null, kw: 461, a: 'AWD', bron: 'cars-data.com' }] },
+    { merk: 'Tesla', model: 'Model Y', u: [
+      { n: 'RWD Standard Range (eerste model, LFP)', van: 2020, tot: 2024, kw: 220, kwh: '60', a: 'RWD', bron: 'evkx.net, electrive.com; kW uit BBT (2CUV593)' },
+      { n: 'Long Range AWD (eerste model)', van: 2021, tot: 2024, kwh: '82 bruto', a: 'AWD', bron: 'evkx.net' },
+      { n: 'Performance (eerste model)', van: 2021, tot: 2025, kwh: '82 bruto', a: 'AWD', bron: 'evkx.net' },
+      { n: 'Long Range RWD (eerste model)', van: 2024, tot: 2025, kwh: '82 bruto', a: 'RWD', bron: 'electrive.com, evkx.net' },
+      { n: 'RWD (nieuw model)', van: 2025, tot: null, kwh: '62,5 bruto', a: 'RWD', bron: 'evkx.net' },
+      { n: 'Premium Long Range RWD', van: 2025, tot: null, kwh: '82 bruto', a: 'RWD', bron: 'evkx.net, tesla.com' },
+      { n: 'Premium Long Range AWD', van: 2025, tot: null, kwh: '85 bruto', a: 'AWD', bron: 'evkx.net, tesla.com' },
+      { n: 'Performance (nieuw model)', van: 2025, tot: null, kwh: '85 bruto', a: 'AWD', bron: 'evkx.net, tesla.com' },
+      { n: 'Standard RWD', van: 2025, tot: null, kwh: '64–72 bruto', a: 'RWD', bron: 'evkx.net, tesla.com' },
+      { n: 'Standard Long Range RWD', van: 2026, tot: null, kwh: '85 bruto', a: 'RWD', bron: 'driveteslacanada.ca, evkx.net' }] },
+    { merk: 'Polestar', model: 'Polestar 2', u: [
+      { n: 'Long Range Dual Motor', van: 2020, tot: 2023, kw: 300, kwh: '78', a: 'AWD', bron: 'polestar.com, insideevs.com' },
+      { n: 'Long Range Single Motor', van: 2021, tot: 2023, kw: 170, kwh: '78', a: 'FWD', bron: 'polestar.com, insideevs.com' },
+      { n: 'Standard Range Single Motor', van: 2021, tot: 2022, kw: 165, kwh: '64', a: 'FWD', bron: 'insideevs.com, wikipedia.org' },
+      { n: 'Standard Range Single Motor', van: 2023, tot: null, kw: 200, a: 'RWD', bron: 'polestar.com' },
+      { n: 'Long Range Single Motor', van: 2023, tot: null, kw: 220, kwh: '82', a: 'RWD', bron: 'polestar.com, edmunds.com' },
+      { n: 'Long Range Dual Motor', van: 2023, tot: null, kw: 310, a: 'AWD', bron: 'polestar.com' },
+      { n: 'Long Range Dual Motor met Performance pack', van: 2023, tot: null, kw: 350, a: 'AWD', bron: 'polestar.com' }] },
+    { merk: 'Polestar', model: 'Polestar 4', u: [
+      { n: 'Long Range Single Motor', van: 2024, tot: 2026, kw: 200, kwh: '100 (94 netto)', a: 'RWD', bron: 'polestar.com, ev-database.org' },
+      { n: 'Long Range Dual Motor', van: 2024, tot: 2026, kw: 400, kwh: '100 (94 netto)', a: 'AWD', bron: 'polestar.com, ev-database.org' },
+      { n: 'Rear motor (MY27)', van: 2026, tot: null, kw: 200, kwh: '100', a: 'RWD', bron: 'polestar.com' },
+      { n: 'Dual motor (MY27)', van: 2026, tot: null, kw: 400, kwh: '100', a: 'AWD', bron: 'polestar.com, ev-database.org' }] },
+    { merk: 'Cupra', model: 'Born', u: [
+      { n: '58 kWh 150 kW', van: 2021, tot: 2024, kw: 150, kwh: '58 (62 bruto)', a: 'RWD', bron: 'wikipedia.org' },
+      { n: '58 kWh e-Boost 170 kW', van: 2021, tot: 2024, kw: 170, kwh: '58 (62 bruto)', a: 'RWD', bron: 'bavariadirekt.de, ultimatespecs.com' },
+      { n: '77 kWh 170 kW (ook e-Boost)', van: 2021, tot: 2025, kw: 170, kwh: '77 (82 bruto)', a: 'RWD', bron: 'wikipedia.org, ev-database.org' },
+      { n: '60 kWh 170 kW', van: 2024, tot: null, kw: 170, kwh: '60 (63 bruto)', a: 'RWD', bron: 'insideevs.de, electrive.com' },
+      { n: '79 kWh 170 kW', van: 2025, tot: null, kw: 170, kwh: '79 (84 bruto)', a: 'RWD', bron: 'ev-database.org' },
+      { n: 'VZ 79 kWh 240 kW', van: 2024, tot: null, kw: 240, kwh: '79 (84 bruto)', a: 'RWD', bron: 'ev-database.org, cupraofficial.de' }] },
+    { merk: 'Volkswagen', model: 'ID.5', u: [
+      { n: 'Pro 77 kWh', van: 2022, tot: 2023, kw: 128, kwh: '77', a: 'RWD', bron: 'volkswagen-newsroom.com, ev-database.org' },
+      { n: 'Pro Performance 77 kWh', van: 2022, tot: 2023, kw: 150, kwh: '77', a: 'RWD', bron: 'volkswagen-newsroom.com, ev-database.org' },
+      { n: 'GTX 77 kWh', van: 2022, tot: 2023, kw: 220, kwh: '77', a: 'AWD', bron: 'volkswagen-newsroom.com' },
+      { n: 'Pro 77 kWh (210 kW)', van: 2023, tot: 2025, kw: 210, kwh: '77', a: 'RWD', bron: 'ultimatespecs.com, ev-database.org' },
+      { n: 'GTX 79 kWh', van: 2024, tot: null, kw: 250, kwh: '79', a: 'AWD', bron: 'ultimatespecs.com' },
+      { n: 'Pure 52 kWh', van: 2024, tot: null, kw: 125, kwh: '52 (55 bruto)', a: 'RWD', bron: 'ultimatespecs.com, arenaev.com' },
+      { n: 'Pro 79 kWh (MY27)', van: 2026, tot: null, kwh: '79', a: 'RWD', bron: 'ev-database.org' }] }
+  ];
+  // modelnamen zonder uitvoeringen (nog op te zoeken): de lijst om uit te kiezen
+  const MODELLEN = {
+    Audi: ['Q4 e-tron', 'Q4 Sportback e-tron', 'Q6 e-tron', 'Q8 e-tron', 'e-tron', 'e-tron GT', 'A6 e-tron'], BMW: ['i4', 'i5', 'i7', 'iX', 'iX1', 'iX2', 'iX3'],
+    BYD: ['Atto 2', 'Atto 3', 'Dolphin', 'Dolphin Surf', 'Seal', 'Seal U', 'Sealion 7'], 'Citroën': ['ë-C3', 'ë-C4', 'ë-C4 X', 'ë-Berlingo'], Cupra: ['Born', 'Tavascan', 'Raval'],
+    Dongfeng: ['Box', 'Vigo'], Fiat: ['500e', '600e'], Ford: ['Mustang Mach-E', 'Explorer', 'Capri', 'Puma Gen-E'], Hyundai: ['Ioniq 5', 'Ioniq 6', 'Ioniq 9', 'Kona Electric', 'Inster'],
+    Jaecoo: ['7'], Kia: ['EV3', 'EV4', 'EV6', 'EV9', 'Niro EV', 'e-Niro', 'PV5'], 'Lynk & Co': ['02'], 'Mercedes-Benz': ['EQA', 'EQB', 'EQE', 'EQE SUV', 'EQS', 'CLA'], MG: ['MG4', 'MG5', 'ZS EV', 'Cyberster'],
+    Mini: ['Cooper E', 'Aceman', 'Countryman E'], Nissan: ['Leaf', 'Ariya'], Opel: ['Corsa Electric', 'Mokka Electric', 'Astra Electric', 'Frontera'], Peugeot: ['e-208', 'e-2008', 'e-308', 'e-3008', 'e-5008'],
+    Polestar: ['Polestar 2', 'Polestar 3', 'Polestar 4'], Porsche: ['Taycan', 'Taycan Cross Turismo', 'Macan Electric'], Renault: ['5 E-Tech', '4 E-Tech', 'Megane E-Tech', 'Scenic E-Tech', 'Zoe'],
+    Skoda: ['Enyaq', 'Enyaq Coupé', 'Elroq'], Smart: ['#1', '#3', '#5'], Tesla: ['Model 3', 'Model Y', 'Model S', 'Model X'], Toyota: ['bZ4X', 'C-HR+', 'Urban Cruiser'],
+    Volkswagen: ['ID.3', 'ID.4', 'ID.5', 'ID.7', 'ID. Buzz', 'ID. Buzz Cargo', 'e-Up!'], Volvo: ['EX30', 'EX40', 'EC40', 'EX90', 'ES90'], Xpeng: ['G6', 'G9', 'P7'], Zeekr: ['001', '7X', 'X']
+  };
+  let EXTRA = null; // aanvullingen uit de database: [{merk, model, n, van, tot, kw, kwh, a, bron, door, op}]
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  async function laad() {
+    if (EXTRA) return EXTRA;
+    try { const r = await W().rpc('m2g_get', { p_path: 'settings/catalogus' }); EXTRA = (r && (r.data || r).extra) || []; } catch (e) { EXTRA = []; }
+    return EXTRA;
+  }
+  const alles = () => {
+    const L = [];
+    SEED.forEach(m => m.u.forEach(u => L.push({ merk: m.merk, model: m.model, ...u, basis: true })));
+    (EXTRA || []).forEach(u => L.push({ ...u, basis: false }));
+    return L;
+  };
+  // merken: lijst + wat in de vloot en in BBT voorkomt
+  function merken() {
+    const S = (window.M2G_S || {}).cars ? window.M2G_S : (window.M2G_CAT_CTX || {}).S || {};
+    const uitVloot = (S.cars || []).map(c => String(c.merk || '').trim()).filter(Boolean)
+      .map(m => { const k = Object.keys(MODELLEN).find(x => norm(x) === norm(m) || (norm(m) === 'vw' && x === 'Volkswagen')); return k || (m.length <= 3 ? m.toUpperCase() : m.charAt(0).toUpperCase() + m.slice(1).toLowerCase()); });
+    return [...new Set([...Object.keys(MODELLEN), ...alles().map(x => x.merk), ...uitVloot])].sort((a, b) => a.localeCompare(b, 'nl'));
+  }
+  function modellen(merk) {
+    const k = norm(merk);
+    return [...new Set([...(MODELLEN[Object.keys(MODELLEN).find(x => norm(x) === k)] || []), ...alles().filter(x => norm(x.merk) === k).map(x => x.model)])];
+  }
+  // uitvoeringen van een model; met een bouwjaar enkel wat dat jaar te koop was
+  function uitvoeringen(merk, model, jaar) {
+    const j = +jaar || 0;
+    return alles().filter(x => norm(x.merk) === norm(merk) && norm(x.model) === norm(model) && (!j || ((!x.van || x.van <= j) && (!x.tot || x.tot >= j))))
+      .sort((a, b) => (a.van || 0) - (b.van || 0) || (a.kw || 0) - (b.kw || 0));
+  }
+  const label = u => [u.n, u.kw ? u.kw + ' kW' : '', u.kwh ? u.kwh + ' kWh' : '', u.a || '', (u.van || '') + (u.tot ? '–' + u.tot : u.van ? '–nu' : '')].filter(Boolean).join(' · ');
+  async function bewaar(rij) {
+    await laad();
+    const r = { merk: String(rij.merk || '').trim(), model: String(rij.model || '').trim(), n: String(rij.n || '').trim(), van: +rij.van || null, tot: +rij.tot || null, kw: +rij.kw || null, kwh: String(rij.kwh || '').trim(), a: rij.a || '', bron: String(rij.bron || 'Move2Green').trim(), op: new Date().toISOString() };
+    if (!r.merk || !r.model || !r.n) throw new Error('Vul merk, model en uitvoering in.');
+    const L = (EXTRA || []).filter(x => !(norm(x.merk) === norm(r.merk) && norm(x.model) === norm(r.model) && norm(x.n) === norm(r.n) && (x.van || 0) === (r.van || 0)));
+    L.push(r);
+    await W().rpc('m2g_put', { p_path: 'settings/catalogus', p_data: { extra: L } });
+    EXTRA = L; return r;
+  }
+
+  /* ---------- Beheer › Instellingen › Modellenlijst ---------- */
+  async function lijstDlg() {
+    await laad();
+    document.getElementById('m2gCatL')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gCatL'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card ct-card"></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild, st = { zoek: '', merk: '' };
+    const teken = () => {
+      const z = st.zoek.toLowerCase().split(/\s+/).filter(Boolean);
+      const L = alles().filter(x => (!st.merk || x.merk === st.merk) && z.every(w => [x.merk, x.model, x.n, x.a, x.kw, x.kwh].join(' ').toLowerCase().includes(w)));
+      const td = (l, h) => h === '' || h == null ? '<td></td>' : `<td data-l="${esc(l)}">${h}</td>`;
+      C.innerHTML = `<div class="ct-kop"><div><h3>Modellenlijst</h3><p class="note">Per merk en model de uitvoeringen met bouwjaren, vermogen, batterij en aandrijving. Je kiest ze bij een wagen zonder chassis. Lege velden: nog geen betrouwbare bron gevonden.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        <div class="ct-bar"><select data-merk><option value="">Alle merken</option>${[...new Set(alles().map(x => x.merk))].sort().map(m => `<option${st.merk === m ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>
+          <input type="search" placeholder="Zoek op model, uitvoering of kW" value="${esc(st.zoek)}" data-zoek><button class="btn sm q" type="button" data-xl>Exporteren naar Excel</button><button class="btn sm p" type="button" data-nieuw>Uitvoering toevoegen</button></div>
+        <div class="ct-wrap"><table class="ct-t"><thead><tr><th>Merk</th><th>Model</th><th>Uitvoering</th><th>Bouwjaren</th><th>Vermogen</th><th>Batterij</th><th>Aandrijving</th><th>Bron</th></tr></thead><tbody>
+          ${L.map(x => `<tr>${td('Merk', esc(x.merk))}${td('Model', esc(x.model))}${td('Uitvoering', '<b>' + esc(x.n) + '</b>' + (x.basis ? '' : ' <span class="ct-pil">eigen</span>'))}${td('Bouwjaren', esc((x.van || '') + (x.tot ? '–' + x.tot : x.van ? '–nu' : '')))}${td('Vermogen', x.kw ? esc(x.kw + ' kW') : '')}${td('Batterij', x.kwh ? esc(x.kwh + ' kWh') : '')}${td('Aandrijving', esc(x.a || ''))}${td('Bron', '<span class="note">' + esc(x.bron || '') + '</span>')}</tr>`).join('')}
+        </tbody></table></div><p class="note" style="margin:8px 0 0">${L.length} uitvoeringen. De basis werd opgezocht op 21/12/2026; kijk bij twijfel het inschrijvingsbewijs na (vermogen in vak P.2).</p>`;
+    };
+    teken();
+    d.addEventListener('click', async e => {
+      if (e.target === d || e.target.closest('[data-x]')) { d.remove(); return; }
+      if (e.target.closest('[data-xl]')) { window.M2G_EXCEL && M2G_EXCEL('Move2Green modellenlijst', [{ t: 'Merk', k: 'merk' }, { t: 'Model', k: 'model' }, { t: 'Uitvoering', k: 'n' }, { t: 'Van', k: 'van' }, { t: 'Tot', k: 'tot' }, { t: 'Vermogen (kW)', k: 'kw' }, { t: 'Batterij (kWh)', k: 'kwh' }, { t: 'Aandrijving', k: 'a' }, { t: 'Bron', k: 'bron' }, { t: 'Eigen aanvulling', x: r => r.basis ? '' : 'ja' }], alles()); return; }
+      if (e.target.closest('[data-nieuw]')) { const r = await nieuwDlg({}); if (r) teken(); }
+    });
+    d.addEventListener('input', e => { if (e.target.matches('[data-zoek]')) { st.zoek = e.target.value; const p = e.target.selectionStart; teken(); const z = C.querySelector('[data-zoek]'); z.focus(); try { z.setSelectionRange(p, p); } catch (x) { } } });
+    d.addEventListener('change', e => { if (e.target.matches('[data-merk]')) { st.merk = e.target.value; teken(); } });
+  }
+  // een uitvoering toevoegen die nog niet in de lijst staat
+  function nieuwDlg(v) {
+    return new Promise(ok => {
+      const d = document.createElement('div'); d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+      const f = (id, l, val, t) => `<div class="fld" style="margin:0"><label for="${id}">${l}</label><input id="${id}" ${t ? 'type="' + t + '"' : ''} value="${esc(val ?? '')}"></div>`;
+      d.innerHTML = `<div class="card" style="max-width:560px;width:100%"><h3 style="margin:0 0 6px">Uitvoering toevoegen</h3><p class="note" style="margin:0 0 10px">Vul de gegevens in zoals op het inschrijvingsbewijs of de prijslijst. Ze komen in de modellenlijst, gemarkeerd als eigen aanvulling.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">${f('cnM', 'Merk *', v.merk)}${f('cnMo', 'Model *', v.model)}${f('cnN', 'Uitvoering *', v.n)}${f('cnV', 'Vanaf bouwjaar', v.van, 'number')}${f('cnT', 'Tot bouwjaar (leeg = nog te koop)', v.tot, 'number')}${f('cnK', 'Vermogen (kW)', v.kw, 'number')}${f('cnB', 'Batterij (kWh)', v.kwh)}
+          <div class="fld" style="margin:0"><label for="cnA">Aandrijving</label><select id="cnA">${['', 'RWD', 'FWD', 'AWD'].map(a => `<option${(v.a || '') === a ? ' selected' : ''}>${a}</option>`).join('')}</select></div>${f('cnBr', 'Bron', v.bron || 'Move2Green')}</div>
+        <p class="note" id="cnF" style="color:#c62828;min-height:1.2em;margin:8px 0"></p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn q" type="button" data-x>Annuleren</button><button class="btn p" type="button" data-ok>Bewaren</button></div></div>`;
+      document.body.appendChild(d);
+      d.addEventListener('click', async e => {
+        if (e.target === d || e.target.closest('[data-x]')) { d.remove(); ok(null); return; }
+        if (!e.target.closest('[data-ok]')) return;
+        const q = id => d.querySelector('#' + id).value;
+        try { const r = await bewaar({ merk: q('cnM'), model: q('cnMo'), n: q('cnN'), van: q('cnV'), tot: q('cnT'), kw: q('cnK'), kwh: q('cnB'), a: q('cnA'), bron: q('cnBr') }); d.remove(); ok(r); }
+        catch (x) { d.querySelector('#cnF').textContent = x.message || String(x); }
+      });
+    });
+  }
+  window.M2G_CATALOGUS = { merken, modellen, uitvoeringen, alles, laad, bewaar, label, lijstDlg, nieuwDlg };
+  window.M2G_CATALOGUS_DLG = lijstDlg;
+  const css = document.createElement('style');
+  css.textContent = `.ct-card{max-width:1100px;width:100%;max-height:92vh;overflow:auto}.ct-kop{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.ct-kop h3{margin:0}
+.ct-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.ct-bar input[type=search]{flex:1;min-width:200px}.ct-bar select{width:auto}
+.ct-wrap{border:1px solid rgba(127,127,127,.25);border-radius:14px;overflow:auto}.ct-t{width:100%;border-collapse:collapse;font-size:13.5px}.ct-t th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;opacity:.75;padding:10px;border-bottom:1px solid rgba(127,127,127,.25);white-space:nowrap}
+.ct-t td{padding:9px 10px;border-bottom:1px solid rgba(127,127,127,.14);vertical-align:top}.ct-pil{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(55,182,63,.16);color:#37B63F}
+@media (max-width:720px){.ct-t thead{display:none}.ct-t tr{display:block;padding:8px 10px;border-bottom:1px solid rgba(127,127,127,.2)}.ct-t td{display:flex;justify-content:space-between;gap:10px;border:0;padding:3px 0}.ct-t td::before{content:attr(data-l);opacity:.7;font-size:12.5px}.ct-t td:empty{display:none}}`;
+  document.head.appendChild(css);
+})();
+
+/* Wagen aanmaken zonder chassis: een wagen die nog niet bestaat of nog niet binnen is (nieuw, 0 km, einde reeks, demo).
+   Merk, model en uitvoering komen uit de modellenlijst (M2G_CATALOGUS); vermogen, batterij en aandrijving vullen zich in.
+   De wagen krijgt status 'inkoop' en zonderChassis: true. Chassisnummer en nummerplaat koppel je zodra de wagen er is.
+   window.M2G_WAGEN_NIEUW({ doel }) -> Promise<wagen | null> */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const eur = n => typeof n === 'number' && isFinite(n) ? '€ ' + n.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–';
+  const num = v => { const x = +String(v ?? '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : null; };
+  const STAAT = ['Nieuw', '0 km', 'Einde reeks', 'Demo', 'Tweedehands'];
+  const NU = new Date().getFullYear(), JAREN = Array.from({ length: 12 }, (_, i) => NU + 1 - i);
+  const K = () => window.M2G_CATALOGUS;
+
+  function open(opts) {
+    opts = opts || {};
+    return new Promise(async klaar => {
+      if (!K() || !window.M2G_CAT_CTX) { M2G_UI.melding('Even geduld: de gegevens worden nog geladen.'); klaar(null); return; }
+      await K().laad();
+      const st = { merk: opts.merk || '', merkAnder: false, model: '', modelAnder: false, jaar: NU, u: '', uAnder: false, n: '', kw: '', kwh: '', a: '', staat: 'Nieuw', km: '', ei: '', kleur: '', opties: '', ink: '', vk: '', cat: '', bewaarUitv: true };
+      const d = document.createElement('div'); d.id = 'm2gWagenNieuw'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+      d.innerHTML = '<div class="card wn-card"></div>'; document.body.appendChild(d);
+      const C = d.firstElementChild;
+      const sel = (id, l, opts2, v, extra) => `<div class="fld" style="margin:0"><label for="${id}">${l}</label><select id="${id}">${opts2.map(o => { const [val, txt] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}"${String(v) === String(val) ? ' selected' : ''}>${esc(txt)}</option>`; }).join('')}</select>${extra || ''}</div>`;
+      const inp = (id, l, v, t, ph, extra) => `<div class="fld" style="margin:0"><label for="${id}">${l}</label><input id="${id}" ${t ? 'type="' + t + '"' : ''} ${t === 'number' ? 'inputmode="decimal"' : ''} value="${esc(v ?? '')}" placeholder="${esc(ph || '')}">${extra || ''}</div>`;
+      const teken = () => {
+        const merken = K().merken(), modellen = st.merk ? K().modellen(st.merk) : [], uitv = st.merk && st.model ? K().uitvoeringen(st.merk, st.model, st.jaar) : [];
+        const ink = num(st.ink), vk = num(st.vk), cat = num(st.cat);
+        C.innerHTML = `<div class="wn-kop"><div><h3>Wagen aanmaken zonder chassis</h3><p class="note">Voor een wagen die nog niet binnen is: nieuw, 0 km, einde reeks of demo. Chassisnummer en nummerplaat koppel je zodra de wagen er is.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+          <h4>Wagen</h4><div class="wn-g">
+            ${sel('wnMerk', 'Merk *', [['', 'Kies een merk'], ...merken.map(m => [m, m]), ['__ander', 'Ander merk…']], st.merkAnder ? '__ander' : st.merk)}
+            ${st.merkAnder ? inp('wnMerkT', 'Ander merk *', st.merk) : ''}
+            ${st.merk ? (st.modelAnder || !modellen.length ? inp('wnModelT', 'Model *', st.model, '', 'Bv. Model Y') : sel('wnModel', 'Model *', [['', 'Kies een model'], ...modellen.map(m => [m, m]), ['__ander', 'Ander model…']], st.model)) : ''}
+            ${sel('wnJaar', 'Bouwjaar *', JAREN, st.jaar)}
+          </div>
+          ${st.merk && st.model ? `<div class="wn-g" style="margin-top:10px">
+            ${st.uAnder || !uitv.length ? inp('wnUT', 'Uitvoering *', st.n, '', 'Bv. Long Range Dual Motor', !uitv.length ? '<span class="note">Nog geen uitvoeringen van dit model in de modellenlijst voor ' + esc(st.jaar) + '. Vul ze zelf in.</span>' : '')
+              : sel('wnU', 'Uitvoering *', [['', 'Kies de uitvoering'], ...uitv.map((u, i) => [String(i), K().label(u)]), ['__ander', 'Andere uitvoering…']], st.u, '<span class="note">Enkel wat in ' + esc(st.jaar) + ' te koop was. Twijfel je, kijk het vermogen na op het inschrijvingsbewijs (vak P.2).</span>')}
+            </div>
+            <div class="wn-g" style="margin-top:10px">${inp('wnKw', 'Vermogen (kW)', st.kw, 'number')}${inp('wnKwh', 'Batterij (kWh)', st.kwh)}${sel('wnA', 'Aandrijving', ['', 'RWD', 'FWD', 'AWD'], st.a)}</div>
+            ${st.uAnder || !uitv.length ? `<label class="wn-chk"><input type="checkbox" id="wnBew" ${st.bewaarUitv ? 'checked' : ''}> Deze uitvoering ook bewaren in de modellenlijst</label>` : ''}` : ''}
+          <h4>Staat</h4><div class="wn-g">
+            ${sel('wnStaat', 'Staat *', STAAT, st.staat)}${inp('wnKm', 'Kilometerstand', st.km, 'number', st.staat === 'Nieuw' || st.staat === '0 km' ? '0' : '')}${inp('wnEi', 'Eerste inschrijving', st.ei, 'date', '', '<span class="note">Leeg laten bij een nieuwe wagen.</span>')}${inp('wnKl', 'Kleur', st.kleur, '', 'Bv. Snow')}
+          </div><div class="fld" style="margin:10px 0 0"><label for="wnOp">Opties en pakketten</label><textarea id="wnOp" rows="2" placeholder="Bv. Pilot pack, Plus pack, trekhaak">${esc(st.opties)}</textarea></div>
+          <h4>Prijzen <span class="note" style="font-weight:400">(excl. btw tenzij vermeld)</span></h4><div class="wn-g">
+            ${inp('wnInk', 'Aankoopprijs excl. btw * <span class="wn-intern">intern</span>', st.ink, 'number', '', `<span class="note">${ink ? eur(ink * 1.21) + ' incl. btw' : 'Wat wij betalen. Enkel zichtbaar voor de beheerder.'}</span>`)}
+            ${inp('wnVk', 'Verkoopprijs excl. btw *', st.vk, 'number', '', `<span class="note">${vk ? eur(vk * 1.21) + ' incl. btw' : 'De prijs voor de koper, vóór de huurkorting.'}</span>`)}
+            ${inp('wnCat', 'Catalogusprijs nieuw incl. btw', st.cat, 'number', '', `<span class="note">${cat ? eur(cat / 1.21) + ' excl. btw · ter info voor de klant' : 'Ter info: de nieuwprijs die de klant ziet.'}</span>`)}
+          </div>
+          ${ink && vk ? `<p class="note" style="margin:8px 0 0">Verschil verkoop – aankoop: <b>${eur(vk - ink)}</b> excl. btw${cat && vk * 1.21 < cat ? ` · ${eur(cat - vk * 1.21)} onder de nieuwprijs` : ''}.</p>` : ''}
+          <p class="note" id="wnF" role="alert" style="color:#c62828;min-height:1.2em;margin:10px 0 6px"></p>
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap"><button class="btn q" type="button" data-x>Annuleren</button><button class="btn p" type="button" data-ok>Wagen aanmaken</button></div>`;
+      };
+      const lees = () => {
+        const v = id => { const el = C.querySelector('#' + id); return el ? el.value : undefined; };
+        // eerst de vrije velden, daarna de keuzelijsten: een gekozen uitvoering vult vermogen, batterij en aandrijving in
+        ['kw:wnKw', 'kwh:wnKwh', 'a:wnA', 'staat:wnStaat', 'km:wnKm', 'ei:wnEi', 'kleur:wnKl', 'opties:wnOp', 'ink:wnInk', 'vk:wnVk', 'cat:wnCat'].forEach(p => { const [k, id] = p.split(':'), x = v(id); if (x !== undefined) st[k] = x; });
+        const m = v('wnMerk');
+        if (m !== undefined) {
+          if (m === '__ander') { if (!st.merkAnder) { st.merkAnder = true; st.merk = ''; st.model = ''; st.modelAnder = true; st.u = ''; st.uAnder = false; } }
+          else if (m !== st.merk || st.merkAnder) { st.merkAnder = false; st.merk = m; st.model = ''; st.modelAnder = false; st.u = ''; st.uAnder = false; }
+        }
+        const mt = v('wnMerkT'); if (mt !== undefined && st.merkAnder) st.merk = mt.trim();
+        const mo = v('wnModel'); if (mo !== undefined) { if (mo === '__ander') { st.modelAnder = true; st.model = ''; } else if (mo !== st.model) { st.model = mo; st.u = ''; st.uAnder = false; } }
+        const mot = v('wnModelT'); if (mot !== undefined) st.model = mot.trim();
+        const j = v('wnJaar'); if (j !== undefined && +j !== st.jaar) { st.jaar = +j; st.u = ''; }
+        const u = v('wnU'); if (u !== undefined) {
+          if (u === '__ander') { st.uAnder = true; st.u = ''; }
+          else if (u !== st.u) { st.u = u; const x = K().uitvoeringen(st.merk, st.model, st.jaar)[+u]; if (x) { st.n = x.n; st.kw = x.kw || ''; st.kwh = x.kwh || ''; st.a = x.a || ''; } }
+        }
+        const ut = v('wnUT'); if (ut !== undefined) st.n = ut.trim();
+        const b = C.querySelector('#wnBew'); if (b) st.bewaarUitv = b.checked;
+      };
+      teken();
+      C.addEventListener('change', e => { if (e.target.matches('select, input[type=date], input[type=checkbox], #wnMerkT, #wnModelT')) { lees(); teken(); } });
+      C.addEventListener('input', e => {
+        if (!e.target.matches('#wnInk, #wnVk, #wnCat')) return;
+        lees(); const n = e.target.parentElement.querySelector('.note'), x = num(e.target.value);
+        if (n) n.textContent = e.target.id === 'wnCat' ? (x ? eur(x / 1.21) + ' excl. btw · ter info voor de klant' : 'Ter info: de nieuwprijs die de klant ziet.') : (x ? eur(x * 1.21) + ' incl. btw' : '');
+      });
+      C.addEventListener('click', async e => {
+        if (e.target.closest('[data-x]')) { d.remove(); klaar(null); return; }
+        if (!e.target.closest('[data-ok]')) return;
+        lees();
+        const F = C.querySelector('#wnF'), ink = num(st.ink), vk = num(st.vk), cat = num(st.cat);
+        const fout = !st.merk ? 'Kies of vul het merk in.' : !st.model ? 'Kies of vul het model in.' : !st.n ? 'Kies of vul de uitvoering in.' : !ink ? 'Vul de aankoopprijs in.' : !vk ? 'Vul de verkoopprijs in.' : vk < ink * 0.5 ? 'Kijk de prijzen na: de verkoopprijs ligt ver onder de aankoopprijs.' : '';
+        if (fout) { F.textContent = fout; return; }
+        const knop = e.target.closest('[data-ok]'); knop.disabled = true; knop.textContent = 'Aanmaken…';
+        try {
+          if ((st.uAnder || !K().uitvoeringen(st.merk, st.model, st.jaar).length) && st.bewaarUitv) {
+            try { await K().bewaar({ merk: st.merk, model: st.model, n: st.n, van: st.jaar, kw: st.kw, kwh: st.kwh, a: st.a, bron: 'Move2Green' }); } catch (x) { }
+          }
+          const nieuw = ['Nieuw', '0 km', 'Einde reeks'].includes(st.staat);
+          const id = 'zc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          const nu = new Date().toISOString();
+          const car = { id, merk: st.merk, model: st.model, uitvoering: st.n, bouwjaar: st.jaar, vermogen: +st.kw || null, batterij: st.kwh || null, aandrijving: st.a || null,
+            staat: st.staat, km: num(st.km) || 0, eersteInschrijving: st.ei || (nieuw ? 'Nieuw' : ''), kleur: st.kleur || '', opties: st.opties || '', brandstof: 'Elektrisch',
+            aankoopprijs: ink, verkoopprijsEx: vk, verkoopprijsIncl: Math.round(vk * 1.21 * 100) / 100, catalogusprijs: cat || null,
+            status: 'inkoop', zonderChassis: true, bron: 'zonder chassis' + (opts.doel ? ' · ' + opts.doel : ''), formules: {}, gepubliceerd: false, aangemaakt: nu,
+            log: [{ t: nu, x: 'Aangemaakt zonder chassis' + (opts.doel ? ' (' + opts.doel + ')' : '') + ': chassisnummer en nummerplaat volgen zodra de wagen er is.' }] };
+          await window.M2G_CAT_CTX.put('cars', car);
+          d.remove(); klaar(car);
+        } catch (x) { F.textContent = 'Aanmaken mislukt: ' + (x.message || x); knop.disabled = false; knop.textContent = 'Wagen aanmaken'; }
+      });
+    });
+  }
+  window.M2G_WAGEN_NIEUW = open;
+  window.M2G_WAGEN_NIEUW_DLG = () => open({ doel: 'vloot' }).then(c => { if (c) M2G_UI.melding('De wagen staat in de voorraad met status Inkoop, zonder chassis: ' + [c.merk, c.model, c.uitvoering].filter(Boolean).join(' ') + '. Chassisnummer en nummerplaat vul je aan zodra de wagen er is.', { titel: 'Wagen aangemaakt', soort: 'ok' }); });
+  const css = document.createElement('style');
+  css.textContent = `.wn-card{max-width:760px;width:100%;max-height:92vh;overflow:auto}.wn-kop{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.wn-kop h3{margin:0}
+.wn-card h4{margin:16px 0 8px}.wn-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.wn-chk{display:flex;gap:8px;align-items:center;margin:10px 0 0;cursor:pointer}
+.wn-chk input{width:18px;height:18px;min-height:0;flex:none}.wn-intern{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(208,138,30,.18);color:#D08A1E;margin-left:4px;vertical-align:1px}`;
   document.head.appendChild(css);
 })();
 
