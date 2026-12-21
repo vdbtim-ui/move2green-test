@@ -265,7 +265,11 @@ window.M2G_WEB = (() => {
     if (!wacht.has(k)) { wacht.set(k, { carId: car.id, risico: car.risico, excel: xlMee(car), opt }); if (!tm) tm = setTimeout(flush, 15); }
     return null;
   }
-  const intern = async f => { const { data, error } = await sb.storage.from('m2g-intern').download(f); if (error || !data) throw new Error('niet beschikbaar: ' + f); return await data.text(); };
+  /* interne rekenbestanden altijd vers ophalen (nooit uit de browsercache), zodat een nieuwe Excel meteen geldt */
+  const intern = async f => {
+    try { const { data: s } = await sb.storage.from('m2g-intern').createSignedUrl(f, 120); if (s && s.signedUrl) { const r = await fetch(s.signedUrl, { cache: 'no-store' }); if (r.ok) return await r.text(); } } catch (e) { }
+    const { data, error } = await sb.storage.from('m2g-intern').download(f); if (error || !data) throw new Error('niet beschikbaar: ' + f); return await data.text();
+  };
   async function engine() {
     await ready;
     if (st.admin) {
@@ -1398,7 +1402,7 @@ function calc(car,opt){if(!S.eng)return null;try{return S.eng.calc(car&&car._ref
 /* koppeling met Aflever & inname: status van het voertuig stuurt voorraad en website */
 const plaatKey=p=>String(p||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 let syncBusy=false;
-const ENGV='20261212g';let reBusy=false;
+const ENGV='20261221a';let reBusy=false;
 async function autoRecalc(){ // eenmalig: oude berekeningen zonder controlelijst opnieuw doorrekenen
  if(reBusy||!S.owner||!S.eng||S.carsLoaded!==true)return;const L=S.cars.filter(c=>c.onzePrijs&&c.merk&&c.model&&!(c.prijzen&&c.prijzen.v===ENGV));if(!L.length)return;reBusy=true;
  try{for(const c of L){try{const p={...S.eng.summary(c),v:ENGV};await db.doc('cars/'+c.id).update({prijzen:p,berekendOp:new Date().toISOString(),...(zwaarFout({...c,prijzen:p})?{gepubliceerd:false}:{})})}catch(e){}}}finally{reBusy=false}
@@ -2519,7 +2523,7 @@ async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncod
 const ctrlEq=(a,b)=>{if(a==null||b==null)return (a==null)===(b==null);if(Array.isArray(a)||Array.isArray(b))return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,i)=>ctrlEq(x,b[i]));if(typeof a==='number'&&typeof b==='number')return Math.abs(a-b)<=Math.max(0.005,Math.abs(b)*1e-7);return a===b};
 async function rekenControle(manueel){if(!S.wbRaw||S.ctrlBezig)return;S.ctrlBezig=true;render();await new Promise(r=>setTimeout(r,30));
  const R={op:new Date().toISOString(),excel:{n:0,afw:[]},wagens:[],hk:[],info:[],fout:''};
- try{const ijk=await (await fetch('ijk.json?v=20261218a')).json();R.versie=ijk.versie;R.bron=ijk.bron;
+ try{const ijk=await (await fetch('ijk.json?v=20261221a')).json();R.versie=ijk.versie;R.bron=ijk.bron;
   const Fe=new M2GEngine.Engine(S.wbRaw);const H=Fe.hf;
   for(const [sn,d] of Object.entries(ijk.excel)){const id=H.getSheetId(sn);for(const [k,v] of Object.entries(d)){const [r,c]=k.split(',').map(Number);let x=H.getCellValue({sheet:id,row:r-1,col:c-1});if(x===null&&v===0)x=0;R.excel.n++;if(!(typeof x==='number'&&ctrlEq(x,v)))R.excel.afw.push(sn+'!'+Fe.colName(c-1)+r+': Excel '+v+' · platform '+(x&&x.type?'#'+x.type:x))}}
   for(const w of ijk.wagens){const sm=Fe.summary(w.car),a=Fe.calc(w.car,{looptijd:60,km:20000,inbreng:2000});
@@ -2533,7 +2537,7 @@ async function rekenControle(manueel){if(!S.wbRaw||S.ctrlBezig)return;S.ctrlBezi
   const dk=Object.keys(ijk.huurkorting.regels).filter(k=>JSON.stringify(ijk.huurkorting.regels[k])!==JSON.stringify(HK_DEF[k]));if(dk.length)R.excel.afw.length,R.regelsCode=dk;
   const ov=Object.keys((S.xlg&&S.xlg.cells)||{});if(ov.length)R.info.push(ov.length+' cel'+(ov.length===1?'':'len')+' bewust aangepast in de Moeder-Excel ('+ov.slice(0,6).join(', ')+(ov.length>6?', …':'')+'). De controle rekent met de originele Excel; jullie prijzen gebruiken de aanpassingen.');
   const hs=hkSet(),dh=Object.keys(HK_DEF).filter(k=>String(hs[k])!==String(HK_DEF[k]));if(dh.length)R.info.push('Huurkorting-regels bewust aangepast bij Standaardregels: '+dh.map(k=>k+' = '+hs[k]+' (standaard '+HK_DEF[k]+')').join(', ')+'.');
-  const ej=await (await fetch('engine.js?v=20261218a')).text().catch(()=>'' );R.hash=await sha(ej+'\n'+S.wbTxt+'\n'+CTRL_CODE());
+  const ej=await (await fetch('engine.js?v=20261221a')).text().catch(()=>'' );R.hash=await sha(ej+'\n'+S.wbTxt+'\n'+CTRL_CODE());
  }catch(e){R.fout=String(e&&e.message||e)}
  const ij=S.set.ijking||{};R.hashOk=!!ij.hash&&ij.hash===R.hash;R.ok=!R.fout&&!R.excel.afw.length&&R.wagens.every(x=>x.ok)&&R.hk.every(x=>x.ok)&&!(R.regelsCode||[]).length;
  S.ctrl=R;S.ctrlBezig=false;
