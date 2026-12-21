@@ -4738,6 +4738,9 @@ render();
       <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0 4px">
         <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-pfc="factuurMail" ${p.factuurMail ? 'checked' : ''} style="width:20px;min-height:20px">Ik ontvang mijn facturen liefst per e-mail</label>
         <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-pfc="gdprMail" ${p.gdprMail ? 'checked' : ''} style="width:20px;min-height:20px">Ik ontvang graag nieuws en aanbiedingen per e-mail</label>
+        ${metLogin ? (() => { const set = (window.M2G_S && window.M2G_S.set) || {}, du = (window.M2G_TOESTEMMING && window.M2G_TOESTEMMING.docUrl) || (x => x), av = du(set.av) || 'https://move2green.be/', pr = du(set.privacy) || 'https://move2green.be/privacy-policy-2/';
+          return `<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-pfc="akkoordAv" ${p.akkoordAv ? 'checked' : ''} style="width:20px;min-height:20px;margin-top:2px"><span>Ik ga akkoord met de <a href="${esc(av)}" target="_blank" rel="noopener" class="ts-link">algemene voorwaarden</a> *</span></label>
+          <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-pfc="akkoordPrivacy" ${p.akkoordPrivacy ? 'checked' : ''} style="width:20px;min-height:20px;margin-top:2px"><span>Ik ga akkoord met het <a href="${esc(pr)}" target="_blank" rel="noopener" class="ts-link">privacybeleid</a> *</span></label>`; })() : ''}
         <div class="fld" style="margin-top:6px"><label for="pf_kanaal">Hoe ontvang je praktische berichten van ons? *</label><select id="pf_kanaal" data-pf="kanaal">${[['whatsapp', 'WhatsApp'], ['sms', 'Sms'], ['email', 'E-mail']].map(([v, l]) => `<option value="${v}"${(p.kanaal || 'whatsapp') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="note">Bijvoorbeeld als je huurperiode bijna voorbij is, of hoe je de wagen terugbrengt. Je ziet ze ook altijd in je klantzone.</span></div>
       </div>`;
   }
@@ -4754,6 +4757,7 @@ render();
     else { if (!p.voornaam) m.push('voornaam'); if (!p.achternaam) m.push('naam'); }
     for (const [k, l] of [['straat', 'adres'], ['postcode', 'postcode'], ['stad', 'stad'], ['land', 'land'], ['gsm', 'gsm-nummer']]) if (!p[k]) m.push(l);
     if (metLogin) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) m.push('een geldig e-mailadres'); if ((pw || '').length < 8) m.push('een wachtwoord van minstens 8 tekens'); }
+    if (metLogin) { if (!p.akkoordAv) m.push('akkoord met de algemene voorwaarden'); if (!p.akkoordPrivacy) m.push('akkoord met het privacybeleid'); }
     if (p.emailFactuur && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.emailFactuur)) m.push('een geldig e-mailadres voor facturen');
     return m;
   }
@@ -4793,10 +4797,10 @@ render();
         const m = tekort(p, true, pw); if (m.length) { M.textContent = 'Nog nodig: ' + m.join(', ') + '.'; return; }
         M.style.color = '#2e7d32'; M.textContent = 'Even geduld…';
         try {
-          const { data, error } = await W().sb.auth.signUp({ email: p.email, password: pw, options: { data: { naam: p.naam, voornaam: p.voornaam || '', profiel: p, terug: terug || '' }, emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'bevestigd.html' + (terug ? '?terug=' + encodeURIComponent(terug) : '') } });
+          const { data, error } = await W().sb.auth.signUp({ email: p.email, password: pw, options: { data: { naam: p.naam, voornaam: p.voornaam || '', profiel: p, terug: terug || '', toestemming: { voorwaarden: true, privacy: true, nieuwsbrief: !!p.gdprMail, email: p.email, op: new Date().toISOString() } }, emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'bevestigd.html' + (terug ? '?terug=' + encodeURIComponent(terug) : '') } });
           if (error) throw error;
           if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) { window.M2G_BESTAAT(p.email, terug); return; }
-          if (data.session) { await bewaar(p, data.session.user.id); if (terug) location.href = terug; else location.reload(); return; }
+          if (data.session) { await bewaar(p, data.session.user.id); try { await W().rpc('m2g_toestemming_mijn'); } catch (x) { } if (terug) location.href = terug; else location.reload(); return; }
           d.querySelector('.card').innerHTML = `<h3 style="margin:0 0 8px">Bijna klaar</h3><p>We stuurden een mail naar <b>${esc(p.email)}</b>. Klik op de link in die mail om je account te bevestigen. Daarna ben je meteen aangemeld en ga je verder waar je was.</p><p class="note">Geen mail gekregen? Kijk ook in je map met ongewenste mail.</p><button class="btn p" type="button" data-lx="1">Sluiten</button>`;
           d.querySelector('[data-lx]').onclick = () => d.remove();
         } catch (err) {
@@ -5644,8 +5648,24 @@ render();
   window.M2G_LID_DLG = lidDlg;
 
   /* ---------- Beheer: belletje en Bedrijven ---------- */
-  const BV = [['naam', 'Bedrijfsnaam *'], ['btw', 'Btw-nummer'], ['kbo', 'KBO-nummer'], ['straat', 'Straat'], ['huisnr', 'Huisnummer + ext.'], ['postcode', 'Postcode'], ['plaats', 'Plaats'], ['land', 'Land'], ['klantref', 'Klantreferentie'], ['kostenplaats', 'Kostenplaatsnummer'], ['tel', 'Telefoon'], ['tel2', 'Tweede telefoon'], ['taal', 'Taal'], ['peppol', 'Peppol-ID (e-factuur)'], ['emailFactuur', 'E-mail voor facturen']];
+  const BV = [['naam', 'Bedrijfsnaam *'], ['btw', 'Btw-nummer'], ['kbo', 'KBO-nummer'], ['straat', 'Straat'], ['huisnr', 'Huisnummer + ext.'], ['postcode', 'Postcode'], ['plaats', 'Plaats'], ['land', 'Land'], ['klantref', 'Klantreferentie'], ['kostenplaats', 'Kostenplaatsnummer'], ['tel', 'Telefoon'], ['tel2', 'Tweede telefoon'], ['taal', 'Taal'], ['peppol', 'Peppol-ID (e-factuur)'], ['emailFactuur', 'E-mail voor facturen'], ['emailCommunicatie', 'E-mail voor communicatie']];
+  // tweede invulblad als de factuurgegevens verschillen van het bedrijf
+  const FV = [['naam', 'Naam op de factuur'], ['btw', 'Btw-nummer'], ['straat', 'Straat'], ['huisnr', 'Huisnummer + ext.'], ['postcode', 'Postcode'], ['plaats', 'Plaats'], ['land', 'Land'], ['email', 'E-mail voor facturen'], ['peppol', 'Peppol-ID (e-factuur)']];
+  const mailOk = s => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(s || '').trim());
   const PV = [['aanhef', 'Aanhef'], ['voornaam', 'Voornaam'], ['achternaam', 'Achternaam'], ['tel', 'Telefoon'], ['email', 'E-mail']];
+  // bij Personen: heeft deze persoon akkoord gegeven, en wil hij de nieuwsbrief?
+  async function toonAkkoorden(card, B) {
+    let L = []; try { L = (await W().rpc('m2g_toestemmingen_lijst')) || []; } catch (e) { return; }
+    const dat = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+    card.querySelectorAll('[data-lid]').forEach(b => {
+      const l = (B.leden || []).find(x => x.id === b.dataset.lid); if (!l || b.querySelector('.bg-akk')) return;
+      const t = L.find(r => (l.uid && r.uid === l.uid) || (l.email && String(r.email || '').toLowerCase() === String(l.email).toLowerCase()));
+      const ok = t && t.voorwaarden && t.privacy, nb = t && t.nieuwsbrief && t.nieuwsbrief.akkoord;
+      const el = document.createElement('span'); el.className = 'note bg-akk'; el.style.cssText = 'display:block;margin-top:2px';
+      el.textContent = (ok ? 'Akkoord voorwaarden en privacy op ' + dat(t.voorwaarden.op > t.privacy.op ? t.voorwaarden.op : t.privacy.op) : l.uid ? 'Nog geen akkoord: wordt gevraagd bij het volgende bezoek' : 'Akkoord volgt als de persoon zijn account maakt') + (nb ? ' · nieuwsbrief: ja' : '');
+      const naam = b.querySelector('span'); if (naam) naam.appendChild(el);
+    });
+  }
   async function bedrijvenDlg(openId) {
     const d = dlgEl('m2gBedrDlg', 900), card = d.querySelector('.card');
     let tab = 'wacht';
@@ -5671,10 +5691,12 @@ render();
         ${id && B.status === 'actief' ? `<div style="margin-top:8px"><button class="btn q sm" data-st="geblokkeerd">Blokkeren</button></div>` : ''}${id && ['geblokkeerd', 'geweigerd'].includes(B.status) ? `<div style="margin-top:8px"><button class="btn p sm" data-st="actief">Activeren</button></div>` : ''}
         ${id ? '' : `<div class="fld" style="position:relative;margin-top:14px"><label for="bgZk">Bestaande klant overnemen (uit BBT of het platform)</label><input id="bgZk" type="search" autocomplete="off" placeholder="Zoek op bedrijfsnaam, contactpersoon, e-mail of btw-nummer"><div id="bgZr" style="position:absolute;left:0;right:0;top:100%;z-index:5;display:flex;flex-direction:column;background:var(--card,#fff);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.35);overflow:hidden"></div>
           <p class="note" style="margin:4px 0 0">Kies de klant: naam, btw-nummer, adres en contactpersoon worden ingevuld. Of vul het btw-nummer in en tik op Opzoeken.</p></div>`}
-        <h4 style="margin:16px 0 6px">Bedrijfsgegevens</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${BV.map(([k, l]) => fld('bg_' + k, l, G[k])).join('')}</div>
+        <h4 style="margin:16px 0 6px">Bedrijfsgegevens</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${BV.map(([k, l]) => fld('bg_' + k, l, k === 'emailCommunicatie' ? (G.emailCommunicatie || H.email || '') : G[k])).join('')}</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><button class="btn q sm" type="button" data-btwzoek>Opzoeken met het btw-nummer</button><span class="note" id="bgBz"></span></div>
         <div class="fld"><label for="bg_info">Aanvullende informatie</label><textarea id="bg_info" rows="2" style="width:100%">${esc(G.info || '')}</textarea></div>
-        <div style="display:flex;gap:16px;flex-wrap:wrap">${[['nieuwsbrief', 'Nieuwsbrieven ontvangen'], ['akkoordAv', 'Akkoord met onze voorwaarden'], ['akkoordPrivacy', 'Akkoord met ons privacybeleid'], ['factuurAnders', 'Factuurgegevens verschillen']].map(([k, l]) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bg_${k}" ${G[k] ? 'checked' : ''} style="width:20px;height:20px">${l}</label>`).join('')}</div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="bg_factuurAnders" ${G.factuurAnders ? 'checked' : ''} style="width:20px;height:20px">Factuurgegevens verschillen</label>
+        <div id="bgFa" ${G.factuurAnders ? '' : 'hidden'}><h4 style="margin:12px 0 6px">Factuurgegevens</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${FV.map(([k, l]) => fld('bf_' + k, l, (G.factuur || {})[k])).join('')}</div></div>
+        <p class="note" style="margin:8px 0 0">Akkoord met de algemene voorwaarden en het privacybeleid geeft de klant zelf, één keer, als hij zijn account maakt. De nieuwsbrief kiest hij zelf; je ziet het bij Personen.</p>
         <h4 style="margin:16px 0 6px">Beheerder van het account</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">${PV.map(([k, l]) => k === 'aanhef' ? aanhefVeld('bh_aanhef', H.aanhef) : fld('bh_' + k, l, H[k])).join('')}</div>
         <p id="bgM" role="alert" style="color:#c62828;min-height:1.2em;margin:8px 0"></p><button class="btn p" data-bew>${id ? 'Gegevens opslaan' : 'Bedrijf aanmaken'}</button>
         ${id ? `<h4 style="margin:20px 0 6px">Personen (${(B.leden || []).length})</h4>${(B.leden || []).map(l => `<button type="button" data-lid="${esc(l.id)}" style="display:flex;width:100%;text-align:left;justify-content:space-between;gap:10px;align-items:center;border:0;border-bottom:1px solid var(--line,#EAE7E4);background:none;padding:10px 4px;cursor:pointer;font:inherit;color:inherit"><span><b>${esc(naamVan(l))}</b> <span class="note">${l.rol === 'beheerder' ? 'beheerder' : 'bestuurder'}${l.email ? ' · ' + esc(l.email) : ''} · ${(l.wagens || []).length} wagen${(l.wagens || []).length === 1 ? '' : 's'}</span></span>${chip(l.status)}</button>`).join('')}<button class="btn q sm" data-nieuwlid style="margin-top:8px">+ Persoon toevoegen</button>
@@ -5683,6 +5705,8 @@ render();
           ${id ? '<div data-bbtc style="margin-top:16px"><p class="note">Contracten in BBT laden…</p></div>' : ''}
           ${(B.log || []).length ? `<p class="note" style="margin-top:14px">${B.log.map(x => dnl(x.t) + ' – ' + esc(x.x)).join('<br>')}</p>` : ''}` : ''}`;
       card.querySelector('[data-terug]').onclick = lijst;
+      const fa = card.querySelector('#bg_factuurAnders'); if (fa) fa.onchange = () => { card.querySelector('#bgFa').hidden = !fa.checked; if (fa.checked) card.querySelector('#bf_naam').focus(); };
+      if (id) toonAkkoorden(card, B);
       const zet = (k, v) => { const el = card.querySelector('#' + k); if (el && v != null && String(v).trim() !== '') el.value = String(v).trim(); };
       const LAND = { BE: 'België', NL: 'Nederland', LU: 'Luxemburg', FR: 'Frankrijk', DE: 'Duitsland' };
       const adres = (straat, nr) => { const m = /^(.+?)[\s,]+(\d+[A-Za-z0-9\/\-]*(?:\s*(?:bus|bte|b)\s*\S+)?)$/i.exec(String(straat || '').trim()); return m ? [m[1], m[2]] : [straat || '', nr || '']; };
@@ -5698,7 +5722,7 @@ render();
           const [st, nr] = adres(k.straat, k.huisnr);
           zet('bg_naam', k.bedrijf || nm(k)); zet('bg_btw', k.btw); zet('bg_straat', st); zet('bg_huisnr', nr); zet('bg_postcode', k.postcode); zet('bg_plaats', k.gemeente || k.plaats); zet('bg_land', LAND[k.land] || k.land); zet('bg_tel', k.tel);
           const vol = String(k.bedrijf ? [k.voornaam, k.naam].filter(Boolean).join(' ') : '').trim(), dl = vol.split(/\s+/);
-          zet('bh_voornaam', k.voornaam || (dl.length > 1 ? dl[0] : '')); zet('bh_achternaam', k.voornaam ? k.naam : dl.slice(1).join(' ') || vol); zet('bh_email', k.email); zet('bh_tel', k.tel);
+          zet('bh_voornaam', k.voornaam || (dl.length > 1 ? dl[0] : '')); zet('bh_achternaam', k.voornaam ? k.naam : dl.slice(1).join(' ') || vol); zet('bh_email', k.email); zet('bh_tel', k.tel); zet('bg_emailCommunicatie', k.email);
           const ah = aanhefVan(k.aanhef), sel = card.querySelector('#bh_aanhef'); if (ah && sel && !sel.value) sel.value = ah;
           zr.innerHTML = ''; zk.value = nm(k); toast('Gegevens overgenomen. Kijk ze na en tik op Bedrijf aanmaken.');
           const pf = card.querySelector('#bg_peppol'), M = card.querySelector('#bgBz');
@@ -5727,9 +5751,15 @@ render();
       };
       card.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { if (b.dataset.st !== 'actief' && !await M2G_UI.bevestig('Zeker?')) return; try { await W().rpc('m2g_bedrijf_status', { p_id: id, p_status: b.dataset.st }); toast(b.dataset.st === 'actief' ? 'Goedgekeurd: de beheerder krijgt een welkomstbericht.' : 'Aangepast.'); badge(); detail(id); } catch (e) { M2G_UI.melding(e.message); } });
       card.querySelector('[data-bew]').onclick = async () => {
-        const g = {}; BV.forEach(([k]) => g[k] = card.querySelector('#bg_' + k).value.trim()); g.info = card.querySelector('#bg_info').value; ['nieuwsbrief', 'akkoordAv', 'akkoordPrivacy', 'factuurAnders'].forEach(k => g[k] = card.querySelector('#bg_' + k).checked);
+        const g = {}; BV.forEach(([k]) => g[k] = card.querySelector('#bg_' + k).value.trim()); g.info = card.querySelector('#bg_info').value; g.factuurAnders = card.querySelector('#bg_factuurAnders').checked;
+        const f = {}; FV.forEach(([k]) => f[k] = card.querySelector('#bf_' + k).value.trim()); if (g.factuurAnders || Object.values(f).some(Boolean)) g.factuur = f;
         const h = {}; PV.forEach(([k]) => h[k] = card.querySelector('#bh_' + k).value.trim());
-        if (!g.naam) { card.querySelector('#bgM').textContent = 'Vul de bedrijfsnaam in.'; return; }
+        if (!g.emailCommunicatie) g.emailCommunicatie = h.email || '';
+        const fout = card.querySelector('#bgM');
+        if (!g.naam) { fout.textContent = 'Vul de bedrijfsnaam in.'; return; }
+        if (g.emailCommunicatie && !mailOk(g.emailCommunicatie)) { fout.textContent = 'Kijk het e-mailadres voor communicatie na.'; return; }
+        if (g.factuurAnders && !f.naam) { fout.textContent = 'Vul de naam op de factuur in, of vink Factuurgegevens verschillen uit.'; return; }
+        if (f.email && !mailOk(f.email)) { fout.textContent = 'Kijk het e-mailadres voor facturen na (factuurgegevens).'; return; }
         try { const nid = await W().rpc('m2g_bedrijf_bewaar', { p_id: id || '', p_gegevens: g, p_beheerder: h });
           if (!id && h.email) { try { await W().rpc('m2g_bedrijf_lid', { p_bedrijf: nid, p_lid: null, p_data: { rol: 'beheerder', email: h.email, persoon: { aanhef: h.aanhef, voornaam: h.voornaam, achternaam: h.achternaam, tel: h.tel } } }); } catch (e) { } }
           toast('Opgeslagen.'); detail(nid); } catch (e) { card.querySelector('#bgM').textContent = 'Dat lukte niet: ' + e.message; }
@@ -5751,6 +5781,15 @@ render();
   }
   window.M2G_BEDRIJVEN_DLG = bedrijvenDlg; window.M2G_BEDRIJF_BADGE = badge;
 
+  const akkoordHTML = mail => {
+    const set = (window.M2G_S && window.M2G_S.set) || {}, du = (window.M2G_TOESTEMMING && window.M2G_TOESTEMMING.docUrl) || (x => x);
+    const av = du(set.av) || 'https://move2green.be/', pr = du(set.privacy) || 'https://move2green.be/privacy-policy-2/';
+    const lab = 'display:flex;gap:10px;align-items:flex-start;margin:8px 0;line-height:1.4;cursor:pointer', box = 'width:20px;height:20px;min-height:0;flex:none;margin-top:2px';
+    return `<label style="${lab}"><input type="checkbox" id="buAv" style="${box}"><span>Ik ga akkoord met de <a href="${esc(av)}" target="_blank" rel="noopener" class="ts-link">algemene voorwaarden</a> *</span></label>
+      <label style="${lab}"><input type="checkbox" id="buPr" style="${box}"><span>Ik ga akkoord met het <a href="${esc(pr)}" target="_blank" rel="noopener" class="ts-link">privacybeleid</a> *</span></label>
+      <label style="${lab}"><input type="checkbox" id="buNb" style="${box}"><span>Ik ontvang graag de nieuwsbrief van Move2Green <span class="note">(niet verplicht)</span></span></label>
+      <div class="fld" id="buNbM" hidden style="margin-left:30px"><label for="buNbE">Op dit e-mailadres</label><input id="buNbE" type="email" value="${esc(mail || '')}"></div>`;
+  };
   /* ---------- uitnodiging van een bedrijf: index.html#bedrijf=<code> ---------- */
   async function uitnodiging() {
     const m = location.hash.match(/^#bedrijf=([0-9a-f]{20,})$/);
@@ -5773,13 +5812,21 @@ render();
     const r = card.querySelector('[data-reg]'); if (r) r.onclick = () => {
       card.innerHTML = `<h3 style="margin:0 0 6px">Je account maken</h3><p class="note">Voor <b>${esc(u.email)}</b>. Kies een wachtwoord van minstens 8 tekens.</p>
         <div class="fld"><label for="buP">Wachtwoord</label><input id="buP" type="password" autocomplete="new-password"></div><div class="fld"><label for="buP2">Herhaal wachtwoord</label><input id="buP2" type="password" autocomplete="new-password"></div>
-        <p id="buM" role="alert" style="color:#c62828;min-height:1.2em;margin:6px 0"></p><button class="btn p" data-ok style="width:100%">Account maken</button>`;
+        ${akkoordHTML(u.email)}
+        <p id="buM" role="alert" style="color:#c62828;min-height:1.2em;margin:6px 0"></p><button class="btn p" data-ok style="width:100%" disabled>Account maken</button>`;
+      const okK = card.querySelector('[data-ok]'), akk = () => { okK.disabled = !(card.querySelector('#buAv').checked && card.querySelector('#buPr').checked); card.querySelector('#buNbM').hidden = !card.querySelector('#buNb').checked; };
+      card.addEventListener('change', akk);
       card.querySelector('[data-ok]').onclick = async () => { const pw = card.querySelector('#buP').value, M = card.querySelector('#buM');
         if (pw.length < 8) { M.textContent = 'Minstens 8 tekens.'; return; } if (pw !== card.querySelector('#buP2').value) { M.textContent = 'De wachtwoorden zijn niet gelijk.'; return; }
+        if (!card.querySelector('#buAv').checked || !card.querySelector('#buPr').checked) { M.textContent = 'Ga akkoord met de algemene voorwaarden en het privacybeleid om verder te gaan.'; return; }
+        const nb = card.querySelector('#buNb').checked, nbMail = (card.querySelector('#buNbE').value || '').trim();
+        if (nb && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nbMail)) { M.textContent = 'Vul een geldig e-mailadres in voor de nieuwsbrief.'; return; }
         M.style.color = ''; M.textContent = 'Even geduld…';
         try { const res = await fetch(W().SB + '/functions/v1/m2g-bedrijf-registreer', { method: 'POST', headers: { apikey: W().KEY, 'content-type': 'application/json' }, body: JSON.stringify({ uitnodiging: code, wachtwoord: pw }) }); const j = await res.json();
           if (!res.ok) { M.style.color = '#c62828'; M.textContent = j.fout || 'Dat lukte niet.'; return; }
-          sessionStorage.removeItem('m2gBedrijfCode'); await W().sb.auth.signInWithPassword({ email: u.email, password: pw }); location.hash = 'klantzone'; location.reload(); }
+          sessionStorage.removeItem('m2gBedrijfCode'); await W().sb.auth.signInWithPassword({ email: u.email, password: pw });
+          try { await W().rpc('m2g_toestemming_zet', { p: { voorwaarden: true, privacy: true, nieuwsbrief: nb, email: nbMail, bron: 'uitnodiging' } }); } catch (x) { }
+          location.hash = 'klantzone'; location.reload(); }
         catch (e) { M.style.color = '#c62828'; M.textContent = 'Dat lukte niet.'; } };
     };
     card.querySelector('[data-aan]').onclick = () => { d.remove(); W().login('aan', location.href); setTimeout(() => { const e = document.getElementById('m2gLe'); if (e) e.value = u.email; }, 300); };
@@ -12335,6 +12382,7 @@ button[data-ic][hidden]{display:none!important}`;
       ['bbt', 'BBT openen', () => window.open('https://bbt-cloud.be/login/', '_blank', 'noopener')]]],
     ['Instellingen', 'instellingen', [
       ['regels', 'Bedrijfsinstellingen', fn('M2G_REGELS_DLG'), { admin: 1 }],
+      ['toestemmingen', 'Nieuwsbrief en toestemmingen', fn('M2G_TOESTEMMINGEN_DLG'), { admin: 1 }],
       ['instellingen', 'Instellingen', tab('instellingen'), { tab: 'instellingen' }],
       ['moeder', 'Moeder-Excel', tab('moeder'), { tab: 'moeder' }],
       ['rekencontrole', 'Rekencontrole', tab('controle'), { tab: 'controle' }],
@@ -13235,7 +13283,7 @@ html.m2g-kz #m2gApp>#m2gBedrijf{display:none!important}
     if (k === 'facturen') return '<div class="kz-top"><h1 class="kz-h1">Facturen en betalingen</h1></div>';
     if (k === 'betalingen') return '<div class="kz-top"><h1 class="kz-h1">Betalingen</h1></div>';
     if (k === 'tekenen') return '<div class="kz-top"><h1 class="kz-h1">Te tekenen</h1></div>';
-    if (k === 'gegevens') return '<div class="kz-top"><h1 class="kz-h1">Mijn gegevens</h1></div>';
+    if (k === 'gegevens') return '<div class="kz-top"><h1 class="kz-h1">Mijn gegevens</h1></div><div class="kz-blok" id="kzToest"></div>';
     if (k === 'contact') return '<div class="kz-top"><h1 class="kz-h1">Vragen en tickets<small>Stel je vraag aan Move2Green. Je krijgt een nummer en we antwoorden hier.</small></h1></div>';
     if (k === 'hulp') return '<div class="kz-top"><h1 class="kz-h1">Hulp onderweg<small>Wat doe je bij een ongeval, glasbreuk, pech of versleten banden?</small></h1></div><div class="kz-knoppen" style="margin:6px 0 16px"><button type="button" class="kz-knop groen" data-kzg="schade">' + ic('schade') + ' Schade melden</button></div>';
     if (k === 'voorwaarden') return '<div class="kz-top"><h1 class="kz-h1">Voorwaarden</h1></div>';
@@ -13258,7 +13306,7 @@ html.m2g-kz #m2gApp>#m2gBedrijf{display:none!important}
       if (html) {
         if (!sec) { sec = document.createElement('section'); sec.id = id; sec.className = 'wrap kz-pagina'; sec.dataset.kzp = PAG; const na = nav.nextSibling; app.insertBefore(sec, na); }
         const actief = document.activeElement, zoekte = actief && actief.dataset && actief.dataset.kzz, pos = zoekte ? actief.selectionStart : 0;
-        if (sec.dataset.html !== html) { sec.innerHTML = html; sec.dataset.html = html; }
+        if (sec.dataset.html !== html) { sec.innerHTML = html; sec.dataset.html = html; if (PAG === 'gegevens' && window.M2G_TOESTEMMING) window.M2G_TOESTEMMING.vul(sec.querySelector('#kzToest'), INFO); }
         const schF = sec.querySelector('#kzSchF'); if (schF && !schF.dataset.init && window.M2G_BIJLAGEN) { schF.dataset.init = '1'; window.M2G_BIJLAGEN.kiezer(schF, { lijst: SCH.files || (SCH.files = []), label: "Foto's toevoegen", info: 'Foto\'s of PDF, maximaal 12. Op de gsm kan je meteen een foto nemen.' }); }
         if (zoekte) { const i = sec.querySelector('[data-kzz]'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) { } } }
       } else if (sec) sec.remove();
@@ -13309,6 +13357,7 @@ html.m2g-kz #m2gApp>#m2gBedrijf{display:none!important}
     await laad(st.user.id);
     if (location.hash !== '#klantzone') { uit(); return; }
     teken(true);
+    if (window.M2G_TOESTEMMING && !window.M2G_ALS_KLANT) window.M2G_TOESTEMMING.poort();
     laadAtt(); laadForms();
     if (['wagen', 'documenten'].includes(PAG) || (PAG || '').startsWith('wgc:')) laadVerz();
   }
@@ -15219,6 +15268,169 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 .va-t thead{display:none}.va-t,.va-t tbody{display:block}.va-t tr{display:block;border-top:1px solid var(--line);padding:8px 12px}.va-t tr:first-child{border-top:0}
 .va-t td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;white-space:normal;text-align:right}.va-t td::before{content:attr(data-l);color:var(--mut);font-size:12.5px;text-align:left}.va-t td:empty{display:none}
 .va-reken,.va-2{grid-template-columns:1fr}}`;
+  document.head.appendChild(css);
+})();
+
+/* Toestemmingen van klanten: algemene voorwaarden en privacybeleid (verplicht, één keer) en de nieuwsbrief (altijd aan of af te zetten).
+   De database (m2g.toestemmingen) bewaart elke wijziging met datum, versie, bron, ip-adres en toestel als bewijs.
+   - poort(): wie in de klantzone komt zonder akkoord, kan niet verder tot hij akkoord gaat (één keer).
+   - vul(el, info): blok in Mijn gegevens: eigen akkoorden, nieuwsbrief in- of uitschrijven, en de bedrijfsgegevens voor de beheerder.
+   - M2G_TOESTEMMINGEN_DLG(): Beheer › Instellingen › Nieuwsbrief en toestemmingen, met export naar Excel. */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dnl = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleDateString('nl-BE', { timeZone: 'Europe/Brussels', day: '2-digit', month: '2-digit', year: 'numeric' }); };
+  const tijd = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const toast = t => { if (typeof window.toast === 'function') window.toast(t, 3500); else if (window.M2G_UI) M2G_UI.melding(t); };
+  const mailOk = s => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(s || '').trim());
+  // een bestand in de opslag (/_blob/<id>) of een gewoon adres
+  const docUrl = u => { u = String(u || ''); return u.startsWith('/_blob/') ? W().SB + '/storage/v1/object/public/m2g-fotos/' + u.slice(7) : u; };
+  const PRIVACY = 'https://move2green.be/privacy-policy-2/';
+  const BRON = { registratie: 'Registratie op de website', uitnodiging: 'Uitnodiging (account gemaakt)', klantzone: 'Klantzone', profiel: 'Mijn gegevens', aanvraag: 'Aanvraag', 'profiel (bestond al)': 'Profiel (bestond al)' };
+
+  /* ---------- de poort: zonder akkoord niet verder ---------- */
+  let BEZIG = false;
+  async function poort() {
+    if (BEZIG || window.M2G_ALS_KLANT) return;
+    const st = W().st || {}; if (!st.user || st.admin || st.personeel) return;
+    BEZIG = true;
+    let M; try { M = await W().rpc('m2g_toestemming_mijn'); } catch (e) { BEZIG = false; return; }
+    if (!M || !M.nodig) { BEZIG = false; return; }
+    const S = M.staat || {}, D = M.docs || {}, av = docUrl(D.av), pr = docUrl(D.privacy) || PRIVACY;
+    document.getElementById('m2gToest')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gToest'; d.className = 'm-dlg ts-poort'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'tsT');
+    const reeds = k => S[k] && S[k].akkoord;
+    d.innerHTML = `<div class="card ts-card">
+      <h3 id="tsT" style="margin:0 0 6px">Nog één stap</h3>
+      <p class="note" style="margin:0 0 14px">Lees en aanvaard onze algemene voorwaarden en ons privacybeleid. Dat vragen we je maar één keer.</p>
+      ${reeds('voorwaarden') ? `<p class="ts-ok">Algemene voorwaarden aanvaard op ${esc(dnl(S.voorwaarden.op))}</p>`
+        : `<label class="ts-v"><input type="checkbox" id="tsAv"><span>Ik ga akkoord met de <a href="${esc(av)}" target="_blank" rel="noopener">algemene voorwaarden</a>${D.avVersie ? ` <span class="note">(versie ${esc(D.avVersie)})</span>` : ''}</span></label>`}
+      ${reeds('privacy') ? `<p class="ts-ok">Privacybeleid aanvaard op ${esc(dnl(S.privacy.op))}</p>`
+        : `<label class="ts-v"><input type="checkbox" id="tsPr"><span>Ik ga akkoord met het <a href="${esc(pr)}" target="_blank" rel="noopener">privacybeleid</a></span></label>`}
+      <label class="ts-v"><input type="checkbox" id="tsNb" ${S.nieuwsbrief && S.nieuwsbrief.akkoord ? 'checked' : ''}><span>Ik ontvang graag de nieuwsbrief van Move2Green <span class="note">(niet verplicht, je kan je altijd uitschrijven)</span></span></label>
+      <div class="fld ts-mail" ${S.nieuwsbrief && S.nieuwsbrief.akkoord ? '' : 'hidden'}><label for="tsMail">Op dit e-mailadres</label><input id="tsMail" type="email" autocomplete="email" value="${esc((S.nieuwsbrief && S.nieuwsbrief.email) || M.email || '')}"></div>
+      <p id="tsM" role="alert" class="ts-fout"></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn p" data-verder disabled>Verder</button><button type="button" class="btn q" data-uit>Afmelden</button></div>
+    </div>`;
+    document.body.appendChild(d);
+    const q = s => d.querySelector(s), knop = q('[data-verder]');
+    const check = () => { knop.disabled = !((reeds('voorwaarden') || (q('#tsAv') && q('#tsAv').checked)) && (reeds('privacy') || (q('#tsPr') && q('#tsPr').checked))); q('.ts-mail').hidden = !q('#tsNb').checked; };
+    d.addEventListener('change', check);
+    d.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } }, true);
+    q('[data-uit]').onclick = async () => { try { await W().sb.auth.signOut(); } catch (e) { } location.hash = 'aanbod'; location.reload(); };
+    knop.onclick = async () => {
+      const nb = q('#tsNb').checked, mail = (q('#tsMail').value || '').trim();
+      if (nb && !mailOk(mail)) { q('#tsM').textContent = 'Vul een geldig e-mailadres in voor de nieuwsbrief.'; return; }
+      knop.disabled = true; q('#tsM').textContent = '';
+      try {
+        const r = await W().rpc('m2g_toestemming_zet', { p: { voorwaarden: true, privacy: true, nieuwsbrief: nb, email: mail, bron: 'klantzone' } });
+        if (r && r.nodig) throw new Error('Het akkoord werd niet bewaard. Probeer opnieuw.');
+        d.remove(); BEZIG = false; toast('Bedankt. Je akkoord is bewaard.');
+        const el = document.getElementById('kzToest'); if (el) vul(el);
+      } catch (e) { knop.disabled = false; q('#tsM').textContent = e.message || String(e); }
+    };
+  }
+
+  /* ---------- Mijn gegevens: eigen akkoorden, nieuwsbrief en bedrijfsgegevens ---------- */
+  const rij = (l, v) => v ? `<div class="ts-r"><span>${l}</span><span>${v}</span></div>` : '';
+  function bedrijfHTML(b) {
+    const g = (b.B && b.B.gegevens) || {}, f = g.factuur || {};
+    const adres = (o) => [[o.straat, o.huisnr].filter(Boolean).join(' '), [o.postcode, o.plaats].filter(Boolean).join(' '), o.land].filter(Boolean).join(', ');
+    return `<div class="ts-sub">${esc(g.naam || b.naam || 'Mijn bedrijf')}</div>
+      ${rij('Btw-nummer', esc(g.btw))}${rij('Adres', esc(adres(g)))}${rij('Telefoon', esc(g.tel))}${rij('Peppol-ID', esc(g.peppol))}
+      ${rij('E-mail voor facturen', esc(g.emailFactuur))}${rij('E-mail voor communicatie', esc(g.emailCommunicatie))}${rij('Klantreferentie', esc(g.klantref))}${rij('Kostenplaats', esc(g.kostenplaats))}
+      ${g.factuurAnders ? `<div class="ts-sub" style="margin-top:10px">Factuurgegevens</div>${rij('Naam', esc(f.naam))}${rij('Btw-nummer', esc(f.btw))}${rij('Adres', esc(adres(f)))}${rij('E-mail voor facturen', esc(f.email))}${rij('Peppol-ID', esc(f.peppol))}` : ''}
+      <p class="note" style="margin:8px 0 0">Klopt er iets niet? Laat het ons weten via Vragen en tickets.</p>`;
+  }
+  async function vul(el, info) {
+    if (!el) return;
+    if (window.M2G_ALS_KLANT) { el.innerHTML = '<p class="note" style="margin:0">De akkoorden en de nieuwsbrief van deze klant zie je in Beheer › Instellingen › Nieuwsbrief en toestemmingen.</p>'; return; }
+    el.innerHTML = '<p class="note" style="margin:0">Laden…</p>';
+    let M; try { M = await W().rpc('m2g_toestemming_mijn'); } catch (e) { el.innerHTML = '<p class="note" style="margin:0">Je akkoorden konden niet geladen worden.</p>'; return; }
+    const S = M.staat || {}, D = M.docs || {}, nb = S.nieuwsbrief && S.nieuwsbrief.akkoord;
+    const bedr = ((info && info.bedrijven) || []).filter(b => b.rol === 'beheerder');
+    el.innerHTML = `<h3 class="ts-h">Akkoorden en nieuwsbrief</h3>
+      ${rij('Algemene voorwaarden', S.voorwaarden ? `aanvaard op ${esc(dnl(S.voorwaarden.op))}${S.voorwaarden.versie ? ' (versie ' + esc(S.voorwaarden.versie) + ')' : ''} · <a href="${esc(docUrl(S.voorwaarden.url || D.av))}" target="_blank" rel="noopener">bekijken</a>` : 'nog niet aanvaard')}
+      ${rij('Privacybeleid', S.privacy ? `aanvaard op ${esc(dnl(S.privacy.op))} · <a href="${esc(docUrl(S.privacy.url || D.privacy) || PRIVACY)}" target="_blank" rel="noopener">bekijken</a>` : 'nog niet aanvaard')}
+      ${rij('Nieuwsbrief', nb ? `ingeschreven op ${esc(S.nieuwsbrief.email || M.email)} sinds ${esc(dnl(S.nieuwsbrief.op))}` : S.nieuwsbrief ? `uitgeschreven op ${esc(dnl(S.nieuwsbrief.op))}` : 'niet ingeschreven')}
+      <div class="ts-nb">${nb ? '<button type="button" class="kz-knop" data-tsnb="0">Uitschrijven</button>'
+        : `<div class="fld" style="margin:0;flex:1;min-width:200px"><label for="tsMail2">E-mail voor de nieuwsbrief</label><input id="tsMail2" type="email" autocomplete="email" value="${esc((S.nieuwsbrief && S.nieuwsbrief.email) || M.email || '')}"></div><button type="button" class="kz-knop" data-tsnb="1">Inschrijven</button>`}</div>
+      <p class="ts-fout" role="alert" id="tsM2"></p>
+      ${bedr.map(b => `<hr class="ts-hr">${bedrijfHTML(b)}`).join('')}`;
+    el.querySelectorAll('[data-tsnb]').forEach(k => k.onclick = async () => {
+      const aan = k.dataset.tsnb === '1', mail = aan ? (el.querySelector('#tsMail2').value || '').trim() : '';
+      if (aan && !mailOk(mail)) { el.querySelector('#tsM2').textContent = 'Vul een geldig e-mailadres in.'; return; }
+      k.disabled = true;
+      try { await W().rpc('m2g_toestemming_zet', { p: aan ? { nieuwsbrief: true, email: mail, bron: 'profiel' } : { nieuwsbrief: false, bron: 'profiel' } }); toast(aan ? 'Je bent ingeschreven op de nieuwsbrief.' : 'Je bent uitgeschreven.'); vul(el, info); }
+      catch (e) { k.disabled = false; el.querySelector('#tsM2').textContent = e.message || String(e); }
+    });
+  }
+
+  /* ---------- Beheer › Instellingen › Nieuwsbrief en toestemmingen ---------- */
+  async function lijstDlg() {
+    document.getElementById('m2gToestL')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gToestL'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card ts-lcard"><p class="note">Laden…</p></div>'; document.body.appendChild(d);
+    const C = d.firstElementChild;
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+    let L = []; try { L = (await W().rpc('m2g_toestemmingen_lijst')) || []; } catch (e) { C.innerHTML = `<p>Geen toegang of niet geladen: ${esc(e.message || e)}</p><button class="btn q" type="button" data-x>Sluiten</button>`; return; }
+    const S = { tab: 'nb', zoek: '' };
+    const ja = r => !!(r.nieuwsbrief && r.nieuwsbrief.akkoord);
+    const TABS = [['nb', 'Nieuwsbrief', ja], ['zonder', 'Nog geen akkoord', r => !(r.voorwaarden && r.privacy)], ['alle', 'Alle klanten', () => true]];
+    const rijen = () => { const f = (TABS.find(t => t[0] === S.tab) || TABS[0])[2], z = S.zoek.toLowerCase().split(/\s+/).filter(Boolean);
+      return L.filter(r => f(r) && z.every(x => [r.naam, r.bedrijf, r.email, r.nieuwsbrief && r.nieuwsbrief.email].join(' ').toLowerCase().includes(x))); };
+    const td = (l, h) => `<td data-l="${l}">${h ? '<span>' + h + '</span>' : ''}</td>`;
+    const teken = () => {
+      const R = rijen();
+      C.innerHTML = `<div class="ts-kop"><div><h3>Nieuwsbrief en toestemmingen</h3><p class="note">Per klant: akkoord met de algemene voorwaarden en het privacybeleid, en de nieuwsbrief. Elke wijziging wordt bewaard met datum, versie, ip-adres en toestel.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        <div class="ts-tabs">${TABS.map(t => `<button type="button" class="ts-tab${S.tab === t[0] ? ' on' : ''}" data-tab="${t[0]}">${t[1]} <span>${L.filter(t[2]).length}</span></button>`).join('')}</div>
+        <div class="ts-bar"><input type="search" data-zoek placeholder="Zoek op naam, bedrijf of e-mail" value="${esc(S.zoek)}" aria-label="Zoeken"><button type="button" class="btn q sm" data-xl>Exporteren naar Excel</button></div>
+        <div class="ts-wrap">${R.length ? `<table class="ts-t"><thead><tr><th>Naam</th><th>Bedrijf</th><th>E-mail</th><th>Voorwaarden</th><th>Privacy</th><th>Nieuwsbrief</th><th>E-mail nieuwsbrief</th></tr></thead><tbody>
+          ${R.map(r => `<tr>${td('Naam', '<b>' + esc(r.naam) + '</b>')}${td('Bedrijf', esc(r.bedrijf))}${td('E-mail', esc(r.email))}
+            ${td('Voorwaarden', r.voorwaarden ? esc(dnl(r.voorwaarden.op)) : '<span class="ts-pil leeg">Nog niet</span>')}${td('Privacy', r.privacy ? esc(dnl(r.privacy.op)) : '<span class="ts-pil leeg">Nog niet</span>')}
+            ${td('Nieuwsbrief', ja(r) ? '<span class="ts-pil ok">Ja</span> ' + esc(dnl(r.nieuwsbrief.op)) : r.nieuwsbrief ? '<span class="ts-pil uit">Uitgeschreven</span> ' + esc(dnl(r.nieuwsbrief.op)) : '')}
+            ${td('E-mail nieuwsbrief', ja(r) ? esc(r.nieuwsbrief.email || r.email) : '')}</tr>`).join('')}</tbody></table>`
+          : '<p class="note" style="padding:16px">Niets gevonden.</p>'}</div>`;
+    };
+    C.addEventListener('click', e => {
+      const t = e.target.closest('[data-tab]'); if (t) { S.tab = t.dataset.tab; teken(); return; }
+      if (e.target.closest('[data-xl]') && typeof window.M2G_EXCEL === 'function') window.M2G_EXCEL('Move2Green nieuwsbrief en toestemmingen', [
+        { t: 'Naam', x: r => r.naam || '' }, { t: 'Bedrijf', x: r => r.bedrijf || '' }, { t: 'E-mail account', x: r => r.email || '' },
+        { t: 'Nieuwsbrief', x: r => ja(r) ? 'Ja' : r.nieuwsbrief ? 'Uitgeschreven' : 'Nee' }, { t: 'E-mail nieuwsbrief', x: r => r.nieuwsbrief ? r.nieuwsbrief.email || '' : '' },
+        { t: 'Nieuwsbrief sinds of uitgeschreven op', x: r => r.nieuwsbrief ? tijd(r.nieuwsbrief.op) : '' }, { t: 'Nieuwsbrief via', x: r => r.nieuwsbrief ? BRON[r.nieuwsbrief.bron] || r.nieuwsbrief.bron || '' : '' },
+        { t: 'Voorwaarden aanvaard op', x: r => r.voorwaarden ? tijd(r.voorwaarden.op) : '' }, { t: 'Versie voorwaarden', x: r => r.voorwaarden ? r.voorwaarden.versie || '' : '' },
+        { t: 'Voorwaarden via', x: r => r.voorwaarden ? BRON[r.voorwaarden.bron] || r.voorwaarden.bron || '' : '' }, { t: 'Privacybeleid aanvaard op', x: r => r.privacy ? tijd(r.privacy.op) : '' },
+        { t: 'Ip-adres bij akkoord', x: r => (r.voorwaarden && r.voorwaarden.ip) || (r.privacy && r.privacy.ip) || '' }, { t: 'Toestel bij akkoord', x: r => (r.voorwaarden && r.voorwaarden.toestel) || (r.privacy && r.privacy.toestel) || '' },
+        { t: 'Account sinds', x: r => tijd(r.account) }], rijen());
+    });
+    C.addEventListener('input', e => { if (!e.target.matches('[data-zoek]')) return; S.zoek = e.target.value; const p = e.target.selectionStart; teken(); const z = C.querySelector('[data-zoek]'); z.focus(); try { z.setSelectionRange(p, p); } catch (x) { } });
+    teken();
+  }
+
+  window.M2G_TOESTEMMING = { poort, vul, docUrl };
+  window.M2G_TOESTEMMINGEN_DLG = lijstDlg;
+
+  const css = document.createElement('style');
+  css.textContent = `.fld[hidden]{display:none!important}a.ts-link{color:#37B63F;text-decoration:underline;font-weight:600}.ts-poort{z-index:2147483000}.ts-card{max-width:520px;width:100%}
+.ts-v{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;font-size:15px;line-height:1.45;cursor:pointer}.ts-v input{width:20px;height:20px;min-height:0;flex:none;margin-top:2px;accent-color:#37B63F}
+.ts-v a{color:#37B63F;text-decoration:underline}.ts-ok{margin:0 0 12px;color:#37B63F;font-weight:600}
+.ts-fout{color:#E5534B;min-height:1.2em;margin:8px 0}.ts-mail{margin:0 0 8px 30px}
+.ts-h{margin:0 0 8px;font-size:16px}.ts-sub{font-weight:600;margin:4px 0 6px}.ts-hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.ts-r{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.ts-r>span:first-child{color:var(--mut)}.ts-r>span:last-child{text-align:right}.ts-r a{color:#37B63F}
+.ts-nb{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:10px}
+.m-dlg>.card.ts-lcard{width:100%;max-width:1180px;max-height:94vh;overflow:hidden;display:flex;flex-direction:column}
+.ts-kop{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.ts-kop h3{margin:0}.ts-kop .note{margin:3px 0 0}
+.ts-tabs{display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--line);overflow-x:auto}
+.ts-tab{flex:none;background:none;border:0;padding:8px 14px;font:600 14px Inter,system-ui,sans-serif;color:inherit;opacity:.65;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.ts-tab.on{opacity:1;border-bottom-color:#37B63F}.ts-tab span{display:inline-block;min-width:22px;padding:1px 7px;border-radius:999px;background:rgba(127,127,127,.18);font-size:12px;margin-left:4px}.ts-tab.on span{background:#37B63F;color:#fff}
+.ts-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.ts-bar input{flex:1;min-width:200px;min-height:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font-size:15px}
+.ts-wrap{overflow:auto;flex:1;border:1px solid var(--line);border-radius:12px;min-height:120px}
+.ts-t{width:100%;border-collapse:collapse;font-size:13.5px}.ts-t th{position:sticky;top:0;background:var(--card);text-align:left;padding:9px 10px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);white-space:nowrap;border-bottom:1px solid var(--line)}
+.ts-t td{padding:8px 10px;border-top:1px solid var(--line);white-space:nowrap}
+.ts-pil{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}.ts-pil.ok{color:#37B63F;background:rgba(55,182,63,.16)}.ts-pil.leeg{color:#E8A13B;background:rgba(232,161,59,.18)}.ts-pil.uit{color:#9A948D;background:rgba(127,127,127,.16)}
+@media (max-width:700px){.m-dlg>.card.ts-lcard{max-height:none;overflow:visible}.ts-wrap{overflow:visible;flex:none}.ts-t thead{display:none}.ts-t,.ts-t tbody{display:block}
+.ts-t tr{display:block;border-top:1px solid var(--line);padding:8px 12px}.ts-t tr:first-child{border-top:0}
+.ts-t td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;white-space:normal;text-align:right}.ts-t td::before{content:attr(data-l);color:var(--mut);font-size:12.5px;text-align:left}.ts-t td:empty{display:none}}`;
   document.head.appendChild(css);
 })();
 
