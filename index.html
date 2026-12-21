@@ -5425,10 +5425,22 @@ render();
     const S = window.M2G_S || {}, G = B.gegevens || {};
     const cars = (S.cars || []).filter(c => !['verkocht', 'archief'].includes(c.status) && (c.merk || c.model));
     const wb = f => +(((S.set || {}).waarborg || {})[f]) || 0;
-    const prijsVan = (c, f, lt) => { const p = c.prijzen || {}; const v = f === 'maand' ? (lt >= 12 && p.maand12 ? p.maand12 : p.maand) : f === 'renting' ? p.renting : f === 'huurkoop' ? p.huurkoop : f === 'rentright' ? p.rentrightJaar1 : f === 'kort' ? p.dag : null; return v ? Math.round(v * 100) / 100 : ''; };
-    const st = { zoek: '', gekozen: {}, f: 'maand', start: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), lt: 12, km: 15000, kmM: 2000, opm: '', verlenging: 'vast', ritme: 'maand', banden: 'Zomerbanden' };
+    // kort huren: dag, weekend (za-zo) of week (ma-vr), zoals op de website; de bewaarde standaardprijzen hebben dag, weekend en week
+    const KORTP = [['1 dag', '1 dag'], ['Weekend (za + zo)', 'Weekend (za–zo)'], ['Week (7 dagen)', 'Week (ma–vr)']];
+    const kortEenheid = k => /^Weekend/.test(k) ? 'weekend' : /^Week/.test(k) ? 'week' : 'dag';
+    const prijsVan = (c, f, lt) => { const p = c.prijzen || {}; const v = f === 'maand' ? (lt >= 12 && p.maand12 ? p.maand12 : p.maand) : f === 'renting' ? p.renting : f === 'huurkoop' ? p.huurkoop : f === 'rentright' ? p.rentrightJaar1 : f === 'kort' ? p[kortEenheid(st.kort)] : null; return v ? Math.round(v * 100) / 100 : ''; };
+    const st = { zoek: '', gekozen: {}, f: 'maand', kort: '1 dag', start: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), lt: 12, km: 15000, kmM: 2000, opm: '', verlenging: 'vast', ritme: 'maand', banden: 'Zomerbanden', weg: [] };
+    // korte termijn (kort huren, maandhuur) enkel met huurwagens uit BBT: categorie Verhuur, of in BBT bij Wagenpark > Verhuur.
+    // Voorraadwagens (te koop) verhuur je enkel vanaf 12 maanden: RentRight, renting of huurkoop met koopoptie.
+    const KORTF = f => f === 'kort' || f === 'maand';
+    const isHuur = c => String(((c && c.bbtStock) || {}).type ?? '') === '7' || !!(c && c.bbtVerhuur);
+    const UITLEG = { kort: 'Kort huren · dag, weekend of week', maand: 'Maandhuur · 1 tot 24 maanden', rentright: 'RentRight · vanaf 12 maanden, elk jaar goedkoper', renting: 'Renting · vaste prijs, 12 tot 72 maanden', huurkoop: 'Huurkoop · met koopoptie, vanaf 36 maanden' };
+    const LTV = { rentright: [12, 24, 36, 48, 60], renting: [12, 24, 36, 48, 60, 72], huurkoop: [36, 48, 60, 72] };
+    const ltLijst = f => f === 'maand' ? MNDV : LTV[f] || [];
+    const pasLt = () => { const L = ltLijst(st.f); if (L.length && !L.includes(st.lt)) st.lt = L.find(x => x >= st.lt) || L[L.length - 1]; };
+    const startFout = () => { if (st.f !== 'kort') return ''; const e = kortEenheid(st.kort), wd = new Date(st.start + 'T12:00:00').getDay(); return e === 'weekend' && wd !== 6 ? 'Een weekend start op zaterdag en loopt tot en met zondag. Kies een zaterdag als startdatum.' : e === 'week' && wd !== 1 ? 'Een week start op maandag en loopt tot en met vrijdag. Kies een maandag als startdatum.' : ''; };
     // Inbegrepen: banden, zelfde keuze als in de moeder-Excel (Hoofdblad I7). De standaardprijs rekent ermee.
-    const BANDEN = ['Zomerbanden', 'Zomer + winterbanden', 'All-season banden'], MND = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24];
+    const BANDEN = ['Zomerbanden', 'Zomer + winterbanden', 'All-season banden'], MND = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24], MNDV = MND;
     const heeftData = c => !!(c && (+c.onzePrijs || (c.prijzen && c.prijzen.dag)));
     const stdVan = c => {
       if (!heeftData(c)) return null;
@@ -5437,7 +5449,7 @@ render();
         const cc = { ...c, excel: { ...(c.excel || {}), 'Hoofdblad!I7': st.banden } };
         let g;
         if (st.f === 'maand') { const n = st.verlenging === 'maandelijks' ? 1 : st.lt, m = MND.filter(x => x <= n).pop() || 1; g = { f: 'maand', maandLt: m === 1 ? '1 maand' : m + ' maanden', kmM: st.kmM }; }
-        else if (st.f === 'kort') g = { f: 'kort', kort: '1 dag' };
+        else if (st.f === 'kort') g = { f: 'kort', kort: st.kort };
         else g = { f: st.f, lt: st.lt, km: st.km, inbreng: 0, rrBasis: 'renting' };
         try { const q = PR.quote(cc, g); if (q && q.prijs != null && isFinite(q.prijs)) return Math.round(q.prijs * 100) / 100; } catch (e) { }
         return null;
@@ -5445,54 +5457,67 @@ render();
       // zonder rekenmotor: de bewaarde standaardprijs van de wagen (die rekent met zomerbanden)
       return st.banden === BANDEN[0] ? (prijsVan(c, st.f, st.lt) || null) : null;
     };
-    const per = () => st.f === 'kort' ? 'dag' : 'maand';
+    const per = () => st.f === 'kort' ? kortEenheid(st.kort) : 'maand';
     const noot = (g, rr) => rr ? (g.std != null ? 'RentRight volgt de jaarprijzen uit de Excel.' : 'Geen standaardprijs: vul eerst de prijsgegevens van de wagen in.')
       : g.hand ? 'Afgesproken prijs' + (g.std != null ? ' · standaard ' + eu(g.std) : ' · geen standaardprijs')
       : g.std != null ? 'Standaardprijs volgens de Excel' : 'Geen standaardprijs: vul de afgesproken prijs in';
     const d = dlgEl('m2gBContract', 860), C = d.firstElementChild;
     const naam = c => [c.merk, c.model, c.uitvoering].filter(Boolean).join(' ');
     const teken = () => {
-      const z = st.zoek.toLowerCase().trim(), L = cars.filter(c => !z || [naam(c), c.plaat, c.vin, c.status].join(' ').toLowerCase().includes(z)).slice(0, 60);
+      const pool = KORTF(st.f) ? cars.filter(isHuur) : cars, verborgen = cars.length - pool.length;
+      const z = st.zoek.toLowerCase().trim(), L = pool.filter(c => !z || [naam(c), c.plaat, c.vin, c.status].join(' ').toLowerCase().includes(z)).slice(0, 60);
+      const tagSt = 'display:inline-block;font-size:11.5px;font-weight:700;line-height:1;padding:4px 8px;border-radius:999px;white-space:nowrap;';
+      const soort = c => isHuur(c) ? `<span style="${tagSt}background:rgba(55,182,63,.16);color:#37B63F">Huurwagen</span>` : `<span style="${tagSt}background:rgba(127,127,127,.18);color:inherit">Voorraad</span>`;
       const gek = Object.keys(st.gekozen).map(idc => cars.find(c => c.id === idc)).filter(Boolean);
       C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div><h3 style="margin:0">Nieuw contract voor ${esc(G.naam || 'dit bedrijf')}</h3>
           <p class="note" style="margin:4px 0 0">Het platform maakt per wagen een contract op in het portaal van de beheerder van het bedrijf. Daarna open je het bij Aanvragen en klik je op <b>Voorstel</b>: dan staat het klaar om digitaal te tekenen.</p></div>
           <button class="btn q sm" type="button" data-x>Sluiten</button></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:12px">
-          <div class="fld" style="margin:0"><label for="bcF">Formule</label><select id="bcF">${['maand', 'renting', 'rentright', 'huurkoop', 'kort'].map(f => `<option value="${f}"${st.f === f ? ' selected' : ''}>${esc(FORM[f])}</option>`).join('')}</select></div>
-          <div class="fld" style="margin:0"><label for="bcS">Startdatum</label><input id="bcS" type="date" value="${esc(st.start)}"></div>
+          <div class="fld" style="margin:0;grid-column:span 2"><label for="bcF">Formule</label><select id="bcF">
+            <optgroup label="Korte termijn · enkel huurwagens">${['kort', 'maand'].map(f => `<option value="${f}"${st.f === f ? ' selected' : ''}>${esc(UITLEG[f])}</option>`).join('')}</optgroup>
+            <optgroup label="Vanaf 12 maanden · ook voorraadwagens">${['rentright', 'renting', 'huurkoop'].map(f => `<option value="${f}"${st.f === f ? ' selected' : ''}>${esc(UITLEG[f])}</option>`).join('')}</optgroup></select></div>
+          ${st.f === 'kort' ? `<div class="fld" style="margin:0"><label for="bcP">Periode</label><select id="bcP">${KORTP.map(([v, l]) => `<option value="${esc(v)}"${st.kort === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>` : ''}
+          <div class="fld" style="margin:0"><label for="bcS">Startdatum</label><input id="bcS" type="date" value="${esc(st.start)}">${startFout() ? `<span class="note" style="display:block;margin-top:3px;color:#D08A1E;font-weight:600">${esc(startFout())}</span>` : ''}</div>
           ${st.f === 'maand' ? `<div class="fld" style="margin:0"><label for="bcV">Duur</label><select id="bcV"><option value="vast"${st.verlenging === 'vast' ? ' selected' : ''}>Vast aantal maanden</option><option value="maandelijks"${st.verlenging === 'maandelijks' ? ' selected' : ''}>Maandelijks verlengen tot opzeg</option></select></div>` : ''}
-          ${st.f === 'maand' && st.verlenging === 'maandelijks' ? '' : `<div class="fld" style="margin:0"><label for="bcL">Looptijd (maanden)</label><input id="bcL" type="number" min="1" max="84" value="${st.lt}"></div>`}
+          ${st.f === 'kort' || (st.f === 'maand' && st.verlenging === 'maandelijks') ? '' : `<div class="fld" style="margin:0"><label for="bcL">Looptijd</label><select id="bcL">${ltLijst(st.f).map(n => `<option value="${n}"${st.lt === n ? ' selected' : ''}>${n} maand${n === 1 ? '' : 'en'}</option>`).join('')}</select></div>`}
           <div class="fld" style="margin:0"><label for="bcR">Facturatie in BBT</label><select id="bcR"><option value="maand"${st.ritme === 'maand' ? ' selected' : ''}>Per maand</option><option value="dag"${st.ritme === 'dag' ? ' selected' : ''}>Per dag</option></select></div>
-          ${st.f === 'maand' ? `<div class="fld" style="margin:0"><label for="bcKm">Km per maand</label><input id="bcKm" type="number" min="0" step="500" value="${st.kmM}"></div>` : `<div class="fld" style="margin:0"><label for="bcKm">Km per jaar</label><input id="bcKm" type="number" min="0" step="2500" value="${st.km}"></div>`}
+          ${st.f === 'kort' ? '' : st.f === 'maand' ? `<div class="fld" style="margin:0"><label for="bcKm">Km per maand</label><input id="bcKm" type="number" min="0" step="500" value="${st.kmM}"></div>` : `<div class="fld" style="margin:0"><label for="bcKm">Km per jaar</label><input id="bcKm" type="number" min="0" step="2500" value="${st.km}"></div>`}
         </div>
         <fieldset style="border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:8px 12px 10px;margin:12px 0 0"><legend style="font-weight:700;padding:0 4px">Inbegrepen</legend>
           <span class="note">Banden</span><div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:4px">${BANDEN.map(b => `<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="radio" name="bcBand" value="${esc(b)}"${st.banden === b ? ' checked' : ''} style="accent-color:#37B63F;width:16px;height:16px;margin:0"> ${esc(b)}</label>`).join('')}</div>
           <p class="note" style="margin:6px 0 0">De standaardprijs rekent met deze keuze, zoals in de moeder-Excel. Een afgesproken prijs tik je per wagen in: die geldt enkel voor dit contract.</p></fieldset>
         <h4 style="margin:16px 0 6px">Gekozen wagens (${gek.length})</h4>
         ${gek.length ? `<div style="display:grid;gap:8px">${gek.map(c => { const g = st.gekozen[c.id], rr = st.f === 'rentright'; g.std = stdVan(c); if (rr) g.hand = false; if (!g.hand) g.prijs = g.std != null ? g.std : ''; return `<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px">
-            <div style="flex:1;min-width:180px"><b>${esc(naam(c))}</b><br><span class="note">${esc([c.plaat, c.status].filter(Boolean).join(' · '))}</span></div>
+            <div style="flex:1;min-width:180px"><b>${esc(naam(c))}</b> ${soort(c)}<br><span class="note">${esc([c.plaat, c.status].filter(Boolean).join(' · '))}</span></div>
             <div class="fld" style="margin:0;width:190px"><label>Prijs per ${per()} excl. btw</label><input type="number" min="0" step="0.01" inputmode="decimal" data-prijs="${esc(c.id)}" value="${esc(g.prijs)}"${rr ? ' readonly' : ''} placeholder="${g.std != null ? esc(eu(g.std)) : 'Bv. 990'}"><span class="note" data-pn="${esc(c.id)}" style="display:block;font-size:12px;margin-top:3px${g.hand ? ';color:#D08A1E;font-weight:600' : ''}">${esc(noot(g, rr))}</span></div>
             <div class="fld" style="margin:0;width:120px"><label>Waarborg</label><input type="number" min="0" step="50" data-wb="${esc(c.id)}" value="${esc(g.waarborg)}"></div>
             <button class="btn q sm" type="button" data-weg="${esc(c.id)}">Weghalen</button></div>`; }).join('')}</div>` : '<p class="note">Nog geen wagen gekozen. Zoek hieronder en tik op een wagen.</p>'}
+        ${st.weg.length ? `<p class="note" style="margin:8px 0 0;color:#D08A1E;font-weight:600">Weggehaald, want geen huurwagen: ${esc(st.weg.join(', '))}. Voorraadwagens verhuur je vanaf 12 maanden.</p>` : ''}
         <h4 style="margin:16px 0 6px">Wagen toevoegen</h4>
+        <p class="note" style="margin:0 0 8px">${KORTF(st.f) ? `Enkel huurwagens uit BBT (categorie Verhuur).${verborgen ? ` ${verborgen} voorraadwagen${verborgen === 1 ? '' : 's'} verborgen: die verhuur je vanaf 12 maanden met RentRight, Renting of Huurkoop.` : ''}` : 'Huurwagens en voorraadwagens. Voorraadwagens verhuur je enkel vanaf 12 maanden.'}</p>
         <input id="bcZ" type="search" placeholder="Zoek op merk, model, nummerplaat of chassisnummer" value="${esc(st.zoek)}" style="width:100%">
-        <div style="display:grid;gap:6px;margin-top:8px;max-height:260px;overflow:auto">${L.filter(c => !st.gekozen[c.id]).map(c => `<button type="button" class="btn q" data-kies="${esc(c.id)}" style="text-align:left;justify-content:flex-start;display:flex;gap:8px;flex-wrap:wrap"><b>${esc(naam(c))}</b><span class="note">${esc([c.plaat, c.status, c.km ? Math.round(c.km).toLocaleString('nl-BE') + ' km' : ''].filter(Boolean).join(' · '))}</span></button>`).join('') || '<p class="note">Geen wagen gevonden.</p>'}</div>
+        <div style="display:grid;gap:6px;margin-top:8px;max-height:260px;overflow:auto">${L.filter(c => !st.gekozen[c.id]).map(c => `<button type="button" class="btn q" data-kies="${esc(c.id)}" style="text-align:left;justify-content:flex-start;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${esc(naam(c))}</b>${soort(c)}<span class="note">${esc([c.plaat, c.status, c.km ? Math.round(c.km).toLocaleString('nl-BE') + ' km' : ''].filter(Boolean).join(' · '))}</span></button>`).join('') || '<p class="note">Geen wagen gevonden.</p>'}</div>
         <div class="fld" style="margin-top:12px"><label for="bcO">Opmerking (optioneel)</label><textarea id="bcO" rows="2">${esc(st.opm)}</textarea></div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn q" type="button" data-x>Annuleren</button><button class="btn p" type="button" data-maak${gek.length ? '' : ' disabled'}>Contract${gek.length === 1 ? '' : 'en'} opmaken</button></div>`;
       const zi = C.querySelector('#bcZ'); zi.oninput = () => { st.zoek = zi.value; lees(); teken(); const n = C.querySelector('#bcZ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     };
     const lees = () => {
       const v = x => (C.querySelector(x) || {}).value;
-      const f = v('#bcF'); if (f && f !== st.f) { st.f = f; Object.keys(st.gekozen).forEach(idc => { st.gekozen[idc] = { prijs: '', waarborg: wb(f), hand: false }; }); }
+      const fOud = st.f, kmV = +v('#bcKm'); if (kmV) { if (fOud === 'maand') st.kmM = kmV; else if (fOud !== 'kort') st.km = kmV; }
+      const f = v('#bcF'); st.weg = [];
+      if (f && f !== st.f) {
+        st.f = f; Object.keys(st.gekozen).forEach(idc => { st.gekozen[idc] = { prijs: '', waarborg: wb(f), hand: false }; });
+        if (KORTF(f)) Object.keys(st.gekozen).forEach(idc => { const c = cars.find(x => x.id === idc); if (!isHuur(c)) { st.weg.push([naam(c || {}), (c || {}).plaat].filter(Boolean).join(' ') || idc); delete st.gekozen[idc]; } });
+      }
+      const pk = v('#bcP'); if (pk && pk !== st.kort && KORTP.some(([x]) => x === pk)) { st.kort = pk; Object.values(st.gekozen).forEach(g => { g.prijs = ''; g.hand = false; }); }
       const bd = C.querySelector('input[name="bcBand"]:checked'); if (bd && BANDEN.includes(bd.value)) st.banden = bd.value;
-      st.start = v('#bcS') || st.start; st.lt = Math.max(1, Math.min(84, +v('#bcL') || st.lt));
+      st.start = v('#bcS') || st.start; st.lt = +v('#bcL') || st.lt; pasLt();
       st.verlenging = v('#bcV') || (st.f === 'maand' ? st.verlenging : 'vast'); st.ritme = v('#bcR') || st.ritme;
-      if (st.f === 'maand') st.kmM = +v('#bcKm') || st.kmM; else st.km = +v('#bcKm') || st.km;
       st.opm = v('#bcO') ?? st.opm;
       C.querySelectorAll('[data-prijs]').forEach(i => { const g = st.gekozen[i.dataset.prijs]; if (g && g.hand) g.prijs = i.value; });
       C.querySelectorAll('[data-wb]').forEach(i => { if (st.gekozen[i.dataset.wb]) st.gekozen[i.dataset.wb].waarborg = i.value; });
     };
-    C.addEventListener('change', e => { if (['bcF', 'bcL', 'bcV', 'bcKm'].includes(e.target.id) || e.target.name === 'bcBand') { lees(); teken(); } });
+    C.addEventListener('change', e => { if (['bcF', 'bcP', 'bcS', 'bcL', 'bcV', 'bcKm'].includes(e.target.id) || e.target.name === 'bcBand') { lees(); teken(); } });
     C.addEventListener('input', e => {
       const i = e.target.closest('[data-prijs]'); if (!i || i.readOnly) return; const g = st.gekozen[i.dataset.prijs]; if (!g) return;
       const w = String(i.value).trim(); g.prijs = w; g.hand = w !== '' && (g.std == null || Math.abs(+w - g.std) > 0.004);
@@ -5505,10 +5530,12 @@ render();
       const m = e.target.closest('[data-maak]'); if (!m) return;
       lees();
       const wagens = Object.entries(st.gekozen).map(([carId, g]) => ({ carId, prijs: String(g.prijs || ''), waarborg: String(g.waarborg ?? ''), standaard: g.std != null ? String(g.std) : '', hand: !!g.hand }));
+      if (KORTF(st.f)) { const nh = Object.keys(st.gekozen).map(idc => cars.find(x => x.id === idc)).filter(c => !isHuur(c)); if (nh.length) { M2G_UI.melding('Kort huren en maandhuur kan enkel met een huurwagen uit BBT (categorie Verhuur). Haal ' + nh.map(naam).join(', ') + ' weg, of kies RentRight, Renting of Huurkoop (vanaf 12 maanden).'); return; } }
+      if (startFout()) { M2G_UI.melding(startFout()); return; }
       if (wagens.some(x => !(+x.prijs > 0))) { M2G_UI.melding(st.f === 'rentright' ? 'Voor RentRight is de standaardprijs uit de Excel nodig: vul eerst de prijsgegevens van de wagen in.' : 'Geef voor elke wagen een prijs per ' + per() + '.'); return; }
       m.disabled = true;
       try {
-        const r = await W().rpc('m2g_bedrijf_contract_nieuw', { p_bedrijf: B.id, p_wagens: wagens, p_opties: { formule: st.f, start: st.start, looptijd: String(st.lt), km: st.f === 'maand' ? '' : String(st.km), kmMaand: st.f === 'maand' ? String(st.kmM) : '', opmerking: st.opm, verlenging: st.f === 'maand' ? st.verlenging : 'vast', ritme: st.ritme, banden: st.banden } });
+        const r = await W().rpc('m2g_bedrijf_contract_nieuw', { p_bedrijf: B.id, p_wagens: wagens, p_opties: { formule: st.f, periode: st.f === 'kort' ? st.kort : '', start: st.start, looptijd: st.f === 'kort' ? '' : String(st.lt), km: st.f === 'maand' || st.f === 'kort' ? '' : String(st.km), kmMaand: st.f === 'maand' ? String(st.kmM) : '', opmerking: st.opm, verlenging: st.f === 'maand' ? st.verlenging : 'vast', ritme: st.ritme, banden: st.banden } });
         d.remove();
         await M2G_UI.melding(`${(r.contracten || []).length === 1 ? 'Het contract is' : (r.contracten || []).length + ' contracten zijn'} opgemaakt voor ${G.naam || 'het bedrijf'}: ${(r.contracten || []).map(x => [x.wagen, x.plaat].filter(Boolean).join(' ')).join(', ')}.\n\nVolgende stap: open ze bij Aanvragen (status "in beoordeling") en klik op Voorstel. Dan staat het contract klaar in het portaal van de beheerder van het bedrijf om digitaal te tekenen.`, { titel: 'Contract opgemaakt', soort: 'ok' });
         klaar && klaar();
@@ -10673,7 +10700,10 @@ ${B} .btn{border-radius:10px}
 
   const waarborgStd = f => { const w = (P().set() || {}).waarborg || {}; return +(f === 'kort' ? w.kort : f === 'maand' ? w.maand : w[f]) || 0; };
   const foto = c => { const f = (P().fotosOf(c) || [])[0]; return f ? PUB + f : ''; };
-  const kan = (c, cat) => { const f = c.formules || {}; return cat === 'kort' ? !!(f.kort || f.maand) : !!f[cat]; };
+  // korte termijn (dag, weekend, week, maand) enkel met huurwagens uit BBT: categorie Verhuur, of in BBT bij Wagenpark > Verhuur.
+  // Voorraadwagens (te koop) verhuur je enkel vanaf 12 maanden: RentRight, renting of huurkoop.
+  const isHuur = c => String(((c && c.bbtStock) || {}).type ?? '') === '7' || !!(c && c.bbtVerhuur);
+  const kan = (c, cat) => { const f = c.formules || {}; return cat === 'kort' ? !!(f.kort || f.maand) && isHuur(c) : !!f[cat]; };
 
   function nieuweLijn(c) {
     const cat = B.cat, d = P().cfg(c);
@@ -10783,6 +10813,7 @@ ${B} .btn{border-radius:10px}
     const L = P().cars().filter(c => kan(c, B.cat) && !['verkocht', 'inkoop'].includes(c.status));
     const w = document.createElement('div'); w.className = 'm-dlg'; w.id = 'm2gBouwKies';
     w.innerHTML = `<div class="card" style="max-width:720px;width:100%;max-height:88vh;overflow:auto"><div class="ob-kop"><h2 style="margin:0">Wagen uit de voorraad · ${esc(CAT[B.cat])}</h2><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+      ${B.cat === 'kort' ? '<p class="ob-n" style="margin:0 0 8px">Enkel huurwagens uit BBT (categorie Verhuur). Voorraadwagens verhuur je vanaf 12 maanden met RentRight, Renting of Huurkoop.</p>' : ''}
       <div class="fld"><input id="obZ" placeholder="Zoek op merk, model of nummerplaat"></div><div id="obZL"></div></div>`;
     document.body.appendChild(w);
     const lijst = z => { z = (z || '').toLowerCase(); w.querySelector('#obZL').innerHTML = L.filter(c => !z || (P().label(c) + ' ' + (c.plaat || '')).toLowerCase().includes(z)).slice(0, 60).map(c => { const lo = P().lowest(c), f = foto(c);
