@@ -178,6 +178,7 @@ h3.sec{margin:22px 0 4px;font-size:17px}
   .mk{width:24px;height:24px;font-size:11px}
   .agrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ln.split{flex-wrap:wrap}
+  .ln.split input{min-width:104px}
 }
 </style>
 </head>
@@ -322,7 +323,7 @@ window.M2G_WEB = (() => {
   const xlMee = car => { const e = car.excel || {}, o = {}; if (e['Korte termijn!B18']) o['Korte termijn!B18'] = e['Korte termijn!B18']; if (e['Hoofdblad!I7']) o['Hoofdblad!I7'] = e['Hoofdblad!I7']; return Object.keys(o).length ? o : undefined; };
   async function flush() {
     tm = null; const L = [...wacht.entries()].slice(0, 30); for (const [k] of L) wacht.delete(k); if (wacht.size) tm = setTimeout(flush, 20);
-    try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); const j = await r.json(); (j.results || []).forEach((x, i) => cache.set(L[i][0], x || { fout: 1 })); }
+    try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); const j = await r.json(); const R = (j && j.results) || []; L.forEach(([k], i) => { cache.set(k, R[i] || { fout: 1 }); if (!R[i]) setTimeout(() => cache.delete(k), 30000); }); }
     catch (e) { for (const [k] of L) cache.set(k, { fout: 1 }); }
     typeof render === 'function' && render();
   }
@@ -345,7 +346,7 @@ window.M2G_WEB = (() => {
       const wbTxt = await intern('wb.json'), wb = JSON.parse(wbTxt);
       return { eng: new window.M2GEngine.Engine(wb), wb, wbTxt };
     }
-    return { eng: { global: {}, calc: calcOpServer, summary: () => ({}), get: () => null, brands: () => [], models: () => [], lijsten: {} } };
+    return { eng: { global: {}, calc: calcOpServer, summary: () => ({}), get: () => null, brands: [], models: [], lijsten: {} } };
   }
   /* interne bestanden die het platform zelf opvraagt: alleen voor beheerders */
   const _fetch = window.fetch.bind(window);
@@ -541,7 +542,7 @@ window.M2G_WEB = (() => {
       w.innerHTML = '<span style="color:' + (st.rol ? '#FBC719' : '#37B63F') + '">●</span> ' + String(st.user.email || '').replace(/[<>&]/g, '') + ' · ' + (ROLN[st.rol] || 'Klant'); W2(w);
       document.body.appendChild(w);
     }
-    function W2(w) { if (st.rol || !st.user) return; rpc('m2g_mijn_bedrijven').then(M => { if (M && M.length) w.innerHTML += ' · ' + String(M[0].naam || '').replace(/[<>&]/g, '') + ' (' + (M[0].rol === 'beheerder' ? 'beheerder' : 'bestuurder') + ')'; }).catch(() => { }); }
+    function W2(w) { if (st.rol || !st.user) return; rpc('m2g_mijn_bedrijven').then(M => { if (M && M.length) w.innerHTML += ' · ' + String(M[0].naam || '').replace(/[<>&]/g, '') + ' (' + ({ beheerder: 'beheerder', wagenpark: 'wagenparkbeheerder', facturatie: 'facturatie' }[M[0].rol] || 'bestuurder') + ')'; }).catch(() => { }); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', knop); else knop();
   document.addEventListener('click', e => { const t = e.target.closest('[data-login]'); if (t) { e.preventDefault(); dlg(t.dataset.login || 'aan'); } }, true);
@@ -549,7 +550,7 @@ window.M2G_WEB = (() => {
   /* #login=aan|nieuw&terug=<adres>: vanuit levering.html of aflever.html eerst aanmelden */
   (async () => { const m = location.hash.match(/^#login=(aan|nieuw)(?:&terug=(.+))?$/); if (!m) return; await ready; const tg = m[2] ? decodeURIComponent(m[2]) : null; const veilig = tg && tg.startsWith(location.origin + '/') ? tg : null; if (st.user && veilig) { location.href = veilig; return; } location.hash = 'aanbod'; const go = () => dlg(m[1], veilig); if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(go, 300)); else setTimeout(go, 300); })();
 
-  return { sb, SB, KEY, isMw, rpc, engine, ready, st, login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
+  return { sb, SB, KEY, isMw, rpc, engine, ready, st, ververs: () => opnieuw(), login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
 })();
 
 </script><script>
@@ -985,7 +986,7 @@ async function exifDate(file){try{if(!file||!/jpe?g/i.test(file.type||file.name|
       if(!val){const e=ifd(u32(4),0x0132);if(e>=0)val=str(u32(e+8),20)}
       const mm=val&&val.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);if(!mm)return null;const d=new Date(+mm[1],mm[2]-1,+mm[3],+mm[4],+mm[5],+mm[6]).getTime();return Number.isFinite(d)?d:null}
     if((m&0xFF00)!==0xFF00)break;o+=2+len}}catch(e){}return null}
-function phTime(p){if(!p)return '';return fmtDT(p.takenAt||p.at)+(p.lib?' · uit fotobibliotheek':'')}
+function phTime(p){if(!p)return '';if(p.imp)return 'uit geïmporteerd formulier'+(typeof p.imp==='string'?' van '+fmtD(p.imp):'');return fmtDT(p.takenAt||p.at)+(p.lib?' · uit fotobibliotheek':'')}
 async function storePhoto(file){const tk=await exifDate(file);const meta=tk&&tk<Date.now()-10*60000?{takenAt:tk,lib:true}:{};return Object.assign(await storePhoto0(file),meta)}
 async function storePhoto0(file){
   if(Store.assets){try{const c=await fileToCanvas(file,1600);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.78));const r=await Store.assets.upload(blob);return{id:r.id,url:r.url||('https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/'+r.id)}}catch(e){console.warn('asset upload failed',e)}}
@@ -1051,7 +1052,7 @@ async function renderHome(app){
 }
 function formItem(f){
   return `<button class="litem" data-go="form" data-arg="${esc(f.id)}"><span class="plate" style="font-size:14px">${esc(f.auto?.kenteken||'—')}</span>
-  <div class="grow"><b>${f.volgnummer?'<span style="font-variant-numeric:tabular-nums">'+esc(f.volgnummer)+'</span> · ':''}${f.kind==='aflever'?'Aflevering':'Inname'}</b> · ${esc(f.bestuurder?.naam||'(geen huurder)')}<div class="muted" style="font-size:13px">${fmtD(f.kind==='aflever'?f.datum:f.datumInname)} · ${(f.damages||[]).length} schade(s)</div>
+  <div class="grow"><b>${f.volgnummer?'<span style="font-variant-numeric:tabular-nums">'+esc(f.volgnummer)+'</span> · ':''}${f.kind==='aflever'?'Aflevering':'Inname'}</b> · ${esc(f.bestuurder?.naam||f.werkgever?.bedrijf||'(geen huurder)')}<div class="muted" style="font-size:13px">${fmtD(f.kind==='aflever'?f.datum:f.datumInname)||(f.imported?'datum niet ingevuld':'')} · ${(f.damages||[]).length} schade(s)</div>
   <div class="muted" style="font-size:11px;margin-top:1px">✎ ${fmtDT(f.updatedAt)}${(f.handledBy||f.handledByName)?' · 👤 '+whoSpan(f.handledBy,f.handledByName):''}</div></div>
   ${f.imported?'<span class="badge b-done" title="Geïmporteerd">📥</span>':''}${f.status==='afgerond'?'<span class="badge b-done">Afgerond</span>':'<span class="badge b-concept">In opmaak</span>'}</button>`
 }
@@ -1197,7 +1198,7 @@ async function swDelete(type,id,w){
 }
 
 /* ---------- IMPORT VAN PAPIEREN / PDF-FORMULIEREN ---------- */
-let pdfjsReady=null;
+let pdfjsReady=null,pdflibReady=null;
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('script'));document.head.appendChild(s)})}
 async function ensurePdfjs(){
   if(window.pdfjsLib&&window.pdfjsWorker)return window.pdfjsLib;
@@ -1206,95 +1207,283 @@ async function ensurePdfjs(){
     const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';return lib})().catch(e=>{pdfjsReady=null;throw e});
   return pdfjsReady;
 }
-const isPdf=f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
-async function fileToImages(file){
-  if(isPdf(file)){
-    const lib=await ensurePdfjs();const doc=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;const out=[];out.fields=[];
-    for(let i=1;i<=Math.min(doc.numPages,8);i++){const page=await doc.getPage(i);const v1=page.getViewport({scale:1});const vp=page.getViewport({scale:1700/v1.width});
-      const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-      await page.render({canvasContext:g,viewport:vp,annotationMode:lib.AnnotationMode?lib.AnnotationMode.ENABLE:1}).promise;out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.85)));
-      try{const an=await page.getAnnotations();const H=v1.height;const fl=an.filter(a=>a.subtype==='Widget'&&a.fieldValue!=null&&a.fieldValue!==''&&a.fieldValue!=='Off').map(a=>({x:Math.round(a.rect[0]),y:Math.round(H-a.rect[3]),value:Array.isArray(a.fieldValue)?a.fieldValue.join(' '):String(a.fieldValue),checkbox:a.checkBox||false}));
-        out.fields.push(fl)}catch(e){out.fields.push([])}}
-    return out;
-  }
-  const c=await fileToCanvas(file,2000);return [await new Promise(r=>c.toBlob(r,'image/jpeg',.88))];
+async function ensurePdfLib(){
+  if(window.PDFLib)return window.PDFLib;
+  if(!pdflibReady)pdflibReady=loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js').then(()=>window.PDFLib).catch(e=>{pdflibReady=null;throw e});
+  return pdflibReady;
 }
-const IMPORT_PROMPT=`These images are pages of filled-in Move2Green vehicle hand-over forms (Belgian electric-car rental), in Dutch, filled in by hand or digitally. There are two kinds: "afleverformulier" (delivery; has one date field "Datum") and "Innameformulier" (return; has "Datum aflevering" and "Datum inname"). Every page that contains a filled-in form is ONE form; skip blank or unrelated pages.
+const isPdf=f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
+const sv=v=>v==null?'':String(v).trim();
+const kmGetal=v=>{const n=sv(v).replace(/[^0-9]/g,'');return n?+n:null};
+const naarJpeg=(c,q)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
+const MAX_PAGINAS=30;
+const ZONE_NAAM={1:'motorkap',2:'dak',3:'achterklep',6:'spatbord rechtsvoor',7:'voordeur rechts',8:'achterdeur rechts',9:'spatbord rechtsachter',10:'spatbord linksvoor',11:'voordeur links',12:'achterdeur links',13:'spatbord linksachter',15:'voorbumper',16:'achterbumper',18:'voorruit',19:'achterruit',20:'velg rechtsvoor',21:'velg rechtsachter',22:'velg linksvoor',23:'velg linksachter'};
+const zoneLabel=z=>'Zone '+z+(ZONE_NAAM[z]?' · '+ZONE_NAAM[z]:'');
+function isoDatum(s){const m=sv(s).match(/^(\d{1,2})[\/.\- ]+(\d{1,2})[\/.\- ]+(\d{2}|\d{4})$/);if(!m)return '';const d=+m[1],mo=+m[2];let y=+m[3];if(y<100)y+=2000;
+  const t=new Date(y,mo-1,d);return t.getFullYear()===y&&t.getMonth()===mo-1&&t.getDate()===d?y+'-'+pad(mo)+'-'+pad(d):''}
+
+/* Digitaal ingevuld Move2Green-formulier: rechtstreeks uit de PDF lezen, zonder AI. Elk veld wordt gezocht naast het label op het papier.
+   T = teksten, W = invulvelden en vinkjes, A = getekende of getypte aantekeningen; alles in punten vanaf linksboven. */
+function leesDigitaal(nr,T,W,A){
+  const titel=T.find(t=>/^(aflever|inname)formulier$/i.test(t.s));
+  if(!titel)return{form:null,tekstForm:false};
+  const labels=s=>s.endsWith('*')?T.filter(t=>t.s.startsWith(s.slice(0,-1))):T.filter(t=>t.s===s);
+  const bij=(s,y)=>{const L=labels(s);return !L.length?null:y==null?L[0]:L.reduce((a,b)=>Math.abs(b.y-y)<Math.abs(a.y-y)?b:a)};
+  const g1=bij('Gegevens werkgever'),g2=bij('Gegevens auto');
+  if(W.length<20||!g1||!g2)return{form:null,tekstForm:true};   // afgedrukt of platgeslagen: via AI
+  const mid=o=>o.y+o.h/2;
+  const rechts=(L,vanaf)=>{if(!L)return '';const c=L.y-3.5,min=L.x+(vanaf==null?L.w-4:vanaf);
+    const f=W.filter(w=>w.tx&&w.w>6&&Math.abs(mid(w)-c)<=7&&w.x>=min&&w.x-L.x<200).sort((a,b)=>a.x-b.x)[0];return f?sv(f.v):''};
+  const aan=L=>{if(!L)return false;const c=L.y-3.5;const f=W.filter(w=>Math.abs(mid(w)-c)<=6&&w.x<L.x&&L.x-w.x<=26).sort((a,b)=>b.x-a.x)[0];
+    return !!f&&(f.tx?sv(f.v)!=='':!!f.v&&f.v!=='Off')};
+  const veld=(s,rechtsKol,kop,hoogte)=>rechts(labels(s).find(t=>(t.x>250)===rechtsKol&&t.y>kop.y&&t.y<kop.y+hoogte)).replace(/\s+/g,' ').trim();
+  const adr=s=>s.replace(/\s*[-–,;]+\s*$/,'').trim();
+  const waarschuwingen=[];
+  const werkgever={bedrijf:veld('Bedrijf',false,g1,80),adres:adr(veld('Adres',false,g1,80)),postcode:veld('Postcode en plaats',false,g1,80),contact:veld('Contactpersoon',false,g1,80),tel:veld('Telefoonnummer',false,g1,80)};
+  const bestuurder={naam:veld('Naam',true,g1,80),adres:adr(veld('Adres',true,g1,80)),postcode:veld('Postcode en plaats',true,g1,80),contact:veld('Contactpersoon',true,g1,80),tel:veld('Telefoonnummer',true,g1,80),email:''};
+  const auto={kenteken:veld('Kenteken',false,g2,64).toUpperCase(),km:veld('Kilometerstand',false,g2,64).replace(/[^0-9]/g,''),merk:veld('Merk',false,g2,64),type:veld('Type',false,g2,64)};
+  const punt={naam:veld('Naam',true,g2,64),adres:adr(veld('Adres',true,g2,64)),plaats:veld('Plaats',true,g2,64)};
+  const kind=/inname/i.test(titel.s)?'inname':'aflever';
+  const datumVeld=l=>{const s=veld(l,true,g2,64),iso=isoDatum(s);if(s&&!iso)waarschuwingen.push(`${l} “${s}” niet herkend als datum.`);return iso};
+  const rij=(kop,opties)=>{const r=bij(kop);if(!r)return '';const a=opties.filter(([s])=>{const l=bij(s,r.y);return l&&Math.abs(l.y-r.y)<=5&&aan(l)});
+    if(a.length>1)waarschuwingen.push(kop+': meer dan één vakje aangevinkt.');return a.length?a[a.length-1][1]:''};
+  const SCHOON=[['Schoon','schoon'],['Matig schoon','matig'],['Vies','vies'],['Extreem vies','extreem']];
+  const inw=rij('Inwendige staat',SCHOON),uitw=rij('Uitwendige staat',SCHOON),brandstof=rij('Inhoud brandstoftank',[['Vol','vol'],['3/4','3/4'],['1/2','1/2'],['1/4','1/4'],['Leeg','leeg']]);
+  const janee=kop=>{const r=bij(kop);if(!r)return['',''];const bijRij=s=>{const l=bij(s,r.y);return l&&Math.abs(l.y-r.y)<=5?l:null};const j=bijRij('Ja, namelijk');
+    return[aan(j)?'ja':aan(bijRij('Nee'))?'nee':'',rechts(j)]};
+  const [tech,techNote]=janee('Technische gebreken'),[interieur,intNote]=janee('Interieur beschadigd');
+  const v1=s=>aan(bij(s));
+  const staat={inw,uitw,brandstof,sleutels:rechts(bij('Aantal sleutels')),hoofdsteunen:rechts(bij('Aantal hoofdsteunen')),
+    brandstofpas:v1('Brandstofpas'),rolhoes:v1('Rolhoes'),alarm:v1('Alarmcertificaat'),keuring:v1('Keuringsbewijs'),kentekenbewijs:v1('Kentekenbewijs'),bandenpomp:v1('Bandenpompset*'),
+    trekhaak:v1('Afneembare trekhaak'),laadkabels:v1('Laadkabels*'),laadkabelsAantal:rechts(bij('Laadkabels*'),30),onderhoud:v1('Onderhouds*'),
+    tech,techNote,int:interieur,intNote,overige:rechts(bij('Overige, namelijk')),codes:rechts(bij('Codes voor')),opm:rechts(bij('Opmerkingen'))};
+  // schadelijst: drie kolommen met zonenummers
+  const kras=bij('Kras'),damages=[],zonder=[];
+  if(kras){const kol=[['kras',kras],['deuk',bij('Deuk')],['overige',labels('Overige').find(t=>Math.abs(t.y-kras.y)<=6)]].filter(k=>k[1]);
+    W.filter(w=>w.tx&&w.w>40&&w.y>kras.y-2&&w.y<kras.y+112&&w.x<kras.x+260&&sv(w.v)).sort((a,b)=>a.y-b.y||a.x-b.x).forEach(w=>{
+      const s=sv(w.v).replace(/\s+/g,' ');const soort=kol.reduce((a,b)=>Math.abs(b[1].x-w.x)<Math.abs(a[1].x-w.x)?b:a)[0];
+      const nrs=(s.replace(/\d+(?:[.,]\d+)?\s*(?:cm|mm)\b/gi,' ').match(/\d+/g)||[]).map(Number).filter(n=>n>=1&&n<=27);
+      if(!nrs.length){zonder.push(s);return}
+      nrs.forEach(n=>damages.push({zone:n,kind:soort,note:s===String(n)?'':s}));
+    })}
+  const cijfers=kras?T.filter(t=>/^\d{1,2}$/.test(t.s)&&t.x>250&&t.y>kras.y-70&&t.y<kras.y+130).map(t=>({n:+t.s,x:t.x+t.w/2,y:t.y-t.h/2})):[];
+  // handtekeningvakken onderaan
+  const hl=bij('Handtekening namens bestuurder'),sy=hl?hl.y:749;
+  const inVak=(o,links)=>mid(o)>sy-100&&mid(o)<sy+6&&((o.x+o.w/2<297)===links);
+  const getekend=links=>W.some(w=>w.h>30&&inVak(w,links)&&sv(w.v)!=='')||A.some(a=>inVak(a,links));
+  const extra=A.filter(a=>!inVak(a,true)&&!inVak(a,false));
+  if(extra.length){waarschuwingen.push('Er staan ook aantekeningen op het formulier: kijk die na op de afbeelding.');const t=extra.map(a=>a.tekst).filter(Boolean);if(t.length)staat.opm=[staat.opm,...t].filter(Boolean).join(' | ')}
+  if(zonder.length){waarschuwingen.push('Schade zonder zonenummer: '+zonder.join(' | '));staat.opm=[staat.opm,'Schade zonder zonenummer: '+zonder.join(', ')].filter(Boolean).join(' | ')}
+  if(!Object.values(auto).some(Boolean)&&!bestuurder.naam&&!werkgever.bedrijf&&!damages.length&&!inw&&!uitw)return{form:null,leeg:true};   // blanco formulier
+  if(!auto.km)waarschuwingen.push('Geen kilometerstand ingevuld.');
+  return{form:{page:nr,kind,digitaal:true,datum:kind==='aflever'?datumVeld('Datum'):'',datumAflevering:kind==='inname'?datumVeld('Datum aflevering'):'',datumInname:kind==='inname'?datumVeld('Datum inname'):'',
+    werkgever,bestuurder,auto,punt,staat,damages,cijfers,signedDriver:getekend(true),signedStaff:getekend(false),driverName:'',staffName:'',uncertain:[],waarschuwingen},tekstForm:false};
+}
+async function leesPagina(page,nr){
+  const X=page.view[0],TOP=page.view[3];
+  const an=await page.getAnnotations();const tc=await page.getTextContent();
+  const T=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.replace(/\s+/g,' ').trim(),x:i.transform[4]-X,y:TOP-i.transform[5],w:i.width,h:i.height||8}));
+  const vak=r=>({x:r[0]-X,y:TOP-r[3],w:r[2]-r[0],h:r[3]-r[1]});
+  const W=an.filter(a=>a.subtype==='Widget').map(a=>Object.assign(vak(a.rect),{v:Array.isArray(a.fieldValue)?a.fieldValue.join(' '):a.fieldValue,tx:a.fieldType==='Tx',cb:!!a.checkBox}));
+  const A=an.filter(a=>['Ink','Stamp','FreeText'].includes(a.subtype)).map(a=>Object.assign(vak(a.rect),{tekst:a.subtype==='FreeText'?sv((a.contentsObj&&a.contentsObj.str)||a.contents):''}));
+  const velden=W.filter(w=>w.v!=null&&w.v!==''&&w.v!=='Off').map(w=>({x:Math.round(w.x),y:Math.round(w.y),value:String(w.v),checkbox:w.cb}));
+  return Object.assign(leesDigitaal(nr,T,W,A),{velden,vak:{x0:X,top:TOP}});
+}
+/* Pijlen op de schadetekening. pdf.js geeft de richting van een pijl niet door, daarom lezen we begin- en eindpunt zelf uit de PDF. */
+async function leesPijlen(bytes,paginas){
+  const L=await ensurePdfLib();const pdf=await L.PDFDocument.load(bytes,{ignoreEncryption:true,updateMetadata:false});const pp=pdf.getPages();
+  paginas.forEach((p,i)=>{const f=p.form;if(!f||!pp[i])return;const pijlen=[];const A=pp[i].node.Annots();
+    for(let k=0;A&&k<A.size();k++){try{const d=A.lookup(k);if(String(d.get(L.PDFName.of('Subtype')))!=='/Line')continue;
+      const l=d.lookup(L.PDFName.of('L')),le=d.lookup(L.PDFName.of('LE'));const c=[0,1,2,3].map(j=>l.lookup(j).asNumber());
+      const punt=[0,1].map(j=>le?String(le.lookup(j)):'/None'),eind=[0,1].map(j=>({x:c[j*2]-p.vak.x0,y:p.vak.top-c[j*2+1]}));
+      pijlen.push(punt[0]!=='/None'&&punt[1]==='/None'?[eind[0]]:punt[1]!=='/None'&&punt[0]==='/None'?[eind[1]]:eind)}catch(e){console.warn(e)}}
+    koppelPijlen(f,pijlen)});
+}
+function koppelPijlen(f,pijlen){
+  if(!pijlen.length)return;const C=f.cijfers||[];
+  const paren=C.filter(c=>c.n!==14).map(c=>({c,z:ZONES.find(z=>z[0]===c.n)})).filter(p=>p.z);
+  if(paren.length<6){f.waarschuwingen.push('Er staan pijlen op de tekening die niet aan een zone gekoppeld konden worden: kijk de schade na.');return}
+  // de tekening op het papier omrekenen naar de tekening in de app, aan de hand van de zonenummers
+  const lijn=(a,b)=>{const n=a.length,ma=a.reduce((s,v)=>s+v,0)/n,mb=b.reduce((s,v)=>s+v,0)/n;const k=a.reduce((s,v,i)=>s+(v-ma)*(b[i]-mb),0)/a.reduce((s,v)=>s+(v-ma)**2,0);return v=>mb+k*(v-ma)};
+  const fx=lijn(paren.map(p=>p.c.x),paren.map(p=>p.z[1])),fy=lijn(paren.map(p=>p.c.y),paren.map(p=>p.z[2]));
+  const pct=(v,max)=>+Math.max(1,Math.min(98,v/max*100)).toFixed(2);
+  const gelijst=new Set(f.damages.map(d=>d.zone));
+  for(const einden of pijlen){
+    const kand=[];for(const e of einden)for(const c of C)kand.push({d:Math.hypot(c.x-e.x,c.y-e.y),e,c});kand.sort((a,b)=>a.d-b.d);
+    const best=kand[0];if(!best||best.d>40){f.waarschuwingen.push('Een pijl op de tekening wijst niet duidelijk naar een zone: kijk na.');continue}
+    // ligt de pijlpunt tussen twee nummers, dan wint het nummer dat ook in de schadelijst staat
+    const k=kand.find(k=>k.e===best.e&&k.d<=best.d+10&&gelijst.has(k.c.n))||best;const zone=k.c.n;
+    const pos={pz:zone,px:pct(fx(k.e.x),1088),py:pct(fy(k.e.y),652)};
+    const vrij=f.damages.find(d=>d.zone===zone&&d.px==null);
+    if(vrij)Object.assign(vrij,pos);
+    else if(!gelijst.has(zone)){f.damages.push(Object.assign({zone,kind:'overige',note:'Pijl op de tekening (niet in de schadelijst)'},pos));gelijst.add(zone);
+      f.waarschuwingen.push(`${zoneLabel(zone)}: wel een pijl op de tekening, niet in de schadelijst. Toegevoegd als “overige”.`)}
+    else{const d=f.damages.find(d=>d.zone===zone);if(!/pijlen/.test(d.note))d.note=[d.note,'2 pijlen op de tekening'].filter(Boolean).join(' · ')}
+  }
+}
+// Een bestand openen: elke pagina als afbeelding, en digitale formulieren meteen uitgelezen
+async function leesBestand(file,meld){
+  if(!isPdf(file)){const c=await fileToCanvas(file,2000);return{paginas:[{blob:await naarJpeg(c,.88),form:null,velden:[]}],meer:0}}
+  const lib=await ensurePdfjs();const bytes=new Uint8Array(await file.arrayBuffer());
+  const doc=await lib.getDocument({data:bytes.slice(),isEvalSupported:false}).promise;const paginas=[];
+  for(let i=1;i<=Math.min(doc.numPages,MAX_PAGINAS);i++){if(meld)meld(i,doc.numPages);
+    const page=await doc.getPage(i);const v1=page.getViewport({scale:1});const vp=page.getViewport({scale:1700/v1.width});
+    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:g,viewport:vp,annotationMode:lib.AnnotationMode?lib.AnnotationMode.ENABLE:1}).promise;
+    let info={form:null,velden:[]};try{info=await leesPagina(page,i)}catch(e){console.warn(e)}
+    paginas.push(Object.assign(info,{blob:await naarJpeg(c,.85)}));
+  }
+  if(paginas.some(p=>p.form)){try{await leesPijlen(bytes,paginas)}catch(e){console.warn(e);paginas.forEach(p=>{if(p.form)p.form.waarschuwingen.push('De pijlen op de tekening konden niet gelezen worden: kijk de schade na.')})}}
+  return{paginas,meer:Math.max(0,doc.numPages-MAX_PAGINAS)};
+}
+const IMPORT_PROMPT=`These images are pages of filled-in Move2Green vehicle hand-over forms (Belgian electric-car rental), in Dutch, filled in by hand or digitally. There are two kinds: "afleverformulier" (delivery; has one date field "Datum") and "Innameformulier" (return; has "Datum aflevering" and "Datum inname"). Every page that contains a filled-in form is ONE form; skip blank or unrelated pages (for example photos of the car).
 For each form extract:
 - Deel I: "Gegevens werkgever" (Bedrijf, Adres, Postcode en plaats, Contactpersoon, Telefoonnummer), "Gegevens bestuurder" (Naam, Adres, Postcode en plaats, Contactpersoon, Telefoonnummer, e-mail if written anywhere), "Gegevens auto" (Kenteken, Kilometerstand, Merk, Type), "Gegevens innamepunt" (Naam, Adres, Plaats) and the date field(s).
-- "Staat van de auto en toebehoren" checkboxes: Inwendige staat and Uitwendige staat (Schoon / Matig schoon / Vies / Extreem vies), Inhoud brandstoftank (Vol / 3/4 / 1/2 / 1/4 / Leeg), Aanwezig in auto (Aantal sleutels = number; Brandstofpas, Rolhoes, Keuringsbewijs, Kentekenbewijs, Bandenpompset, Afneembare trekhaak, Laadkabels + aantal), Technische gebreken (Nee / Ja namelijk + text), Interieur beschadigd (Nee / Ja namelijk + text), Overige namelijk, Codes voor, Opmerkingen.
+- "Staat van de auto en toebehoren" checkboxes: Inwendige staat and Uitwendige staat (Schoon / Matig schoon / Vies / Extreem vies), Inhoud brandstoftank (Vol / 3/4 / 1/2 / 1/4 / Leeg), Aanwezig in auto (Aantal sleutels = number; Aantal hoofdsteunen = number; Brandstofpas, Rolhoes, Alarmcertificaat, Keuringsbewijs, Kentekenbewijs, Bandenpompset, Afneembare trekhaak, Laadkabels + aantal, Onderhouds- en instructieboekje), Technische gebreken (Nee / Ja namelijk + text), Interieur beschadigd (Nee / Ja namelijk + text), Overige namelijk, Codes voor, Opmerkingen.
 - "Schade": the three columns Kras / Deuk / Overige list zone numbers (1-27) of the car diagram, sometimes with a short note. ALSO look at marks drawn on the car diagram (crosses, circles, dots, arrows) and report each as a damage with the nearest printed zone number; use kind "overige" unless the column, a letter (K/D/O) or a note says kras or deuk. Do not report the same damage twice when it is both listed and drawn.
 - Signatures: whether the areas "Handtekening namens bestuurder" and "Handtekening namens innamelocatie" contain a signature, and any name written there.
 Dates are written dd/mm/yyyy (Belgium): return them as YYYY-MM-DD. License plates in capitals, with dashes as written. "postcode" = postcode and city together as one string.
-Reply with only JSON: {"forms":[{"page":1,"kind":"aflever" or "inname","datum":string|null,"datumAflevering":string|null,"datumInname":string|null,"werkgever":{"bedrijf":..,"adres":..,"postcode":..,"contact":..,"tel":..},"bestuurder":{"naam":..,"adres":..,"postcode":..,"contact":..,"tel":..,"email":..},"auto":{"kenteken":..,"km":..,"merk":..,"type":..},"punt":{"naam":..,"adres":..,"plaats":..},"staat":{"inw":"schoon"|"matig"|"vies"|"extreem"|null,"uitw":same,"brandstof":"vol"|"3/4"|"1/2"|"1/4"|"leeg"|null,"sleutels":string|null,"brandstofpas":bool,"rolhoes":bool,"keuring":bool,"kentekenbewijs":bool,"bandenpomp":bool,"trekhaak":bool,"laadkabels":bool,"laadkabelsAantal":string|null,"tech":"nee"|"ja"|null,"techNote":..,"int":"nee"|"ja"|null,"intNote":..,"overige":..,"codes":..,"opm":..},"damages":[{"zone":integer,"kind":"kras"|"deuk"|"overige","note":string}],"signedDriver":bool,"signedStaff":bool,"driverName":string|null,"staffName":string|null,"uncertain":[short notes in Dutch about fields that were hard to read]}]}
+Reply with only JSON: {"forms":[{"page":1,"kind":"aflever" or "inname","datum":string|null,"datumAflevering":string|null,"datumInname":string|null,"werkgever":{"bedrijf":..,"adres":..,"postcode":..,"contact":..,"tel":..},"bestuurder":{"naam":..,"adres":..,"postcode":..,"contact":..,"tel":..,"email":..},"auto":{"kenteken":..,"km":..,"merk":..,"type":..},"punt":{"naam":..,"adres":..,"plaats":..},"staat":{"inw":"schoon"|"matig"|"vies"|"extreem"|null,"uitw":same,"brandstof":"vol"|"3/4"|"1/2"|"1/4"|"leeg"|null,"sleutels":string|null,"hoofdsteunen":string|null,"brandstofpas":bool,"rolhoes":bool,"alarm":bool,"keuring":bool,"kentekenbewijs":bool,"bandenpomp":bool,"trekhaak":bool,"laadkabels":bool,"laadkabelsAantal":string|null,"onderhoud":bool,"tech":"nee"|"ja"|null,"techNote":..,"int":"nee"|"ja"|null,"intNote":..,"overige":..,"codes":..,"opm":..},"damages":[{"zone":integer,"kind":"kras"|"deuk"|"overige","note":string}],"signedDriver":bool,"signedStaff":bool,"driverName":string|null,"staffName":string|null,"uncertain":[short notes in Dutch about fields that were hard to read]}]}
 Use null (or false) for empty fields. Never invent data that is not on the page.`;
-const sv=v=>v==null?'':String(v).trim();
+// wat we al over deze nummerplaat weten (wagenpark en BBT-contracten)
+let vlootCache={};
+async function vlootInfo(plaat){
+  const p=normPlate(plaat);if(p.length<4||!(window.M2G_WEB&&window.M2G_WEB.rpc))return null;
+  if(vlootCache[p])return vlootCache[p];
+  try{const r=(await window.M2G_WEB.rpc('m2g_zoek',{p_q:p}))||{};
+    const delen=s=>String(s||'').split('·').map(t=>t.trim());
+    const w=(r.wagens||[]).find(w=>delen(w.sub).some(t=>normPlate(t)===p));
+    const C=(r.bbt||[]).filter(c=>delen(c.sub).some(t=>normPlate(t)===p));const c=C.find(c=>delen(c.sub).pop()==='lopend')||C[0];
+    return vlootCache[p]={gevonden:!!(w||c),naam:w?sv(w.naam):'',vin:w?(delen(w.sub).find(t=>/^[A-HJ-NPR-Z0-9]{17}$/i.test(t))||''):'',
+      contract:c?sv(c.naam):'',klant:c&&delen(c.sub).length>2?delen(c.sub)[0]:'',lopend:!!c&&delen(c.sub).pop()==='lopend'};
+  }catch(e){console.warn(e);return null}
+}
+const merkKlopt=(vl,merk)=>!sv(merk)||!vl.naam||vl.naam.toLowerCase().includes(sv(merk).toLowerCase());
+const STAAT_L={schoon:'schoon',matig:'matig schoon',vies:'vies',extreem:'extreem vies'};
+function staatKort(s){const r=[];if(s.inw)r.push('inwendig '+(STAAT_L[s.inw]||s.inw));if(s.uitw)r.push('uitwendig '+(STAAT_L[s.uitw]||s.uitw));if(s.brandstof)r.push('brandstof '+s.brandstof);
+  if(sv(s.sleutels))r.push('sleutels: '+sv(s.sleutels));if(sv(s.hoofdsteunen))r.push('hoofdsteunen: '+sv(s.hoofdsteunen));
+  const a=[['brandstofpas','brandstofpas'],['rolhoes','rolhoes'],['alarm','alarmcertificaat'],['keuring','keuringsbewijs'],['kentekenbewijs','kentekenbewijs'],['bandenpomp','bandenpompset'],['trekhaak','trekhaak'],
+    ['laadkabels','laadkabels'+(sv(s.laadkabelsAantal)?' ('+sv(s.laadkabelsAantal)+')':'')],['onderhoud','onderhoudsboekje']].filter(([k])=>s[k]).map(([,l])=>l);
+  if(a.length)r.push('aanwezig: '+a.join(', '));
+  if(s.tech)r.push('technische gebreken: '+s.tech+(sv(s.techNote)?' – '+sv(s.techNote):''));if(s.int)r.push('interieur beschadigd: '+s.int+(sv(s.intNote)?' – '+sv(s.intNote):''));
+  for(const [k,l] of [['overige','overige'],['codes','codes'],['opm','opmerkingen']])if(sv(s[k]))r.push(l+': '+sv(s[k]));
+  return r.join(' · ')||'niets aangevinkt'}
+const maakBundel=blobs=>({fotos:blobs.map(blob=>({blob,url:URL.createObjectURL(blob),keuze:'extra'})),klaar:false,refs:{},extra:[],extraOpgeslagen:false,aantal:0});
 async function importFlow(files){
-  if(!(await Store.initSample())){toast('Importeren werkt alleen in de online app via claude.ai ('+Store.sampleWhy+')',5000);return}
-  const maxImg=(Store.sampleLimits&&Store.sampleLimits.images&&Store.sampleLimits.images.maxCount)||5;
-  const queue=[];let fi=0;
+  const groepen=[],los=[];let aiOk=null,fi=0;vlootCache={};
+  const aiKlaar=async()=>{if(aiOk==null)aiOk=!!(await Store.initSample());return aiOk};
   for(const file of files){fi++;
-    openModal(`<h3>Formulieren lezen…</h3><p class="muted">Bestand ${fi} van ${files.length}: ${esc(file.name||'foto')}<br>Dit kan per bestand tot een minuut duren.</p>`);
-    let imgs=[];try{imgs=await fileToImages(file)}catch(e){console.warn(e);toast(isPdf(file)?'PDF kon niet geopend worden: '+(file.name||''):'Foto kon niet gelezen worden',4000);continue}
-    for(let k=0;k<imgs.length;k+=maxImg){const part=imgs.slice(k,k+maxImg);let r=null;
-      const fl=(imgs.fields||[]).slice(k,k+maxImg);const extra=fl.some(p=>p.length)?'\n\nThis PDF is a digitally filled form. Its filled-in field values, per page, with position in points from the top-left of the page (x = left, y = top), are listed below. Prefer these exact values over reading the image, and use the positions to match each value to the label next to it on the page. Checked checkboxes are marked checkbox:true.\n'+fl.map((p,j)=>'Page '+(j+1)+': '+JSON.stringify(p)).join('\n'):'';
-      try{r=await Store.sample.json(IMPORT_PROMPT+extra,{images:part,modelTier:'default',cache:false})}catch(e){console.warn(e);toast(e&&e.code==='rate_limited'?'Even te veel aanvragen – probeer later opnieuw':'Lezen mislukt voor '+(file.name||'een bestand'),4000);continue}
-      const forms=(r&&Array.isArray(r.forms))?r.forms:[];
-      for(const x of forms){const pg=Math.max(1,Math.min(part.length,parseInt(x.page)||1));queue.push({x,imgs:[part[pg-1]],file:file.name||'foto'})}
-      if(!forms.length)toast('Geen ingevuld formulier gevonden in '+(file.name||'de foto'),3500);
+    openModal(`<h3>Documenten inlezen…</h3><p class="muted">Bestand ${fi} van ${files.length}: ${esc(file.name||'foto')}<br><span id="imp_s">Openen…</span></p>`);
+    const status=t=>{const s=$('#imp_s');if(s)s.textContent=t};
+    let B;try{B=await leesBestand(file,(i,n)=>status(`Pagina ${i} van ${n}…`))}catch(e){console.warn(e);toast(isPdf(file)?'PDF kon niet geopend worden: '+(file.name||''):'Foto kon niet gelezen worden',4000);continue}
+    if(B.meer)toast(`${file.name}: enkel de eerste ${MAX_PAGINAS} pagina's worden ingelezen`,4000);
+    const items=[],gelezen=new Set(),mislukt=new Set();
+    B.paginas.forEach((p,k)=>{if(p.form){items.push({x:p.form,img:p.blob,pagina:k});gelezen.add(k)}});
+    const digitaal=items.length>0;
+    // AI alleen voor scans en foto's van papier; een digitaal formulier heeft dat niet nodig
+    const voorAI=B.paginas.map((p,k)=>({p,k})).filter(({p})=>!p.form&&!p.leeg&&(p.tekstForm||!digitaal));
+    if(voorAI.length){
+      if(await aiKlaar()){
+        const maxImg=(Store.sampleLimits&&Store.sampleLimits.images&&Store.sampleLimits.images.maxCount)||5;
+        for(let s=0;s<voorAI.length;s+=maxImg){const part=voorAI.slice(s,s+maxImg);status('Scan of foto lezen met AI… dit kan tot een minuut duren.');
+          const fl=part.map(({p})=>p.velden||[]);const extra=fl.some(v=>v.length)?'\n\nThis PDF is a digitally filled form. Its filled-in field values, per page, with position in points from the top-left of the page (x = left, y = top), are listed below. Prefer these exact values over reading the image, and use the positions to match each value to the label next to it on the page. Checked checkboxes are marked checkbox:true.\n'+fl.map((v,j)=>'Page '+(j+1)+': '+JSON.stringify(v)).join('\n'):'';
+          let r=null;try{r=await Store.sample.json(IMPORT_PROMPT+extra,{images:part.map(({p})=>p.blob),modelTier:'default',cache:false})}catch(e){console.warn(e);part.forEach(({k})=>mislukt.add(k));toast(e&&e.code==='rate_limited'?'Even te veel aanvragen – probeer later opnieuw':'Lezen mislukt voor '+(file.name||'een bestand'),4000);continue}
+          for(const x of (r&&Array.isArray(r.forms))?r.forms:[]){const q=part[Math.max(1,Math.min(part.length,parseInt(x.page)||1))-1];items.push({x,img:q.p.blob,pagina:q.k});gelezen.add(q.k)}
+        }
+      }else if(!digitaal){toast('Scans en foto\'s lezen werkt alleen in de online app ('+(Store.sampleWhy||'geen AI-koppeling')+')',5000);continue}
     }
+    items.sort((a,b)=>a.pagina-b.pagina);
+    const rest=B.paginas.filter((p,k)=>!gelezen.has(k)&&!mislukt.has(k)&&!p.leeg).map(p=>p.blob);
+    if(items.length)groepen.push({naam:file.name||'foto',items,fotos:rest});
+    else{los.push(...rest);if(isPdf(file)&&!mislukt.size)toast('Geen ingevuld formulier gevonden in '+file.name,3500)}
   }
-  if(!queue.length){closeModal();return}
+  if(!groepen.length){closeModal();if(los.length)toast('Geen ingevuld formulier gevonden in de gekozen foto\'s',4000);return}
+  // foto's horen bij de formulieren uit hetzelfde bestand; losse foto's enkel als alles over één wagen gaat
+  const platen=[...new Set(groepen.flatMap(g=>g.items.map(i=>normPlate(sv((i.x.auto||{}).kenteken)))).filter(Boolean))];
+  const queue=[];
+  if(platen.length===1){const alle=maakBundel(groepen.flatMap(g=>g.fotos).concat(los));groepen.forEach(g=>g.items.forEach(i=>queue.push(Object.assign(i,{file:g.naam,bundel:alle}))))}
+  else{groepen.forEach(g=>{const b=maakBundel(g.fotos);g.items.forEach(i=>queue.push(Object.assign(i,{file:g.naam,bundel:b})))});if(los.length)toast(`${los.length} foto('s) zonder formulier niet overgenomen: kies ze samen met het formulier van die wagen.`,5000)}
+  const afleverKm={};queue.forEach(q=>{const a=q.x.auto||{},p=normPlate(sv(a.kenteken)),km=kmGetal(a.km);if(q.x.kind!=='inname'&&p&&km!=null)afleverKm[p]=km});
+  queue.forEach(q=>q.afleverKm=afleverKm);
   let saved=0;
   for(let i=0;i<queue.length;i++){const res=await importReview(queue[i],i,queue.length);if(res==='stop')break;if(res==='saved')saved++}
+  queue.forEach(q=>q.bundel.fotos.forEach(p=>URL.revokeObjectURL(p.url)));
   closeModal();toast(saved+' formulier(en) geïmporteerd',4000);if(view.name==='home'||view.name==='vehicle')render();
 }
 async function importReview(item,i,n){
   const x=item.x;x.werkgever=x.werkgever||{};x.bestuurder=x.bestuurder||{};x.auto=x.auto||{};x.staat=x.staat||{};x.punt=x.punt||{};
-  let dmg=(Array.isArray(x.damages)?x.damages:[]).map(d=>({zone:Math.max(1,Math.min(27,parseInt(d.zone)||1)),kind:KIND[d.kind]?d.kind:'overige',note:sv(d.note)}));
-  const prevUrl=URL.createObjectURL(item.imgs[0]);
+  let dmg=(Array.isArray(x.damages)?x.damages:[]).map(d=>({zone:Math.max(1,Math.min(27,parseInt(d.zone)||1)),kind:KIND[d.kind]?d.kind:'overige',note:sv(d.note),px:d.px,py:d.py,pz:d.pz}));
+  const prevUrl=URL.createObjectURL(item.img);const B=item.bundel;
   if(!vehiclesCache.length)vehiclesCache=await Store.list('vehicles');
   return new Promise(resolve=>{
     const zoneOpts=z=>Array.from({length:27},(_,k)=>k+1).map(k=>`<option ${k===z?'selected':''}>${k}</option>`).join('');
-    const dRows=()=>dmg.map((d,k)=>`<div class="row" style="flex-wrap:nowrap;gap:6px;margin-bottom:6px"><select data-dz="${k}" style="width:64px;border:1px solid #cfd5dc;border-radius:8px;min-height:38px">${zoneOpts(d.zone)}</select><select data-dk="${k}" style="border:1px solid #cfd5dc;border-radius:8px;min-height:38px">${Object.keys(KIND).map(kk=>`<option value="${kk}" ${kk===d.kind?'selected':''}>${KIND[kk]}</option>`).join('')}</select><input data-dn="${k}" value="${esc(d.note)}" placeholder="omschrijving" style="flex:1;min-width:0;border:1px solid #cfd5dc;border-radius:8px;min-height:38px;padding:4px 8px"><button type="button" class="btn ghost" data-drm="${k}" style="min-height:38px;padding:0 8px">✕</button></div>`).join('')||'<div class="muted" style="font-size:13px;margin-bottom:6px">Geen schade gevonden.</div>';
+    const dRows=()=>dmg.map((d,k)=>`<div class="row" style="flex-wrap:nowrap;gap:6px;margin-bottom:6px"><select data-dz="${k}" title="${esc(zoneLabel(d.zone))}" style="width:64px;border:1px solid #cfd5dc;border-radius:8px;min-height:38px">${zoneOpts(d.zone)}</select><select data-dk="${k}" style="border:1px solid #cfd5dc;border-radius:8px;min-height:38px">${Object.keys(KIND).map(kk=>`<option value="${kk}" ${kk===d.kind?'selected':''}>${KIND[kk]}</option>`).join('')}</select><input data-dn="${k}" value="${esc(d.note)}" placeholder="${esc(ZONE_NAAM[d.zone]||'omschrijving')}" style="flex:1;min-width:0;border:1px solid #cfd5dc;border-radius:8px;min-height:38px;padding:4px 8px"><button type="button" class="btn ghost" data-drm="${k}" style="min-height:38px;padding:0 8px">✕</button></div>`).join('')||'<div class="muted" style="font-size:13px;margin-bottom:6px">Geen schade gevonden.</div>';
     const f1=(id,lbl,val,type='text')=>`<div class="field" style="margin-bottom:8px"><label>${lbl}</label><input id="${id}" type="${type}" value="${esc(val||'')}"></div>`;
+    const fotoBlok=!B.fotos.length||(B.klaar&&!B.aantal)?'':B.klaar?`<div class="muted" style="font-size:13px;margin-bottom:10px">De ${B.aantal} foto('s) uit dit bestand staan al bij het vorige formulier. Schade in dezelfde zone krijgt ze ook.</div>`
+      :`<div class="field" style="margin-bottom:4px"><label>Foto's uit het document (${B.fotos.length})</label></div><div class="muted" style="font-size:12px;margin-bottom:6px">Kies per foto bij welke schade ze hoort. Tik op een foto om ze te vergroten.</div>
+        <div id="i_fotos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:12px">${B.fotos.map((p,k)=>`<div><img data-foto="${k}" src="${p.url}" alt="foto ${k+1}" style="width:100%;height:92px;object-fit:cover;border-radius:8px;cursor:zoom-in;display:block"><select data-fz="${k}" style="width:100%;border:1px solid #cfd5dc;border-radius:8px;min-height:38px;font-size:14px;margin-top:4px"></select></div>`).join('')}</div>`;
     const b=openModal(`<h3>Formulier ${i+1} van ${n} controleren</h3>
      <div class="muted" style="font-size:12px;margin:-6px 0 8px">${esc(item.file)}</div>
+     <div style="background:${x.digitaal?'#eef6ee':'#f1f3f6'};color:${x.digitaal?'#1b4d1b':'#44403c'};border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:10px">${x.digitaal?'✓ Digitaal formulier: de waarden komen rechtstreeks uit de PDF.':'Gelezen van de afbeelding (AI): controleer de velden.'}</div>
      <img src="${prevUrl}" id="i_prev" style="width:100%;max-height:230px;object-fit:contain;background:#f1f3f6;border-radius:10px;cursor:zoom-in" alt="origineel">
      <div class="muted" style="font-size:12px;margin:2px 0 10px">Tik op de afbeelding om te vergroten.</div>
-     ${(x.uncertain||[]).length?`<div style="background:#fff4d6;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:10px"><b>Moeilijk leesbaar:</b> ${(x.uncertain||[]).map(esc).join(' · ')}</div>`:''}
+     <div id="i_warn"></div>
      <div class="field"><label>Soort</label><select id="i_kind"><option value="aflever" ${x.kind!=='inname'?'selected':''}>Afleverformulier</option><option value="inname" ${x.kind==='inname'?'selected':''}>Innameformulier</option></select></div>
      <div id="i_dates"></div>
-     ${f1('i_ken','Kenteken',sv(x.auto.kenteken).toUpperCase())}<div id="i_vinfo" class="muted" style="font-size:12px;margin:-4px 0 8px"></div>
+     ${f1('i_ken','Kenteken',sv(x.auto.kenteken).toUpperCase())}<div id="i_vinfo" class="muted" style="font-size:12.5px;margin:-4px 0 8px;line-height:1.5"></div>
      <div class="cols2" style="gap:0 10px">${f1('i_merk','Merk',sv(x.auto.merk))}${f1('i_type','Type',sv(x.auto.type))}</div>
      ${f1('i_km','Kilometerstand',sv(x.auto.km))}
      ${f1('i_bn','Naam bestuurder',sv(x.bestuurder.naam))}${f1('i_ba','Adres',sv(x.bestuurder.adres))}${f1('i_bp','Postcode en plaats',sv(x.bestuurder.postcode))}
      <div class="cols2" style="gap:0 10px">${f1('i_bt','Telefoon',sv(x.bestuurder.tel))}${f1('i_be','E-mail',sv(x.bestuurder.email),'email')}</div>
      ${f1('i_wb','Werkgever / bedrijf',sv(x.werkgever.bedrijf))}
-     <div class="field" style="margin-bottom:4px"><label>Schade (${'<span id="i_dc">'+dmg.length+'</span>'})</label></div><div id="i_dmg">${dRows()}</div>
-     <button type="button" class="btn" data-a="addd" style="min-height:36px;margin-bottom:10px">+ Schade toevoegen</button>
-     <div class="muted" style="font-size:13px;margin-bottom:8px">Handtekening bestuurder: <b>${x.signedDriver?'ja':'nee'}</b>${x.driverName?' ('+esc(x.driverName)+')':''} · innamelocatie: <b>${x.signedStaff?'ja':'nee'}</b>. De staat van de auto (vinkjes, sleutels, opmerkingen) wordt ook overgenomen; die kan je achteraf nakijken in het formulier.</div>
+     <div class="field" style="margin-bottom:2px"><label>Staat en toebehoren</label></div><div style="font-size:13px;line-height:1.5;margin-bottom:10px">${esc(staatKort(x.staat))}</div>
+     <div class="field" style="margin-bottom:4px"><label>Schade (<span id="i_dc">${dmg.length}</span>)</label></div><div id="i_dmg">${dRows()}</div>
+     <button type="button" class="btn" data-a="addd" style="min-height:36px;margin-bottom:12px">+ Schade toevoegen</button>
+     ${fotoBlok}
+     <div class="field" style="margin-bottom:4px"><label>Getekend op papier</label></div><div class="row" style="font-size:14px;gap:18px;margin-bottom:10px"><label class="row" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" id="i_sd" ${x.signedDriver?'checked':''} style="width:18px;height:18px">bestuurder</label><label class="row" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" id="i_ss" ${x.signedStaff?'checked':''} style="width:18px;height:18px">innamelocatie</label></div>
      <label class="row" style="font-size:14px;flex-wrap:nowrap;align-items:flex-start;margin-bottom:6px"><input type="checkbox" id="i_upd" style="width:20px;height:20px;flex:none;margin-top:2px"><span id="i_updl">Schadestaat en status van de auto bijwerken met dit formulier</span></label>
      <div class="mfoot"><button class="btn left" data-a="stop">Stoppen</button><button class="btn" data-a="skip">Overslaan</button><button class="btn primary" data-a="save">Opslaan</button></div>`);
+    const vast=[...(x.waarschuwingen||[]),...(x.uncertain||[]).map(u=>'Moeilijk leesbaar: '+u)];
+    const toonW=dyn=>{const L=[...vast,...dyn];const el=b.querySelector('#i_warn');if(el)el.innerHTML=L.length?`<div style="background:#fff4d6;color:#5b4300;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:10px"><b>Nakijken</b><ul style="margin:4px 0 0;padding-left:18px">${L.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`:''};
     const dates=()=>{const k=$('#i_kind').value;$('#i_dates').innerHTML=k==='aflever'?f1('i_d1','Datum',sv(x.datum),'date'):`<div class="cols2" style="gap:0 10px">${f1('i_d2','Datum aflevering',sv(x.datumAflevering),'date')}${f1('i_d3','Datum inname',sv(x.datumInname),'date')}</div>`};
-    dates();
-    const pullD=()=>{dmg=dmg.map((d,k)=>({zone:+(b.querySelector(`[data-dz="${k}"]`)?.value||d.zone),kind:b.querySelector(`[data-dk="${k}"]`)?.value||d.kind,note:(b.querySelector(`[data-dn="${k}"]`)?.value||'').trim()}))};
-    const redrawD=()=>{$('#i_dmg').innerHTML=dRows();$('#i_dc').textContent=dmg.length};
-    const dateOf=()=>$('#i_kind').value==='aflever'?($('#i_d1')||{}).value:($('#i_d3')||{}).value;
-    let vinfoT=null;
-    const vinfo=async()=>{const k=$('#i_ken').value.trim();const v=vehiclesCache.find(vv=>normPlate(vv.kenteken)===normPlate(k));
-      const el=$('#i_vinfo');if(!el)return;
-      if(!k){el.textContent='Vul het kenteken in.';return}
-      if(!v){el.textContent='Nieuw voertuig – wordt aangemaakt.';$('#i_upd').checked=true;return}
-      const forms=await Store.list('forms',['vid',v.id]);const ts=dateOf()?new Date(dateOf()+'T12:00:00').getTime():Date.now();
+    dates();toonW([]);
+    const vulFotos=()=>{const zones=[...new Set(dmg.map(d=>d.zone))];b.querySelectorAll('[data-fz]').forEach(sel=>{const p=B.fotos[+sel.dataset.fz];
+      sel.innerHTML=`<option value="extra">Extra foto</option>${zones.map(z=>`<option value="${z}">${esc(zoneLabel(z))}</option>`).join('')}<option value="niet">Niet overnemen</option>`;
+      sel.value=p.keuze==='niet'||zones.includes(+p.keuze)?String(p.keuze):'extra'})};
+    vulFotos();
+    const pullD=()=>{dmg=dmg.map((d,k)=>Object.assign({},d,{zone:+(b.querySelector(`[data-dz="${k}"]`)?.value||d.zone),kind:b.querySelector(`[data-dk="${k}"]`)?.value||d.kind,note:(b.querySelector(`[data-dn="${k}"]`)?.value??d.note).trim()}))};
+    const redrawD=()=>{$('#i_dmg').innerHTML=dRows();$('#i_dc').textContent=dmg.length;vulFotos()};
+    const dateOf=()=>$('#i_kind').value==='aflever'?($('#i_d1')||{}).value:(($('#i_d3')||{}).value||($('#i_d2')||{}).value);
+    let volg=0,updZelf=false,vinfoT=null;
+    const vinfo=async()=>{const nr=++volg;const el=b.querySelector('#i_vinfo');if(!el||!el.isConnected)return;const k=$('#i_ken').value.trim();
+      if(!k){el.textContent='Vul het kenteken in.';toonW([]);return}
+      const v=vehiclesCache.find(vv=>normPlate(vv.kenteken)===normPlate(k));
+      const [vl,forms]=await Promise.all([vlootInfo(k),v?Store.list('forms',['vid',v.id]):Promise.resolve([])]);
+      if(nr!==volg||!el.isConnected)return;
+      const soort=$('#i_kind').value,datum=dateOf(),geenInname=soort==='inname'&&!($('#i_d3')||{}).value;
+      const ts=datum?new Date(datum+'T12:00:00').getTime()+1000:Date.now();
       const newer=forms.filter(ff=>(ff.createdAt||0)>ts).length;
-      el.textContent=`Bestaand voertuig (${forms.length} formulier(en)).`+(newer?` Er ${newer===1?'is 1 recenter formulier':'zijn '+newer+' recentere formulieren'}, dus de huidige schadestaat blijft standaard ongewijzigd.`:'');
-      $('#i_upd').checked=!newer};
+      const dyn=[],regels=[];
+      if(vl){if(vl.gevonden){regels.push('✓ In je vloot: '+[vl.naam,vl.vin&&'chassis '+vl.vin,vl.contract&&`BBT ${vl.contract}${vl.klant?' ('+vl.klant+')':''}, ${vl.lopend?'lopend':'afgelopen'}`].filter(Boolean).join(' · '));
+          if(!merkKlopt(vl,$('#i_merk').value))dyn.push(`Merk op het formulier (${$('#i_merk').value}) past niet bij de wagen in je vloot (${vl.naam}).`)}
+        else dyn.push('Kenteken niet gevonden in je vloot: controleer de nummerplaat.')}
+      regels.push(v?`In de aflever-app: ${forms.length} formulier(en)${newer?`, waarvan ${newer} recenter: de huidige schadestaat blijft standaard ongewijzigd`:''}.`:'Nog niet in de aflever-app: de wagen wordt aangemaakt.');
+      const datumVan=ff=>ff.kind==='aflever'?ff.datum:(ff.datumInname||ff.datumAflevering);
+      const dubbel=!!datum&&forms.some(ff=>ff.kind===soort&&datumVan(ff)===datum);if(dubbel)dyn.push(`Er bestaat al ${soort==='aflever'?'een aflevering':'een inname'} van ${fmtD(datum)} voor deze wagen. Is het hetzelfde document, kies dan Overslaan.`);
+      if(geenInname)dyn.push('Datum inname is niet ingevuld. Zonder die datum wordt de wagen niet als teruggebracht gezet.');
+      if(soort==='inname'){const km=kmGetal($('#i_km').value);const vorige=forms.filter(ff=>ff.kind==='aflever'&&(ff.createdAt||0)<=ts+864e5).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0];
+        const a=item.afleverKm[normPlate(k)]??kmGetal(vorige&&vorige.auto&&vorige.auto.km);
+        if(km!=null&&a!=null&&km<a)dyn.push(`Kilometerstand bij inname (${km}) is lager dan bij aflevering (${a}).`)}
+      el.innerHTML=regels.map(esc).join('<br>');
+      if(!updZelf)$('#i_upd').checked=!newer&&!geenInname&&!dubbel;
+      toonW(dyn)};
     vinfo();
-    b.addEventListener('input',e=>{if(e.target.id==='i_ken'||/^i_d[123]$/.test(e.target.id)){clearTimeout(vinfoT);vinfoT=setTimeout(vinfo,400)}});
-    b.addEventListener('change',e=>{if(e.target.id==='i_kind'){dates();vinfo()}});
+    b.addEventListener('input',e=>{if(e.target.id==='i_ken'||e.target.id==='i_km'||e.target.id==='i_merk'||/^i_d[123]$/.test(e.target.id)){clearTimeout(vinfoT);vinfoT=setTimeout(vinfo,400)}});
+    b.addEventListener('change',e=>{const t=e.target;if(t.id==='i_kind'){dates();vinfo()}else if(t.id==='i_upd')updZelf=true;
+      else if(t.dataset.fz!==undefined)B.fotos[+t.dataset.fz].keuze=t.value;else if(t.dataset.dz!==undefined){pullD();redrawD()}});
     b.onclick=async e=>{
       if(e.target.id==='i_prev'){const im=e.target;im.style.maxHeight=im.style.maxHeight==='none'?'230px':'none';return}
+      const fo=e.target.closest('[data-foto]');if(fo){const vak=fo.parentElement,groot=vak.dataset.groot==='1';vak.dataset.groot=groot?'':'1';vak.style.gridColumn=groot?'':'1 / -1';fo.style.height=groot?'92px':'auto';return}
       const rm=e.target.closest('[data-drm]');if(rm){pullD();dmg.splice(+rm.dataset.drm,1);redrawD();return}
       const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
       if(a==='addd'){pullD();dmg.push({zone:1,kind:'kras',note:''});redrawD();return}
@@ -1302,43 +1491,64 @@ async function importReview(item,i,n){
       if(a==='save'){pullD();const ken=$('#i_ken').value.trim().toUpperCase();if(!ken){toast('Vul het kenteken in');$('#i_ken').focus();return}
         const kind=$('#i_kind').value;const val=id=>($('#'+id)||{}).value?($('#'+id).value||'').trim():'';
         const data={kind,datum:val('i_d1'),datumAflevering:val('i_d2'),datumInname:val('i_d3'),ken,merk:val('i_merk'),type:val('i_type'),km:val('i_km').replace(/[^0-9]/g,''),
-          bnaam:val('i_bn'),badres:val('i_ba'),bpc:val('i_bp'),btel:val('i_bt'),bmail:val('i_be'),wbed:val('i_wb'),upd:$('#i_upd').checked};
-        b.querySelector('[data-a=save]').disabled=true;b.querySelector('[data-a=save]').textContent='Opslaan…';
-        try{await saveImported(x,data,dmg,item.imgs);URL.revokeObjectURL(prevUrl);resolve('saved')}catch(err){console.error(err);toast('Opslaan mislukt',3000);b.querySelector('[data-a=save]').disabled=false;b.querySelector('[data-a=save]').textContent='Opslaan'}}
+          bnaam:val('i_bn'),badres:val('i_ba'),bpc:val('i_bp'),btel:val('i_bt'),bmail:val('i_be'),wbed:val('i_wb'),sd:$('#i_sd').checked,ss:$('#i_ss').checked,upd:$('#i_upd').checked};
+        const knop=b.querySelector('[data-a=save]');knop.disabled=true;knop.textContent='Opslaan…';
+        try{await saveImported(x,data,dmg,item.img,B,await vlootInfo(ken));URL.revokeObjectURL(prevUrl);resolve('saved')}catch(err){console.error(err);toast('Opslaan mislukt'+(err&&err.message?': '+String(err.message).slice(0,120):''),5000);knop.disabled=false;knop.textContent='Opslaan'}}
     };
   });
 }
-async function saveImported(x,d,dmg,imgs){
+async function saveImported(x,d,dmg,img,B,vl){
   vehiclesCache=await Store.list('vehicles');
   let v=vehiclesCache.find(vv=>normPlate(vv.kenteken)===normPlate(d.ken));
-  if(!v){v={id:'v'+uid(),kenteken:d.ken,merk:d.merk,type:d.type,km:d.km,damages:[],status:'beschikbaar',updatedAt:Date.now()};await saveDoc('vehicles/'+v.id,v);vehiclesCache.push(v)}
+  const vin=vl&&vl.vin&&merkKlopt(vl,d.merk)?vl.vin:'';
+  if(!v){v={id:'v'+uid(),kenteken:d.ken,merk:d.merk,type:d.type,km:d.km,damages:[],status:'beschikbaar',updatedAt:Date.now()};
+    if(vl&&vl.lopend){v.status='verhuurd';v.huurder=vl.klant}
+    if(vin)v.vin=vin;
+    await saveDoc('vehicles/'+v.id,v);vehiclesCache.push(v)}
+  else if(vin&&!v.vin){v.vin=vin;v.updatedAt=Date.now();await saveDoc('vehicles/'+v.id,v)}
   const f=blankForm(d.kind,v);
-  const dISO=d.kind==='aflever'?d.datum:d.datumInname;const ts=dISO?new Date(dISO+'T12:00:00').getTime():Date.now();
+  const dag=d.kind==='aflever'?d.datum:(d.datumInname||d.datumAflevering);
+  const ts=dag?new Date(dag+'T12:00:00').getTime()+(d.kind==='inname'?1000:0):Date.now();
   claimNew(f);logEntry(f,'geïmporteerd');
   Object.assign(f,{status:'afgerond',imported:true,importedAt:Date.now(),createdAt:ts,finishedAt:ts,updatedAt:Date.now(),datum:d.kind==='aflever'?d.datum:'',datumAflevering:d.kind==='inname'?d.datumAflevering:'',datumInname:d.kind==='inname'?d.datumInname:''});
+  if(vin)f.vin=vin;
   f.auto={kenteken:d.ken,km:d.km,merk:d.merk,type:d.type};
   f.werkgever={bedrijf:d.wbed,adres:sv(x.werkgever.adres),postcode:sv(x.werkgever.postcode),contact:sv(x.werkgever.contact),tel:sv(x.werkgever.tel)};
   f.bestuurder={naam:d.bnaam,adres:d.badres,postcode:d.bpc,contact:sv(x.bestuurder.contact),tel:d.btel,email:d.bmail};
   if(sv(x.punt.naam))f.punt={naam:sv(x.punt.naam),adres:sv(x.punt.adres),plaats:sv(x.punt.plaats)};
   const s=x.staat,st=f.staat,pick=(v2,allowed)=>allowed.includes(v2)?v2:'';
-  Object.assign(st,{inw:pick(s.inw,['schoon','matig','vies','extreem']),uitw:pick(s.uitw,['schoon','matig','vies','extreem']),brandstof:pick(s.brandstof,['vol','3/4','1/2','1/4','leeg']),sleutels:sv(s.sleutels),
-    brandstofpas:!!s.brandstofpas,rolhoes:!!s.rolhoes,keuring:!!s.keuring,kentekenbewijs:!!s.kentekenbewijs,bandenpomp:!!s.bandenpomp,trekhaak:!!s.trekhaak,laadkabels:!!s.laadkabels,laadkabelsAantal:sv(s.laadkabelsAantal),
+  Object.assign(st,{inw:pick(s.inw,['schoon','matig','vies','extreem']),uitw:pick(s.uitw,['schoon','matig','vies','extreem']),brandstof:pick(s.brandstof,['vol','3/4','1/2','1/4','leeg']),sleutels:sv(s.sleutels),hoofdsteunen:sv(s.hoofdsteunen),
+    brandstofpas:!!s.brandstofpas,rolhoes:!!s.rolhoes,alarm:!!s.alarm,keuring:!!s.keuring,kentekenbewijs:!!s.kentekenbewijs,bandenpomp:!!s.bandenpomp,trekhaak:!!s.trekhaak,laadkabels:!!s.laadkabels,laadkabelsAantal:sv(s.laadkabelsAantal),onderhoud:!!s.onderhoud,
     tech:pick(s.tech,['nee','ja']),techNote:sv(s.techNote),int:pick(s.int,['nee','ja']),intNote:sv(s.intNote),overige:sv(s.overige),codes:sv(s.codes),opm:sv(s.opm)});
   const seen={};
-  f.damages=dmg.map(dd=>{const z=ZONES.find(zz=>zz[0]===dd.zone)||[dd.zone,544,326];const k=seen[dd.zone]=(seen[dd.zone]||0)+1;const off=(k-1)*2.6;
-    return{id:'d'+uid(),kind:dd.kind,zone:dd.zone,x:+Math.min(98,z[1]/1088*100+off).toFixed(2),y:+Math.min(98,z[2]/652*100+off).toFixed(2),note:dd.note,photos:[],at:ts,formId:null}});
-  f.paperSigned={driver:!!x.signedDriver,staff:!!x.signedStaff,driverName:sv(x.driverName),staffName:sv(x.staffName)};
-  f.scans=[];for(const im of imgs){try{f.scans.push(Object.assign(await storePhoto(im),{at:Date.now()}))}catch(e){console.warn(e)}}
+  f.damages=dmg.map(dd=>{const z=ZONES.find(zz=>zz[0]===dd.zone)||[dd.zone,544,326];const opPijl=dd.px!=null&&dd.pz===dd.zone;
+    const k=opPijl?1:(seen[dd.zone]=(seen[dd.zone]||0)+1);const off=(k-1)*2.6;
+    return{id:'d'+uid(),kind:dd.kind,zone:dd.zone,x:opPijl?dd.px:+Math.min(98,z[1]/1088*100+off).toFixed(2),y:opPijl?dd.py:+Math.min(98,z[2]/652*100+off).toFixed(2),note:dd.note,photos:[],at:ts,formId:null}});
+  f.paperSigned={driver:!!d.sd,staff:!!d.ss,driverName:sv(x.driverName),staffName:sv(x.staffName)};
+  let fout=0;
+  const bewaar=async blob=>{try{return Object.assign(await storePhoto(blob),{at:Date.now(),imp:dag||true})}catch(e){console.warn(e);fout++;return null}};
+  // foto's uit het document: één keer bewaren, per gekozen schadezone of als extra foto
+  if(B&&!B.klaar){for(const p of B.fotos){if(p.keuze==='niet')continue;const r=await bewaar(p.blob);if(!r)continue;B.aantal++;const z=+p.keuze;
+      if(z&&f.damages.some(dd=>dd.zone===z))(B.refs[z]=B.refs[z]||[]).push(r);else B.extra.push(r)}
+    B.klaar=true}
+  if(B){for(const z of Object.keys(B.refs)){const dd=f.damages.find(dd=>dd.zone===+z);if(dd)dd.photos=B.refs[z].map(r=>Object.assign({},r))}
+    if(!B.extraOpgeslagen&&B.extra.length)f.aroundExtra=B.extra.slice()}
+  f.scans=[];const scan=await bewaar(img);if(scan){delete scan.imp;f.scans.push(scan)}
   if(d.kind==='inname'){const fs=await Store.list('forms',['vid',v.id]);const afl=fs.filter(ff=>ff.kind==='aflever').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).find(ff=>(d.datumAflevering&&ff.datum===d.datumAflevering)||(ff.createdAt||0)<=ts);if(afl)f.linkedId=afl.id}
-  await saveDoc('forms/'+f.id,f);
-  if(d.upd){v=(await Store.get('vehicles/'+v.id))||v;v.damages=clone(f.damages);if(d.km)v.km=d.km;if(d.merk)v.merk=d.merk;if(d.type)v.type=d.type;
-    if(d.kind==='aflever'){v.status='verhuurd';v.currentAflever=f.id;v.huurder=d.bnaam||d.wbed||''}else{v.status='beschikbaar';v.currentAflever=null;v.huurder=''}
+  await saveDoc('forms/'+f.id,f);if(B)B.extraOpgeslagen=true;
+  if(d.upd){v=(await Store.get('vehicles/'+v.id))||v;v.damages=clone(f.damages);
+    if(d.km&&kmGetal(d.km)>=(kmGetal(v.km)||0))v.km=d.km;   // een oud formulier zet de teller nooit terug
+    if(d.merk)v.merk=d.merk;if(d.type)v.type=d.type;
+    if(d.kind==='aflever'){v.status='verhuurd';v.currentAflever=f.id;v.huurder=d.bnaam||d.wbed||''}
+    else if(d.datumInname){v.status='beschikbaar';v.currentAflever=null;v.huurder=''}
     v.updatedAt=Date.now();await saveDoc('vehicles/'+v.id,v)}
+  if(fout)toast(fout+' foto(\'s) konden niet bewaard worden',5000);
 }
 function paperSigHTML(f,which){const p=f.paperSigned||{};const ok=which==='driver'?p.driver:p.staff;const nm=which==='driver'?p.driverName:p.staffName;
   return `<div class="sigbox" style="${ok?'':'color:#8a2b20;background:#fff6f5'}"><b>${ok?'Ondertekend op papier':'Niet ondertekend op papier'}</b><span class="who">${nm?esc(nm)+' · ':''}zie origineel hieronder</span></div>`}
 function scansHTML(f){if(!(f.scans||[]).length)return '';
-  return `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">📥 Origineel papieren formulier <span class="muted" style="font-size:13px">geïmporteerd ${fmtDT(f.importedAt)}</span></div><div class="agrid">${f.scans.map((p,k)=>`<div class="aslot"><button type="button" class="aimg" data-scan="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button><span>Pagina ${k+1}</span></div>`).join('')}</div></section>`}
+  const s=f.staat||{},ook=f.imported?[s.alarm&&'alarmcertificaat',s.onderhoud&&'onderhouds- en instructieboekje',s.hoofdsteunen&&'aantal hoofdsteunen: '+s.hoofdsteunen].filter(Boolean):[];
+  return `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">📥 Origineel papieren formulier <span class="muted" style="font-size:13px">geïmporteerd ${fmtDT(f.importedAt)}</span></div><div class="agrid">${f.scans.map((p,k)=>`<div class="aslot"><button type="button" class="aimg" data-scan="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button><span>Pagina ${k+1}</span></div>`).join('')}</div>${ook.length?`<div style="font-size:13px;margin-top:8px">Op papier ook aangevinkt: <b>${esc(ook.join(', '))}</b></div>`:''}</section>`}
 
 /* ---------- IDENTITEITSKAART & RIJBEWIJS ---------- */
 const IDSLOTS=[['idv','Identiteitskaart voorkant'],['ida','Identiteitskaart achterkant'],['rbv','Rijbewijs voorkant'],['rba','Rijbewijs achterkant']];
