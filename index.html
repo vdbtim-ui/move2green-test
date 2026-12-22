@@ -3878,6 +3878,7 @@ function admDlg(){
  if(a.status==='getekend')acts.push('<button class="btn q" data-act="weiger">Niet weerhouden</button>');
  if(a.status==='goedgekeurd'){const ok=a.betaald||!(betaalPlan(a).totaal>0);acts.push(ok?`<a class="btn p" href="aflever.html#start=${encodeURIComponent(a.uid+'|'+a.id)}">Start met levering</a>`:'<span class="note">Start met levering kan zodra de betaling binnen is.</span>','<button class="btn q" data-act="lever" title="Alleen als je niet via het afleverformulier werkt">Manueel: wagen geleverd</button>')}
  if(a.status==='actief')acts.push('<button class="btn q" data-act="sluit">Contract afsluiten</button>');
+ if(['voorstel','getekend','goedgekeurd'].includes(a.status)&&['beheerder',undefined,null].includes(window.M2G_ROL))acts.push('<button class="btn q" data-act="annuleer">Annuleren en wagen vrijgeven</button>');
  if(a.status==='geweigerd'||a.status==='geannuleerd')acts.push('<button class="btn p" data-act="herneem">Terugzetten naar beoordeling</button>');
  if(['voorstel','getekend','goedgekeurd'].includes(a.status)&&!a.betaald&&((a.waarborg||0)+(a.extraWaarborg||0)+(a.inbreng||0)+(a.extraVoorschot||0)))acts.push('<button class="btn q" data-act="herinner">Betalingsherinnering</button>');
  window.M2G_CTX={STAT,F,eur,docMissing,betaalPlan,payRef,carById,fotosOf,ontdubbel,btwCheck,S,toast,saveAanvraag,render};
@@ -4474,6 +4475,12 @@ async function admAct(act){
   if(act==='herinner'){await saveAanvraag(a,withMail(a,'herinnering'),'Betalingsherinnering klaargezet');toast('Herinnering staat klaar in Klantcommunicatie.')}
   if(act==='weiger'){if(!await ask('Niet weerhouden?','De aanvraag wordt afgesloten. Je kunt ze later terugzetten naar beoordeling.','Niet weerhouden',true))return;await saveAanvraag(a,{status:'geweigerd'},'Niet weerhouden')}
   if(act==='herneem')await saveAanvraag(a,{status:'in_beoordeling'},'Teruggezet naar beoordeling');
+ if(act==='annuleer'){const proforma=(a.log||[]).map(l=>String(l.x||'')).reverse().find(x=>/^BBT:.*(proforma|factuur)/i.test(x));
+  const r=await M2G_UI.vraag({titel:'Contract '+(a.nummer||'')+' annuleren?',gevaar:true,ok:'Annuleren en vrijgeven',annuleer:'Niet annuleren',tekst:'De wagen komt vrij. Het contract blijft bewaard en je kan het later terugzetten.'+(a.betaald?' Let op: er staat een betaling als ontvangen. Was dat geen test, betaal ze dan terug.':'')+(proforma?' In BBT bestaat nog: "'+proforma+'". Verwijder of crediteer dat daar.':''),velden:[{k:'reden',label:'Reden',waarde:''}]});
+  if(!r)return;
+  if(window.M2G_LINKS_IN)await window.M2G_LINKS_IN(a);
+  await saveAanvraag(a,{status:'geannuleerd',geannuleerd:{op:new Date().toISOString(),door:S.myName||'',reden:r.reden.trim(),wasStatus:a.status,wasBetaald:!!a.betaald}},'Geannuleerd: '+r.reden.trim()+' (was '+(STAT[a.status]||a.status)+')');
+  toast('Geannuleerd. De wagen is weer vrij.');S.adm=[a.uid,a.id]}
   if(act==='keur'){await keurAanvraag(a)}
   if(act==='lever'){await saveAanvraag(a,{status:a.formule==='verkoop'?'afgesloten':'actief',geleverdOp:new Date().toISOString()},'Wagen geleverd');const c=carById(a.carId);if(c)await db.doc('cars/'+c.id).update({status:a.formule==='verkoop'?'verkocht':'verhuurd'});copyBox('Gegevens voor de schade-app (JSON)',JSON.stringify(schadeData(a),null,2))}
   if(act==='sluit'){await saveAanvraag(a,{status:'afgesloten'},'Contract afgesloten');const c=carById(a.carId);if(c)await db.doc('cars/'+c.id).update({status:'voorraad',bezetTot:null})}
@@ -10362,7 +10369,7 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
     return {
       bp, moet, ctl, ok, nd,
       contract: ['aangevraagd', 'in_beoordeling'].includes(a.status) ? ['d2-n', 'Nog niet verstuurd'] : a.status === 'voorstel' ? ['d2-w', 'Wacht op handtekening'] : ['getekend', 'goedgekeurd', 'actief', 'afgesloten'].includes(a.status) ? ['d2-ok', 'Ondertekend'] : ['d2-x', 'Niet weerhouden'],
-      goed: ['goedgekeurd', 'actief', 'afgesloten'].includes(a.status) ? ['d2-ok', 'Goedgekeurd'] : ['geweigerd', 'geannuleerd'].includes(a.status) ? ['d2-x', 'Niet weerhouden'] : ok < ctl.length ? ['d2-w', `Controles ${ok} van ${ctl.length}`] : ['d2-w', a.status === 'getekend' && moet && !a.betaald ? 'Wacht op betaling' : 'In behandeling'],
+      goed: ['goedgekeurd', 'actief', 'afgesloten'].includes(a.status) ? ['d2-ok', 'Goedgekeurd'] : ['geweigerd', 'geannuleerd'].includes(a.status) ? ['d2-x', a.status === 'geannuleerd' ? 'Geannuleerd' : 'Niet weerhouden'] : ok < ctl.length ? ['d2-w', `Controles ${ok} van ${ctl.length}`] : ['d2-w', a.status === 'getekend' && moet && !a.betaald ? 'Wacht op betaling' : 'In behandeling'],
       docs: nd ? ['d2-x', nd === 1 ? '1 ontbrekend gegeven' : nd + ' ontbrekende gegevens'] : ['d2-ok', 'Volledig'],
       bet: !moet ? ['d2-n', 'Niets vooraf te betalen'] : a.betaald ? ['d2-ok', 'Ontvangen' + (a.betaaldOp ? ' op ' + d(a.betaaldOp) : '')] : ['d2-w', 'Nog niet ontvangen']
     };
@@ -17450,7 +17457,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   const cars = () => S().cars || [];
   const carVan = id => (id && cars().find(c => c.id === id)) || null;
   const wagenNaam = c => [c.merk, c.model].filter(Boolean).join(' ').replace(/^(\S+)\s+\1\b/i, '$1');
-  const klantNaam = a => (a.klant || {}).bedrijf || a.bedrijfNaam || [(a.klant || {}).voornaam, (a.klant || {}).naam].filter(Boolean).join(' ') || 'een klant';
+  const klantNaam = a => (a.klant || {}).bedrijf || a.bedrijfNaam || netjes([(a.klant || {}).voornaam, (a.klant || {}).naam].filter(Boolean).join(' ')) || 'een klant';
   const isHuur = c => String(((c && c.bbtStock) || {}).type ?? '') === '7' || !!(c && c.bbtVerhuur);
   const KORTF = f => f === 'kort' || f === 'maand';
 
@@ -17474,7 +17481,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     if (['verkocht', 'archief', 'apart'].includes(c.status)) return { ok: false, reden: 'staat op ' + c.status };
     const z = new Set(zonder || []), rest = alle().filter(a => a.carId === c.id && !a.demo && !a.test && !z.has(padVan(a)));
     const vast = rest.find(a => VAST.includes(a.status) && overlapt(periode(a), p));
-    if (vast) { const q = periode(vast); return { ok: false, reden: 'verhuurd aan ' + klantNaam(vast) + (q.tot ? ' tot ' + dnl(q.tot) : ' (doorlopend)') }; }
+    if (vast) { const q = periode(vast); return { ok: false, bron: vast.uid + '|' + vast.id, nummer: vast.nummer || '', reden: 'verhuurd aan ' + klantNaam(vast) + (q.tot ? ' tot ' + dnl(q.tot) : ' (doorlopend)') }; }
     if (['verhuurd', 'gereserveerd'].includes(c.status) && (!c.bezetTot || String(c.bezetTot).slice(0, 10) >= p.van)) return { ok: false, reden: 'staat op ' + c.status + (c.bezetTot ? ' tot ' + dnl(c.bezetTot) : '') };
     const optie = rest.find(a => OPMAAK.includes(a.status) && overlapt(periode(a), p));
     return { ok: true, optie: optie ? 'ook in opmaak voor ' + klantNaam(optie) : '' };
@@ -17604,7 +17611,8 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     if (paden && paden.length) contracten().forEach(a => { if (!paden.includes(padVan(a)) && !(samen && a.bron === 'beheer' && !a.tekenLink)) V.uit.add(padVan(a)); });
     V.laden = false; teken();
     // meteen het voorbeeld tonen zolang er iets nagelezen en goedgekeurd moet worden
-    if (toon) { const L = meeLijst(); if (L.length && L.every(a => a.carId) && !L.every(isOk)) voorbeeld(L); }
+    // is een wagen niet vrij, dan niet: de waarschuwing met de link naar dat dossier moet zichtbaar blijven
+    if (toon) { const L = meeLijst(); if (L.length && L.every(a => a.carId) && !L.every(isOk) && !L.some(geblokkeerd)) voorbeeld(L); }
     clearInterval(klok); klok = setInterval(() => { if (!dlg()) { clearInterval(klok); return; } if (V && !V.laden && V.v !== vinger() && !dlg().querySelector('[data-nkzoek]:focus')) teken(); }, 1500);
   }
   function sluit(stil) {
@@ -17648,6 +17656,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     const rij = (l, v) => `<dt>${l}</dt><dd>${v}</dd>`;
     return `<article class="nk-k" data-p="${esc(p)}">
       <label class="nk-mee"><input type="checkbox" data-nkmee ${V.uit.has(p) ? '' : 'checked'}> Meesturen</label>
+      ${bs && !bs.ok ? `<p class="nk-w">Deze wagen is niet vrij: ${esc(bs.reden)}.</p>${bs.bron ? `<button type="button" class="btn q sm nk-blok" data-nk="blok" data-bron="${esc(bs.bron)}">Bekijk ${esc(bs.nummer || 'het dossier')} dat de wagen vasthoudt ›</button>` : ''}` : ''}
       <div class="nk-g">
         <div class="nk-foto">${f ? `<img src="${esc(f.url)}" alt="${esc(a.wagen || '')}">` : '<div class="nk-leeg">Geen foto</div>'}
           <span class="note">${esc(f ? f.label + (f.illustratie ? ' · ter illustratie' : '') : c ? 'Voeg een foto toe' : '')}</span>
@@ -17657,7 +17666,6 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       </div>
       ${open === 'foto' && c ? kiezerFoto(a, c) : ''}
       ${!a.carId ? '<p class="nk-w">Nog geen wagen gekoppeld.</p>' : ''}
-      ${bs && !bs.ok ? `<p class="nk-w">Deze wagen is niet vrij: ${esc(bs.reden)}.</p>` : ''}
       ${a.prijsNakijken ? '<p class="nk-w" style="color:#D08A1E">Kijk de prijs na: die was ingegeven voor de vorige wagen.</p>' : ''}
       <p class="nk-s${ok || (a.status === 'voorstel' && a.tekenLink) ? ' ok' : ''}">${esc(status)}</p>
       <div class="nk-b"><button class="btn q sm" type="button" data-nk="wijzig">Wijzigen</button><button class="btn q sm" type="button" data-nk="wissel">${a.carId ? 'Andere wagen' : 'Wagen koppelen'}</button>${a.carId ? '<button class="btn q sm" type="button" data-nk="los">Ontkoppelen</button>' : ''}${!a.carId && (a.wagenVorige || {}).carId && carVan(a.wagenVorige.carId) ? '<button class="btn q sm" type="button" data-nk="vorige">Vorige wagen terug</button>' : ''}${a.bron === 'beheer' ? '<button class="btn q sm" type="button" data-nk="weg">Uit voorstel halen</button>' : ''}</div>
@@ -17704,6 +17712,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     if (wat === 'pdf') return voorbeeld(meeLijst());
     if (wat === 'goed') return doe(t, () => keurGoed(meeLijst()));
     if (wat === 'stuur') return verstuur();
+    if (wat === 'blok') { sluit(); return openDossier(t.dataset.bron); }
     if (!a) return;
     const p = padVan(a);
     if (wat === 'foto' || wat === 'wissel') { const k = wat === 'foto' ? 'foto' : 'kies'; V.open[p] = V.open[p] === k ? '' : k; V.zoek = ''; return teken(); }
@@ -17739,6 +17748,8 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     V.zoek = z.value; const p = z.closest('[data-p]').dataset.p; teken();
     const n = dlg().querySelector(`[data-p="${CSS.escape(p)}"] [data-nkzoek]`); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
   }
+
+  const geblokkeerd = a => { const c = carVan(a.carId); if (!c) return null; const bs = beschikbaar(c, periode(a), [padVan(a)]); return bs.ok ? null : bs; };
 
   async function keurGoed(L) {
     const zonder = L.filter(a => !a.carId);
@@ -17870,7 +17881,13 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   }
 
   // particulier: eerst lezen, dan pas naar de klant
-  function priveVoorbeeld(a, doe) {
+  async function priveVoorbeeld(a, doe) {
+    const bs = geblokkeerd(a);
+    if (bs) {
+      const r = await M2G_UI.vraag({ titel: 'Deze wagen is niet vrij', tekst: [a.wagen, a.plaat].filter(Boolean).join(' ') + ': ' + bs.reden + '.' + (bs.bron ? '' : ' Pas de status op de wagenfiche aan.'), ok: bs.bron ? 'Bekijk ' + (bs.nummer || 'het dossier') : 'OK', annuleer: 'Sluiten' });
+      if (r && bs.bron) openDossier(bs.bron);
+      return;
+    }
     const k = a.klant || {};
     voorbeeld([a], { G: { naam: k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' '), btw: k.btw || '', straat: k.straat || '', huisnr: '', postcode: k.postcode || '', plaats: k.gemeente || '' }, knop: 'Versturen naar klant', doe });
   }
@@ -17939,7 +17956,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 #m2gNk .nk-g{display:flex;gap:14px;flex-wrap:wrap}#m2gNk .nk-foto{width:220px;max-width:100%;display:flex;flex-direction:column;gap:6px;align-items:flex-start;flex:1 1 200px}
 #m2gNk .nk-foto img,#m2gNk .nk-leeg{width:100%;aspect-ratio:660/420;object-fit:contain;background:#fff;border-radius:10px;display:block}#m2gNk .nk-leeg{background:rgba(127,127,127,.14);display:flex;align-items:center;justify-content:center;color:var(--mut)}
 #m2gNk .nk-i{flex:2 1 230px;min-width:0}#m2gNk dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:8px 0 0;font-size:14px}#m2gNk dt{color:var(--mut)}#m2gNk dd{margin:0;text-align:right;font-weight:600}
-#m2gNk .nk-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}#m2gNk .nk-s{margin:10px 0 0;font-weight:600;color:#D08A1E;font-size:14px}#m2gNk .nk-s.ok{color:#37B63F}#m2gNk .nk-w{margin:8px 0 0;color:#e06a5f;font-weight:600;font-size:14px}#m2gNk .nk-o{color:#D08A1E;font-size:12px}
+#m2gNk .nk-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}#m2gNk .nk-s{margin:10px 0 0;font-weight:600;color:#D08A1E;font-size:14px}#m2gNk .nk-s.ok{color:#37B63F}#m2gNk .nk-blok{margin:6px 0 10px;max-width:100%;white-space:normal;text-align:left;line-height:1.35}#m2gNk .nk-w{margin:8px 0 0;color:#e06a5f;font-weight:600;font-size:14px}#m2gNk .nk-o{color:#D08A1E;font-size:12px}
 #m2gNk .nk-kies{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}#m2gNk .nk-kies input[type=search]{width:100%}#m2gNk .nk-lijst{display:grid;gap:6px;max-height:240px;overflow:auto;margin:8px 0}
 #m2gNk .nk-lijst button{text-align:left;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer}
 #m2gNk .nk-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px;margin-bottom:10px}#m2gNk .nk-fotos button{border:2px solid transparent;border-radius:12px;background:none;padding:2px;color:inherit;font:12px/1.3 inherit;cursor:pointer}#m2gNk .nk-fotos button[aria-pressed=true]{border-color:#37B63F}#m2gNk .nk-fotos img{width:100%;aspect-ratio:660/420;object-fit:contain;background:#fff;border-radius:8px;display:block;margin-bottom:3px}
@@ -17948,6 +17965,20 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
 #m2gNk .nk-up{position:relative;overflow:hidden;cursor:pointer}#m2gNk .nk-up input{position:absolute;width:1px;height:1px;opacity:0}#m2gNk button:disabled{opacity:.5;cursor:default}`;
   document.head.appendChild(css);
 
+  // van een blokkade rechtstreeks naar dat dossier (met "Terug" kom je weer hier)
+  function openDossier(ref) {
+    document.querySelectorAll('body > .m-dlg').forEach(x => x.remove());
+    const s = S(); s.btab = 'aanvragen'; s.adm = String(ref).split('|');
+    if (location.hash !== '#beheer') location.hash = '#beheer';
+    window.M2G_RENDER && window.M2G_RENDER();
+  }
+  // open tekenlinks van een geannuleerd contract intrekken
+  window.M2G_LINKS_IN = async a => {
+    if (!a.bedrijf) return 0;
+    const L = (await W().rpc('m2g_tekenverzoeken', { p_bedrijf: a.bedrijf })) || []; let n = 0;
+    for (const t of L) if (t.status === 'open' && (t.aanvragen || []).includes(padVan(a))) { await W().rpc('m2g_tekenverzoek_intrekken', { p_token: t.token, p_reden: 'Contract geannuleerd' }); n++; }
+    return n;
+  };
   window.M2G_NAKIJKEN = nakijken;
   window.M2G_PRIVE_VOORBEELD = priveVoorbeeld;
   window.M2G_OPMAAK = () => { opmaakBlok(); laadConcepten(); };
@@ -17956,6 +17987,113 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
   window.M2G_FOTOVAN = fotoVanWagen;
   window.M2G_FOTOLAAD = laadOp;
   window.M2G_MERKFOTOS_HTML = merkSectie;
+})();
+
+/* Overal "Terug": naar het vorige scherm of dossier, met de knop en met de terugveeg van de gsm (vraag Tim 22/12). */
+(() => {
+  if (window.M2G_TERUG) return;
+  const S = () => window.M2G_S || {};
+  const stack = [], hoogte = [];
+  let i = -1, herstel = false, tikOp = 0, klok = 0;
+
+  // wat bepaalt "waar je bent"
+  function nu() {
+    const s = S(), h = location.hash.slice(1), beheer = h === 'beheer';
+    return JSON.stringify({
+      h, t: beheer ? s.btab || '' : '', a: beheer && s.adm ? s.adm.join('|') : '', r: beheer && s.rrSel ? s.rrSel : '',
+      v: beheer && s.btab === 'agenda' ? (s.ag && s.ag.view) || 'maand' : '', k: h === 'klantzone' ? s.sel || '' : '',
+      g: h === 'aanbod' || h === '' ? s.groep || '' : ''
+    });
+  }
+  const merk = () => { try { history.replaceState(Object.assign({}, history.state, { m2g: i }), ''); } catch (_) { } };
+
+  function noteer() {
+    const z = nu();
+    if (i < 0) { stack.push(z); i = 0; merk(); return toon(); }
+    if (herstel) return; // tijdens een stap terug niets overschrijven
+    if (z !== stack[i]) {
+      // enkel een eigen tik of toets is een nieuwe stap; wat vanzelf verandert (gegevens laden) niet
+      if (Date.now() - tikOp > 2500) stack[i] = z;
+      else {
+        stack.splice(i + 1); hoogte.splice(i + 1); stack.push(z); i++;
+        if (history.state && history.state.m2g != null) { try { history.pushState({ m2g: i }, ''); } catch (_) { } } else merk();
+      }
+    }
+    toon();
+  }
+  const straks = () => { if (!klok) klok = setTimeout(() => { klok = 0; noteer(); }, 150); };
+
+  function zet(z) {
+    if (z === nu()) { herstel = false; return toon(); }
+    const d = JSON.parse(z), s = S(), y = hoogte[i] || 0;
+    herstel = true;
+    if (location.hash.slice(1) !== d.h) location.hash = d.h;
+    if (d.h === 'beheer') {
+      if (d.t) s.btab = d.t;
+      s.adm = d.a ? d.a.split('|') : null; s.rrSel = d.r || null; s.agDlg = null;
+      if (d.v) s.ag = Object.assign({}, s.ag || {}, { view: d.v });
+    }
+    if (d.h === 'klantzone') s.sel = d.k || null;
+    if ((d.h === 'aanbod' || d.h === '') && d.g !== (s.groep || '')) s.groep = d.g || null;
+    window.M2G_RENDER && window.M2G_RENDER();
+    setTimeout(() => { window.scrollTo(0, y); herstel = false; noteer(); }, 250);
+  }
+
+  addEventListener('popstate', e => {
+    const n = e.state && e.state.m2g;
+    if (n == null || !stack[n]) return straks(); // nieuwe #-navigatie geeft ook popstate zonder stempel: dat is vooruit, niet terug
+    i = n; herstel = true;
+    const z = stack[n];
+    setTimeout(() => zet(z), 30);
+  });
+
+  /* ---------- de knop ---------- */
+  const css = document.createElement('style');
+  css.textContent = '#m2gTerug{position:fixed;left:12px;bottom:12px;z-index:2147483000;display:none;align-items:center;gap:4px;height:44px;padding:0 18px 0 10px;border-radius:999px;border:1px solid var(--line,#d8d4ce);'
+    + 'background:light-dark(rgba(255,255,255,.96),rgba(38,35,32,.96));color:var(--ink,#110F0D);font:600 14px/1 Inter,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.28);cursor:pointer}'
+    + '#m2gTerug.aan{display:flex}#m2gTerug:focus-visible{outline:2px solid #37B63F;outline-offset:2px}'
+    + 'body.m2g-terug-aan .d2-dlg{padding-bottom:76px!important}@media print{#m2gTerug{display:none!important}}';
+  document.head.appendChild(css);
+  const knop = document.createElement('button');
+  knop.type = 'button'; knop.id = 'm2gTerug'; knop.setAttribute('aria-label', 'Terug naar het vorige scherm');
+  knop.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Terug</span>';
+
+  const zichtbaar = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  // een venster met eigen "Sluiten/Annuleren" (formulier): daar geen tweede knop, zo gaat er niets verloren
+  const formVenster = () => [...document.querySelectorAll('.m-dlg, #ovDlg.on')].some(d => zichtbaar(d) && !d.querySelector('.d2-dlg'));
+  function plaats() {
+    // op een groot scherm naast het dossier, zodat hij geen knoppen afdekt
+    const dlg = document.querySelector('.m-dlg .d2-dlg'), dr = dlg && zichtbaar(dlg) ? dlg.getBoundingClientRect() : null;
+    if (dr && innerWidth > 900 && innerWidth - dr.right > 140) { knop.style.left = (dr.right + 14) + 'px'; knop.style.top = Math.max(12, dr.top) + 'px'; knop.style.bottom = 'auto'; return; }
+    knop.style.top = 'auto';
+    const n = document.getElementById('m2gNav'), r = n && zichtbaar(n) ? n.getBoundingClientRect() : null;
+    knop.style.left = (r && r.left >= 0 && r.right > 40 && r.width < innerWidth * .6 && innerWidth > 900 ? r.right + 16 : 12) + 'px';
+    const t = document.getElementById('o-tab'), tr = t && zichtbaar(t) ? t.getBoundingClientRect() : null;
+    knop.style.bottom = tr && tr.height && tr.top > innerHeight / 2 ? (innerHeight - tr.top + 10) + 'px' : 'calc(12px + env(safe-area-inset-bottom))';
+  }
+  function thuis(d) { return (d.h === '' || d.h === 'aanbod') && !d.g || d.h === 'beheer' && !d.a && !d.r && ['', 'taken', 'werk'].includes(d.t) || d.h === 'offertes'; }
+  function toon() {
+    if (!document.body.contains(knop)) document.body.appendChild(knop);
+    const aan = i >= 0 && (i > 0 || !thuis(JSON.parse(stack[i]))) && !formVenster() && !document.getElementById('m2gPanel');
+    knop.classList.toggle('aan', aan); document.body.classList.toggle('m2g-terug-aan', aan);
+    if (aan) plaats();
+  }
+
+  knop.addEventListener('click', () => {
+    tikOp = 0;
+    if (i > 0) { history.back(); return; }
+    const d = JSON.parse(nu()), s = S(); herstel = true;
+    if (d.h === 'beheer') { if (d.a || d.r) { s.adm = null; s.rrSel = null; } else s.btab = 'taken'; window.M2G_RENDER && window.M2G_RENDER(); }
+    else location.hash = '#aanbod';
+    setTimeout(() => { herstel = false; noteer(); }, 300);
+  });
+
+  ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, e => { if (!(e.target.closest && e.target.closest('#m2gTerug'))) tikOp = Date.now(); }, true));
+  addEventListener('scroll', () => { if (i >= 0 && !herstel && nu() === stack[i]) hoogte[i] = window.scrollY; }, { passive: true });
+  addEventListener('hashchange', straks); addEventListener('resize', straks);
+  const start = () => { new MutationObserver(straks).observe(document.body, { childList: true, subtree: true }); setTimeout(noteer, 1200); };
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+  window.M2G_TERUG = { nu, stack: () => stack.slice(), index: () => i };
 })();
 
 </script>
@@ -18241,7 +18379,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   new MutationObserver(plaats).observe(html, { childList: true, subtree: true });
   plaats();
 })();
-</script><script>window.M2G_VERSIE="d70cb42aaef2";
+</script><script>window.M2G_VERSIE="5adc75517ae4";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
