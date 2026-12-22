@@ -16,7 +16,7 @@
 #m2gFeest .m2gF-k img{width:min(320px,80vw);height:auto;aspect-ratio:1/1;display:block;margin:0 auto;border-radius:16px}
 #m2gFeest h2{margin:8px 0 4px;font-size:22px;line-height:1.2;font-weight:700;color:#fff}
 #m2gFeest p{margin:0 auto 16px;max-width:360px;color:#c9d1cb;font-size:15px;line-height:1.45}
-#m2gFeest button{background:#37B63F;color:#fff;border:0;border-radius:999px;padding:13px 28px;font:700 16px Inter,Arial,sans-serif;cursor:pointer;min-width:170px}
+#m2gFeest button{background:#37B63F;color:#0B1F0C;border:0;border-radius:999px;padding:13px 28px;font:700 16px Inter,Arial,sans-serif;cursor:pointer;min-width:170px}
 #m2gFeest button:focus-visible{outline:3px solid #9BE39F;outline-offset:3px}
 #m2gFeest .m2gF-k{position:relative;touch-action:pan-x}
 #m2gFeest .m2gF-x{position:absolute;top:8px;right:8px;width:44px;height:44px;min-width:0;padding:0;border-radius:50%;background:rgba(255,255,255,.10);color:#fff;font-size:26px;line-height:44px;font-weight:400}
