@@ -2106,7 +2106,7 @@ function contractText(a){
  const k=a.klant,s=S.set,c=carById(a.carId)||{};
  const wb=(a.extraWaarborg||0)+(a.waarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);
  const per=a.formule==='kort'||a.formule==='maand'?a.periode:a.looptijd+' maanden';
- const einde=a.start?(a.formule==='kort'?a.start:a.formule==='maand'?addMonths(a.start,parseInt(a.periode)||1):addMonths(a.start,a.looptijd||12)):null;
+ const einde=a.start?(a.formule==='kort'?(a.eind&&a.eind>=a.start?a.eind:a.start):addDays(addMonths(a.start,a.formule==='maand'?parseInt(a.periode)||1:a.looptijd||12),-1)):null;
  const prijs=a.formule==='verkoop'?`${eur(a.prijsIncl,2)} incl. btw`:`${eur(a.prijs)} excl. btw per ${a.eenheid} (${eur(inc(a.prijs))} incl. 21% btw)`;
  const jr=a.formule==='rentright'&&a.jaren&&a.jaren.length?'\n\n'+rrContractBlok(a):a.jaren&&a.jaren.length?'\nJaarprijzen (excl. btw per maand):\n'+a.jaren.map(y=>`  Jaar ${y.jaar}: ${eur(y.prijs)}`).join('\n'):'';
  return `${a.formule==='verkoop'?'KOOPOVEREENKOMST':'HUUROVEREENKOMST'} ${a.nummer}
@@ -17386,6 +17386,11 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
         if (fotoNieuw) wijz.push('Foto vervangen');
       }
       const opFiche = !!($('cwFiche') && $('cwFiche').checked && doelC && ((naamNu && naamNu.toLowerCase() !== wagenNaam(doelC).toLowerCase()) || fotoNieuw));
+      // de einddatum volgt start, periode en looptijd: anders blijft de wagen op de oude datum geblokkeerd
+      if (['start', 'periode', 'looptijd', 'formule'].some(x => x in patch) && window.M2G_PERIODE && f !== 'verkoop') {
+        const q = window.M2G_PERIODE({ ...a, ...patch, eind: '' }), e = (q && q.tot) || '';
+        if (String(a.eind || '') !== e) { patch.eind = e || null; wijz.push('Einddatum ' + (a.eind ? dnl(a.eind) : '–') + ' → ' + (e ? dnl(e) : 'doorlopend')); }
+      }
       if (fout) { meld(fout); return; }
       if (!wijz.length && !opFiche) { d.remove(); CX().toast && CX().toast('Niets gewijzigd.'); return; }
       // wat de klant al zag, onthouden: dan toont het dossier het verschil en kan je het doorsturen
@@ -18379,7 +18384,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   new MutationObserver(plaats).observe(html, { childList: true, subtree: true });
   plaats();
 })();
-</script><script>window.M2G_VERSIE="5adc75517ae4";
+</script><script>window.M2G_VERSIE="a7d8ff2d85c8";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
