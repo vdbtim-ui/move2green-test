@@ -5697,13 +5697,20 @@ render();
     const contacten = (B.leden || []).filter(l => !['samengevoegd', 'geblokkeerd'].includes(l.status));
     const cars = (S.cars || []).filter(c => !['verkocht', 'archief', 'apart'].includes(c.status) && (c.merk || c.model));
     // vrij in de gekozen periode? (verhuurde en ondertekende wagens vallen uit de keuze)
-    const perK = () => window.M2G_PERIODE ? window.M2G_PERIODE({ formule: st.f, start: st.start, looptijd: st.lt, periode: st.f === 'kort' ? st.kort : '', verlenging: st.f === 'maand' ? st.verlenging : 'vast' }) : null;
-    const vrij = c => window.M2G_BESCHIKBAAR ? window.M2G_BESCHIKBAAR(c, perK()) : { ok: true };
+    // elke gekozen wagen mag afwijken van de gemeenschappelijke instellingen (km, periode, start, banden)
+    const vul = w => w !== undefined && w !== null && w !== '';
+    function eff(idc) {
+      const e = ((st.gekozen[idc] || {}).eigen) || {}, duur = String(e.duur || '');
+      return { start: e.start || st.start, kort: e.kort || st.kort, banden: e.banden || st.banden, lt: +duur || st.lt,
+        verlenging: duur === 'maandelijks' ? 'maandelijks' : duur ? 'vast' : st.verlenging, km: vul(e.km) ? +e.km : st.km, kmM: vul(e.kmM) ? +e.kmM : st.kmM };
+    }
+    const perK = e => window.M2G_PERIODE ? window.M2G_PERIODE({ formule: st.f, start: e.start, looptijd: e.lt, periode: st.f === 'kort' ? e.kort : '', verlenging: st.f === 'maand' ? e.verlenging : 'vast' }) : null;
+    const vrij = c => window.M2G_BESCHIKBAAR ? window.M2G_BESCHIKBAAR(c, perK(eff(c.id))) : { ok: true };
     const wb = f => +(((S.set || {}).waarborg || {})[f]) || 0;
     // kort huren: dag, weekend (za-zo) of week (ma-vr), zoals op de website; de bewaarde standaardprijzen hebben dag, weekend en week
     const KORTP = [['1 dag', '1 dag'], ['Weekend (za + zo)', 'Weekend (vr 17:00 – ma 09:00)'], ['Week (7 dagen)', 'Week (ma–vr)']];
     const kortEenheid = k => /^Weekend/.test(k) ? 'weekend' : /^Week/.test(k) ? 'week' : 'dag';
-    const prijsVan = (c, f, lt) => { const p = c.prijzen || {}; const v = f === 'maand' ? (lt >= 12 && p.maand12 ? p.maand12 : p.maand) : f === 'renting' ? p.renting : f === 'huurkoop' ? p.huurkoop : f === 'rentright' ? p.rentrightJaar1 : f === 'kort' ? p[kortEenheid(st.kort)] : null; return v ? Math.round(v * 100) / 100 : ''; };
+    const prijsVan = (c, f, lt, kortP) => { const p = c.prijzen || {}; const v = f === 'maand' ? (lt >= 12 && p.maand12 ? p.maand12 : p.maand) : f === 'renting' ? p.renting : f === 'huurkoop' ? p.huurkoop : f === 'rentright' ? p.rentrightJaar1 : f === 'kort' ? p[kortEenheid(kortP || st.kort)] : null; return v ? Math.round(v * 100) / 100 : ''; };
     const st = { zoek: '', gekozen: {}, f: 'maand', kort: '1 dag', start: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), lt: 12, km: 15000, kmM: 2000, opm: '', verlenging: 'vast', ritme: 'maand', banden: 'Zomerbanden', weg: [],
       contact: ((contacten.find(l => l.rol === 'beheerder') || contacten[0]) || {}).id || '' };
     // verder werken aan een bewaard concept
@@ -5711,14 +5718,14 @@ render();
       const x = concept.data;
       ['f', 'kort', 'start', 'lt', 'km', 'kmM', 'opm', 'verlenging', 'ritme', 'banden'].forEach(k => { if (x[k] != null && x[k] !== '') st[k] = x[k]; });
       if (x.contact && contacten.some(l => l.id === x.contact)) st.contact = x.contact;
-      Object.entries(x.gekozen || {}).forEach(([idc, g]) => { if (cars.some(c => c.id === idc)) st.gekozen[idc] = { prijs: g.prijs ?? '', waarborg: g.waarborg ?? wb(st.f), hand: !!g.hand }; });
+      Object.entries(x.gekozen || {}).forEach(([idc, g]) => { if (cars.some(c => c.id === idc)) st.gekozen[idc] = { prijs: g.prijs ?? '', waarborg: g.waarborg ?? wb(st.f), hand: !!g.hand, eigen: { ...(g.eigen || {}) } }; });
     }
     // automatisch bewaren als concept: kort na elke wijziging, één bewaring tegelijk
     // "Extra wagen toevoegen": zelfde voorwaarden als een bestaand contract (X). Geen concept: dit is enkel een aanvulling.
     const X = (extra && extra.van) || null, xGetekend = !!X && !['aangevraagd', 'in_beoordeling', 'voorstel'].includes(X.status);
     let kid = concept ? concept.id : null, kT = null, kKetting = Promise.resolve(), kLaatst = concept ? JSON.stringify(concept.data) : '', kTekst = concept ? 'Concept geopend. Wijzigingen worden automatisch bewaard.' : '', kDicht = !!X;
     const snap = () => ({ v: 1, f: st.f, kort: st.kort, start: st.start, lt: st.lt, km: st.km, kmM: st.kmM, opm: st.opm, verlenging: st.verlenging, ritme: st.ritme, banden: st.banden, contact: st.contact,
-      gekozen: Object.fromEntries(Object.entries(st.gekozen).map(([k, g]) => [k, { prijs: g.hand ? String(g.prijs ?? '') : '', waarborg: String(g.waarborg ?? ''), hand: !!g.hand }])) });
+      gekozen: Object.fromEntries(Object.entries(st.gekozen).map(([k, g]) => [k, { prijs: g.hand ? String(g.prijs ?? '') : '', waarborg: String(g.waarborg ?? ''), hand: !!g.hand, ...(Object.values(g.eigen || {}).some(vul) ? { eigen: g.eigen } : {}) }])) });
     const kZet = t => { kTekst = t; const el = document.querySelector('#m2gBContract #bcCs'); if (el) el.textContent = t; };
     const bewaarNu = () => { clearTimeout(kT); kKetting = kKetting.then(async () => {
       if (kDicht) return;
@@ -5735,26 +5742,49 @@ render();
     const LTV = { rentright: [12, 24, 36, 48, 60], renting: [12, 24, 36, 48, 60, 72], huurkoop: [36, 48, 60, 72] };
     const ltLijst = f => f === 'maand' ? MNDV : LTV[f] || [];
     const pasLt = () => { const L = ltLijst(st.f); if (L.length && !L.includes(st.lt)) st.lt = L.find(x => x >= st.lt) || L[L.length - 1]; };
-    const startFout = () => { if (st.f !== 'kort') return ''; const e = kortEenheid(st.kort), wd = new Date(st.start + 'T12:00:00').getDay(); return e === 'weekend' && wd !== 5 && wd !== 6 ? 'Een weekend: ophalen op vrijdag vanaf 17:00 of op zaterdag, terugbrengen uiterlijk maandag om 09:00. Kies een vrijdag of zaterdag als startdatum.' : e === 'week' && wd !== 1 ? 'Een week start op maandag en loopt tot en met vrijdag. Kies een maandag als startdatum.' : ''; };
+    const startFout = (x = st) => { if (st.f !== 'kort') return ''; const e = kortEenheid(x.kort), wd = new Date(x.start + 'T12:00:00').getDay(); return e === 'weekend' && wd !== 5 && wd !== 6 ? 'Een weekend: ophalen op vrijdag vanaf 17:00 of op zaterdag, terugbrengen uiterlijk maandag om 09:00. Kies een vrijdag of zaterdag als startdatum.' : e === 'week' && wd !== 1 ? 'Een week start op maandag en loopt tot en met vrijdag. Kies een maandag als startdatum.' : ''; };
     // Inbegrepen: banden, zelfde keuze als in de moeder-Excel (Hoofdblad I7). De standaardprijs rekent ermee.
     const BANDEN = ['Zomerbanden', 'Zomer + winterbanden', 'All-season banden'], MND = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24], MNDV = MND;
     const heeftData = c => !!(c && (+c.onzePrijs || (c.prijzen && c.prijzen.dag)));
     const stdVan = c => {
       if (!heeftData(c)) return null;
-      const PR = window.M2G_PRIJS;
+      const PR = window.M2G_PRIJS, e = eff(c.id);
       if (PR && PR.klaar && PR.klaar()) {
-        const cc = { ...c, excel: { ...(c.excel || {}), 'Hoofdblad!I7': st.banden } };
+        const cc = { ...c, excel: { ...(c.excel || {}), 'Hoofdblad!I7': e.banden } };
         let g;
-        if (st.f === 'maand') { const n = st.verlenging === 'maandelijks' ? 1 : st.lt, m = MND.filter(x => x <= n).pop() || 1; g = { f: 'maand', maandLt: m === 1 ? '1 maand' : m + ' maanden', kmM: st.kmM }; }
-        else if (st.f === 'kort') g = { f: 'kort', kort: st.kort };
-        else g = { f: st.f, lt: st.lt, km: st.km, inbreng: 0, rrBasis: 'renting' };
+        if (st.f === 'maand') { const n = e.verlenging === 'maandelijks' ? 1 : e.lt, m = MND.filter(x => x <= n).pop() || 1; g = { f: 'maand', maandLt: m === 1 ? '1 maand' : m + ' maanden', kmM: e.kmM }; }
+        else if (st.f === 'kort') g = { f: 'kort', kort: e.kort };
+        else g = { f: st.f, lt: e.lt, km: e.km, inbreng: 0, rrBasis: 'renting' };
         try { const q = PR.quote(cc, g); if (q && q.prijs != null && isFinite(q.prijs)) return Math.round(q.prijs * 100) / 100; } catch (e) { }
         return null;
       }
       // zonder rekenmotor: de bewaarde standaardprijs van de wagen (die rekent met zomerbanden)
-      return st.banden === BANDEN[0] ? (prijsVan(c, st.f, st.lt) || null) : null;
+      return e.banden === BANDEN[0] ? (prijsVan(c, st.f, e.lt, e.kort) || null) : null;
     };
-    const per = () => st.f === 'kort' ? kortEenheid(st.kort) : 'maand';
+    const per = idc => st.f === 'kort' ? kortEenheid(idc ? eff(idc).kort : st.kort) : 'maand';
+    // eigen instellingen van één wagen: velden en een korte samenvatting
+    const getalNl = n => Number(n || 0).toLocaleString('nl-BE');
+    const duurTekst = (d, e) => d === 'maandelijks' || (!d && st.f === 'maand' && e.verlenging === 'maandelijks') ? 'maandelijks tot opzeg' : (+d || e.lt) + ' maanden';
+    const eigenTekst = idc => {
+      const e = eff(idc), x = (st.gekozen[idc] || {}).eigen || {}, uit = [];
+      if (st.f === 'maand' && vul(x.kmM)) uit.push(getalNl(e.kmM) + ' km per maand');
+      if (st.f !== 'maand' && st.f !== 'kort' && vul(x.km)) uit.push(getalNl(e.km) + ' km per jaar');
+      if (st.f === 'kort' && x.kort) uit.push((KORTP.find(([v]) => v === x.kort) || [, x.kort])[1]);
+      if (st.f !== 'kort' && x.duur) uit.push(duurTekst(x.duur, e));
+      if (x.start) uit.push('start ' + x.start.split('-').reverse().join('/'));
+      if (x.banden) uit.push(x.banden.toLowerCase());
+      return uit.join(' · ');
+    };
+    const eigenVelden = idc => {
+      const x = (st.gekozen[idc] || {}).eigen || {}, at = k => `data-ev="${k}" data-c="${esc(idc)}" id="bcE_${k}_${esc(idc)}"`;
+      const veld = (k, label, inhoud) => `<div class="fld" style="margin:0"><label for="bcE_${k}_${esc(idc)}">${esc(label)}</label>${inhoud}</div>`;
+      const keuze = (k, label, opties, gemeen) => veld(k, label, `<select ${at(k)}><option value="">Zoals hierboven (${esc(gemeen)})</option>${opties.map(([v, l]) => `<option value="${esc(v)}"${String(x[k] || '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`);
+      const getalVeld = (k, label, gemeen, stap) => veld(k, label, `<input ${at(k)} type="number" min="0" step="${stap}" inputmode="numeric" value="${esc(x[k] ?? '')}" placeholder="${esc(getalNl(gemeen))}">`);
+      const rest = st.f === 'maand' ? getalVeld('kmM', 'Km per maand', st.kmM, 500) : st.f === 'kort' ? keuze('kort', 'Periode', KORTP, (KORTP.find(([v]) => v === st.kort) || [, st.kort])[1]) : getalVeld('km', 'Km per jaar', st.km, 2500);
+      const duur = st.f === 'kort' ? '' : keuze('duur', st.f === 'maand' ? 'Duur' : 'Looptijd', [...(st.f === 'maand' ? [['maandelijks', 'Maandelijks verlengen tot opzeg']] : []), ...ltLijst(st.f).map(n => [String(n), n + (n === 1 ? ' maand' : ' maanden')])], duurTekst('', st));
+      return `<div style="flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;border-top:1px solid rgba(127,127,127,.2);padding-top:10px">
+        ${rest}${duur}${veld('start', 'Startdatum (leeg = ' + st.start.split('-').reverse().join('/') + ')', `<input ${at('start')} type="date" value="${esc(x.start || '')}">`)}${keuze('banden', 'Banden', BANDEN.map(b => [b, b]), st.banden.toLowerCase())}</div>`;
+    };
     const noot = (g, rr) => rr ? (g.std != null ? 'RentRight volgt de jaarprijzen uit de Excel.' : 'Geen standaardprijs: vul eerst de prijsgegevens van de wagen in.')
       : g.hand ? 'Afgesproken prijs' + (g.std != null ? ' · standaard ' + eu(g.std) : ' · geen standaardprijs')
       : g.std != null ? 'Standaardprijs volgens de Excel' : 'Geen standaardprijs: vul de afgesproken prijs in';
@@ -5806,9 +5836,11 @@ render();
         <h4 style="margin:16px 0 6px">Gekozen wagens (${gek.length})</h4>
         ${gek.length ? `<div style="display:grid;gap:8px">${gek.map(c => { const g = st.gekozen[c.id], rr = st.f === 'rentright'; g.std = stdVan(c); if (rr) g.hand = false; if (!g.hand) g.prijs = g.std != null ? g.std : ''; return `<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px">
             <div style="flex:1;min-width:180px"><b>${esc(naam(c))}</b> ${soort(c)}<br><span class="note">${esc([c.plaat, c.status].filter(Boolean).join(' · '))}</span>${vrij(c).ok ? '' : `<br><span style="color:#e06a5f;font-weight:600;font-size:13px">Niet vrij: ${esc(vrij(c).reden)}</span>`}</div>
-            <div class="fld" style="margin:0;width:190px"><label>Prijs per ${per()} excl. btw</label><input type="number" min="0" step="0.01" inputmode="decimal" data-prijs="${esc(c.id)}" value="${esc(g.prijs)}"${rr ? ' readonly' : ''} placeholder="${g.std != null ? esc(eu(g.std)) : 'Bv. 990'}"><span class="note" data-pn="${esc(c.id)}" style="display:block;font-size:12px;margin-top:3px${g.hand ? ';color:#D08A1E;font-weight:600' : ''}">${esc(noot(g, rr))}</span></div>
+            <div class="fld" style="margin:0;width:190px"><label>Prijs per ${per(c.id)} excl. btw</label><input type="number" min="0" step="0.01" inputmode="decimal" data-prijs="${esc(c.id)}" value="${esc(g.prijs)}"${rr ? ' readonly' : ''} placeholder="${g.std != null ? esc(eu(g.std)) : 'Bv. 990'}"><span class="note" data-pn="${esc(c.id)}" style="display:block;font-size:12px;margin-top:3px${g.hand ? ';color:#D08A1E;font-weight:600' : ''}">${esc(noot(g, rr))}</span></div>
             <div class="fld" style="margin:0;width:120px"><label>Waarborg</label><input type="number" min="0" step="50" data-wb="${esc(c.id)}" value="${esc(g.waarborg)}"></div>
-            <button class="btn q sm" type="button" data-weg="${esc(c.id)}">Weghalen</button></div>`; }).join('')}</div>` : '<p class="note">Nog geen wagen gekozen. Zoek hieronder en tik op een wagen.</p>'}
+            <button class="btn q sm" type="button" data-weg="${esc(c.id)}">Weghalen</button>
+            <button class="btn q sm" type="button" data-eigen="${esc(c.id)}" aria-expanded="${!!g.open}">${g.open ? 'Sluiten' : 'Km en periode voor deze wagen'}</button>
+            ${g.open ? eigenVelden(c.id) : eigenTekst(c.id) ? `<div class="note" style="flex-basis:100%;color:#D08A1E;font-weight:600">Eigen voor deze wagen: ${esc(eigenTekst(c.id))}</div>` : ''}</div>`; }).join('')}</div>` : '<p class="note">Nog geen wagen gekozen. Zoek hieronder en tik op een wagen.</p>'}
         ${st.weg.length ? `<p class="note" style="margin:8px 0 0;color:#D08A1E;font-weight:600">Weggehaald, want geen huurwagen: ${esc(st.weg.join(', '))}. Voorraadwagens verhuur je vanaf 12 maanden.</p>` : ''}
         <h4 style="margin:16px 0 6px">Wagen toevoegen</h4>
         <p class="note" style="margin:0 0 8px">${KORTF(st.f) ? `Enkel huurwagens uit BBT (categorie Verhuur).${verborgen ? ` ${verborgen} voorraadwagen${verborgen === 1 ? '' : 's'} verborgen: die verhuur je vanaf 12 maanden met RentRight, Renting of Huurkoop.` : ''}` : 'Huurwagens en voorraadwagens. Voorraadwagens verhuur je enkel vanaf 12 maanden.'}</p>
@@ -5835,8 +5867,9 @@ render();
       st.opm = v('#bcO') ?? st.opm; st.contact = v('#bcC') || st.contact;
       C.querySelectorAll('[data-prijs]').forEach(i => { const g = st.gekozen[i.dataset.prijs]; if (g && g.hand) g.prijs = i.value; });
       C.querySelectorAll('[data-wb]').forEach(i => { if (st.gekozen[i.dataset.wb]) st.gekozen[i.dataset.wb].waarborg = i.value; });
+      C.querySelectorAll('[data-ev]').forEach(i => { const g = st.gekozen[i.dataset.c]; if (g) (g.eigen = g.eigen || {})[i.dataset.ev] = i.value; });
     };
-    C.addEventListener('change', e => { if (['bcF', 'bcP', 'bcS', 'bcL', 'bcV', 'bcKm', 'bcC', 'bcR', 'bcO'].includes(e.target.id) || e.target.name === 'bcBand' || e.target.dataset.wb !== undefined) { lees(); teken(); } });
+    C.addEventListener('change', e => { if (['bcF', 'bcP', 'bcS', 'bcL', 'bcV', 'bcKm', 'bcC', 'bcR', 'bcO'].includes(e.target.id) || e.target.name === 'bcBand' || e.target.dataset.wb !== undefined || e.target.dataset.ev !== undefined) { lees(); teken(); } });
     C.addEventListener('input', e => {
       const i = e.target.closest('[data-prijs]'); if (!i || i.readOnly) return; const g = st.gekozen[i.dataset.prijs]; if (!g) return;
       const w = String(i.value).trim(); g.prijs = w; g.hand = w !== '' && (g.std == null || Math.abs(+w - g.std) > 0.004);
@@ -5847,19 +5880,30 @@ render();
       if (e.target.closest('[data-x]')) { lees(); await bewaarNu(); kDicht = true; d.remove(); if (kid) { toast('Concept bewaard. Je vindt het bij het bedrijf onder Concepten.'); klaar && klaar(); } return; }
       const k = e.target.closest('[data-kies]'); if (k) { lees(); const c = cars.find(x => x.id === k.dataset.kies); st.gekozen[c.id] = { prijs: '', waarborg: wbVoor(st.f), hand: false }; teken(); return; }
       const w = e.target.closest('[data-weg]'); if (w) { lees(); delete st.gekozen[w.dataset.weg]; teken(); return; }
+      const eg = e.target.closest('[data-eigen]'); if (eg) { lees(); const g = st.gekozen[eg.dataset.eigen]; if (g) { g.open = !g.open; teken(); } return; }
       const m = e.target.closest('[data-maak]'); if (!m) return;
       lees();
       const wagens = Object.entries(st.gekozen).map(([carId, g]) => ({ carId, prijs: String(g.prijs || ''), waarborg: String(g.waarborg ?? ''), standaard: g.std != null ? String(g.std) : '', hand: !!g.hand }));
       if (KORTF(st.f)) { const nh = Object.keys(st.gekozen).map(idc => cars.find(x => x.id === idc)).filter(c => !isHuur(c)); if (nh.length) { M2G_UI.melding('Kort huren en maandhuur kan enkel met een huurwagen uit BBT (categorie Verhuur). Haal ' + nh.map(naam).join(', ') + ' weg, of kies RentRight, Renting of Huurkoop (vanaf 12 maanden).'); return; } }
-      if (startFout()) { M2G_UI.melding(startFout()); return; }
+      const sf = Object.keys(st.gekozen).map(idc => startFout(eff(idc))).find(Boolean); if (sf) { M2G_UI.melding(sf); return; }
       const nv = Object.keys(st.gekozen).map(idc => cars.find(x => x.id === idc)).filter(c => c && !vrij(c).ok); if (nv.length) { M2G_UI.melding('Niet vrij in deze periode: ' + nv.map(c => [naam(c), c.plaat].filter(Boolean).join(' ')).join(', ') + '. Haal die weg of kies een andere datum.'); return; }
       if (wagens.some(x => !(+x.prijs > 0))) { M2G_UI.melding(st.f === 'rentright' ? 'Voor RentRight is de standaardprijs uit de Excel nodig: vul eerst de prijsgegevens van de wagen in.' : 'Geef voor elke wagen een prijs per ' + per() + '.'); return; }
       m.disabled = true;
       clearTimeout(kT); await kKetting; kDicht = true;   // na het opmaken wordt het concept niet meer bijgewerkt
       try {
-        const r = await W().rpc('m2g_bedrijf_contract_nieuw', { p_bedrijf: B.id, p_wagens: wagens, p_opties: { formule: st.f, periode: st.f === 'kort' ? st.kort : '', start: st.start, looptijd: st.f === 'kort' ? '' : String(st.lt), km: st.f === 'maand' || st.f === 'kort' ? '' : String(st.km), kmMaand: st.f === 'maand' ? String(st.kmM) : '', opmerking: st.opm, verlenging: st.f === 'maand' ? st.verlenging : 'vast', ritme: st.ritme, banden: st.banden, contact: st.contact || '', concept: kid || '' } });
+        // wagens met dezelfde instellingen gaan samen; een wagen met eigen km of periode krijgt een aparte opmaak
+        const optsVan = e => ({ formule: st.f, periode: st.f === 'kort' ? e.kort : '', start: e.start, looptijd: st.f === 'kort' ? '' : String(e.lt), km: st.f === 'maand' || st.f === 'kort' ? '' : String(e.km), kmMaand: st.f === 'maand' ? String(e.kmM) : '', opmerking: st.opm, verlenging: st.f === 'maand' ? e.verlenging : 'vast', ritme: st.ritme, banden: e.banden, contact: st.contact || '' });
+        const groepen = new Map(); wagens.forEach(x => { const o = optsVan(eff(x.carId)), k = JSON.stringify(o); if (!groepen.has(k)) groepen.set(k, { o, wagens: [] }); groepen.get(k).wagens.push(x); });
+        const G2 = [...groepen.values()], L = []; let mis = null;
+        for (let i = 0; i < G2.length; i++) {
+          try { const r = await W().rpc('m2g_bedrijf_contract_nieuw', { p_bedrijf: B.id, p_wagens: G2[i].wagens, p_opties: { ...G2[i].o, concept: i === G2.length - 1 ? kid || '' : '' } }); L.push(...(r.contracten || [])); }
+          catch (er) { if (!L.length) throw er; mis = { er, rest: G2.slice(i).flatMap(g => g.wagens) }; break; }
+        }
+        // deels gelukt: in het concept blijven enkel de wagens die nog geen contract hebben
+        if (mis && kid) { try { const x = snap(); x.gekozen = Object.fromEntries(Object.entries(x.gekozen).filter(([k]) => mis.rest.some(w => w.carId === k))); await W().rpc('m2g_bedrijf_concept_bewaar', { p_bedrijf: B.id, p_id: kid, p_data: x }); } catch (e) { console.warn(e); } }
         d.remove();
-        const L = r.contracten || [], n = L.length;
+        const n = L.length;
+        if (mis) await M2G_UI.melding(n + (n === 1 ? ' contract is' : ' contracten zijn') + ' opgemaakt. Niet gelukt voor ' + mis.rest.map(x => { const c = cars.find(y => y.id === x.carId) || {}; return [naam(c), c.plaat].filter(Boolean).join(' '); }).join(', ') + ': ' + (mis.er.message || mis.er));
         if (X) { await neemOver(X, L.map(x => x.pad)); klaar && klaar(); toast((n === 1 ? 'Extra wagen' : n + ' wagens') + ' toegevoegd. Kijk alles na voor je verstuurt.'); }
         else { klaar && klaar(); toast((n === 1 ? 'Contract' : n + ' contracten') + ' opgemaakt. Kijk het na voor je verstuurt.'); }
         if (window.M2G_NAKIJKEN) window.M2G_NAKIJKEN(B.id, [...((X && extra.paden) || []), ...L.map(x => x.pad)], klaar, X ? !!extra.samen : true, true);
@@ -17549,8 +17593,10 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       ${kop('Waarborg en voorschot')}
       ${raster(veld('cwWb', 'Waarborg (€)', invoer(a.waarborg ?? 0)) + veld('cwXw', 'Extra waarborg (€)', invoer(a.extraWaarborg || 0))
         + veld('cwVs', 'Voorschot (€)', invoer(a.inbreng || 0)) + veld('cwXv', 'Extra voorschot (€)', invoer(a.extraVoorschot || 0)))}
-      <div id="cwRr"${a.formule === 'rentright' ? '' : ' hidden'}>${kop('RentRight')}
-        ${raster(veld('cwKm', 'Km per jaar', invoer(a.km), 'inputmode="numeric"') + veld('cwFr', 'Eigen risico (€)', invoer(a.franchise)) + veld('cwXkm', 'Prijs per extra km (€)', invoer(a.extraKmPrijs)))}</div>
+      <div id="cwRr"${a.formule === 'verkoop' ? ' hidden' : ''}>${kop('Kilometers en eigen risico')}
+        ${raster('<div id="cwKmJ"' + (['maand', 'kort'].includes(a.formule) ? ' hidden' : '') + '>' + veld('cwKm', 'Km per jaar', invoer(a.km), 'inputmode="numeric"') + '</div>'
+          + '<div id="cwKmM"' + (a.formule === 'maand' ? '' : ' hidden') + '>' + veld('cwKmMnd', 'Km per maand', invoer(a.kmMaand), 'inputmode="numeric"') + '</div>'
+          + veld('cwFr', 'Eigen risico (€)', invoer(a.franchise)) + veld('cwXkm', 'Prijs per extra km (€)', invoer(a.extraKmPrijs)))}</div>
       ${kop('Wagen en bestuurder')}
       ${raster(`<div class="fld" style="margin:0;grid-column:1/-1"><label for="cwCar">Wagen</label><select id="cwCar"><option value="">${esc((a.wagen || (huidig ? wagenNaam(huidig) : 'Huidige wagen')) + (a.plaat ? ' · ' + a.plaat : '') + ' (huidige)')}</option>
           ${vrij.map(c => `<option value="${esc(c.id)}">${esc(wagenNaam(c) + ' · ' + (c.plaat || c.vin || 'zonder plaat') + (bsch(c).optie ? ' · ' + bsch(c).optie : ''))}</option>`).join('')}</select></div>
@@ -17631,7 +17677,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
         window.M2G_FOTOLAAD(file).then(id => { fotoNieuw = id; fotoBlok(); }).catch(e => { fotoBlok(); meld('Foto opladen mislukt: ' + (e.message || e)); });
         return;
       }
-      if (t.id === 'cwF') { $('cwRr').hidden = t.value !== 'rentright'; prijsBlok(); return; }
+      if (t.id === 'cwF') { $('cwRr').hidden = t.value === 'verkoop'; $('cwKmJ').hidden = ['maand', 'kort'].includes(t.value); $('cwKmM').hidden = t.value !== 'maand'; prijsBlok(); return; }
       if (t.id === 'cwLt') { prijsBlok(); return; }
       if (/^cwJ\d+$/.test(t.id)) { const j = +t.id.slice(3), v = getal(t.value); if (v === '' || Number.isNaN(v)) return; prijzen[j] = v; rekenDoor(j); prijsBlok(); return; }
       if (t.id === 'cwStart' && metJaren($('cwF').value)) { prijsBlok(); return; }
@@ -17691,8 +17737,9 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       nr('extraWaarborg', 'Extra waarborg', 'cwXw', eur, a.extraWaarborg, 0);
       nr('inbreng', 'Voorschot', 'cwVs', eur, a.inbreng, 0);
       nr('extraVoorschot', 'Extra voorschot', 'cwXv', eur, a.extraVoorschot, 0);
-      if (f === 'rentright') {
-        nr('km', 'Km per jaar', 'cwKm', getl);
+      if (f !== 'verkoop') {
+        if (f === 'maand') nr('kmMaand', 'Km per maand', 'cwKmMnd', getl);
+        else if (f !== 'kort') nr('km', 'Km per jaar', 'cwKm', getl);
         nr('franchise', 'Eigen risico', 'cwFr', eur);
         nr('extraKmPrijs', 'Prijs per extra km', 'cwXkm', eur);
       }
@@ -17728,7 +17775,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       if (!wijz.length && !opFiche) { d.remove(); CX().toast && CX().toast('Niets gewijzigd.'); return; }
       // wat de klant al zag, onthouden: dan toont het dossier het verschil en kan je het doorsturen
       const z = { ...(a.klantZag || { start: a.start || k.start || '', vroeg: a.vroegsteLevering || '', xw: +a.extraWaarborg || 0, prijs: a.prijs }) };
-      const zk = { waarborg: +a.waarborg || 0, looptijd: +a.looptijd || 0, km: a.km ?? '', franchise: a.franchise ?? '', plaat: a.plaat || '' };
+      const zk = { waarborg: +a.waarborg || 0, looptijd: +a.looptijd || 0, km: a.km ?? '', kmMaand: a.kmMaand ?? '', franchise: a.franchise ?? '', plaat: a.plaat || '' };
       for (const x in zk) if (z[x] === undefined && x in patch && zk[x] !== '') z[x] = zk[x]; // ontbrekende gegevens aanvullen is geen wijziging voor de klant
       patch.klantZag = z;
       const inBbt = bbt && ['formule', 'start', 'looptijd', 'periode', 'prijs', 'jaren', 'waarborg', 'extraWaarborg', 'plaat', 'chassis', 'carId'].some(x => x in patch);
@@ -18860,7 +18907,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   new MutationObserver(plaats).observe(html, { childList: true, subtree: true });
   plaats();
 })();
-</script><script>window.M2G_VERSIE="89896c5ac4f2";
+</script><script>window.M2G_VERSIE="52e6725c7ca6";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
