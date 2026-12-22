@@ -16601,6 +16601,13 @@ html:not(.m2g-shell) body{background:
   radial-gradient(900px 520px at 85% -8%,rgba(55,182,63,.16),transparent 62%),
   radial-gradient(700px 500px at -10% 38%,rgba(55,182,63,.08),transparent 60%),var(--bg);background-attachment:fixed}
 
+/* iets lichtere donkere stand */
+html:not(.m2g-shell){--bg:light-dark(#F6F5F3,#1a1c1a);--card:light-dark(#fff,#242623)}
+/* verkoopstand op de foto */
+.m-car,.nu-im,.m-gal,.m-left{position:relative}
+.o-vk{position:absolute;top:12px;left:12px;z-index:3;padding:7px 14px;border-radius:99px;font:700 13px/1 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+.o-vk.optie{background:#FBC719;color:#14110a}.o-vk.verkocht{background:#C62828;color:#fff}
+
 /* kop */
 html:not(.m2g-shell) header.top{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg) 70%,transparent);
   -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
@@ -16723,12 +16730,34 @@ html:not(.m2g-shell) .slot{min-height:44px}
     if (ik.textContent !== t) { ik.textContent = t; blad.querySelector('[data-auth] span').textContent = t; }
   }
 
+  // In optie / Verkocht op de foto (uit de bestelbon; medewerkers zien het uit de contracten zelf)
+  function vkStand(id) {
+    const S = window.M2G_S; if (!S) return '';
+    const c = (S.cars || []).find(x => x.id === id); if (c && c.verkoopstatus) return c.verkoopstatus;
+    if (!S.owner || !window.M2G_ALLE) return '';
+    const L = window.M2G_ALLE().filter(a => a.formule === 'verkoop' && a.carId === id && !['geweigerd', 'geannuleerd'].includes(a.status));
+    return L.some(a => a.betaald) ? 'verkocht' : L.some(a => ['getekend', 'goedgekeurd'].includes(a.status)) ? 'optie' : '';
+  }
+  function labels() {
+    const zet = (doel, id) => {
+      if (!doel) return; const st = vkStand(id), l = doel.querySelector(':scope > .o-vk');
+      if (l && l.classList.contains(st)) return; if (l) l.remove(); if (!st) return;
+      const e = document.createElement('span'); e.className = 'o-vk ' + st; e.textContent = st === 'optie' ? 'In optie' : 'Verkocht · te laat 😉'; doel.appendChild(e);
+    };
+    document.querySelectorAll('a.m-car[href^="#wagen-"]').forEach(a => zet(a, a.getAttribute('href').slice(7)));
+    document.querySelectorAll('a.nu-k[href^="#wagen-"]').forEach(a => zet(a.querySelector('.nu-im'), a.getAttribute('href').slice(7)));
+    if (location.hash.startsWith('#wagen-')) zet(document.querySelector('.m-detail .m-gal') || document.querySelector('.m-detail .m-left'), location.hash.slice(7));
+  }
+  let lt = 0; const plan = () => { if (!lt) lt = setTimeout(() => { lt = 0; labels(); }, 80); };
+  const vak = document.getElementById('m2gApp'); if (vak) new MutationObserver(plan).observe(vak, { childList: true, subtree: true });
+  plan();
+
   // lichtsporen: eigen canvas-animatie in de merkkleur
   function licht(hero) {
     const c = document.createElement('canvas'); c.className = 'o-licht'; c.setAttribute('aria-hidden', 'true'); hero.prepend(c);
     const g = c.getContext('2d'), d = Math.min(2, devicePixelRatio || 1);
     let W = 0, H = 0, vorig = 0;
-    const L = Array.from({ length: 46 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), v: .12 + Math.random() * .22, wit: Math.random() < .18 }));
+    const L = Array.from({ length: 24 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), v: .12 + Math.random() * .22, wit: Math.random() < .18 }));
     const maat = () => { W = c.clientWidth; H = c.clientHeight; c.width = W * d; c.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); };
     new ResizeObserver(() => { maat(); teken(0); }).observe(c);
     function teken(dt) {
@@ -16737,8 +16766,8 @@ html:not(.m2g-shell) .slot{min-height:44px}
       for (const l of L) {
         l.r += l.v * dt; if (l.r > 1) l.r -= 1;
         const s = l.r * l.r, e = Math.min(1, s + .03 + s * .16);
-        g.strokeStyle = l.wit ? `rgba(220,255,225,${.5 * l.r})` : `rgba(55,182,63,${.75 * l.r})`;
-        g.lineWidth = .8 + 3 * l.r; g.lineCap = 'round';
+        g.strokeStyle = l.wit ? `rgba(220,255,225,${.14 * l.r})` : `rgba(55,182,63,${.26 * l.r})`;
+        g.lineWidth = .6 + 1.8 * l.r; g.lineCap = 'round';
         g.beginPath(); g.moveTo(x + Math.cos(l.a) * R * s, y + Math.sin(l.a) * R * s * .62); g.lineTo(x + Math.cos(l.a) * R * e, y + Math.sin(l.a) * R * e * .62); g.stroke();
       }
     }
