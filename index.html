@@ -5842,7 +5842,7 @@ render();
     for (let i = 0; i < 30 && !R.every(Boolean); i++) { await new Promise(r => setTimeout(r, 500)); R = zoek(); }
     return R;
   }
-  const tekenTekst = (bedrijf, naam, u) => 'Dag ' + String(naam || '').split(' ')[0] + ', Move2Green zette het contract voor ' + bedrijf + ' klaar. Lees het na en onderteken online, zonder account: ' + u;
+  const tekenTekst = (bedrijf, naam, u, soort) => 'Dag ' + String(naam || '').split(' ')[0] + ', Move2Green zette ' + (soort === 'bestelbon' ? 'de bestelbon' : soort === 'offerte' ? 'de offerte' : 'het contract') + ' voor ' + bedrijf + ' klaar. Lees alles na en onderteken online, zonder account: ' + u;
   async function tekenDlg(bid, kies, klaar, enkel) {
     let B; try { B = await W().rpc('m2g_bedrijf', { p_id: bid }); } catch (e) { M2G_UI.melding(e.message || String(e)); return; }
     const G = B.gegevens || {}, C = (B.contracten || []).filter(a => TEKENBAAR.includes(a.status) && (!enkel || (kies || []).includes(a.path)));
@@ -5880,9 +5880,10 @@ render();
         }
         const r = await W().rpc('m2g_tekenverzoek_maak', { p_bedrijf: bid, p_aanvragen: paden, p_naam: naam, p_functie: functie, p_email: email, p_lid: lid, p_mail: mailen });
         const u = basis() + r.link, tel = ((K.find(x => x.id === lid) || {}).persoon || {}).tel;
+        const soort = (Object.values((window.M2G_S || {}).all || {}).flat().find(a => paden.includes('dossiers/' + a.uid + '/aanvragen/' + a.id) && a.docSoort) || {}).docSoort, soortNaam = soort === 'bestelbon' ? 'Bestelbon' : soort === 'offerte' ? 'Offerte' : 'Contract';
         q('[data-tkok]').remove();
         q('#tkUit').innerHTML = `<div style="background:#F1FAF1;color:#1d2b1e;border-radius:12px;padding:10px;margin-top:8px"><b>${r.gemaild ? 'Gemaild naar ' + esc(email) + '.' : 'Link klaar.'}</b> ${r.gemaild ? 'Staan de mails nog in testmodus, dan ging de mail naar info@move2green.be: stuur de link dan zelf door.' : 'Stuur de link zelf door.'} Geldig tot ${esc(dnl(r.verloopt))}.
-          <input readonly value="${esc(u)}" style="width:100%;margin:6px 0;background:#fff;color:#1d2b1e;border:1px solid #cfe3cf;border-radius:8px;padding:6px 8px" onclick="this.select()"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn q sm" data-kop="${esc(u)}">Kopiëren</button><a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/${tel ? waNr(tel) : ''}?text=${encodeURIComponent(tekenTekst(G.naam || 'je bedrijf', naam, u))}">Doorsturen via WhatsApp</a>${email ? `<a class="btn q sm" href="mailto:${esc(email)}?subject=${encodeURIComponent('Contract ter ondertekening: ' + (G.naam || ''))}&body=${encodeURIComponent(tekenTekst(G.naam || 'je bedrijf', naam, u))}">Zelf mailen</a>` : ''}</div></div>`;
+          <input readonly value="${esc(u)}" style="width:100%;margin:6px 0;background:#fff;color:#1d2b1e;border:1px solid #cfe3cf;border-radius:8px;padding:6px 8px" onclick="this.select()"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn q sm" data-kop="${esc(u)}">Kopiëren</button><a class="btn q sm" target="_blank" rel="noopener" href="https://wa.me/${tel ? waNr(tel) : ''}?text=${encodeURIComponent(tekenTekst(G.naam || 'je bedrijf', naam, u, soort))}">Doorsturen via WhatsApp</a>${email ? `<a class="btn q sm" href="mailto:${esc(email)}?subject=${encodeURIComponent(soortNaam + ' ter ondertekening: ' + (G.naam || ''))}&body=${encodeURIComponent(tekenTekst(G.naam || 'je bedrijf', naam, u, soort))}">Zelf mailen</a>` : ''}</div></div>`;
         kopKnoppen(card); toast('Ondertekeningslink gemaakt.');
         card.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { d.remove(); klaar && klaar(); });
       } catch (er) { knop.disabled = false; knop.textContent = 'Link maken en versturen'; fout(er.message || String(er)); }
@@ -18564,7 +18565,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   new MutationObserver(plaats).observe(html, { childList: true, subtree: true });
   plaats();
 })();
-</script><script>window.M2G_VERSIE="ed12b23842cf";
+</script><script>window.M2G_VERSIE="ca4dc34c46bb";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
