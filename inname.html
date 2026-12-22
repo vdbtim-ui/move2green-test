@@ -1,7 +1,45 @@
 <!DOCTYPE html>
 <html lang="nl">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><script>
+/* Voorbeeldstand (?voorbeeld): nepgegevens, geen aanmelding, er gaat niets naar de server. */
+(function(){
+if(!/[?&]voorbeeld\b/.test(location.search))return;
+const P=location.pathname.split('/').pop().replace('.html','');
+const HASH={inname:'#DEMO.0123456789abcdef0123',levering:'#DEMO.0123456789abcdef0123',bestuurder:'#0123456789abcdef01234567'}[P];
+if(HASH&&!location.hash)history.replaceState(null,'',location.pathname+location.search+HASH);
+const wagen='Polestar 2 (DEMO)',plaat='2-DEM-002';
+const inname={status:'aangemeld',voornaam:'Dirk',wagen,plaat,datum:'2027-01-15',invul:{},fotos:{}};
+const lev={status:'open',klant:'Dirk Demo',wagen,plaat,blokken:['2027-01-07','2027-01-08','2027-01-09'].flatMap(d=>[['09:00','11:00'],['11:00','13:00'],['14:00','16:00']].map(([van,tot])=>({d,van,tot})))};
+const best={rol:'hoofd',wagen,plaat,huurder:'DEMO Transport BV',eind:'2027-12-31',status:'open',voornaam:'Dirk',naam:'Demo',docs:{},controle:{}};
+const NODIG=['voor','achter','links','rechts','int_bestuurder_voor','int_passagier_voor','int_bestuurder_achter','int_passagier_achter','koffer','dashboard','kabel_t2','kabel_transfo'];
+function rpc(f,a){
+  if(f==='m2g_uitn_info')return lev;
+  if(f==='m2g_uitn_kies'){const b=lev.blokken.find(x=>x.d===a.p_d&&x.van===a.p_van);return {ok:true,van:b.van,tot:b.tot}}
+  if(f==='m2g_inname_bewaar'){Object.assign(inname.invul,a.p_invul);if(!a.p_indienen)return {ok:true,status:'aangemeld'};
+    const v=inname.invul,o=NODIG.filter(k=>!(inname.fotos[k]||[]).length);
+    if(!(+v.km>0))o.push('km');if(v.batterij==null)o.push('batterij');if(!v.kabelT2||!v.kabelTransfo)o.push('laadkabels');if(!v.documenten)o.push('documenten');if(!v.sleutel)o.push('sleutel');
+    return o.length?{ok:false,ontbreekt:o}:{ok:true,status:'ingediend'}}
+  return null}
+function functie(url,opt){
+  const u=new URL(url),b=opt&&opt.body;
+  if(u.pathname.endsWith('/m2g-bestuurder')){const j=JSON.parse(b);
+    if(j.actie==='info')return best;
+    if(j.actie==='doc'){best.docs[j.slot]=true;return {ok:true,ai:null}}
+    return {ok:true,status:'controle',controle:{let:['Voorbeeld: hier verschijnen de opmerkingen van de controle.']}}}
+  if(b instanceof Blob){const s=u.searchParams.get('slot');(inname.fotos[s]=inname.fotos[s]||[]).push({url:URL.createObjectURL(b),pad:s+Date.now()});return {fotos:inname.fotos}}
+  const j=b?JSON.parse(b):{};
+  if(j.actie==='weg')inname.fotos[j.slot]=(inname.fotos[j.slot]||[]).filter(f=>f.pad!==j.pad);
+  return j.actie==='get'?JSON.parse(JSON.stringify(inname)):{fotos:inname.fotos}}
+const echt=window.fetch.bind(window);
+window.fetch=(url,opt)=>String(url).includes('supabase.co')?Promise.resolve(new Response(JSON.stringify(functie(String(url),opt)),{headers:{'content-type':'application/json'}})):echt(url,opt);
+const sessie={access_token:'voorbeeld',user:{id:'voorbeeld',email:'voorbeeld@example.com'}};
+const nep={createClient:()=>({auth:{getSession:async()=>({data:{session:sessie}}),getUser:async()=>({data:{user:sessie.user}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({})},rpc:async(f,a)=>({data:rpc(f,a),error:null})})};
+Object.defineProperty(window,'supabase',{get:()=>nep,set(){},configurable:false});
+document.addEventListener('DOMContentLoaded',()=>{const d=document.createElement('div');d.textContent='VOORBEELD · niets wordt bewaard';
+  d.style.cssText='position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9999;background:#FBC719;color:#14110a;font:700 12px/1 system-ui,sans-serif;letter-spacing:.04em;padding:9px 14px;border-radius:99px;white-space:nowrap;pointer-events:none';document.body.appendChild(d)});
+})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Inname-document – Move2Green</title>
@@ -25,7 +63,7 @@ textarea{min-height:80px}
 .tick input{width:22px;height:22px;flex:0 0 auto;margin-top:2px;accent-color:var(--g)}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.seg label{border:1px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;text-align:center}
 .seg input{display:none}.seg input:checked+span{font-weight:700;color:var(--g)}.seg label:has(input:checked){border-color:var(--g);background:#F1FAF1}
-.bat{display:flex;align-items:center;gap:12px}.bat input{flex:1;accent-color:var(--g)}.bat b{font:600 22px "Space Grotesk";min-width:64px;text-align:right}
+.batt{--bk:#5b605e;display:flex;align-items:center;justify-content:space-between;gap:14px}.batt svg{width:118px;height:auto;flex:none;filter:drop-shadow(0 0 10px color-mix(in srgb,var(--bk) 40%,transparent))}.batt .vul{transition:width .25s,fill .25s}.batt .pct{display:flex;align-items:baseline;gap:4px;border-bottom:3px solid var(--bk);padding:0 4px}.batt .pct input#bat{width:3.1ch!important;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;margin:0;border-radius:0!important;text-align:right;font:700 52px/1.15 "Space Grotesk",system-ui,sans-serif!important;font-variant-numeric:tabular-nums;color:inherit;outline:0}.batt .pct span{font:600 24px "Space Grotesk",system-ui,sans-serif;color:var(--bk)}
 .warn{background:#FFF5D6;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}
 .slots{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .slot{border:1.5px dashed #CFCAC3;border-radius:16px;padding:10px;background:#FBFAF8}.slot.fout{border:2px solid #D9534F;background:#FDF3F2}.slot.ok{border:1.5px solid var(--g);background:#F1FAF1}
@@ -154,7 +192,7 @@ h1 span{background:linear-gradient(95deg,#37B63F 0 50%,rgba(55,182,63,.42));-web
 .card{background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.025))!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:24px!important;box-shadow:0 18px 50px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06)}
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{background:rgba(0,0,0,.35)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:14px!important;min-height:46px}
 .btn{border-radius:999px!important;min-height:48px}
-.btn:not(.p):not(.q):not(.s){border-color:var(--line)!important}
+.btn:not(.p):not(.q):not(.s){background:rgba(255,255,255,.07)!important;color:var(--ink)!important;border-color:var(--line)!important}
 .btn.p,button.btn:not(.q):not(.s):not([class*=" "]){background:#37B63F!important;color:#0B1F0C!important;border-color:#37B63F!important;box-shadow:0 10px 30px rgba(55,182,63,.32)}
 .btn.s,.btn.q,.slot label.add,.chip{background:rgba(255,255,255,.07)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
 .chip.on{background:#37B63F!important;color:#0B1F0C!important;border-color:#37B63F!important}
@@ -202,7 +240,7 @@ app.innerHTML=kop+`
 
 <div class="card"><h2>1. Kilometers en batterij</h2>
 <div class="fld"><label for="km">Kilometerstand *</label><input id="km" type="number" inputmode="numeric" min="0" step="1" value="${esc(I.km??'')}" placeholder="bv. 24580"></div>
-<div class="fld"><label for="bat">Batterij *</label><div class="bat"><input id="bat" type="range" min="0" max="100" step="1" value="${I.batterij??60}"><b id="batv">${I.batterij??'–'}%</b></div><div id="batw" class="warn" hidden>Minder dan 60%? Laad de wagen nog even op. Lukt dat niet, dan kan een laadkost aangerekend worden.</div></div>
+<div class="fld"><label for="bat">Batterij * <small>(zoals op je dashboard)</small></label><div class="batt" id="batt"><svg viewBox="0 0 120 58" aria-hidden="true"><rect x="2" y="2" width="106" height="54" rx="12" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="3"/><rect x="111" y="19" width="7" height="20" rx="3" fill="currentColor" fill-opacity=".45"/><rect class="vul" id="batvul" x="8" y="8" width="0" height="42" rx="7"/></svg><div class="pct"><input id="bat" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" placeholder="--" value="${I.batterij??''}"><span>%</span></div></div><div id="batw" class="warn" hidden>Minder dan 60%? Laad de wagen nog even op. Lukt dat niet, dan kan een laadkost aangerekend worden.</div></div>
 </div>
 
 <div class="card"><h2>2. Controle</h2>
@@ -224,10 +262,10 @@ ${[['gewassen','De wagen is buiten gewassen'],['gepoetst','De wagen is binnen ge
 <p class="note" id="bew" style="text-align:center;margin-top:8px"></p>`;
 
 const $=s=>app.querySelector(s);
-const lees=()=>({km:$('#km').value?Number($('#km').value):null,batterij:Number($('#bat').value),schade:$('#schade').value.trim(),opm:$('#opm').value.trim(),
+const lees=()=>({km:$('#km').value?Number($('#km').value):null,batterij:$('#bat').value===''?null:Number($('#bat').value),schade:$('#schade').value.trim(),opm:$('#opm').value.trim(),
   sleutel:(app.querySelector('input[name=sl]:checked')||{}).value||'',...Object.fromEntries([...app.querySelectorAll('[data-c]')].map(x=>[x.dataset.c,x.checked]))});
 let tm=null;const bewaar=()=>{clearTimeout(tm);tm=setTimeout(async()=>{const {error}=await sb.rpc('m2g_inname_bewaar',{p_id:ID,p_code:CODE,p_invul:lees(),p_indienen:false});$('#bew').textContent=error?'Bewaren lukte niet: '+error.message:'Bewaard ✓'},600)};
-const batUpd=()=>{const v=+$('#bat').value;$('#batv').textContent=v+'%';$('#batw').hidden=v>=60};batUpd();
+const batUpd=()=>{const i=$('#bat');let t=String(i.value).replace(/\D/g,'').slice(0,3);if(+t>100)t='100';if(i.value!==t)i.value=t;const v=+t,leeg=t==='',k=leeg?'#5b605e':v>=60?'#37B63F':'hsl('+Math.round(v*.75)+' 88% 52%)';$('#batt').style.setProperty('--bk',k);const r=$('#batvul');r.style.fill=k;r.setAttribute('width',leeg||!v?0:Math.max(6,v*.94));$('#batw').hidden=leeg||v>=60};batUpd();
 app.addEventListener('input',e=>{if(e.target.id==='bat')batUpd();if(e.target.id==='km'&&AI)tekenSlots();if(e.target.closest('.card')&&e.target.type!=='file')bewaar()});
 app.addEventListener('change',e=>{if(e.target.type==='radio'||e.target.type==='checkbox')bewaar()});
 
