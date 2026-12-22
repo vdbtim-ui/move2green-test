@@ -218,6 +218,60 @@ button,input,select,textarea{font:inherit;color:inherit}
   window.M2G_UI = { melding, bevestig, invoer, vraag, kies, getal };
 })();
 
+/* Feestmomenten voor de klant: een kaartje met een eigen animatie schuift naar boven.
+   Momenten: getekend, wijziging, gekocht, beloning (RentRight), geleverd, welkom. Per moment wisselen de ontwerpen af.
+   Gebruikt in het klantportaal (index.html) en op ondertekenen.html, werkgever.html, offerte.html en bevestigd.html.
+   window.M2G_FEEST(moment, { titel, tekst, knop })   ·   window.M2G_FEEST_EENMALIG(sleutel, moment, {...}): één keer per toestel */
+(function () {
+  if (window.M2G_FEEST) return;
+  const SETS = { getekend: ['getekend_logo', 'getekend_stempel', 'getekend_vinkje'], wijziging: ['getekend_vinkje', 'getekend_stempel'], gekocht: ['gekocht_strik', 'gekocht_sleutel'],
+    beloning: ['beloning_levelup'], geleverd: ['geleverd_drift', 'geleverd_opladen'], welkom: ['welkom_vuurwerk', 'welkom_logo'] };
+  const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
+  // niet twee keer na elkaar hetzelfde ontwerp
+  const kies = m => { const L = SETS[m] || SETS.getekend, laatst = ls.get('m2gFeestLaatst'), M = L.length > 1 ? L.filter(x => x !== laatst) : L, k = M[Math.floor(Math.random() * M.length)]; ls.set('m2gFeestLaatst', k); return k; };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const CSS = `#m2gFeest{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6);animation:m2gFi .25s ease-out both}
+#m2gFeest .m2gF-k{background:#141413;color:#fff;border:1px solid rgba(55,182,63,.5);border-bottom:0;border-radius:24px 24px 0 0;padding:14px 18px calc(20px + env(safe-area-inset-bottom));width:min(440px,100%);text-align:center;box-shadow:0 -12px 40px rgba(0,0,0,.55);animation:m2gFo .55s cubic-bezier(.2,1.25,.3,1) both;font-family:Inter,Arial,sans-serif}
+#m2gFeest .m2gF-k img{width:min(320px,80vw);height:auto;aspect-ratio:1/1;display:block;margin:0 auto;border-radius:16px}
+#m2gFeest h2{margin:8px 0 4px;font-size:22px;line-height:1.2;font-weight:700;color:#fff}
+#m2gFeest p{margin:0 auto 16px;max-width:360px;color:#c9d1cb;font-size:15px;line-height:1.45}
+#m2gFeest button{background:#37B63F;color:#fff;border:0;border-radius:999px;padding:13px 28px;font:700 16px Inter,Arial,sans-serif;cursor:pointer;min-width:170px}
+#m2gFeest button:focus-visible{outline:3px solid #9BE39F;outline-offset:3px}
+@media (min-width:640px){#m2gFeest{align-items:center}#m2gFeest .m2gF-k{border-radius:24px;border-bottom:1px solid rgba(55,182,63,.5);padding-bottom:22px}}
+@keyframes m2gFo{from{transform:translateY(80px);opacity:0}to{transform:none;opacity:1}}
+@keyframes m2gFi{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#m2gFeest,#m2gFeest .m2gF-k{animation:none}}`;
+  // de animatie staat naast de pagina; telkens een nieuwe url zodat ze opnieuw afspeelt
+  const basis = () => { const s = document.currentScript && document.currentScript.src; return s ? s.replace(/[^/]*$/, '') : location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''); };
+  const BASIS = basis();
+  window.M2G_FEEST = function (moment, o) {
+    o = o || {}; const k = kies(moment);
+    const oud = document.getElementById('m2gFeest'); if (oud) oud.remove();
+    const d = document.createElement('div');
+    d.id = 'm2gFeest'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'm2gFeestT');
+    d.innerHTML = `<style>${CSS}</style><div class="m2gF-k"><picture><source media="(prefers-reduced-motion: reduce)" srcset="${BASIS}feest/feest_${k}_stil.png"><img src="${BASIS}feest/feest_${k}.gif?v=${Date.now()}" alt="" width="360" height="360"></picture>
+      <h2 id="m2gFeestT">${esc(o.titel || 'Getekend')}</h2>${o.tekst ? `<p>${esc(o.tekst)}</p>` : ''}<button type="button">${esc(o.knop || 'Verder')}</button></div>`;
+    const terug = document.activeElement;
+    const weg = () => { d.remove(); document.removeEventListener('keydown', toets); if (terug && terug.focus && document.contains(terug)) try { terug.focus(); } catch (e) { } };
+    const toets = e => { if (e.key === 'Escape') weg(); };
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('button')) weg(); });
+    document.addEventListener('keydown', toets);
+    document.body.appendChild(d);
+    setTimeout(() => { const b = d.querySelector('button'); if (b) b.focus(); }, 60);
+    return weg;
+  };
+  window.M2G_GETEKEND = o => window.M2G_FEEST('getekend', o);
+  window.M2G_FEEST_EENMALIG = (sleutel, moment, o) => {
+    if (ls.get('m2gFeest:' + sleutel)) return false;
+    if (!ls.set('m2gFeest:' + sleutel, new Date().toISOString())) return false;
+    window.M2G_FEEST(moment, o); return true;
+  };
+  // een feest dat de vorige pagina klaarzette vlak voor het herladen
+  const na = () => { let x = null; try { x = JSON.parse(sessionStorage.getItem('m2gFeestNa') || 'null'); sessionStorage.removeItem('m2gFeestNa'); } catch (e) { } if (x && x.moment) setTimeout(() => window.M2G_FEEST(x.moment, x), 600); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', na); else na();
+  window.M2G_FEEST_NA_HERLADEN = (moment, o) => { try { sessionStorage.setItem('m2gFeestNa', JSON.stringify({ ...(o || {}), moment })); } catch (e) { } };
+})();
+
 /* Move2Green op Supabase: koppelt het originele platform aan Supabase in plaats van aan Claude.
    - claude.use('db')     -> documenten in Supabase (m2g.docs), met de toegangsregels per gebruiker
    - claude.use('user')   -> de ingelogde gebruiker (Supabase Auth)
@@ -4089,7 +4143,7 @@ app.addEventListener('click',async e=>{
  if(t.id==='sigClear'){const c=$('#sig');c.getContext('2d').clearRect(0,0,c.width,c.height);delete c.dataset.drawn;return}
  if(t.id==='sigSend'){const c=$('#sig'),n=$('#sigName').value.trim();if(!c.dataset.drawn||!n||!$('#sigOk').checked){toast('Teken, vul je naam in en vink de bevestiging aan.');return}
   const a=S.mine.find(x=>x.id===(S.sel||S.mine[0]?.id))||S.mine.slice().sort((a,b)=>(b.aangemaakt||'').localeCompare(a.aangemaakt||''))[0];
-  try{await saveAanvraag(a,{status:'getekend',handtekening:{naam:n,op:new Date().toISOString(),beeld:c.toDataURL('image/png')}},'Contract getekend door klant');toast('Getekend. Move2Green keurt je contract nu definitief goed.')}catch(err){toast('Opslaan mislukt.')}return}
+  try{await saveAanvraag(a,{status:'getekend',handtekening:{naam:n,op:new Date().toISOString(),beeld:c.toDataURL('image/png')}},'Contract getekend door klant');(window.M2G_FEEST?(a.formule==='verkoop'?window.M2G_FEEST('gekocht',{titel:'Proficiat met je nieuwe wagen!',tekst:'Je koopcontract is getekend. Move2Green regelt de rest en laat je weten wanneer je hem kan ophalen.'}):window.M2G_FEEST('getekend',{titel:'Contract getekend',tekst:'Move2Green keurt je contract nu definitief goed. Je krijgt bericht zodra je wagen klaarstaat.'})):toast('Getekend. Move2Green keurt je contract nu definitief goed.'))}catch(err){toast('Opslaan mislukt.')}return}
  // beheer
  if(d.bt){S.btab=d.bt;S.adm=null;S.agDlg=null;S.mv=null;S.gEdit=null;S.incF=null;if(route()!=='beheer')location.hash='#beheer';render();return}
  if(d.rrs){S.rrSel=d.rrs.split('|');S.rrDraft={};S.incF=null;render();return}
@@ -6063,7 +6117,7 @@ render();
     if (!code) return;
     const st = await W().ready;
     if (st.user) {
-      try { const r = await W().rpc('m2g_bedrijf_aanvaard', { p_code: code }); sessionStorage.removeItem('m2gBedrijfCode'); toast('Welkom! Je bent gekoppeld als ' + rolNaam(r.rol).toLowerCase() + '.'); location.hash = 'klantzone'; setTimeout(() => location.reload(), 800); }
+      try { const r = await W().rpc('m2g_bedrijf_aanvaard', { p_code: code }); sessionStorage.removeItem('m2gBedrijfCode'); toast('Welkom! Je bent gekoppeld als ' + rolNaam(r.rol).toLowerCase() + '.'); let bn = ''; try { bn = ((await W().rpc('m2g_bedrijf', { p_id: r.bedrijf })).gegevens || {}).naam || ''; } catch (e2) { } if (window.M2G_FEEST_NA_HERLADEN) window.M2G_FEEST_NA_HERLADEN('welkom', { titel: 'Welkom bij Move2Green', tekst: 'Je bent gekoppeld aan ' + (bn || 'je bedrijf') + ' als ' + rolNaam(r.rol).toLowerCase() + '. Alles vind je hier in je portaal.' }); location.hash = 'klantzone'; setTimeout(() => location.reload(), 800); }
       catch (e) { sessionStorage.removeItem('m2gBedrijfCode'); M2G_UI.melding(e.message); }
       return;
     }
@@ -12073,7 +12127,7 @@ button[data-ic][hidden]{display:none!important}`;
         if (V.leeg()) { M2G_UI.melding('Zet je handtekening in het vak.'); return; }
         b.disabled = true;
         try { await W().rpc('m2g_teken_teken', { p_id: t.id, p_naam: C.querySelector('#tkN').value, p_handtekening: V.data(), p_akkoord: C.querySelector('#tkA').checked });
-          d.remove(); her && her(); M2G_UI.melding('Getekend. Bedankt! Je vindt het document altijd terug in je portaal, en je kunt er een kopie van naar je mail sturen.', { soort: 'ok' }); }
+          d.remove(); her && her(); const tk = 'Bedankt! Je vindt het document altijd terug in je portaal, en je kunt er een kopie van naar je mail sturen.'; if (window.M2G_FEEST && ['contract', 'wijziging', 'koop'].includes(t.soort)) window.M2G_FEEST(t.soort === 'koop' ? 'gekocht' : t.soort === 'wijziging' ? 'wijziging' : 'getekend', { titel: t.soort === 'koop' ? 'Proficiat met je nieuwe wagen!' : (SOORT[t.soort] || 'Document') + ' getekend', tekst: tk }); else M2G_UI.melding('Getekend. ' + tk, { soort: 'ok' }); }
         catch (x) { b.disabled = false; fout(x); }
       }
     });
@@ -13266,6 +13320,7 @@ html.m2g-kz #m2gApp>#m2gBedrijf{display:none!important}
   const S = () => window.M2G_S || {};
   const wg = () => ((INFO && INFO.bedrijven) || []).filter(b => ['beheerder', 'wagenpark', 'facturatie'].includes(b.rol));
   const RECHT = b => (b && b.B && b.B.rechten) || {};
+  window.M2G_KZ_INFO = () => INFO;
   const ROLNAAM = { beheerder: 'Werkgever', wagenpark: 'Wagenparkbeheerder', facturatie: 'Facturatie', bestuurder: 'Werknemer' };
   const LIDROL = { beheerder: 'Beheerder', wagenpark: 'Wagenpark\u00adbeheerder', facturatie: 'Facturatie', bestuurder: 'Bestuurder' };
   const wn = () => ((INFO && INFO.bedrijven) || []).filter(b => b.rol === 'bestuurder');
@@ -13776,6 +13831,48 @@ html.m2g-kz #m2gApp>#m2gBedrijf{display:none!important}
   addEventListener('hashchange', start);
   window.M2G_KLANTPORTAAL = { herlaad, ga, plaat: plaatHTML };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+/* Feestmomenten in het klantportaal die niet uit een klik komen, maar uit de gegevens:
+   - wagen geleverd (geleverdOp in de laatste 21 dagen)  -> 'geleverd' of bij een aankoop 'gekocht'
+   - RentRight-beloning behaald (beoordeling van een huurjaar met een hogere beloning dan het jaar ervoor, laatste 60 dagen)
+   Eén keer per contract en per toestel (M2G_FEEST_EENMALIG). Enkel voor de klant zelf, niet bij "Kijk mee als klant". */
+(function () {
+  const W = () => window.M2G_WEB, dagen = s => (Date.now() - new Date(s).getTime()) / 864e5;
+  let bezig = false;
+  function contracten() {
+    const S = window.M2G_S || {}, eigen = S.mine || [];
+    const info = typeof window.M2G_KZ_INFO === 'function' ? window.M2G_KZ_INFO() : null;
+    const bestuurder = ((info && info.bedrijven) || []).filter(b => b.rol === 'bestuurder').flatMap(b => (b.B && b.B.contracten) || []);
+    return [...eigen, ...bestuurder];
+  }
+  function kijk() {
+    if (bezig || !window.M2G_FEEST_EENMALIG || document.getElementById('m2gFeest')) return;
+    const st = W() && W().st; if (!st || !st.user || st.admin || st.rol || window.M2G_ALS_KLANT) return;
+    if (!/^#klantzone/.test(location.hash || '')) return;
+    bezig = true;
+    try {
+      for (const a of contracten()) {
+        if (!a || !a.id) continue;
+        if (a.geleverdOp && dagen(a.geleverdOp) >= 0 && dagen(a.geleverdOp) <= 21) {
+          const koop = a.formule === 'verkoop';
+          if (window.M2G_FEEST_EENMALIG('geleverd:' + a.id, koop ? 'gekocht' : 'geleverd', koop
+            ? { titel: 'Proficiat met je nieuwe wagen!', tekst: (a.wagen ? a.wagen + ' is' : 'Hij is') + ' van jou. Veel rijplezier!' }
+            : { titel: 'Veel rijplezier!', tekst: (a.wagen ? 'Je ' + a.wagen : 'Je wagen') + ' is geleverd. Alles over je contract vind je hier in je portaal.' })) return;
+        }
+        if (a.formule === 'rentright' && a.rr && typeof a.rr === 'object') {
+          const jaren = Object.keys(a.rr).map(Number).filter(n => n > 0).sort((x, y) => y - x), j = jaren[0];
+          const r = j ? a.rr[j] || {} : {}, vorig = j > 1 ? +((a.rr[j - 1] || {}).jokerPct || 0) : 0;
+          if (j && !r.migratie && r.op && dagen(r.op) <= 60 && +r.jokerPct > vorig) {
+            if (window.M2G_FEEST_EENMALIG('rr:' + a.id + ':' + j, 'beloning', { titel: 'RentRight-beloning behaald', tekst: 'Proficiat, je reed een topjaar! Je RentRight-beloning stijgt van ' + vorig + '% naar ' + (+r.jokerPct) + '% in je volgende huurjaar.' })) return;
+          }
+        }
+      }
+    } catch (e) { /* een feestje mag het portaal nooit hinderen */ }
+    finally { bezig = false; }
+  }
+  setInterval(kijk, 4000);
+  window.addEventListener('hashchange', () => setTimeout(kijk, 1500));
 })();
 
 /* Beheer › Attesten: aanvragen van klanten (attest bewonerskaart, HR-fiche) nakijken, aanvullen, goedkeuren en ondertekenen, of weigeren.
