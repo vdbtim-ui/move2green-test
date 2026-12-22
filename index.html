@@ -16682,6 +16682,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     pas: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M13 8l-3 4.5h4L11 17"/>',
     bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
     meer: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+    huis: '<path d="M3 11.5L12 4l9 7.5M5.5 10v10h13V10M10 20v-5h4v5"/>',
     winkel: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6H3zM9 20v-5h6v5"/>'
   };
   const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`;
@@ -16693,13 +16694,22 @@ html:not(.m2g-shell) .slot{min-height:44px}
   ik.addEventListener('click', e => { e.preventDefault(); const a = document.getElementById('m2gAuth'); if (a) a.click(); });
 
   const tab = document.createElement('nav'); tab.id = 'o-tab'; tab.setAttribute('aria-label', 'Snelmenu');
-  tab.innerHTML = `<a href="#aanbod">${svg('auto')}<span>Wagens</span></a><a href="#klantzone">${svg('ik')}<span>Mijn zone</span></a>` +
+  tab.innerHTML = `<a href="#aanbod">${svg('huis')}<span>Home</span></a><a href="#klantzone">${svg('ik')}<span>Mijn zone</span></a>` +
     `<a href="#laadpas">${svg('pas')}<span>Laadpas</span></a><a href="https://energy.move2green.be/" target="_blank" rel="noopener">${svg('bolt')}<span>Energie</span></a>` +
     `<button type="button" aria-haspopup="true" aria-expanded="false">${svg('meer')}<span>Meer</span></button>`;
   const blad = document.createElement('div'); blad.id = 'o-blad';
   blad.innerHTML = `<div role="menu"><a href="#dealer">${svg('winkel')}Dealerzone</a><a href="#" data-auth>${svg('ik')}<span></span></a></div>`;
   document.body.append(blad, tab);
   const knop = tab.querySelector('button');
+  // Home: terug naar het begin van de startpagina, zonder achtergebleven filters
+  function naarHome(e) {
+    e.preventDefault(); blad.classList.remove('open'); knop.setAttribute('aria-expanded', 'false');
+    const S = window.M2G_S; if (S) { S.filter = 'alle'; S.groep = 'alle'; }
+    if (location.hash !== '#aanbod') location.hash = '#aanbod'; else if (window.M2G_RENDER) window.M2G_RENDER();
+    setTimeout(() => scrollTo(0, 0), 60);
+  }
+  tab.querySelector('a[href="#aanbod"]').addEventListener('click', naarHome);
+  kop.querySelectorAll('img.logo').forEach(l => { l.style.cursor = 'pointer'; l.setAttribute('role', 'link'); l.setAttribute('title', 'Naar de homepagina'); l.addEventListener('click', naarHome); });
   const dicht = () => { blad.classList.remove('open'); knop.setAttribute('aria-expanded', 'false'); };
   knop.addEventListener('click', () => { const o = blad.classList.toggle('open'); knop.setAttribute('aria-expanded', String(o)); });
   blad.addEventListener('click', e => { if (e.target === blad) return dicht(); const a = e.target.closest('[data-auth]'); if (a) { e.preventDefault(); const m = document.getElementById('m2gAuth'); if (m) m.click(); } if (e.target.closest('a')) dicht(); });
