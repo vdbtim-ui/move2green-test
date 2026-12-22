@@ -151,15 +151,23 @@ async function laad(){
   if(x.getekend){app.innerHTML=`<h1>Al ondertekend</h1><div class="ok"><h2>Dank je wel</h2><p style="margin:0">Dit contract werd ondertekend door ${e(x.getekend_naam)} op ${e(new Date(x.getekend_op).toLocaleString('nl-BE'))}. Move2Green neemt het verder op.</p></div>`+CONTACT;return}
   if(x.gewijzigd){app.innerHTML=`<h1>Contract gewijzigd</h1><p class="sub">Het contract werd aangepast nadat deze link verstuurd werd. Daarom kan je hier niet meer tekenen. Vraag Move2Green om een nieuwe link.</p>`+CONTACT;return}
   const C=x.contracten||[],n=C.length,bn=x.bedrijf||'je bedrijf';
-  app.innerHTML=`<h1>${n===1?'Contract':n+' contracten'} voor ${e(bn)}</h1>
-<p class="sub">${e(x.ondertekenaar||'')}${x.functie?', '+e(x.functie):''}: Move2Green zette ${n===1?'het contract':'de contracten'} voor ${e(bn)} klaar. Lees ${n===1?'het':'ze'} na en onderteken in naam van het bedrijf. Je hebt geen account nodig.</p>
+  // offerte of bestelbon (met de handtekening van Move2Green)
+  const sv=c=>c.soort||(/^BESTELBON/.test(c.contract||'')?'bestelbon':/^OFFERTE/.test(c.contract||'')?'offerte':'');
+  const S0=n&&C.every(c=>sv(c)==='bestelbon')?'bestelbon':n&&C.every(c=>sv(c)==='offerte')?'offerte':'';
+  const titel=S0==='bestelbon'?'Bestelbon':S0==='offerte'?'Offerte':n===1?'Contract':n+' contracten';
+  const woord=S0?'de '+S0:n===1?'het contract':'de '+n+' contracten';
+  const m=(C.find(c=>c.m2g&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.m2g.beeld||''))||{}).m2g;
+  const onsBlok=m?`<div class="kaart"><h2>Getekend voor Move2Green</h2><img src="${m.beeld}" alt="Handtekening ${e(m.naam||'Move2Green')}" style="display:block;width:100%;max-height:110px;object-fit:contain;background:#fff;border-radius:12px"><p class="voet" style="margin:8px 0 0">${e([m.naam,m.functie].filter(Boolean).join(', '))}${m.op?' · '+e(new Date(m.op).toLocaleDateString('nl-BE')):''}</p></div>`:'';
+  app.innerHTML=`<h1>${titel} voor ${e(bn)}</h1>
+<p class="sub">${e(x.ondertekenaar||'')}${x.functie?', '+e(x.functie):''}: ${S0==='bestelbon'?`Move2Green tekende de bestelbon voor ${e(bn)} al. Lees ze na en onderteken in naam van het bedrijf; dan is ze bindend.`:S0==='offerte'?`Move2Green zette de offerte voor ${e(bn)} klaar. Lees ze na en onderteken voor akkoord in naam van het bedrijf.`:`Move2Green zette ${woord} voor ${e(bn)} klaar. Lees ${n===1?'het':'ze'} na en onderteken in naam van het bedrijf.`} Je hebt geen account nodig.</p>
 ${C.map((c,i)=>kaart(c,i,n)).join('')}
+${onsBlok}
 <div class="kaart"><h2>Ondertekenen</h2>
 <label for="nm">Naam</label><input type="text" id="nm" value="${e(x.ondertekenaar||'')}" autocomplete="name">
 <label for="fn">Functie</label><input type="text" id="fn" value="${e(x.functie||'')}" placeholder="bv. zaakvoerder, CEO, HR-verantwoordelijke">
 <label>Handtekening</label><canvas id="sig" width="900" height="260" aria-label="Handtekeningveld"></canvas>
 <div class="knoppen" style="margin-top:8px"><button class="btn q" type="button" id="wis">Opnieuw tekenen</button></div>
-<label class="chk"><input type="checkbox" id="ak"><span>Ik heb ${n===1?'het contract':'de '+n+' contracten'} gelezen, ik ben tekenbevoegd voor ${e(bn)} en ik onderteken in naam van het bedrijf.</span></label>
+<label class="chk"><input type="checkbox" id="ak"><span>Ik heb ${woord} gelezen, ik ben tekenbevoegd voor ${e(bn)} en ik onderteken in naam van het bedrijf.</span></label>
 <div class="knoppen"><button class="btn" type="button" id="tk">Ondertekenen</button></div>
 <p class="fout" id="fout" role="alert"></p>
 <p class="voet" style="margin-top:10px">Link geldig tot ${e(new Date(x.verloopt).toLocaleDateString('nl-BE'))}. Vragen? Bel 0498 54 65 06 of mail info@move2green.be.</p>
@@ -172,7 +180,7 @@ ${C.map((c,i)=>kaart(c,i,n)).join('')}
   document.getElementById('wis').onclick=()=>{g.clearRect(0,0,c.width,c.height);iets=false};
   document.getElementById('tk').onclick=async ev=>{const f=document.getElementById('fout'),k=ev.currentTarget;f.textContent='';
     const nm=document.getElementById('nm').value.trim(),fn=document.getElementById('fn').value.trim(),ak=document.getElementById('ak').checked;
-    if(!nm){f.textContent='Vul je naam in.';return} if(!iets){f.textContent='Teken eerst in het handtekeningveld.';return} if(!ak){f.textContent='Vink aan dat je het contract gelezen hebt en tekenbevoegd bent.';return}
+    if(!nm){f.textContent='Vul je naam in.';return} if(!iets){f.textContent='Teken eerst in het handtekeningveld.';return} if(!ak){f.textContent='Vink aan dat je '+woord+' gelezen hebt en tekenbevoegd bent.';return}
     k.disabled=true;k.textContent='Bezig…';
     let res;try{res=await sb.rpc('m2g_tekenverzoek_teken',{p_token:token,p_naam:nm,p_functie:fn,p_beeld:c.toDataURL('image/png'),p_akkoord:ak})}catch(x2){res={error:{message:'Versturen lukte niet. Controleer je internetverbinding en probeer opnieuw.'}}}
     if(res.error){f.textContent=res.error.message;k.disabled=false;k.textContent='Ondertekenen';return}
