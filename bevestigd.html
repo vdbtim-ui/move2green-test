@@ -1,7 +1,47 @@
 <!DOCTYPE html>
 <html lang="nl">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><script>
+/* Voorbeeldstand (?voorbeeld): nepgegevens, geen aanmelding, er gaat niets naar de server. */
+(function(){
+if(!/[?&]voorbeeld\b/.test(location.search))return;
+const P=location.pathname.split('/').pop().replace('.html','');
+const HASH={inname:'#DEMO.0123456789abcdef0123',levering:'#DEMO.0123456789abcdef0123',bestuurder:'#0123456789abcdef01234567',ondertekenen:'#t=0123456789abcdef0123456789abcdef'}[P];
+if(HASH&&!location.hash)history.replaceState(null,'',location.pathname+location.search+HASH);
+const wagen='Polestar 2 (DEMO)',plaat='2-DEM-002';
+const inname={status:'aangemeld',voornaam:'Dirk',wagen,plaat,datum:'2027-01-15',invul:{},fotos:{}};
+const lev={status:'open',klant:'Dirk Demo',wagen,plaat,blokken:['2027-01-07','2027-01-08','2027-01-09'].flatMap(d=>[['09:00','11:00'],['11:00','13:00'],['14:00','16:00']].map(([van,tot])=>({d,van,tot})))};
+const best={rol:'hoofd',wagen,plaat,huurder:'DEMO Transport BV',eind:'2027-12-31',status:'open',voornaam:'Dirk',naam:'Demo',docs:{},controle:{}};
+const NODIG=['voor','achter','links','rechts','int_bestuurder_voor','int_passagier_voor','int_bestuurder_achter','int_passagier_achter','koffer','dashboard','kabel_t2','kabel_transfo'];
+function rpc(f,a){
+  if(f==='m2g_tekenverzoek_info')return {bedrijf:'DEMO Testbedrijf BV',ondertekenaar:'Dirk Demo',functie:'zaakvoerder',verloopt:'2027-01-21',contracten:[{wagen,plaat,nummer:'DEMO-001',formule:'maand',prijs:0,looptijd:12,start:'2027-01-15',eind:'2028-01-14',contract:'Dit is een voorbeeldtekst. Op de echte pagina staat hier het volledige contract.'}]};
+  if(f==='m2g_tekenverzoek_teken')return {ok:true};
+  if(f==='m2g_uitn_info')return lev;
+  if(f==='m2g_uitn_kies'){const b=lev.blokken.find(x=>x.d===a.p_d&&x.van===a.p_van);return {ok:true,van:b.van,tot:b.tot}}
+  if(f==='m2g_inname_bewaar'){Object.assign(inname.invul,a.p_invul);if(!a.p_indienen)return {ok:true,status:'aangemeld'};
+    const v=inname.invul,o=NODIG.filter(k=>!(inname.fotos[k]||[]).length);
+    if(!(+v.km>0))o.push('km');if(v.batterij==null)o.push('batterij');if(!v.kabelT2||!v.kabelTransfo)o.push('laadkabels');if(!v.documenten)o.push('documenten');if(!v.sleutel)o.push('sleutel');
+    return o.length?{ok:false,ontbreekt:o}:{ok:true,status:'ingediend'}}
+  return null}
+function functie(url,opt){
+  const u=new URL(url),b=opt&&opt.body;
+  if(u.pathname.endsWith('/m2g-bestuurder')){const j=JSON.parse(b);
+    if(j.actie==='info')return best;
+    if(j.actie==='doc'){best.docs[j.slot]=true;return {ok:true,ai:null}}
+    return {ok:true,status:'controle',controle:{let:['Voorbeeld: hier verschijnen de opmerkingen van de controle.']}}}
+  if(b instanceof Blob){const s=u.searchParams.get('slot');(inname.fotos[s]=inname.fotos[s]||[]).push({url:URL.createObjectURL(b),pad:s+Date.now()});return {fotos:inname.fotos}}
+  const j=b?JSON.parse(b):{};
+  if(j.actie==='weg')inname.fotos[j.slot]=(inname.fotos[j.slot]||[]).filter(f=>f.pad!==j.pad);
+  return j.actie==='get'?JSON.parse(JSON.stringify(inname)):{fotos:inname.fotos}}
+const echt=window.fetch.bind(window);
+window.fetch=(url,opt)=>String(url).includes('supabase.co')?Promise.resolve(new Response(JSON.stringify(functie(String(url),opt)),{headers:{'content-type':'application/json'}})):echt(url,opt);
+const sessie={access_token:'voorbeeld',user:{id:'voorbeeld',email:'voorbeeld@example.com',user_metadata:{voornaam:'Dirk'}}};
+const nep={createClient:()=>({auth:{getSession:async()=>({data:{session:sessie}}),getUser:async()=>({data:{user:sessie.user}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({})},rpc:async(f,a)=>({data:rpc(f,a),error:null})})};
+Object.defineProperty(window,'supabase',{get:()=>nep,set(){},configurable:false});
+document.addEventListener('DOMContentLoaded',()=>{const d=document.createElement('div');d.textContent='VOORBEELD · niets wordt bewaard';
+  d.style.cssText='position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9999;background:#FBC719;color:#14110a;font:700 12px/1 system-ui,sans-serif;letter-spacing:.04em;padding:9px 14px;border-radius:99px;white-space:nowrap;pointer-events:none';document.body.appendChild(d)});
+})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Je account is aangemaakt – Move2Green</title>
