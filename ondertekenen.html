@@ -130,15 +130,19 @@ const d=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||''));return m?m[3]
 const eur=v=>'€ '+Number(v).toLocaleString('nl-BE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const F={kort:'Kort huren',maand:'Maandhuur',rentright:'RentRight',renting:'Renting',huurkoop:'Huurkoop met koopoptie',verkoop:'Aankoop'};
 const PER=p=>String(p||'').replace('Weekend (za + zo)','Weekend (vr 17:00 – ma 09:00)').replace('Week (7 dagen)','Week (ma–vr)');
+// bewaarde bestanden staan als /_blob/<id> in de databank: hier omzetten naar echte links
+const PUB=SB+'/storage/v1/object/public/m2g-fotos/';
+const url=s=>String(s||'').replace(/\/_blob\/([0-9a-f]{32})/g,PUB+'$1');
+const tekst=s=>e(url(s)).replace(/https:\/\/[^\s<()]+/g,m=>{const punt=/[.,;:]$/.test(m)?m.slice(-1):'',u=punt?m.slice(0,-1):m;return `<a href="${u}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${u.startsWith(PUB)?'open de voorwaarden (pdf)':u}</a>`+punt});
 const CONTACT='<p class="voet" style="margin-top:10px">Vragen? Bel 0498 54 65 06 of mail info@move2green.be.</p>';
 const app=document.getElementById('app');
 const token=(location.hash.replace(/^#t=/,'')||new URLSearchParams(location.search).get('t')||'').trim().toLowerCase();
 const rij=(l,v)=>v?`<div class="rij"><span>${e(l)}</span><b>${v}</b></div>`:'';
 const kaart=(c,i,n)=>{const km=+c.km?Number(c.km).toLocaleString('nl-BE')+' km per jaar':+c.kmMaand?Number(c.kmMaand).toLocaleString('nl-BE')+' km per maand':'';
-  const foto=String(c.foto||'').startsWith(SB+'/storage/v1/object/public/m2g-fotos/')?`<img src="${e(c.foto)}" alt="${e(c.wagen||'')}" style="display:block;width:100%;max-height:240px;object-fit:contain;background:#fff;border-radius:12px">${c.fotoIllustratie?'<p style="margin:4px 0 0;font-size:12px;color:#a6a29a">Foto ter illustratie</p>':''}<div style="height:12px"></div>`:'';
+  const foto=url(c.foto).startsWith(PUB)?`<img src="${e(url(c.foto))}" alt="${e(c.wagen||'')}" style="display:block;width:100%;max-height:240px;object-fit:contain;background:#fff;border-radius:12px">${c.fotoIllustratie?'<p style="margin:4px 0 0;font-size:12px;color:#a6a29a">Foto ter illustratie</p>':''}<div style="height:12px"></div>`:'';
   return `<div class="kaart"><h2>${n>1?(i+1)+'. ':''}${e(c.wagen||'Wagen')}${c.plaat?' · '+e(c.plaat):''}</h2>${foto}
 ${rij('Contractnummer',e(c.nummer))}${rij('Formule',e(F[c.formule]||c.formule))}${+c.prijs?rij('Prijs',e(eur(c.prijs))+' per '+e(c.eenheid||'maand')+' excl. btw'):''}${rij('Looptijd',e(c.periode?PER(c.periode):(+c.looptijd?c.looptijd+' maanden':'')))}${c.verlenging==='maandelijks'?rij('Verlenging','Maandelijks tot opzeg'):''}${rij('Kilometers',e(km))}${rij('Start',e(d(c.start)))}${rij('Einde',e(d(c.eind)))}${+c.waarborg?rij('Waarborg',e(eur(c.waarborg))):''}${c.banden?rij('Inbegrepen',e('Banden: '+String(c.banden).toLowerCase())):''}${c.opmerking?rij('Opmerking',e(c.opmerking)):''}
-${c.contract?`<details style="margin-top:12px"${n===1?' open':''}><summary>Volledig contract lezen</summary><div class="contract">${e(c.contract)}</div></details>`:''}</div>`};
+${c.contract?`<details style="margin-top:12px"${n===1?' open':''}><summary>Volledig contract lezen</summary><div class="contract">${tekst(c.contract)}</div></details>`:''}</div>`};
 async function laad(){
   if(!/^[0-9a-f]{32,64}$/.test(token)){app.innerHTML='<h1>Ongeldige link</h1><p class="sub">Deze link is niet volledig. Open de link uit de mail van Move2Green opnieuw.</p>'+CONTACT;return}
   let r;try{r=await sb.rpc('m2g_tekenverzoek_info',{p_token:token})}catch(x){r={error:{message:'Het contract kon niet geladen worden. Controleer je internetverbinding en probeer opnieuw.'}}}
