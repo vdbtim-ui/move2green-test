@@ -1337,7 +1337,7 @@ function opvolgHTML(o){const e=o.excel||{},hr=offHerinnering(o),m=e.marge||{};
  return `<div class="opv"><div class="opb"><h3>Opvolging</h3><label class="f" style="max-width:260px;margin-bottom:10px">Levering (start)${o.carId||o.excel?.carId?'':' <span class="note">· geen voorraadwagen gekoppeld, dus niet in de agenda</span>'}<input type="date" id="opStart" value="${esc(o.start||'')}"></label><ol class="otl">${tl}${extra}</ol>
  ${hr?`<div class="msg w" style="margin-top:10px"><b>${esc(hr.titel)}</b>${hr.type!=='verlopen'?' <button class="btn p sm" type="button" id="opH">Herinnering opstellen</button>':''}</div>`:o.status==='verzonden'?'<p class="note" style="margin:8px 0 0">Automatische herinneringen: na 3 dagen zonder reactie, na 7 dagen niet getekend, en 5 dagen voor de vervaldatum.</p>':''}</div>${marge}</div>`}
 function offTaken(){const T=[];for(const o of S.offertes){const h=offHerinnering(o);if(h)T.push({id:o.id,nr:o.nr,klant:o.klant?.bedrijf||'',titel:h.titel,type:h.type})}return T}
-window.M2G_offTaken=offTaken;window.M2G_offertes=()=>S.offertes;window.M2G_OFF_CTX={get cur(){return cur},S,quote:o=>quote(o),hkKan:e=>hkKan(e),put:(c,o)=>put(c,o)};window.M2G_openOfferte=id=>{cur=id;location.hash='offerte';go('offerte')};
+window.M2G_offTaken=offTaken;window.M2G_offertes=()=>S.offertes;window.M2G_OFF_CTX={get cur(){return cur},S,quote:o=>quote(o),hkKan:e=>hkKan(e),put:(c,o)=>put(c,o)};window.M2G_openOfferte=id=>{cur=id;location.hash='offerte';go('offerte')};window.M2G_curOfferte=()=>cur;
 
 
 window.M2G_quoteObj=(r,opt={})=>{const d=today();const o={id:'sim',nr:'SIM-'+d.replace(/-/g,''),excel:r.excel,klant:{bedrijf:'',voornaam:'',naam:'',email:'',btw:''},wagen:{franchise:'4000',transmissie:'Automaat',...r.wagen},fotos:r.fotos||[],hoofd:(r.fotos||[])[0]?r.fotos[0].id:'',toon:opt.toon||'Beide',datum:d,geldig:addDays(d,14),boodschap:'',verkoper:'',jaar:new Date().getFullYear(),verw:0.4,tcoTonen:true,status:'concept',web:true};o.tco=tco(o.excel,o.jaar,o.verw);return o};
@@ -13140,6 +13140,7 @@ button[data-ic][hidden]{display:none!important}`;
     .m2g-zr{position:fixed;left:10px;right:10px;top:70px;max-height:calc(100vh - 90px)}
     body.m2g-shell #m2gTop{padding:8px 12px}
   }
+  body.m2g-shell #m2gWie,html.m2g-shell #m2gWie{display:none!important}
   @media (max-width:700px){#m2gWie span:last-child{display:none}}`;
   document.head.appendChild(css);
 
@@ -17216,6 +17217,91 @@ html:not(.m2g-shell) .slot{min-height:44px}
   const test = document.body.firstElementChild;
   if (test && /^Testversie/.test(test.textContent.trim())) { test.style.display = 'none'; const b = document.createElement('span'); b.id = 'o-test'; b.textContent = 'Test'; kop.firstElementChild.after(b); }
   kleed();
+})();
+</script><script>window.M2G_VERSIE="9a8dca421fab";
+/* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
+(function () {
+  'use strict';
+  if (window.__m2gVernieuw) return; window.__m2gVernieuw = true;
+  const KEY = 'm2g.plek';
+  const S = () => window.M2G_S || {};
+  const ICOON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+
+  /* ---------- onthouden waar je was ---------- */
+  function bewaar() {
+    try {
+      const s = S(), cur = window.M2G_curOfferte ? window.M2G_curOfferte() : null;
+      sessionStorage.setItem(KEY, JSON.stringify({ h: location.hash, bt: s.btab || '', hk: s.hkTab || '', cur: cur || '', y: Math.round(window.scrollY), t: Date.now() }));
+    } catch (e) { }
+  }
+  addEventListener('pagehide', bewaar);
+  (function terug() {
+    let p = null; try { p = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { }
+    const nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+    const u = new URL(location.href), vanKnop = u.searchParams.has('v');
+    if (vanKnop) { u.searchParams.delete('v'); history.replaceState(history.state, '', u.toString()); }
+    if (!p || !(vanKnop || nav.type === 'reload') || p.h !== location.hash || Date.now() - p.t > 600000) return;
+    const s = S(); if (p.bt) s.btab = p.bt; if (p.hk) s.hkTab = p.hk;
+    window.M2G_RENDER && window.M2G_RENDER();
+    let gestopt = false, n = 0;
+    for (const ev of ['wheel', 'touchstart', 'keydown', 'mousedown']) addEventListener(ev, () => { gestopt = true; }, { once: true, passive: true });
+    const iv = setInterval(() => {
+      if (gestopt || ++n > 40) return clearInterval(iv);
+      if (p.h === '#offerte' && p.cur && window.M2G_offertes) {
+        if (!(window.M2G_offertes() || []).some(o => o.id === p.cur)) return;
+        window.M2G_openOfferte(p.cur); p.cur = '';
+      }
+      if (p.y > 0 && document.documentElement.scrollHeight >= p.y + innerHeight * 0.6) window.scrollTo(0, p.y);
+      if (n > 12 && !p.cur) clearInterval(iv);
+    }, 250);
+  })();
+
+  /* ---------- vernieuwen ---------- */
+  function onbewaard() {
+    if (document.querySelector('.m-dlg')) return 'Er staat nog een venster open.';
+    const n = document.getElementById('v-nieuw');
+    if (n && n.classList.contains('on') && [...n.querySelectorAll('#kF input, #wF input')].some(i => i.value.trim())) return 'Je offerte is nog niet opgeslagen.';
+    return '';
+  }
+  async function vernieuw() {
+    const w = onbewaard();
+    if (w && window.M2G_UI && !(await window.M2G_UI.bevestig(w + ' Wat je nog niet bewaard hebt, gaat verloren.', { titel: 'Toch vernieuwen?', ok: 'Vernieuwen', gevaar: true }))) return;
+    bewaar();
+    const u = new URL(location.href); u.searchParams.set('v', Date.now().toString(36)); location.replace(u.toString());
+  }
+  window.M2G_VERNIEUW = vernieuw;
+
+  function knop() {
+    const top = document.getElementById('m2gTop'), kop = document.querySelector('header.top .in');
+    const maak = (id, klasse) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = klasse; b.dataset.ic = '1'; b.title = 'Vernieuwen'; b.setAttribute('aria-label', 'Vernieuwen'); b.innerHTML = ICOON; b.onclick = vernieuw; return b; };
+    if (top && !document.getElementById('m2gVernieuw')) top.insertBefore(maak('m2gVernieuw', 'm2g-tknop'), document.getElementById('m2gIk'));
+    if (kop && S().me && !document.getElementById('m2gVernieuwK')) kop.insertBefore(maak('m2gVernieuwK', 'm2g-vk'), kop.querySelector('nav'));
+  }
+  const stijl = document.createElement('style');
+  stijl.textContent = '#m2gVernieuwK{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;flex:none}.m2g-shell #m2gVernieuwK{display:none}'
+    + '#m2gNieuwe{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:45;display:flex;gap:12px;align-items:center;background:#110F0D;color:#fff;border:1px solid #4a463f;border-radius:999px;padding:7px 7px 7px 18px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);white-space:nowrap}'
+    + '#m2gNieuwe button{border:0;border-radius:999px;background:#37B63F;color:#0d0c0b;font:700 14px Inter,system-ui,sans-serif;padding:9px 16px;min-height:40px;cursor:pointer}'
+    + '@media(max-width:760px){#m2gNieuwe{bottom:calc(96px + env(safe-area-inset-bottom))}}';
+  document.head.appendChild(stijl);
+  new MutationObserver(knop).observe(document.documentElement, { childList: true, subtree: true });
+  knop();
+
+  /* ---------- nieuwe versie online? ---------- */
+  let gemeld = false;
+  async function kijk() {
+    if (gemeld || document.hidden || !window.M2G_VERSIE) return;
+    try {
+      const r = await fetch('versie.txt?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+      const t = (await r.text()).trim();
+      if (!/^[0-9a-f]{12}$/.test(t) || t === window.M2G_VERSIE || document.getElementById('m2gNieuwe')) return;
+      gemeld = true;
+      const d = document.createElement('div'); d.id = 'm2gNieuwe'; d.setAttribute('role', 'status');
+      d.innerHTML = '<span>Er staat een nieuwe versie klaar.</span><button type="button" data-ic="1">Vernieuwen</button>';
+      d.querySelector('button').onclick = vernieuw; document.body.appendChild(d);
+    } catch (e) { }
+  }
+  setTimeout(kijk, 8000); setInterval(kijk, 90000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) kijk(); });
 })();
 </script></body>
 </html>
