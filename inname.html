@@ -220,18 +220,23 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const dnl=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
 const sb=supabase.createClient(SB,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const m=location.hash.match(/^#([A-Za-z0-9]+)\.([0-9a-f]{20,})$/);
-if(!m){app.innerHTML='<div class="card"><h2>Link niet geldig</h2><p>Open het inname-document via je klantzone.</p><a class="btn p" href="'+BASE+'index.html#klantzone">Naar je klantzone</a></div>';return}
-const [,ID,CODE]=m;
-const {data:{session}}=await sb.auth.getSession();
+// openbare link (wagen.html): geen aanmelding, wel de sessie van na de naamcontrole
+const mp=location.hash.match(/^#pub=([0-9a-f]{32})$/),PUB=mp?mp[1]:'';
+const TERUG=PUB?BASE+'wagen.html':BASE+'index.html#klantzone',TERUGT=PUB?'Terug naar start':'Naar je klantzone';
+const AFR=PUB?'Eventuele extra kilometers of schade bezorgen we je nadien als afrekening.':'Eventuele extra kilometers of schade zie je nadien als afrekening in je klantzone.';
+if(!m&&!PUB){app.innerHTML='<div class="card"><h2>Link niet geldig</h2><p>Open het inname-document via je klantzone.</p><a class="btn p" href="'+BASE+'index.html#klantzone">Naar je klantzone</a></div>';return}
+const [,ID,CODE]=m||[null,'',''];
+const {data:{session}}=PUB?{data:{session:1}}:await sb.auth.getSession();
 if(!session){app.innerHTML=`<div class="card"><h2>Even aanmelden</h2><p>Je inname-document is persoonlijk. Meld je aan met het account waarmee je huurt.</p><a class="btn p" href="${BASE}index.html#login=aan&terug=${encodeURIComponent(location.href)}">Aanmelden</a></div>`;return}
-const call=async(body,q)=>{const {data:{session:s}}=await sb.auth.getSession();const r=await fetch(FN+(q||''),{method:'POST',headers:{apikey:KEY,authorization:'Bearer '+s.access_token,...(body instanceof Blob?{'content-type':body.type}:{'content-type':'application/json'})},body:body instanceof Blob?body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.fout||'Er liep iets mis.');return j};
-let D;try{D=await call({actie:'get',id:ID,code:CODE})}catch(e){app.innerHTML=`<div class="card"><h2>Niet beschikbaar</h2><p>${esc(e.message)}</p><a class="btn s" href="${BASE}index.html#klantzone">Naar je klantzone</a></div>`;return}
+const wie=async()=>PUB?{'x-m2g-publiek':PUB}:{authorization:'Bearer '+(await sb.auth.getSession()).data.session.access_token};
+const call=async(body,q)=>{const r=await fetch(FN+(q||''),{method:'POST',headers:{apikey:KEY,...await wie(),...(body instanceof Blob?{'content-type':body.type}:{'content-type':'application/json'})},body:body instanceof Blob?body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.fout||'Er liep iets mis.');return j};
+let D;try{D=await call({actie:'get',id:ID,code:CODE})}catch(e){app.innerHTML=`<div class="card"><h2>Niet beschikbaar</h2><p>${esc(e.message)}</p><a class="btn s" href="${TERUG}">${TERUGT}</a></div>`;return}
 const I=D.invul||{};let F=D.fotos||{};let AI=I.ai_dashboard||null;let PL=Object.assign({},I.ai_plaat||{});
 const SLOTS=[['voor','Voorkant, met nummerplaat',1],['achter','Achterkant, met nummerplaat',1],['links','Linkerkant',1],['rechts','Rechterkant',1],['int_bestuurder_voor','Interieur voor, kant bestuurder',1],['int_passagier_voor','Interieur voor, kant passagier',1],['int_bestuurder_achter','Interieur achter, kant bestuurder',1],['int_passagier_achter','Interieur achter, kant passagier',1],['koffer','Koffer',1],['dashboard','Dashboard: kilometerstand en batterij (scherp, met de kilometerteller leesbaar)',1],['kabel_t2','Laadkabel type 2',1],['kabel_transfo','Laadkabel met adapter en 230V-stekker',1],['schade','Schade (als er schade is)',0],['extra','Andere foto\'s',0]];
 const kop=`<h1>Inname-<span>document</span></h1><p class="muted" style="margin:0">${esc(D.wagen||'')} ${D.plaat?'<span class="plate">'+esc(D.plaat)+'</span>':''}${D.datum?' · terugbrengen op '+dnl(D.datum):''}</p>`;
 
 if(D.status!=='aangemeld'){
-  app.innerHTML=kop+`<div class="card" style="text-align:center"><div class="ok-big">✓</div><h2>${D.status==='ingediend'?'Ingediend, bedankt!':D.status==='vrijgegeven'?'Inname afgerond':'Inname ontvangen'}</h2><p>We ontvingen je inname-document. Een medewerker van Move2Green kijkt de wagen nog zelf na. Eventuele extra kilometers of schade zie je nadien als afrekening in je klantzone.</p><a class="btn s" href="${BASE}index.html#klantzone">Naar je klantzone</a></div>`;
+  app.innerHTML=kop+`<div class="card" style="text-align:center"><div class="ok-big">✓</div><h2>${D.status==='ingediend'?'Ingediend, bedankt!':D.status==='vrijgegeven'?'Inname afgerond':'Inname ontvangen'}</h2><p>We ontvingen je inname-document. Een medewerker van Move2Green kijkt de wagen nog zelf na. ${AFR}</p><a class="btn s" href="${TERUG}">${TERUGT}</a></div>`;
   return;
 }
 
@@ -265,9 +270,10 @@ ${[['gewassen','De wagen is buiten gewassen'],['gepoetst','De wagen is binnen ge
 <p class="note" id="bew" style="text-align:center;margin-top:8px"></p>`;
 
 const $=s=>app.querySelector(s);
+const bewaarRpc=(invul,indienen)=>PUB?sb.rpc('m2g_publiek_inname_bewaar',{p_token:PUB,p_invul:invul,p_indienen:indienen}):sb.rpc('m2g_inname_bewaar',{p_id:ID,p_code:CODE,p_invul:invul,p_indienen:indienen});
 const lees=()=>({km:$('#km').value?Number($('#km').value):null,batterij:$('#bat').value===''?null:Number($('#bat').value),schade:$('#schade').value.trim(),opm:$('#opm').value.trim(),
   sleutel:(app.querySelector('input[name=sl]:checked')||{}).value||'',...Object.fromEntries([...app.querySelectorAll('[data-c]')].map(x=>[x.dataset.c,x.checked]))});
-let tm=null;const bewaar=()=>{clearTimeout(tm);tm=setTimeout(async()=>{const {error}=await sb.rpc('m2g_inname_bewaar',{p_id:ID,p_code:CODE,p_invul:lees(),p_indienen:false});$('#bew').textContent=error?'Bewaren lukte niet: '+error.message:'Bewaard ✓'},600)};
+let tm=null;const bewaar=()=>{clearTimeout(tm);tm=setTimeout(async()=>{const {error}=await bewaarRpc(lees(),false);$('#bew').textContent=error?'Bewaren lukte niet: '+error.message:'Bewaard ✓'},600)};
 const batUpd=()=>{const i=$('#bat');let t=String(i.value).replace(/\D/g,'').slice(0,3);if(+t>100)t='100';if(i.value!==t)i.value=t;const v=+t,leeg=t==='',k=leeg?'#5b605e':v>=60?'#37B63F':'hsl('+Math.round(v*.75)+' 88% 52%)';$('#batt').style.setProperty('--bk',k);const r=$('#batvul');r.style.fill=k;r.setAttribute('width',leeg||!v?0:Math.max(6,v*.94));$('#batw').hidden=leeg||v>=60};batUpd();
 app.addEventListener('input',e=>{if(e.target.id==='bat')batUpd();if(e.target.id==='km'&&AI)tekenSlots();if(e.target.closest('.card')&&e.target.type!=='file')bewaar()});
 app.addEventListener('change',e=>{if(e.target.type==='radio'||e.target.type==='checkbox')bewaar()});
@@ -290,10 +296,10 @@ $('#slots').addEventListener('click',async e=>{const b=e.target.closest('[data-w
 
 const NAAM={voor:'foto voorkant',achter:'foto achterkant',links:'foto linkerkant',rechts:'foto rechterkant',int_bestuurder_voor:'foto interieur voor (kant bestuurder)',int_passagier_voor:'foto interieur voor (kant passagier)',int_bestuurder_achter:'foto interieur achter (kant bestuurder)',int_passagier_achter:'foto interieur achter (kant passagier)',koffer:'foto koffer',dashboard:'foto dashboard',kabel_t2:'foto type 2-laadkabel',kabel_transfo:'foto laadkabel met adapter en 230V-stekker',km:'kilometerstand',dashboard_andere_wagen:'een dashboardfoto van deze wagen (de huidige foto lijkt van een andere wagen)',plaat_andere_wagen:'een foto van de wagen die je huurt (de nummerplaat op je foto is een andere)',batterij:'batterij',laadkabels:'bevestiging beide laadkabels',documenten:'bevestiging documenten',sleutel:'sleutel'};
 $('#dien').onclick=async()=>{const b=$('#dien');b.disabled=true;$('#fout').textContent='';clearTimeout(tm);
-  const {data,error}=await sb.rpc('m2g_inname_bewaar',{p_id:ID,p_code:CODE,p_invul:lees(),p_indienen:true});b.disabled=false;
+  const {data,error}=await bewaarRpc(lees(),true);b.disabled=false;
   if(error){$('#fout').textContent=error.message;return}
   if(!data.ok){$('#fout').textContent='Nog nodig: '+data.ontbreekt.map(x=>NAAM[x]||x).join(', ')+'.';return}
-  app.innerHTML=kop+`<div class="card" style="text-align:center"><div class="ok-big">✓</div><h2>Bedankt, ${esc(D.voornaam||'')}!</h2><p>We ontvingen je inname-document. ${lees().sleutel==='kluis'?'Leg de sleutel in de sleutelkluis.':'Geef de sleutel af aan een medewerker.'} Een medewerker van Move2Green kijkt de wagen nog zelf na. Eventuele extra kilometers of schade zie je nadien als afrekening in je klantzone.</p><a class="btn s" href="${BASE}index.html#klantzone">Naar je klantzone</a></div>`;scrollTo(0,0)};
+  app.innerHTML=kop+`<div class="card" style="text-align:center"><div class="ok-big">✓</div><h2>Bedankt${D.voornaam?', '+esc(D.voornaam):''}!</h2><p>We ontvingen je inname-document. ${lees().sleutel==='kluis'?'Leg de sleutel in de sleutelkluis.':'Geef de sleutel af aan een medewerker.'} Een medewerker van Move2Green kijkt de wagen nog zelf na. ${AFR}</p><a class="btn s" href="${TERUG}">${TERUGT}</a></div>`;scrollTo(0,0)};
 })();
 </script>
 </body>

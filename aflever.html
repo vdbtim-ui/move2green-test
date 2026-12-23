@@ -561,6 +561,8 @@ window.M2G_FOTO_BUCKET = 'm2g-archief';
 window.M2G_AFL_GUARD = async () => {
   const m = /^#klant=([A-Za-z0-9_-]+)\.([A-Za-z0-9]+)$/.exec(location.hash || '');
   if (m) { await klantModus(m[1], m[2]); return true; }
+  const pm = /^#pub=([0-9a-f]{32})$/.exec(location.hash || '');
+  if (pm) { await klantModus(null, null, m2gPubBron(pm[1])); return true; }
   const tm = /^#team=([0-9a-f]{16,40})$/.exec(location.hash || '');
   if (tm) { try { sessionStorage.setItem('m2gTeamCode', tm[1]); } catch (e) { } history.replaceState(null, '', location.pathname); }
   let code = null; try { code = sessionStorage.getItem('m2gTeamCode'); } catch (e) { }
@@ -653,21 +655,60 @@ async function teamPaneel() {
     if (s === 'geweigerd' && !(await ask('Toegang weigeren of intrekken?', 'Ja', true))) return;
     try { await M2G_WEB.rpc('m2g_team_keur', { p_id: id, p_status: s }); toast(s === 'actief' ? 'Goedgekeurd' : 'Toegang geweigerd'); } catch (x) { toast('Dat lukte niet: ' + x.message); } teamPaneel(); };
 }
-async function klantModus(id, code) {
+/* openbare link (wagen.html): geen aanmelding, alles via de sessie van na de naamcontrole */
+function m2gPubBron(t) {
+  const U = () => M2G_WEB.SB + '/functions/v1/m2g-publiek';
+  const call = async b => {
+    let r; try { r = await fetch(U(), { method: 'POST', headers: { apikey: M2G_WEB.KEY, 'content-type': 'application/json' }, body: JSON.stringify({ token: t, ...b }) }); } catch (e) { throw new Error('Geen verbinding. Probeer opnieuw.'); }
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.fout || 'Er liep iets mis.'); return j;
+  };
+  const rpc = (fn, a) => M2G_WEB.rpc(fn, { p_token: t, ...(a || {}) });
+  const verklein = async f => {
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return f;
+    try { const b = await createImageBitmap(f), k = Math.min(1, 2000 / Math.max(b.width, b.height)); if (k === 1 && f.size < 1.5e6) return f; const c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); const x = await new Promise(r => c.toBlob(r, 'image/jpeg', .82)); return x && x.size < f.size ? x : f; } catch (e) { return f; }
+  };
+  return {
+    laad: () => call({ actie: 'data' }),
+    teken: sig => rpc('m2g_publiek_teken', { p_sig: sig }),
+    bevestig: () => rpc('m2g_publiek_bevestig'),
+    aanvul: async (tekst, files, voortgang) => {
+      const bl = [];
+      for (let i = 0; i < files.length; i++) {
+        voortgang && voortgang(i + 1, files.length);
+        const f = await verklein(files[i]);
+        const type = /^image\/(jpeg|png|webp|heic|heif)$/.test(f.type) ? f.type : /\.pdf$/i.test(files[i].name || '') || f.type === 'application/pdf' ? 'application/pdf' : /\.hei[cf]$/i.test(files[i].name || '') ? 'image/heic' : 'image/jpeg';
+        const u = await call({ actie: 'upload', type });
+        const { error } = await M2G_WEB.sb.storage.from('m2g-schade').uploadToSignedUrl(u.pad, u.token, f, { contentType: type });
+        if (error) throw new Error('Opladen lukte niet: ' + (error.message || error));
+        bl.push({ pad: u.pad, naam: String(files[i].name || 'foto').slice(0, 120), type });
+      }
+      return rpc('m2g_publiek_aanvul', { p_tekst: tekst, p_bijlagen: bl });
+    },
+    terug: async manueel => { if (!manueel) { try { await rpc('m2g_publiek_los'); } catch (e) { } location.href = 'wagen.html#keuze'; } else location.href = 'wagen.html'; },
+  };
+}
+
+async function klantModus(id, code, pub) {
   const app = $('#app');
   const kop = t => `<div class="topbar"><img src="${LOGO}" alt="Move2Green"><div class="grow"><h2>${t}</h2></div></div>`;
   let r = null, status = 0;
   try { await M2G_WEB.ready; } catch (e) { }
-  const { data: { session } } = await M2G_WEB.sb.auth.getSession();
+  const session = pub ? { access_token: '' } : (await M2G_WEB.sb.auth.getSession()).data.session;
   if (!session) {
     const terug = location.href, idx = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
     app.innerHTML = kop('Jouw document') + `<div class="wrap"><div class="card"><h3 style="margin-top:0">Meld je eerst aan</h3><p>Om je aflever- of innamedocument te bekijken en te ondertekenen, meld je je aan bij Move2Green. Nog geen account? Maak er gratis een aan. Daarna kom je meteen terug op dit document.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${idx}#login=nieuw&terug=${encodeURIComponent(terug)}">Account aanmaken</a><a class="btn" href="${idx}#login=aan&terug=${encodeURIComponent(terug)}">Aanmelden</a></div></div></div>`;
     return;
   }
-  try { const x = await fetch(M2G_WEB.SB + '/functions/v1/m2g-klant', { method: 'POST', headers: { apikey: M2G_WEB.KEY, authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ id, code }) }); status = x.status; if (x.ok) r = await x.json(); } catch (e) {}
+  if (pub) {
+    try { r = await pub.laad(); status = 200; } catch (e) {
+      app.innerHTML = kop('Document') + `<div class="wrap"><div class="card"><p style="margin-top:0">${esc(e.message)}</p><a class="btn primary" href="wagen.html" style="width:100%">Opnieuw beginnen</a></div></div>`; return;
+    }
+  } else try { const x = await fetch(M2G_WEB.SB + '/functions/v1/m2g-klant', { method: 'POST', headers: { apikey: M2G_WEB.KEY, authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ id, code }) }); status = x.status; if (x.ok) r = await x.json(); } catch (e) {}
   if (status === 403) { app.innerHTML = kop('Document') + '<div class="wrap"><div class="card">Dit document hoort bij een ander account. Meld je aan met het account waarmee je bij Move2Green geregistreerd bent, of neem contact op: info@move2green.be · 0498 54 65 06.</div></div>'; return; }
   if (!r || !r.form) { app.innerHTML = kop('Document') + '<div class="wrap"><div class="card">Deze link is niet (meer) geldig. Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</div></div>'; return; }
   const f = r.form; Object.assign(photoCache, r.fotos || {});
+  const manueel = !!(pub && r.manueel);
+  if (pub) { f.id = r.formId; for (const k of ['bestuurder', 'werkgever', 'punt', 'staat', 'auto']) f[k] = f[k] || {}; f.damages = f.damages || []; }
   const aanvulTot = r.aanvulTot ? new Date(r.aanvulTot) : null, bestekTot = r.bestekTot || null; if (!window.M2G_AANV) window.M2G_AANV = [];
   const st = document.createElement('style'); st.textContent = '#modal [data-a=nosig],#modal [data-a=rm]{display:none}'; document.head.appendChild(st);
   cur = { form: f };
@@ -676,7 +717,7 @@ async function klantModus(id, code) {
   touchForm = () => {};
   saveFormNow = async () => {
     if (bewaard || !(f.sigDriver && f.sigDriver.img)) return;
-    try { await M2G_WEB.rpc('m2g_form_teken', { p_id: id, p_code: code, p_sig: f.sigDriver }); bewaard = true; toast('Bedankt: je handtekening is bewaard.', 4000); }
+    try { if (pub) await pub.teken(f.sigDriver); else await M2G_WEB.rpc('m2g_form_teken', { p_id: id, p_code: code, p_sig: f.sigDriver }); bewaard = true; toast('Bedankt: je handtekening is bewaard.', 4000); }
     catch (e) { f.sigDriver = null; toast('Ondertekenen lukte niet: ' + (e && e.message || e), 5000); }
   };
   const titel = f.kind === 'inname' ? 'Innamedocument' : 'Afleverdocument';
@@ -730,12 +771,17 @@ async function klantModus(id, code) {
       if (tx.length < 3 && !L.length) { M.textContent = 'Schrijf wat er niet klopt, of voeg een foto toe.'; return; }
       ok.disabled = true;
       try {
-        const bl = L.length ? await window.M2G_BIJLAGEN.opladen(L, (i, n) => { M.textContent = 'Foto\'s opladen: ' + i + ' van ' + n + '…'; }) : null;
-        M.textContent = 'Versturen…';
-        const x = await M2G_WEB.rpc('m2g_form_aanvul', { p_id: id, p_code: code, p_tekst: tx, p_bijlagen: bl });
+        const voortgang = (i, n) => { M.textContent = 'Foto\'s opladen: ' + i + ' van ' + n + '…'; };
+        let x;
+        if (pub) x = await pub.aanvul(tx, L, voortgang);
+        else {
+          const bl = L.length ? await window.M2G_BIJLAGEN.opladen(L, voortgang) : null;
+          M.textContent = 'Versturen…';
+          x = await M2G_WEB.rpc('m2g_form_aanvul', { p_id: id, p_code: code, p_tekst: tx, p_bijlagen: bl });
+        }
         window.M2G_AANV.splice(0).forEach(z => z._url && URL.revokeObjectURL(z._url));
         toast('Bedankt: je aanvulling is bewaard' + (x && x.ticket ? ' (ticket ' + x.ticket + ')' : '') + '. Move2Green bekijkt ze.', 5000);
-        return klantModus(id, code);
+        return klantModus(id, code, pub);
       } catch (e) { ok.disabled = false; M.textContent = 'Versturen lukte niet: ' + (e && e.message || e); }
     };
   };
@@ -749,27 +795,29 @@ async function klantModus(id, code) {
       <h2 style="margin:0 0 4px">${esc(String(a.type || '').toLowerCase().startsWith(String(a.merk || '').toLowerCase()) && a.type ? a.type : [a.merk, a.type].filter(Boolean).join(' '))}</h2>
       <p style="margin:0 0 6px"><span class="plate">${esc(a.kenteken || '—')}</span> ${f.datum || f.datumInname ? ' · ' + fmtD(f.datum || f.datumInname) : ''}${a.km ? ' · ' + esc(a.km) + ' km' : ''}</p>
       <p class="muted" style="margin:0">${[b.naam ? 'Bestuurder: ' + esc(b.naam) : f.ontvanger && (f.ontvanger.voornaam || f.ontvanger.naam) ? 'Ontvangen door: ' + esc([f.ontvanger.voornaam, f.ontvanger.naam].filter(Boolean).join(' ')) : '', w.bedrijf && w.bedrijf !== b.naam ? esc(w.bedrijf) : ''].filter(Boolean).join(' · ')}</p>
-      <p style="margin:12px 0 0"><button class="btn" type="button" id="klPdf">Document als PDF</button></p></div>${vensterHTML()}
+      <p style="margin:12px 0 0"><button class="btn" type="button" id="klPdf">Document als PDF</button></p></div>${manueel ? '<div style="border-radius:14px;padding:14px 16px;margin-top:14px;background:#fff6e0;border:1px solid #f3d9a6"><b>Je naam klopte niet met ons dossier.</b><div class="muted">Kijk de wagen na, voeg foto\'s of opmerkingen toe en teken. Move2Green kijkt je gegevens na.</div></div>' : ''}${vensterHTML()}
       <section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Schade <span class="muted" style="font-size:13px">${D.length ? 'tik op een schade om de foto\'s groot te bekijken' : 'geen schade genoteerd'}</span></div>
         <div class="schade"><div class="sch-left"><div id="dcols">${damageColumns(D, ns)}</div></div><div class="sch-right">${carHTML(D, ns, true)}${legendHTML()}</div></div></section>
       ${alle.length ? `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Foto's rondom de wagen <span class="muted" style="font-size:13px">tik om te vergroten</span></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${alle.map((p, i) => `<button type="button" data-rond="${i}" style="border:0;padding:0;background:none;cursor:zoom-in;text-align:left"><img src="${esc(p.url)}" alt="${esc(p.l)}" loading="lazy" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px"><span class="muted" style="font-size:13px">${esc(p.l)}</span></button>`).join('')}</div></section>` : ''}
-      <div class="card" style="margin-top:14px">
+      ${f.kind === 'aflever' ? aanvulHTML() : ''}<div class="card" style="margin-top:14px">
       ${s && s.img ? `<div class="sigbox" style="cursor:default"><img src="${s.img}" alt="handtekening"><span class="who">Ondertekend door ${esc(s.name || '')} · ${fmtDT(s.at)}</span></div>`
-        : `<p style="margin-top:0">Kijk de schade en de foto's na. Klopt alles, onderteken dan namens de bestuurder.</p><button class="btn primary" type="button" id="klTeken" style="width:100%">Ik heb het document nagekeken en onderteken</button>`}
-      <p class="muted" style="margin-bottom:0">Vragen of klopt er iets niet? Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</p></div>${aanvulHTML()}
-      ${venster && f.kind === 'aflever' && aanvOpen() ? '<button class="btn primary" type="button" id="klBevestig" style="width:100%;min-height:56px;font-size:19px;margin-top:14px">Bevestigen: document is in orde</button><p class="muted" style="font-size:13px;text-align:center">Daarna kan je niets meer toevoegen.</p>' : ''}</div>`;
+        : `<p style="margin-top:0">Kijk de schade en de foto's na. Klopt alles, onderteken dan ${f.kind === 'aflever' ? 'met je voornaam en naam' : 'namens de bestuurder'}.</p><button class="btn primary" type="button" id="klTeken" style="width:100%">Ik heb het document nagekeken en onderteken</button>`}
+      <p class="muted" style="margin-bottom:0">Vragen of klopt er iets niet? Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</p></div>${f.kind === 'aflever' ? '' : aanvulHTML()}
+      ${venster && f.kind === 'aflever' && aanvOpen() && !manueel ? '<button class="btn primary" type="button" id="klBevestig" style="width:100%;min-height:56px;font-size:19px;margin-top:14px">Bevestigen: document is in orde</button><p class="muted" style="font-size:13px;text-align:center">Daarna kan je niets meer toevoegen.</p>' : ''}
+      ${pub ? '<button class="btn" type="button" id="klTerug" style="width:100%;margin-top:10px">‹ Terug</button>' : ''}</div>`;
+    const kt = $('#klTerug'); if (kt) kt.onclick = () => pub.terug(manueel);
     aanvBind();
     const bv = $('#klBevestig'); if (bv) bv.onclick = async () => {
       if (!(f.sigDriver && f.sigDriver.img)) { toast('Teken eerst, met je voornaam en naam.', 4000); const t = $('#klTeken'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       if (!(await ask('Bevestigen? Daarna is het document definitief en kan je niets meer toevoegen.', 'Bevestigen'))) return;
       bv.disabled = true;
-      try { await M2G_WEB.rpc('m2g_form_bevestig', { p_id: id, p_code: code }); return klantModus(id, code); }
+      try { if (pub) await pub.bevestig(); else await M2G_WEB.rpc('m2g_form_bevestig', { p_id: id, p_code: code }); return klantModus(id, code, pub); }
       catch (e) { bv.disabled = false; toast('Bevestigen lukte niet: ' + (e && e.message || e), 5000); }
     };
     clearInterval(window._klTik); if (venster && aanvOpen()) window._klTik = setInterval(() => { const el = $('#klTel'); if (!aanvOpen()) { clearInterval(window._klTik); render(); } else if (el) el.textContent = resttijd(); }, 20000);
     $('#klPdf').onclick = async () => { toast('PDF maken…', 6000); try { const doc = await buildPdf(f); previewPdf(doc.output('blob')); } catch (e) { console.error(e); toast('De PDF kon niet gemaakt worden.'); } };
-    const t = $('#klTeken'); if (t) t.onclick = () => sigModal('driver');
+    const t = $('#klTeken'); if (t) t.onclick = () => { sigModal('driver'); const h = document.querySelector('#modal h3'); if (h && f.kind === 'aflever') h.textContent = 'Wie ontvangt de wagen?'; };
     if (!app._klDmg) { app._klDmg = 1; app.addEventListener('click', e => { const el = e.target.closest('[data-dmg]'); if (!el || !app.contains(el)) return; e.preventDefault(); e.stopImmediatePropagation(); app._klOpen && app._klOpen(el); }, true); }
     app._klOpen = el => { const d = D.find(x => x.id === el.dataset.dmg); if (!d) return; const fl = fotoLijst(d); const naam = (KIND[d.kind] || 'Schade') + ' · zone ' + d.zone + (d.note ? ' · ' + d.note : '');
       if (fl.length) groot(fl, 0, naam); else openModal(`<h3>${esc(naam)}</h3><p class="muted">Geen foto bij deze schade.</p><div class="mfoot"><button class="btn primary" onclick="closeModal()">Sluiten</button></div>`); };
