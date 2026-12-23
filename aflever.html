@@ -531,7 +531,8 @@ window.M2G_WEB = (() => {
   /* aanmeldknop in de bovenbalk */
   async function knop() {
     await ready; let nav = document.querySelector('nav[aria-label="Hoofdmenu"]');
-    if (!nav) { if (!st.user || /^#klant=/.test(location.hash)) return; nav = document.createElement('div'); nav.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:60;background:#fff;border:1px solid #ddd;border-radius:999px;padding:8px 14px;font:600 14px Inter,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12)'; document.body.appendChild(nav); }
+    const boven = !nav && window.M2G_UITLOG_BOVEN; // aflever-pagina: uitloggen staat in de bovenbalk, niet zwevend
+    if (!nav) { if (!st.user || /^#klant=/.test(location.hash)) return; nav = document.createElement('div'); nav.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:60;background:#fff;border:1px solid #ddd;border-radius:999px;padding:8px 14px;font:600 14px Inter,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12)'; if (!boven) document.body.appendChild(nav); }
     const a = document.createElement('a'); a.href = '#'; a.id = 'm2gAuth';
     if (st.user) { a.textContent = 'Afmelden'; a.title = st.user.email || ''; a.addEventListener('click', async e => { e.preventDefault(); await sb.auth.signOut(); location.hash = 'aanbod'; location.reload(); }); }
     else { a.textContent = 'Aanmelden'; a.addEventListener('click', e => { e.preventDefault(); dlg('aan'); }); }
@@ -555,6 +556,23 @@ window.M2G_WEB = (() => {
 })();
 
 </script><script>
+/* Afronden/Afleveren staat vast rechtsonder; Uitloggen staat rechtsboven in de balk. */
+window.M2G_UITLOG_BOVEN = true;
+(() => {
+  const css = document.createElement('style');
+  css.textContent = '#m2gKlaar{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;min-height:56px;padding:0 24px;border-radius:999px;font-size:18px;font-weight:700;box-shadow:0 4px 18px rgba(0,0,0,.28)}.wrap:has(#m2gKlaar){padding-bottom:92px}body:has(#m2gKlaar) #m2gWie{display:none}@media print{#m2gKlaar{display:none}}'
+    + '.m2g-extern .topbar a[href^="index.html"],.m2g-extern .topbar [data-act="delForm"]{display:none!important}'
+    + '@media (max-width:760px){.topbar [data-act="whoAmI"]{display:none}body:has(#sheet) .topbar a[href^="index.html"]{display:none!important}}'
+    + '@media (max-width:440px){.topbar .btn[data-uitlog]{font-size:13px;padding-left:8px;padding-right:8px}.topbar:has([data-uitlog]) .grow h2{white-space:normal!important;font-size:14px!important;line-height:1.35;max-height:none}.topbar:has([data-uitlog]) .grow h2>span:not(.plate){display:none}.topbar:has([data-uitlog]) .grow h2>.plate{font-size:12px!important}}';
+  (document.head || document.documentElement).appendChild(css);
+  M2G_WEB.ready.then(s => { if (s.rol === 'extern') document.documentElement.classList.add('m2g-extern'); }).catch(() => { });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-uitlog]'); if (!b) return; e.preventDefault();
+    if (!(await M2G_UI.bevestig('Wat je al invulde blijft bewaard. Een wagen afronden doe je met de knop rechtsonder.', { titel: 'Uitloggen?', ok: 'Uitloggen' }))) return;
+    try { if (typeof pendingSave !== 'undefined' && pendingSave && cur && cur.form) await saveFormNow(); } catch (err) {}
+    await M2G_WEB.sb.auth.signOut(); location.reload();
+  });
+})();
 /* Aflever & inname op Supabase: alleen voor beheerders, plus een persoonlijke link waarmee de klant
    zijn eigen document bekijkt en ondertekent, zonder account. */
 window.M2G_FOTO_BUCKET = 'm2g-archief';
@@ -569,15 +587,15 @@ window.M2G_AFL_GUARD = async () => {
   const st = await M2G_WEB.ready, mw = st.mw;
   if (code && st.user && !st.admin) {
     try { await M2G_WEB.rpc('m2g_team_aanvaard', { p_code: code }); sessionStorage.removeItem('m2gTeamCode'); location.reload(); return true; }
-    catch (e) { sessionStorage.removeItem('m2gTeamCode'); m2gKaart(`<p>${esc(/geldig/.test(e.message) ? e.message : 'De uitnodiging kon niet aanvaard worden: ' + e.message)}</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
+    catch (e) { sessionStorage.removeItem('m2gTeamCode'); m2gKaart(`<p>${esc(/geldig/.test(e.message) ? e.message : 'De uitnodiging kon niet aanvaard worden: ' + e.message)}</p><button class="btn" type="button" id="m2gUit">Uitloggen</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
   }
   if (code && !st.user) { await uitnodigingKaart(code); return true; }
-  if (!st.admin && mw && mw.status === 'verlopen') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je toegang is verlopen. Vraag Move2Green om ze te verlengen; daarna meld je gewoon opnieuw aan.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
-  if (!st.admin && mw && mw.status === 'actief' && mw.rol === 'administratie') { m2gKaart(`<p>Dag ${esc(mw.naam)}, met de rol <b>Administratie</b> werk je in Beheer. Aflever &amp; inname is voor de werkplaats.</p><p><a class="btn primary" href="index.html#beheer">Naar Beheer</a> <button class="btn" type="button" id="m2gUit">Afmelden</button></p>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
+  if (!st.admin && mw && mw.status === 'verlopen') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je toegang is verlopen. Vraag Move2Green om ze te verlengen; daarna meld je gewoon opnieuw aan.</p><button class="btn" type="button" id="m2gUit">Uitloggen</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
+  if (!st.admin && mw && mw.status === 'actief' && mw.rol === 'administratie') { m2gKaart(`<p>Dag ${esc(mw.naam)}, met de rol <b>Administratie</b> werk je in Beheer. Aflever &amp; inname is voor de werkplaats.</p><p><a class="btn primary" href="index.html#beheer">Naar Beheer</a> <button class="btn" type="button" id="m2gUit">Uitloggen</button></p>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return true; }
   if (st.admin || (mw && mw.status === 'actief')) {
     const naam = st.admin ? ((st.user.user_metadata && st.user.user_metadata.naam) || st.user.email) : mw.naam;
     currentStaff = () => naam;
-    staffModal = () => toast('Je bent aangemeld als ' + naam + '. Afmelden kan rechtsonder.', 3500);
+    staffModal = () => toast('Je bent aangemeld als ' + naam + '. Uitloggen kan rechtsboven.', 3500);
     if (st.admin) setTimeout(teamPaneel, 800);
     return false;
   }
@@ -596,8 +614,8 @@ async function uitnodigingKaart(code) {
 function m2gKaart(inhoud) { $('#app').innerHTML = `<div class="wrap"><div class="card" style="max-width:560px;margin:30px auto"><img src="${LOGO}" alt="Move2Green" style="height:40px"><h2 style="margin:10px 0 6px">Aflever &amp; inname</h2>${inhoud}</div></div>`; }
 async function wieBenJij(st) {
   const mw = st.mw;
-  if (st.user && mw && mw.status === 'wacht') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je registratie is goed ontvangen. Ze <b>wacht op goedkeuring</b> door Move2Green. Zodra ze goedgekeurd is, kun je hier wagens binnen en buiten melden.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
-  if (st.user && mw && mw.status === 'geweigerd') { m2gKaart(`<p>Je registratie werd niet goedgekeurd. Neem contact op met Move2Green.</p><button class="btn" type="button" id="m2gUit">Afmelden</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
+  if (st.user && mw && mw.status === 'wacht') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je registratie is goed ontvangen. Ze <b>wacht op goedkeuring</b> door Move2Green. Zodra ze goedgekeurd is, kun je hier wagens binnen en buiten melden.</p><button class="btn" type="button" id="m2gUit">Uitloggen</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
+  if (st.user && mw && mw.status === 'geweigerd') { m2gKaart(`<p>Je registratie werd niet goedgekeurd. Neem contact op met Move2Green.</p><button class="btn" type="button" id="m2gUit">Uitloggen</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
   if (st.user) { m2gKaart(`<p>Je bent aangemeld als <b>${esc(st.user.email || '')}</b>. Dat is geen medewerkersaccount, daarom zie je de aflever- en innamedocumenten niet.</p><p><button class="btn primary" type="button" id="m2gWissel" style="width:100%">Wissel van account</button></p>`); { const w = document.getElementById('m2gWissel'); if (w) w.onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.replace(location.pathname); }; } $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; $('#m2gReg').onclick = () => registreer(st.user.email); return; }
   let team = []; try { team = await M2G_WEB.rpc('m2g_team') || []; } catch (e) {}
   m2gKaart(`<p style="margin:0 0 10px"><b>Wie ben jij?</b> Kies je naam. Zo weten we altijd wie een wagen ontving of meegaf.</p>
@@ -1244,7 +1262,7 @@ async function render(){
   }catch(e){console.error(e);app.innerHTML='<div class="wrap"><div class="card">Er ging iets mis bij het laden. <button class="btn" onclick="go(\'home\')">Terug</button></div></div>'}
 }
 function topbar(title,left='',right=''){
-  return `<div class="topbar">${left||`<img src="${LOGO}" alt="Move2Green">`}<div class="grow"><h2>${title}</h2></div><span class="sync ${Store.online?'':'local'} hide-s">${Store.online?'☁︎ Online opgeslagen':'Lokaal (dit toestel)'}</span>${right}<a class="btn hide-s" href="index.html#beheer" style="text-decoration:none;display:inline-flex;align-items:center">Platform</a></div>`
+  return `<div class="topbar">${left||`<img src="${LOGO}" alt="Move2Green">`}<div class="grow"><h2>${title}</h2></div><span class="sync ${Store.online?'':'local'} hide-s">${Store.online?'☁︎ Online opgeslagen':'Lokaal (dit toestel)'}</span>${right}<a class="btn hide-s" href="index.html#beheer" style="text-decoration:none;display:inline-flex;align-items:center">Platform</a><button type="button" class="btn" data-uitlog="1">Uitloggen</button></div>`
 }
 const backBtn=(to,arg)=>`<button class="btn ghost" data-go="${to}" ${arg?`data-arg="${esc(arg)}"`:''}>‹ Terug</button>`;
 
@@ -2243,7 +2261,7 @@ async function renderForm(app,id){
   const L=f.status==='afgerond';
   const isA=f.kind==='aflever';
   app.innerHTML=topbar(`${isA?'Aflevering':'Inname'} <span class="plate" style="font-size:14px">${esc(f.auto.kenteken)}</span>${f.volgnummer?' <span style="font-size:14px;font-weight:600;color:#55504b;white-space:nowrap">Nr. '+esc(f.volgnummer)+'</span>':''}`,backBtn('vehicle',f.vid),
-   `${L?'':'<button class="btn ghost" data-act="delForm" title="Concept verwijderen">🗑</button><button class="btn hide-s" data-act="saveNow">Opslaan</button>'}<button class="btn" data-act="mail" title="Mail naar klant">📧<span class="hide-s">&nbsp;Mail</span></button><button class="btn" data-act="pdf">PDF</button>${L?'':'<button class="btn primary" data-act="finish">'+(isA?'Afleveren':'Afronden')+'</button>'}`)+`
+   `${L?'':'<button class="btn ghost" data-act="delForm" title="Concept verwijderen">🗑</button><button class="btn hide-s" data-act="saveNow">Opslaan</button>'}<button class="btn" data-act="mail" title="Mail naar klant">📧<span class="hide-s">&nbsp;Mail</span></button><button class="btn" data-act="pdf">PDF</button>`)+`
   <div class="wrap">
   <div class="ro-note" style="background:#f4f7ff;font-size:13px">👤 In behandeling door <b>${(f.handledBy||f.handledByName)?whoSpan(f.handledBy,f.handledByName):'niemand'}</b>${!L&&(currentStaff()?(f.handledByName||'')!==currentStaff():(Store.uid&&f.handledBy!==Store.uid))?' <button class="btn" style="min-height:30px;padding:2px 10px;margin-left:6px;font-size:13px" data-act="takeOver">Ik neem dit over</button>':''}
     <div class="muted" style="margin-top:3px">Aangemaakt ${fmtDT(f.createdAt)}${(f.createdBy||f.createdByName)?' door '+whoSpan(f.createdBy,f.createdByName):''} · laatst bewerkt ${fmtDT(f.updatedAt)}${(f.updatedBy||f.updatedByName)?' door '+whoSpan(f.updatedBy,f.updatedByName):''}${f.status==='afgerond'&&(f.finishedBy||f.finishedByName)?' · afgerond door '+whoSpan(f.finishedBy,f.finishedByName):''}</div></div>
@@ -2310,7 +2328,7 @@ async function renderForm(app,id){
     <div class="foot"><b>T-electro bv</b> <b>Postadres:</b> wettersesteenweg 22b,9520 Sint-Lievens-Houtem <b>Bezoekadres:</b> Hooistraat 128, 9070 Heusden, Destelbergen<br>
     <b>Telefoon</b> +32 498 54 65 06 <b>E-mail:</b> info@move2green.be<br><b>IBAN</b> BE64 7370 5199 2952 <b>BIC</b> KREDBEBB <b>BTW-nr</b> BE 0738.830.390 <b>Handelsregister</b> 0738.830.390, <b>statutair gevestigd</b> in Sint-Lievens-Houtem<br><span class="www">www.move2green.be</span></div>
   </div>
-  ${!L&&isA?'<div style="max-width:900px;margin:14px auto 0;padding:0 2px"><button type="button" class="btn primary" data-act="finish" style="width:100%;min-height:56px;font-size:19px;font-weight:700">Auto afleveren</button></div>':''}
+  ${!L?'<button type="button" id="m2gKlaar" class="btn primary" data-act="finish">'+(isA?'✓ Auto afleveren':'✓ Inname afronden')+'</button>':''}
   ${claimsHTML(f)}
   ${(f.log||[]).length?`<div style="max-width:900px;margin:12px auto 0;font-size:12px;color:#555"><b>Historiek van dit formulier</b><br>${f.log.slice().reverse().map(l=>`${fmtDT(l.at)} – ${esc(l.act)} – ${whoSpan(l.by,l.byName)}`).join('<br>')}</div>`:''}
   <div class="ver">App-versie 33 · 18/12/2026</div>
