@@ -19189,6 +19189,196 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
   document.head.appendChild(css);
 })();
 
+/* Tekstballonnetjes in Beheer: blijft de muis even op een knop staan, dan verschijnt kort wat die knop doet.
+   Enkel met een muis (niet op gsm) en enkel voor beheerder en medewerkers. Knoppen zonder uitleg krijgen geen ballonnetje. */
+(function () {
+  if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+
+  // menu links: op de sleutel van het onderdeel
+  const MENU = {
+    werk: 'Alles wat aandacht vraagt, op één scherm.', taken: 'Je taken van vandaag: beoordelen, betalingen en leveringen.',
+    agenda: 'Afspraken, boekingen en de planning per wagen.', melden: 'Een boete of melding op een contract registreren.',
+    assistent: 'Stel een vraag: hoe iets werkt, of wie met welke wagen rijdt.',
+    klanten: 'Een klant opzoeken en zijn fiche openen.', bedrijven: 'Bedrijven: gegevens, personen, contracten en ondertekening.',
+    bestuurders: 'Wie met welke wagen rijdt, met ID en rijbewijs.', attesten: 'Aangevraagde attesten nakijken en ondertekenen.',
+    tickets: 'Vragen en betwistingen van klanten beantwoorden.', mails: 'Klaargezette berichten aan klanten bekijken en versturen.',
+    aanvragen: 'Nieuwe aanvragen beoordelen, contract opmaken en opvolgen.', contracten: 'Lopende contracten met betaling en volgende factuur.',
+    offertes: 'Offertes en bestelbonnen maken en opvolgen.', leads: 'Kopers en vragen uit de mailbox opvolgen.',
+    voorraad: 'Alle wagens in voorraad: prijzen, foto’s en publiceren.', nieuwwagen: 'Een nieuwe wagen of een nieuw dossier toevoegen.',
+    cat: 'Eén advertentie per model voor korte termijn en per maand.', fotos: 'Standaardfoto per type wagen, voor website en offertes.',
+    verzdocs: 'Verzekeringsdocumenten opladen; plaat en soort worden herkend.', huurkorting: 'Kopen met huurkorting: verkopers, kopers en huurders.',
+    autozoek: 'Een overname zoeken en berekenen of die rendabel is.', inmotiv: 'Technische gegevens opzoeken op chassisnummer (betalende opvraging).',
+    vlootov: 'Elke wagen uit het platform en uit BBT op één plaats.', voertuigen: 'Voertuigfiche per chassisnummer, met historiek.',
+    vloot: 'Waar elke wagen is en welke alarmen openstaan.', tesla: 'Tesla-wagens: km-stand, batterij, blokkeren en vrijgeven.',
+    controle: 'Elk uur vergeleken met BBT: wat klopt niet en moet je nakijken.', innames: 'Teruggebrachte wagens nakijken en vrijgeven voor verhuur.',
+    bestek: 'Schadebestek na een inname, binnen 14 werkdagen naar de klant.', vaa: 'Gegevens voor het voordeel alle aard, voor HR van de klant.',
+    zonderchassis: 'Een wagen aanmaken die nog niet binnen is.', aflever: 'Een wagen afleveren of innemen met foto’s en handtekening.',
+    werkorders: 'Werk voor de werkplaats, met checklist en uren.', keuringen: 'Keuringsdata opvolgen en huurders uitnodigen.',
+    procedures: 'De checklists per soort werk aanpassen.',
+    betalingen: 'Posten, domiciliëringen en betaalverzoeken opvolgen.', coda: 'Bankuittreksel (CODA) inladen; betalingen worden gekoppeld.',
+    afrekening: 'Extra kilometers en schade na een inname afrekenen.', boetes: 'Een boete koppelen aan wie de wagen toen had.',
+    rentright: 'RentRight-contracten: beoordeling, beloning en stoppen.',
+    bbtpark: 'Wagens uit BBT overnemen op het platform.', bbtimp: 'Wagens inlezen uit een CSV-bestand van BBT.',
+    migratie: 'Contracten en klanten uit BBT overzetten.', bbt: 'Opent BBT in een nieuw venster.',
+    regels: 'Je bedrijfsregels en tarieven, met wie ze wijzigde.', tijden: 'Tijden voor afleveren, inname en links instellen.',
+    toestemmingen: 'Akkoorden met de voorwaarden en inschrijvingen op de nieuwsbrief.', modellen: 'Merken, modellen en uitvoeringen beheren.',
+    instellingen: 'Handtekening, waarborgen, mails en geschenken instellen.', moeder: 'Het rekenmodel waarmee de prijzen berekend worden.',
+    rekencontrole: 'Controleert of de berekeningen gelijk zijn aan Excel.', sim: 'Een wagen en prijs uitproberen vóór je hem aanmaakt.',
+    personeel: 'Medewerkers uitnodigen en hun rechten kiezen.', accounts: 'Alle gebruikersaccounts bekijken.',
+    reviews: 'Reviews van klanten voor de website beheren.', prullenbak: 'Verwijderde zaken 30 dagen lang terugzetten.',
+    hoe: 'Uitleg over hoe het platform werkt.', alsklant: 'Het klantenportaal zien zoals een klant het ziet.'
+  };
+  const GROEP = {
+    Overzicht: 'Werk voor vandaag, agenda en meldingen.', Klanten: 'Klanten, bedrijven, bestuurders en berichten.',
+    Verhuur: 'Aanvragen, lopende contracten, offertes en leads.', Voorraad: 'Wagens, advertenties, foto’s en opzoekingen.',
+    Vloot: 'Waar elke wagen is, alarmen, innames en schade.', Werkplaats: 'Werkorders, keuringen en procedures.',
+    Geld: 'Betalingen, afrekeningen, boetes en RentRight.', BBT: 'Gegevens uit BBT halen of BBT openen.',
+    Instellingen: 'Bedrijfsregels, personeel, accounts en rekenmodel.'
+  };
+  const ACT = {
+    beoordeel: 'Zet de aanvraag in beoordeling.', herinner: 'Zet een betalingsherinnering klaar bij Klantcommunicatie.',
+    herneem: 'Zet de aanvraag terug naar beoordeling.', lever: 'Zet de wagen op geleverd zonder afleverformulier.',
+    sluit: 'Sluit het contract af; de wagen komt terug in voorraad.', annuleer: 'Annuleert het contract en geeft de wagen vrij. Terugzetten kan later.',
+    verwijder: 'Verplaatst de aanvraag naar de prullenbak (30 dagen).', bbt: 'Kopieert de regel voor de facturatie in BBT.'
+  };
+  const TAB = {
+    klant: 'Gegevens van de klant en van het bedrijf.', contract: 'Looptijd, prijs, ondertekening en wijzigingen.',
+    controle: 'Controle van de klant vóór goedkeuring.', docs: 'Documenten van de klant en van het contract.',
+    betaling: 'Wat de klant moet betalen en of het binnen is.', aflever: 'Levering en afleverdocumenten van dit contract.',
+    hist: 'Wat er gebeurd is, en interne notities.'
+  };
+  // andere knoppen: op de tekst van de knop (zonder aantallen)
+  const TEKST = {
+    'Sluiten': 'Venster sluiten.',
+    'Contract wijzigen': 'Prijs, looptijd, wagen of bestuurder aanpassen.',
+    'Nieuwe link versturen': 'Maakt een nieuwe tekenlink; de oude werkt dan niet meer.',
+    'Ter ondertekening versturen': 'Maakt een beveiligde link waarmee de klant online tekent.',
+    'Nieuwe link: wagen al geleverd': 'Tekenlink voor wagens die al bij de klant zijn maar nog niet getekend.',
+    'Nakijken en versturen': 'Eerst het contract nakijken, dan ter ondertekening sturen.',
+    'Link maken en versturen': 'Maakt de tekenlink en mailt ze. In testmodus gaat de mail naar info@.',
+    'Link kopiëren': 'Kopieert de tekenlink om zelf door te sturen.',
+    'Intrekken': 'De link werkt daarna niet meer; het contract blijft bestaan.',
+    'Bedrijf openen': 'Naar de fiche van dit bedrijf.',
+    'Wagen is al geleverd': 'Zet het contract op lopend als de klant de wagen al heeft; tekenen kan later.',
+    'Manueel: wagen geleverd': 'Zet de wagen op geleverd zonder afleverformulier.',
+    'Start met levering': 'Opent het afleverformulier met foto’s en handtekening.',
+    'Instructiemail sturen': 'Stuurt de klant de uitleg voor de levering.',
+    'Niet weerhouden': 'Wijst de aanvraag af.',
+    '+ Extra wagen toevoegen': 'Nog een wagen voor dezelfde klant op dit dossier.',
+    '+ Medewerker toevoegen': 'Een persoon van het bedrijf toevoegen of uitnodigen.',
+    '+ Persoon toevoegen': 'Een persoon van het bedrijf toevoegen of uitnodigen.',
+    'Nieuw contract opmaken': 'Een contract voor dit bedrijf opstellen, ook zonder account.',
+    'Samenvoegen met…': 'Twee fiches van hetzelfde bedrijf samenvoegen.',
+    'Geschiedenis': 'Wie wat wanneer wijzigde.',
+    'Opzoeken met het btw-nummer': 'Vult naam en adres in aan de hand van het btw-nummer.',
+    'Naar Excel': 'Downloadt deze lijst als Excel.',
+    'PDF bekijken': 'Toont het document als PDF vóór je het verstuurt.',
+    'PDF downloaden': 'Bewaart de PDF op je toestel.',
+    'Wijzigen': 'Voorwaarden van dit contract aanpassen.',
+    'Uit voorstel halen': 'Haalt deze wagen uit het voorstel.',
+    'Vrijgeven voor verhuur (terug in voorraad en online)': 'Na je controle: de wagen is weer te huur.',
+    'Naar onderhoud of schadeherstel': 'De wagen blijft niet te huur tot hij hersteld is.',
+    'Inname annuleren': 'Deze inname gaat niet door.',
+    'Eindafrekening opmaken (extra km, schade, waarborg)': 'Afrekening na de inname; de klant krijgt 24 uur om te reageren.',
+    '+ Betaalverzoek': 'Een betaallink sturen voor een los bedrag.',
+    '+ Domiciliëring uitnodigen': 'De klant vragen automatisch te laten innen.',
+    '↻ Nu ophalen uit BBT': 'Haalt de laatste gegevens uit BBT op.',
+    'Aangemaakt in BBT': 'Bevestig dat je dit contract in BBT hebt aangemaakt.',
+    'Aangepast in BBT': 'Bevestig dat je de wijziging in BBT hebt doorgevoerd.',
+    'Koppelen aan BBT': 'Deze wagen verbinden met zijn fiche in BBT.',
+    'Archiveren': 'De wagen uit de actieve voorraad halen.',
+    'Binnennemen en op voorraad': 'Wagen op voorraad, niet online, tot je hem vrijgeeft.',
+    'Contract loopt door': 'De wagen is tijdelijk binnen; het contract blijft lopen.',
+    'Offerte samenstellen': 'Een nieuwe offerte of bestelbon opstellen.',
+    'Voorbeeld bekijken': 'Zo ziet de klant de offerte.',
+    'Versturen naar de klant': 'Stuurt de offerte naar de klant.',
+    'Standaardprijs gebruiken': 'Zet de prijs terug op de berekende standaardprijs.',
+    'Openen': 'Opent de details.', 'Terug': 'Terug naar het vorige scherm.', 'Website': 'Naar de publieke website.',
+    'Klantzone': 'Naar de klantzone.', 'Lopende contracten': 'Naar de lijst met lopende contracten.',
+    'Bewaren als interne notitie': 'Enkel zichtbaar voor kantoor en beheerder.',
+    'Nieuw dossier of wagen': 'Een nieuwe wagen of een nieuw dossier toevoegen.',
+    '+ Leveringsuitnodiging': 'De klant krijgt een link en kiest zelf een levermoment.',
+    'Uitnodigingen': 'Verstuurde leveruitnodigingen en hun keuze.', 'Dagen blokkeren': 'Dagen en aantal leveringen voor klanten instellen.',
+    'Outlook-agenda koppelen': 'Deze agenda ook in Outlook tonen.', 'Maandplanning': 'Planning per maand.', 'Per wagen': 'Planning per wagen.',
+    '+ Nieuwe afspraak': 'Een afspraak in de agenda zetten.', '+ Nieuwe boeking': 'Een boeking voor een wagen toevoegen.',
+    'Boete of melding registreren': 'Een boete of melding op een contract zetten.', 'Aflever & inname': 'Een wagen afleveren of innemen.',
+    'Nieuwe wagen': 'Een wagen aan de voorraad toevoegen.', 'Wissen': 'Maakt het handtekeningvak leeg.',
+    'Handtekening bewaren': 'Bewaart de handtekening van Move2Green.', 'Instellingen opslaan': 'Bewaart je wijzigingen.',
+    'Gift toevoegen': 'Een geschenk voor RentRight toevoegen.',
+    'Bekijk als klant': 'Toont wat een klant in RentRight ziet.', 'Wat ziet de klant?': 'Kiezen wat de klant in RentRight te zien krijgt.',
+    'Webpagina bekijken': 'De pagina Kopen met huurkorting op de website.', 'Pagina voor verkopers': 'De pagina voor wie een wagen wil verkopen.',
+    'Op de website zetten': 'Zet Kopen met huurkorting zichtbaar op de website.', 'Van de website halen': 'Verbergt Kopen met huurkorting op de website.',
+    '+ Wagen aanbieden': 'Een wagen voor huurkorting toevoegen.', '+ Wens noteren': 'Noteren welke wagen iemand zoekt.',
+    'Mededeling kopiëren': 'Kopieert de betalingsmededeling.',
+    '+ Bedrijf aanmaken': 'Een nieuw bedrijf toevoegen.', '← Alle bedrijven': 'Terug naar de lijst met bedrijven.',
+    'Gegevens opslaan': 'Bewaart de gegevens van het bedrijf.', 'WhatsApp': 'Opent WhatsApp met dit nummer.',
+    '↻ Nu verwerken': 'Verwerkt de geplande posten nu meteen.', '+ Nieuwe offerte': 'Een nieuwe offerte opstellen.',
+    'Samengestelde offertes': 'Offertes met meerdere wagens.', 'Nieuw werkorder': 'Zelf een werkorder aanmaken.',
+    'Exporteren naar Excel': 'Downloadt deze lijst als Excel.', 'Naar Procedures': 'De checklists per soort werk.',
+    'Leads': 'Kopers en vragen uit de mailbox opvolgen.', 'Tekenbak': 'Documenten die de klant online tekent, met hun status.',
+    'Bedrijfsinstellingen': 'Je bedrijfsregels en tarieven.',
+    'Innames te controleren': 'Teruggebrachte wagens nakijken en vrijgeven.',
+    '‹': 'Vorige periode.', '›': 'Volgende periode.', 'Vandaag': 'Naar vandaag.',
+    'Contract inladen': 'Bestaande contracten inladen uit PDF of foto.', 'Meldingen en boetes inlezen': 'Boetes en meldingen voor RentRight inlezen.',
+    'Downloaden (.xlsx)': 'Downloadt als Excel.', 'Standaardregels opslaan': 'Bewaart de standaardregels.',
+    'Uitlezen': 'Leest de gegevens uit de advertentie.', 'Leegmaken': 'Maakt het formulier leeg.'
+  };
+
+  const KNOP = 'button, a.btn, a.m2g-nitem, [role="button"]';
+  const label = el => (el.textContent || '').replace(/\s+/g, ' ').trim().replace(/\s*\(\d[^)]*\)$/, '').trim();
+  const tekstVoor = el => {
+    if (el.dataset.tip) return el.dataset.tip;
+    const d = el.dataset;
+    if (el.closest('#m2gNav')) { if (d.nk && MENU[d.nk]) return MENU[d.nk]; if (d.groep && GROEP[d.groep]) return GROEP[d.groep]; }
+    if (el.classList.contains('m2g-burger')) return 'Menu openen of sluiten.';
+    if (d.d2tab && TAB[d.d2tab]) return TAB[d.d2tab];
+    if (d.vstat) return 'Toont enkel deze wagens. Klik opnieuw om alles te zien.';
+    if (d.pfil) return 'Toont of verbergt dit soort in de planning.';
+    if (d.st === 'geblokkeerd') return 'Zet dit bedrijf op geblokkeerd.';
+    if (d.act && ACT[d.act]) return ACT[d.act];
+    if (d.rrautotog) return 'Automatisch beslissen op de verjaardag aan- of uitzetten.';
+    if (d.aan !== undefined && label(el).endsWith('zetten')) return 'Automatische betaalverzoeken aan- of uitzetten.';
+    return TEKST[label(el)] || TEKST[el.getAttribute('aria-label')] || el.getAttribute('title') || '';
+  };
+
+  window.M2G_TIP_VOOR = tekstVoor;
+  let ballon = null, klok = null, doel = null;
+  const weg = () => { clearTimeout(klok); klok = null; doel = null; if (ballon) ballon.style.display = 'none'; };
+  const toon = (el, tekst) => {
+    if (!el.isConnected || doel !== el) return;
+    if (!ballon) {
+      const st = document.createElement('style');
+      st.textContent = '#m2gTip{position:fixed;z-index:2147483000;max-width:260px;padding:8px 11px;border-radius:9px;background:#1b1f1c;color:#fff;border:1px solid #3fae4a;font:500 13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left;box-shadow:0 6px 22px rgba(0,0,0,.35);pointer-events:none;display:none}#m2gTip::after{content:"";position:absolute;left:var(--p,20px);width:9px;height:9px;background:#1b1f1c;border:1px solid #3fae4a;transform:rotate(45deg)}#m2gTip[data-boven="0"]::after{top:-6px;border-right:0;border-bottom:0}#m2gTip[data-boven="1"]::after{bottom:-6px;border-left:0;border-top:0}';
+      document.head.appendChild(st);
+      ballon = document.createElement('div'); ballon.id = 'm2gTip'; ballon.setAttribute('role', 'tooltip'); document.body.appendChild(ballon);
+    }
+    ballon.textContent = tekst; ballon.style.display = 'block'; ballon.style.left = '0px'; ballon.style.top = '0px';
+    const r = el.getBoundingClientRect(), b = ballon.getBoundingClientRect();
+    const boven = r.bottom + b.height + 12 > innerHeight && r.top - b.height - 12 > 0;
+    const x = Math.max(8, Math.min(r.left + Math.min(r.width / 2, 40) - 20, innerWidth - b.width - 8));
+    ballon.style.left = x + 'px';
+    ballon.style.top = (boven ? r.top - b.height - 9 : r.bottom + 9) + 'px';
+    ballon.style.setProperty('--p', Math.max(10, Math.min(r.left + r.width / 2 - x - 5, b.width - 20)) + 'px');
+    ballon.dataset.boven = boven ? '1' : '0';
+  };
+
+  document.addEventListener('mouseover', ev => {
+    const el = ev.target.closest && ev.target.closest(KNOP);
+    if (el === doel) return;
+    weg();
+    if (!el || !document.body.classList.contains('m2g-shell')) return;
+    const tekst = tekstVoor(el);
+    if (!tekst) return;
+    doel = el;
+    // de standaardballon van de browser niet dubbel tonen
+    if (el.title) { if (!label(el) && !el.getAttribute('aria-label')) el.setAttribute('aria-label', el.title); el.dataset.tip = tekst; el.removeAttribute('title'); }
+    klok = setTimeout(() => toon(el, tekst), 600);
+  });
+  document.addEventListener('mouseout', ev => { if (doel && (!ev.relatedTarget || !doel.contains(ev.relatedTarget))) weg(); });
+  for (const s of ['mousedown', 'keydown', 'scroll', 'wheel']) document.addEventListener(s, weg, true);
+  addEventListener('blur', weg); addEventListener('hashchange', weg);
+})();
+
 </script>
 <style>/* Ontwerplaag 2030 (proefversie): enkel publieke site en klantportaal; Beheer (m2g-shell) blijft ongemoeid. */
 :root{--o-r:22px;--o-glow:0 10px 30px -10px rgba(55,182,63,.55);--o-glas:color-mix(in srgb,var(--card) 72%,transparent)}
@@ -19808,7 +19998,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     t.disabled = false;
   }, true);
 })();
-</script><script>window.M2G_VERSIE="97b9d28f86b0";
+</script><script>window.M2G_VERSIE="8b00eb88a396";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
