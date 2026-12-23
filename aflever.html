@@ -2731,10 +2731,33 @@ async function aroundModal(kind,key){
     if(a==='cmp')return runDetect(key,false);
     if(a==='del'&&await ask('Deze foto verwijderen?','Verwijderen',true)){if(isEx)f.aroundExtra.splice(+key,1);else delete f.around[key];touchForm();refreshAround()}};
 }
+/* klantgegevens uit het gekoppelde contract in lege vakken zetten, ook als het document automatisch gekoppeld is */
+const klantNagekeken=new Set();
+async function vulKlant(f){
+  if(f.kind!=='aflever'||f.status==='afgerond'||f.imported||f.dealerLev||!f.aanvraag||f.klantGevuld===f.aanvraag)return;
+  const leeg=o=>!o||!Object.values(o).some(Boolean),sleutel=f.id+'|'+f.aanvraag;
+  if(klantNagekeken.has(sleutel)||(!leeg(f.werkgever)&&!leeg(f.bestuurder)))return;
+  try{
+    const [u,i]=f.aanvraag.split('|'),a=await Store.get('dossiers/'+u+'/aanvragen/'+i);if(!a)return;
+    const k=a.klant||{},naam=[k.voornaam,k.naam].filter(Boolean).join(' ').replace(/^(\S+)\s+\1\b/i,'$1'),adres=k.straat||'',pc=[k.postcode,k.gemeente].filter(Boolean).join(' ');
+    let gevuld=false;
+    if(k.bedrijf&&leeg(f.werkgever)){f.werkgever={bedrijf:k.bedrijf,adres,postcode:pc,contact:naam,tel:k.tel||''};gevuld=true}
+    if(!(a.bedrijf||k.bedrijf)&&naam&&leeg(f.bestuurder)){
+      f.bestuurder={naam,adres,postcode:pc,contact:'',tel:k.tel||'',email:k.email||''};gevuld=true;
+      if(leeg(f.driverId)){f.klantDocs={idnr:k.idnr||'',idgeldig:k.idgeldig||'',rbnr:k.rbnr||'',rbgeldig:k.rbgeldig||'',idvoor:!!k.idvoor,idachter:!!k.idachter,rbvoor:!!k.rbvoor,rbachter:!!k.rbachter};
+        f.driverId={idNr:k.idnr||'',idGeldig:k.idgeldig||'',rbNr:k.rbnr||'',rbGeldig:k.rbgeldig||'',geboortedatum:k.geboorte||'',nationaliteit:k.nationaliteit||''}}}
+    klantNagekeken.add(sleutel);
+    if(!gevuld)return;
+    if(!f.contract)f.contract=a.nummer||'';
+    leverVanContract(f,a);f.klantGevuld=f.aanvraag;
+    logEntry(f,'klantgegevens overgenomen uit contract '+(a.nummer||''));stamp(f);await saveDoc('forms/'+f.id,f);
+  }catch(e){}
+}
 async function renderForm(app,id){
   const f=await Store.get('forms/'+id);if(!f){toast('Formulier niet gevonden');return go('home')}
   f.around=f.around||{};f.aroundExtra=f.aroundExtra||[];
   cur={form:f};
+  await vulKlant(f);
   if(f.kind==='inname'&&f.kmAflevering==null)ensureAflKm(f);
   const L=f.status==='afgerond';
   const isA=f.kind==='aflever';
