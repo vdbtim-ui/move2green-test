@@ -5636,6 +5636,7 @@ render();
     const std = a.eind && a.formule === 'kort' && a.eind >= iso(vand) ? a.eind : iso(new Date(Date.now() + 7 * 864e5));
     d.innerHTML = `<div class="card" style="max-width:460px;width:100%"><h3 style="margin:0 0 6px">Wagen terugbrengen</h3><p class="note" style="margin:0 0 12px">${esc(a.wagen || '')}${a.plaat ? ' · ' + esc(a.plaat) : ''}</p>
       <div class="fld"><label for="tbD">Wanneer breng je de wagen terug?</label><input id="tbD" type="date" min="${iso(vand)}" max="${iso(max)}" value="${std}"></div>
+      <div class="fld"><label for="tbF">Bij welk filiaal breng je de wagen?</label><select id="tbF"><option value="">Kies het filiaal…</option>${(window.M2G_FILIALEN || []).map(f => `<option>${f}</option>`).join('')}<option value="-">Weet ik nog niet</option></select></div>
       <div class="fld"><label for="tbO">Opmerking (optioneel)</label><input id="tbO" maxlength="300" placeholder="bv. ik kom rond 17 uur"></div>
       <div style="background:#F6F4F1;border-radius:12px;padding:10px 12px;font-size:14px;margin:6px 0 12px"><b>Checklist</b><br>Batterij minstens 60% · gewassen buiten en gepoetst binnen · alle documenten terug in de wagen · beide laadkabels (type 2 en de kabel met transformator) · sleutel aan een medewerker of in de sleutelkluis.</div>
       <p id="tbM" role="alert" style="color:#c62828;min-height:1.2em;margin:0 0 6px"></p>
@@ -5644,7 +5645,10 @@ render();
     d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
     d.querySelector('#tbOk').onclick = async () => {
       const M = d.querySelector('#tbM'); M.textContent = '';
-      try { const r = await M2G_WEB.rpc('m2g_terugbrengen', { p_aanvraag: a.id, p_datum: d.querySelector('#tbD').value, p_opm: d.querySelector('#tbO').value });
+      const fil = d.querySelector('#tbF').value;
+      if (!fil) { M.textContent = 'Kies bij welk filiaal je de wagen brengt.'; return; }
+      const opm = [fil === '-' ? '' : 'Filiaal: ' + fil, d.querySelector('#tbO').value.trim()].filter(Boolean).join(' · ');
+      try { const r = await M2G_WEB.rpc('m2g_terugbrengen', { p_aanvraag: a.id, p_datum: d.querySelector('#tbD').value, p_opm: opm });
         location.href = 'inname.html#' + r.id + '.' + r.code; }
       catch (err) { M.textContent = /datum/.test(err.message) ? 'Kies een datum tussen vandaag en 90 dagen.' : 'Dat lukte niet: ' + err.message; }
     };
@@ -5735,10 +5739,11 @@ render();
           <div class="fld"><label for="iopm">Opmerking (schade, ontbrekende kabel, extra km, …)</label><textarea id="iopm" rows="3" style="width:100%"></textarea></div>
           <div class="fld"><label for="idoor">Gecontroleerd door</label><input id="idoor" value="${esc(naam)}"></div>
           <p id="iM" role="alert" style="color:#c62828;min-height:1.2em;margin:4px 0"></p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" data-a="vrijgeven">Vrijgeven voor verhuur (terug in voorraad en online)</button><button class="btn q" data-a="onderhoud">Naar onderhoud of schadeherstel</button><button class="btn q" data-a="annuleren">Inname annuleren</button></div></div>` : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap">${x.plaat ? '<button class="btn p" data-beoordeel="1">Foto\'s beoordelen en vrijgeven</button>' : '<button class="btn p" data-a="vrijgeven">Vrijgeven voor verhuur (terug in voorraad en online)</button>'}<button class="btn q" data-a="onderhoud">Naar onderhoud of schadeherstel</button><button class="btn q" data-a="annuleren">Inname annuleren</button></div></div>` : ''}
         ${x.aanvraag && ['ingediend', 'vrijgegeven', 'onderhoud'].includes(x.status) && (W().st || {}).admin !== undefined ? `<div style="margin-top:12px"><button class="btn q" type="button" data-afr="1">Eindafrekening opmaken (extra km, schade, waarborg)</button></div>` : ''}
         ${(x.log || []).length ? `<p class="note" style="margin-top:12px">${x.log.map(l => tijd(l.t) + ' – ' + esc(l.x)).join('<br>')}</p>` : ''}`;
       card.querySelector('[data-terug]').onclick = lijst;
+      card.querySelector('[data-beoordeel]') && (card.querySelector('[data-beoordeel]').onclick = () => { location.href = 'aflever.html#nazicht=' + String(x.plaat).toUpperCase().replace(/[^A-Z0-9]/g, ''); });
       card.querySelector('[data-afr]') && (card.querySelector('[data-afr]').onclick = () => window.M2G_AFREKENING && window.M2G_AFREKENING(x.aanvraag));
       card.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
         const a = b.dataset.a, M = card.querySelector('#iM');
@@ -5782,6 +5787,419 @@ render();
     teken();
   }
   window.M2G_PRULLENBAK_DLG = dlg;
+})();
+
+/* Ingeleverde wagens: melding, mapjes per status en filiaal, en een verplichte beoordeling met de innamefoto's
+   vóór een wagen terug vrijgegeven wordt voor verhuur. Gedeeld door aflever.html (schermen) en index.html (tellers). */
+(function () {
+  const FILIALEN = ['Destelbergen', 'Sint-Niklaas', 'Dendermonde', 'Wetteren', 'Dendermonde Stellantis', 'Bornem', 'Fiat Sint-Niklaas'];
+  const MAPPEN = [['afgemeld', 'Afgemeld'], ['beoordelen', 'Te beoordelen'], ['onderhoud', 'Onderhoud'], ['vrij', 'Vrijgegeven']];
+  const PUNTEN = [
+    ['buiten', 'Buitenkant vergeleken met de aflevering', 'Geen nieuwe schade', 'Nieuwe schade'],
+    ['binnen', 'Binnenkant en koffer', 'In orde', 'Schade of vuil'],
+    ['kabels', 'Laadkabels', 'Aanwezig', 'Ontbreekt'],
+    ['sleutels', 'Sleutels en documenten', 'Aanwezig', 'Ontbreekt'],
+    ['gewassen', 'Gewassen en gepoetst', 'Klaar', 'Nog doen']
+  ];
+  /* [titel, foto's in het aflever-/innamedocument, foto's van de klant] – "+" zijn de extra foto's */
+  const FOTOS = [
+    ['Voorzijde', ['voor'], ['voor']],
+    ['Achterzijde', ['achter'], ['achter']],
+    ['Linkerzijde', ['links'], ['links']],
+    ['Rechterzijde', ['rechts'], ['rechts']],
+    ['Dashboard (km en laadniveau)', ['dashboard'], ['dashboard']],
+    ['Interieur voor', ['intvoor'], ['int_bestuurder_voor', 'int_passagier_voor', 'int_voor']],
+    ['Interieur achter', ['intachter'], ['int_bestuurder_achter', 'int_passagier_achter', 'int_achter']],
+    ['Koffer', ['koffer'], ['koffer']],
+    ['Laadkabels', [], ['kabel_t2', 'kabel_transfo']],
+    ['Schade en extra', ['+'], ['schade', 'extra']]
+  ];
+  const BUITEN = ['Voorzijde', 'Achterzijde', 'Linkerzijde', 'Rechterzijde'];
+  const DAGEN_VRIJ = 14;
+  const W = () => window.M2G_WEB;
+  const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pn = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const t0 = v => { if (v == null || v === '') return 0; if (typeof v === 'number') return v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };
+  const datum = t => t ? new Date(t).toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  const datumUur = t => t ? new Date(t).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  /* filiaal enkel uit de vaste vorm "Filiaal: X" (een ophaaladres bij de klant is geen filiaal) */
+  const filiaalUit = s => { const m = /filiaal\s*:?\s*([^·,;\n]+)/i.exec(String(s || '')); if (!m) return ''; const x = m[1].trim().toLowerCase(); return FILIALEN.find(f => f.toLowerCase() === x) || ''; };
+  window.M2G_FILIALEN = FILIALEN;
+
+  /* ---------- gegevens ---------- */
+  async function docs(col) {
+    const db = await window.claude.use('db'); if (!db) return [];
+    const s = await db.collection(col).get();
+    return s.docs.filter(d => d.exists).map(d => Object.assign({}, d.data(), { _id: d.id }));
+  }
+  async function klantMeldingen() {
+    const { data: { session } } = await W().sb.auth.getSession(); if (!session) return [];
+    const r = await fetch(W().SB + '/functions/v1/m2g-inname', { method: 'POST', headers: { apikey: W().KEY || '', authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ actie: 'beheer' }) });
+    if (!r.ok) return [];
+    const j = await r.json().catch(() => ({})); return j.innames || [];
+  }
+  function groepeer(forms, naz, inn) {
+    const P = {};
+    const g = k => P[k] || (P[k] = { k, aflv: [], innf: [], inn: [], naz: [] });
+    for (const f of forms) {
+      const k = pn(f.auto && f.auto.kenteken); if (!k || f.status !== 'afgerond' || f.imported) continue;
+      const t = t0(f.finishedAt) || t0(f.createdAt);
+      if (f.kind === 'aflever') g(k).aflv.push({ t, f }); else if (f.kind === 'inname') g(k).innf.push({ t, f });
+    }
+    for (const i of inn) {
+      const k = pn(i.plaat); if (!k || i.status === 'geannuleerd') continue;
+      g(k).inn.push({ t: t0(i.ingediend) || t0(i.log && i.log[0] && i.log[0].t) || t0(i.datum), i });
+    }
+    for (const n of naz) { const k = pn(n.plaat); if (k) g(k).naz.push(n); }
+    const nu = Date.now(), R = [];
+    for (const x of Object.values(P)) {
+      x.aflv.sort((a, b) => b.t - a.t); x.innf.sort((a, b) => b.t - a.t); x.inn.sort((a, b) => b.t - a.t);
+      const aflT = x.aflv[0] ? x.aflv[0].t : 0;
+      const dicht = [
+        ...x.naz.filter(n => n.status !== 'open').map(n => ({ t: t0(n.beslistOp), res: n.status })),
+        ...x.inn.filter(o => o.i.status === 'vrijgegeven' || o.i.status === 'onderhoud').map(o => ({ t: t0(o.i.controle && o.i.controle.op) || o.t, res: o.i.status === 'vrijgegeven' ? 'vrij' : 'onderhoud', i: o.i }))
+      ].sort((a, b) => b.t - a.t);
+      const laatste = dicht[0];
+      const grens = Math.max(aflT, laatste ? laatste.t : 0);
+      const oInn = x.inn.filter(o => (o.i.status === 'aangemeld' || o.i.status === 'ingediend') && o.t > grens);
+      const oForm = x.innf.filter(o => o.t > grens);
+      const oNaz = x.naz.filter(n => n.status === 'open' && t0(n.op) > grens).sort((a, b) => t0(b.op) - t0(a.op));
+      const open = oInn.length || oForm.length || oNaz.length;
+      let map = null, n = null;
+      if (open) {
+        const fotos = oForm.some(o => Object.keys(o.f.around || {}).length) || oInn.some(o => o.i.status === 'ingediend');
+        map = fotos ? 'beoordelen' : 'afgemeld';
+        n = oNaz[0] || null;
+      } else if (laatste && laatste.t >= aflT) {
+        if (laatste.res === 'onderhoud') map = 'onderhoud';
+        else if (laatste.res === 'vrij' && nu - laatste.t < DAGEN_VRIJ * 864e5) map = 'vrij';
+        n = x.naz.filter(y => y.status !== 'open' && t0(y.beslistOp) >= aflT).sort((a, b) => t0(b.beslistOp) - t0(a.beslistOp))[0] || null;
+      }
+      if (!map) continue;
+      const i = oInn[0] ? oInn[0].i : (!open && laatste && laatste.i) || null;
+      const fo = oForm[0] ? oForm[0].f : !open ? (x.innf.find(o => o.t >= aflT) || {}).f || null : null;
+      const afl = (fo && fo.linkedId && forms.find(y => y.id === fo.linkedId)) || (x.aflv.find(o => Object.keys(o.f.around || {}).length) || x.aflv[0] || {}).f || null;
+      const auto = (fo && fo.auto) || (afl && afl.auto) || {};
+      const tijden = [...oInn.map(o => o.t), ...oForm.map(o => o.t), ...oNaz.map(y => t0(y.op))].filter(Boolean);
+      R.push({
+        k: x.k, map, n, i, f: fo, afl, oInn: oInn.map(o => o.i), beslistOp: laatste ? laatste.t : 0,
+        plaat: (i && i.plaat) || auto.kenteken || (n && n.plaat) || x.k,
+        wagen: (i && i.wagen) || [auto.merk, auto.type].filter(Boolean).join(' ') || (n && n.wagen) || '',
+        wie: (i && i.klant && i.klant.naam) || (fo && ((fo.bestuurder || {}).naam || (fo.werkgever || {}).bedrijf)) || (n && n.door) || '',
+        bron: i ? 'klant' : fo ? 'medewerker' : 'melding',
+        sinds: tijden.length ? Math.min(...tijden) : (laatste ? laatste.t : 0),
+        filiaal: (n && n.filiaal) || (fo && fo.filiaal) || (i && (filiaalUit(i.terugPlaats && i.terugPlaats.adres) || filiaalUit(i.opm))) || '',
+        demo: !!((i && i.demo) || (fo && fo.demo) || (n && n.demo))
+      });
+    }
+    return R.sort((a, b) => a.map === 'vrij' ? b.beslistOp - a.beslistOp : a.sinds - b.sinds);
+  }
+  let cache = null, cacheT = 0;
+  async function laad(vers) {
+    if (!vers && cache && Date.now() - cacheT < 30000) return cache;
+    const [forms, naz, inn] = await Promise.all([docs('forms'), docs('nazicht').catch(() => []), klantMeldingen().catch(() => [])]);
+    cache = { forms, naz, inn, R: groepeer(forms, naz, inn) }; cacheT = Date.now();
+    return cache;
+  }
+  /* tellers (zonder DEMO) voor het Werkoverzicht in Beheer */
+  async function tel(vers) {
+    const d = await laad(vers), t = { afgemeld: 0, beoordelen: 0, onderhoud: 0, vrij: 0 };
+    for (const r of d.R) if (!r.demo) t[r.map]++;
+    return t;
+  }
+  window.M2G_RETOUR = { FILIALEN, laad, tel, filiaalUit };
+
+  /* ---------- schermen (enkel in Aflever & inname) ---------- */
+  const IC_MAP = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/></svg>';
+  const BRON = { klant: 'door klant', medewerker: 'door medewerker', melding: 'gemeld door team' };
+  const NAAM_MAP = k => (MAPPEN.find(m => m[0] === k) || [k, k])[1];
+  function stijl() {
+    if (document.getElementById('m2gRetourCss')) return;
+    const s = document.createElement('style'); s.id = 'm2gRetourCss';
+    s.textContent = `.rmappen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:600px){.rmappen{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rmap{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e1e5ea;border-radius:12px;padding:12px;text-align:left;min-height:56px;color:var(--ink);font-weight:600}
+.rmap span{flex:1;min-width:0}.rmap b{font-size:20px;color:var(--mut)}
+.rmap.vol{border-color:#f2c200;background:#fffaf0}.rmap.vol b{color:var(--ink)}.rmap.on{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.rchips{display:flex;gap:6px;flex-wrap:wrap}
+.rchip{border:1px solid #cfd5dc;background:#fff;border-radius:99px;padding:6px 12px;min-height:36px;font-size:14px;font-weight:600;color:var(--ink)}
+.rchip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.rfg{border-top:1px solid #eef0f3;padding:10px 0}.rfg h4{margin:0 0 6px;font-size:14px}
+.rfk{display:grid;grid-template-columns:1fr 1fr;gap:10px}.rfk.een{grid-template-columns:1fr}.rfk.een .rft{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.rfk>div>span{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}
+.rft{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+@media(min-width:760px){.rfk:not(.een) .rft{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+.rft button{aspect-ratio:4/3;border:0;border-radius:10px;overflow:hidden;background:#f1f3f6;padding:0}.rft img{width:100%;height:100%;object-fit:cover;display:block}
+.rleeg{aspect-ratio:4/3;max-width:200px;border-radius:10px;background:#f1f3f6;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mut)}
+.rpunt{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #eef0f3;padding:8px 0}
+.rpunt>span{font-weight:600;font-size:15px}.rseg{display:flex;gap:6px}
+.rseg button{border:1px solid #cfd5dc;background:#fff;border-radius:10px;padding:7px 12px;min-height:40px;font-weight:600;color:var(--ink);font-size:14px}
+.rseg button.on[data-w=ok]{background:var(--green);border-color:var(--green);color:#fff}.rseg button.on[data-w=nok]{background:var(--red);border-color:var(--red);color:#fff}
+.rrij{display:flex;gap:10px;flex-wrap:wrap}.rrij .field{flex:1;min-width:130px}
+.rcmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.rcmp figure{margin:0}.rcmp img{width:100%;border-radius:10px}.rcmp figcaption{font-size:13px;color:var(--mut);margin-bottom:4px}
+.rdemo{background:#eceff3;color:#4b5563;border-radius:99px;padding:2px 8px;font-size:11px;font-weight:700}`;
+    document.head.appendChild(s);
+  }
+  const PL = {};
+  window.M2G_RETOUR_BADGE = v => {
+    const m = PL[pn(v && v.kenteken)];
+    return m === 'beoordelen' ? '<span class="badge b-concept">Te beoordelen</span>' : m === 'afgemeld' ? '<span class="badge b-concept">Afgemeld</span>' : m === 'onderhoud' ? '<span class="badge b-done">Onderhoud</span>' : '';
+  };
+  const bewaarPl = R => { Object.keys(PL).forEach(k => delete PL[k]); for (const r of R) if (r.map !== 'vrij') PL[r.k] = r.map; };
+
+  /* mapjes op het startscherm */
+  async function tegels(el) {
+    if (!el || !W() || !W().st || !W().st.user) return;
+    stijl();
+    el.innerHTML = '<h3 class="sec">Ingeleverde wagens</h3><div class="muted" style="font-size:14px">Laden…</div>';
+    let d; try { d = await laad(true); } catch (e) { el.innerHTML = ''; return; }
+    if (!el.isConnected) return;
+    const n = { afgemeld: 0, beoordelen: 0, onderhoud: 0, vrij: 0 }; for (const r of d.R) n[r.map]++;
+    el.innerHTML = `<h3 class="sec">Ingeleverde wagens</h3><div class="rmappen">${MAPPEN.map(([k, l]) => `<button type="button" class="rmap ${n[k] && k !== 'vrij' ? 'vol' : ''}" data-go="ingeleverd" data-arg="${k}">${IC_MAP}<span>${l}</span><b>${n[k]}</b></button>`).join('')}</div><div class="row" style="margin-top:8px"><button type="button" class="btn" data-afmeld="1">+ Wagen afmelden</button></div>`;
+    bewaarPl(d.R);
+    const q = document.getElementById('q'); if (q && q.oninput) q.oninput();
+  }
+
+  /* lijst per mapje, met filiaalfilter */
+  let filterF = '';
+  async function lijst(app, map) {
+    stijl();
+    map = MAPPEN.some(m => m[0] === map) ? map : 'beoordelen';
+    app.innerHTML = topbar('Ingeleverde wagens', backBtn('home')) + '<div class="wrap"><div class="muted">Laden…</div></div>';
+    const d = await laad(true); bewaarPl(d.R);
+    if (view.name !== 'ingeleverd') return;
+    const n = { afgemeld: 0, beoordelen: 0, onderhoud: 0, vrij: 0 }; for (const r of d.R) n[r.map]++;
+    const inMap = d.R.filter(r => r.map === map);
+    const filialen = [['', 'Alle'], ...FILIALEN.map(f => [f, f]), ['?', 'Niet ingevuld']];
+    const telF = f => f === '' ? inMap.length : inMap.filter(r => (r.filiaal || '?') === f).length;
+    const L = inMap.filter(r => !filterF || (r.filiaal || '?') === filterF);
+    app.innerHTML = topbar('Ingeleverde wagens', backBtn('home')) + `<div class="wrap">
+      <div class="rmappen">${MAPPEN.map(([k, l]) => `<button type="button" class="rmap ${k === map ? 'on' : ''}" data-go="ingeleverd" data-arg="${k}">${IC_MAP}<span>${l}</span><b>${n[k]}</b></button>`).join('')}</div>
+      <div class="rchips" style="margin-top:12px">${filialen.filter(([f]) => f === '' || f === filterF || telF(f)).map(([f, l]) => `<button type="button" class="rchip ${filterF === f ? 'on' : ''}" data-fil="${h(f)}">${h(l)} ${telF(f)}</button>`).join('')}</div>
+      <div class="list">${L.length ? L.map(r => `<button type="button" class="litem" data-go="nazicht" data-arg="${h(r.k)}"><span class="plate" style="font-size:14px">${h(r.plaat)}</span>
+        <span class="grow"><b>${h(r.wagen || 'Wagen')}</b> ${r.demo ? '<span class="rdemo">DEMO</span>' : ''}<span class="muted" style="display:block;font-size:13px">${h([r.wie, BRON[r.bron], (map === 'vrij' ? 'vrij sinds ' + datum(r.beslistOp) : 'sinds ' + datum(r.sinds))].filter(Boolean).join(' · '))}</span></span>
+        <span class="badge ${r.filiaal ? 'b-rent' : 'b-concept'}">${h(r.filiaal || 'Filiaal?')}</span></button>`).join('')
+        : `<div class="empty">Geen wagens in “${h(NAAM_MAP(map))}”${filterF ? ' voor dit filiaal' : ''}.</div>`}</div>
+      <div class="row" style="margin-top:12px"><button type="button" class="btn" data-afmeld="1">+ Wagen afmelden</button></div></div>`;
+    app.querySelectorAll('[data-fil]').forEach(b => b.onclick = () => { filterF = b.dataset.fil; lijst(app, map); });
+  }
+
+  /* foto's verzamelen: oud (aflevering) en nieuw (innamedocument en klant) */
+  function fotosVan(r) {
+    const uit = [];
+    const van = (f, sleutels) => sleutels.flatMap(k => !f ? [] : k === '+' ? (f.aroundExtra || []) : f.around && f.around[k] ? [f.around[k]] : []).map(p => ({ p }));
+    const F = (r.i && r.i.fotoUrls) || {};
+    for (const [titel, ks, kl] of FOTOS) {
+      const oud = van(r.afl, ks);
+      const nieuw = [...van(r.f, ks), ...kl.flatMap(k => (F[k] || []).filter(x => x.url).map(x => ({ url: x.url })))];
+      if (oud.length || nieuw.length) uit.push({ titel, oud, nieuw });
+    }
+    return uit;
+  }
+  const thumbs = (L, leeg) => L.length ? `<div class="rft">${L.map(x => `<button type="button" data-zoom="1">${x.url ? `<img src="${h(x.url)}" alt="">` : `<img data-psrc="${h(JSON.stringify(x.p))}" alt="">`}</button>`).join('')}</div>` : `<div class="rleeg">${leeg}</div>`;
+
+  /* beoordelingsscherm */
+  async function beoordeel(app, k) {
+    stijl();
+    app.innerHTML = topbar('Beoordeling', backBtn('ingeleverd', 'beoordelen')) + '<div class="wrap"><div class="muted">Laden…</div></div>';
+    const d = await laad(true); bewaarPl(d.R);
+    if (view.name !== 'nazicht') return;
+    const r = d.R.find(x => x.k === pn(k));
+    if (!r) { app.innerHTML = topbar('Beoordeling', backBtn('home')) + '<div class="wrap"><div class="card">Deze wagen staat niet (meer) bij de ingeleverde wagens.</div></div>'; return; }
+    const open = r.map === 'afgemeld' || r.map === 'beoordelen', werk = open || r.map === 'onderhoud';
+    const G = { punten: Object.assign({}, (r.n && r.n.punten) || {}), km: null, batterij: null, opm: '' };
+    const inv = (r.i && r.i.invul) || {};
+    const km = (r.f && r.f.auto && r.f.auto.km) || inv.km || (r.n && r.n.km) || '';
+    const bat = (r.n && r.n.batterij != null ? r.n.batterij : inv.batterij != null ? inv.batterij : '');
+    const F = fotosVan(r);
+    const nieuweSchade = r.f ? (r.f.damages || []).filter(x => !(r.f.aflDamageIds || []).includes(x.id)) : [];
+    const soort = x => (typeof KIND === 'object' && KIND[x.kind]) || x.kind || 'Schade';
+    app.innerHTML = topbar('Beoordeling <span class="plate" style="font-size:14px">' + h(r.plaat) + '</span>', backBtn('ingeleverd', r.map)) + `<div class="wrap" style="max-width:900px">
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><b style="font-size:18px">${h(r.wagen || 'Wagen')} ${r.demo ? '<span class="rdemo">DEMO</span>' : ''}</b><span class="badge ${open ? 'b-concept' : 'b-done'}">${h(NAAM_MAP(r.map))}</span></div>
+        <div class="muted" style="font-size:14px;margin-top:4px">${h([r.wie, BRON[r.bron], r.sinds ? 'sinds ' + datumUur(r.sinds) : ''].filter(Boolean).join(' · '))}</div>
+        ${r.i && r.i.opm ? `<div style="font-size:14px;margin-top:4px">Opmerking klant: ${h(r.i.opm)}</div>` : ''}
+        ${r.i && r.i.terugPlaats && r.i.terugPlaats.adres ? `<div style="font-size:14px;margin-top:4px">Plaats volgens klant: ${h(r.i.terugPlaats.adres)}</div>` : ''}
+        ${r.n && r.n.opm ? `<div style="font-size:14px;margin-top:4px">Nota team: ${h(r.n.opm)}</div>` : ''}
+        <div style="margin-top:10px;font-weight:600;font-size:14px">In welk filiaal staat de wagen?</div>
+        <div class="rchips" style="margin-top:6px">${FILIALEN.map(f => `<button type="button" class="rchip ${r.filiaal === f ? 'on' : ''}" data-zet="${h(f)}">${h(f)}</button>`).join('')}</div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="row" style="justify-content:space-between"><b>Foto's: aflevering naast inname</b>
+        ${r.f ? `<button type="button" class="btn" data-go="form" data-arg="${h(r.f.id)}">Innamedocument</button>` : (open ? `<button type="button" class="btn ${F.some(x => x.nieuw.length) ? '' : 'primary'}" data-maak="1">Innamedocument maken</button>` : '')}</div>
+        ${!r.afl ? '<div class="muted" style="font-size:13px;margin-top:6px">Er is geen afleverdocument met foto\'s van deze wagen om mee te vergelijken.</div>' : ''}
+        ${open && !F.some(x => x.nieuw.length) ? '<div class="muted" style="font-size:14px;margin-top:6px">Nog geen innamefoto\'s. Maak eerst het innamedocument met foto\'s.</div>' : ''}
+        ${F.filter(x => r.afl || x.nieuw.length).map(x => `<div class="rfg" data-groep="1"><h4>${x.titel}</h4><div class="rfk${r.afl ? '' : ' een'}">${r.afl ? `<div data-oud="1"><span>Bij aflevering (${datum(t0(r.afl.finishedAt) || t0(r.afl.datum))})</span>${thumbs(x.oud, 'geen foto')}</div>` : ''}<div data-nieuw="1">${r.afl ? '<span>Nu</span>' : ''}${thumbs(x.nieuw, 'geen foto')}</div></div></div>`).join('')}
+      </div>
+      ${nieuweSchade.length || inv.schade ? `<div class="card" style="margin-top:12px"><b>Schade</b>
+        ${nieuweSchade.map(x => `<div style="font-size:14px;margin-top:6px">Nieuw op het innamedocument: ${h(soort(x))}${x.note ? ' · ' + h(x.note) : ''}</div>`).join('')}
+        ${inv.schade ? `<div style="font-size:14px;margin-top:6px">Volgens de klant: ${h(inv.schade)}</div>` : ''}</div>` : ''}
+      ${werk ? `<div class="card" style="margin-top:12px"><b>${r.map === 'onderhoud' ? 'Terug uit onderhoud: controle' : 'Jouw controle'}</b>
+        <div style="margin-top:6px">${PUNTEN.map(([key, titel, ok, nok]) => `<div class="rpunt"><span>${titel}</span><div class="rseg" data-punt="${key}"><button type="button" data-w="ok" class="${G.punten[key] === 'ok' ? 'on' : ''}">${ok}</button><button type="button" data-w="nok" class="${G.punten[key] === 'nok' ? 'on' : ''}">${nok}</button></div></div>`).join('')}</div>
+        <div class="rrij" style="margin-top:8px"><div class="field"><label for="rKm">Kilometerstand</label><input id="rKm" inputmode="numeric" value="${h(km)}"></div><div class="field"><label for="rBat">Batterij (%)</label><input id="rBat" inputmode="numeric" value="${h(bat)}"></div></div>
+        <div class="field"><label for="rOpm">Opmerking</label><textarea id="rOpm" rows="3" placeholder="bv. kras achterbumper, laadkabel ontbreekt"></textarea></div>
+        <div class="row"><button type="button" class="btn primary" data-beslis="vrij">Vrijgeven voor verhuur</button>${r.map !== 'onderhoud' ? '<button type="button" class="btn" data-beslis="onderhoud">Naar onderhoud</button>' : ''}${m2gIsBeheerder() ? '<button type="button" class="btn ghost" data-beslis="afgesloten">Afsluiten zonder wagen te wijzigen</button>' : ''}</div>
+      </div>` : ''}
+      ${r.n && (r.n.log || []).length ? `<div class="muted" style="font-size:13px;margin-top:12px">${r.n.log.map(l => h(datumUur(t0(l.t)) + ' · ' + (l.door || '') + ': ' + l.x)).join('<br>')}</div>` : ''}
+    </div>`;
+    hydrateImgs(app);
+
+    app.querySelectorAll('[data-zet]').forEach(b => b.onclick = async () => {
+      const f = r.filiaal === b.dataset.zet ? '' : b.dataset.zet;
+      try { await bewaar(r, { filiaal: f }, f ? 'Staat in filiaal ' + f : 'Filiaal gewist'); r.filiaal = f; app.querySelectorAll('[data-zet]').forEach(x => x.classList.toggle('on', x.dataset.zet === f)); toast(f ? 'Filiaal bewaard: ' + f : 'Filiaal gewist'); }
+      catch (e) { toast('Filiaal bewaren lukte niet: enkel de beheerder kan dit voorlopig.', 4000); }
+    });
+    app.querySelector('[data-maak]')?.addEventListener('click', () => maakInname(r));
+    app.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => {
+      const g = b.closest('[data-groep]');
+      const lijstje = sel => [...g.querySelectorAll(sel + ' img')].map(im => im.src).filter(Boolean);
+      const oud = lijstje('[data-oud]'), nieuw = lijstje('[data-nieuw]');
+      const fig = (src, t) => `<figure><figcaption>${t}</figcaption><img src="${h(src)}" alt=""></figure>`;
+      const m = openModal(`<h3>${h(g.querySelector('h4').textContent)}</h3><div class="rcmp">${oud.map(s => fig(s, 'Bij aflevering')).join('')}${nieuw.map(s => fig(s, 'Nu')).join('')}</div><div class="mfoot"><button class="btn primary" type="button" data-a="no">Sluiten</button></div>`);
+      m.style.maxWidth = '960px';
+      m.onclick = e => { if (e.target.closest('[data-a]')) closeModal(); };
+    });
+    app.querySelectorAll('.rseg button').forEach(b => b.onclick = () => {
+      const s = b.parentElement, key = s.dataset.punt, w = G.punten[key] === b.dataset.w ? '' : b.dataset.w;
+      if (w) G.punten[key] = w; else delete G.punten[key];
+      s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.w === w));
+    });
+    app.querySelectorAll('[data-beslis]').forEach(b => b.onclick = async () => {
+      const res = b.dataset.beslis;
+      G.km = +String(app.querySelector('#rKm').value).replace(/\D/g, '') || null;
+      const bv = String(app.querySelector('#rBat').value).replace(/[^0-9]/g, ''); G.batterij = bv === '' ? null : Math.min(100, +bv);
+      G.opm = app.querySelector('#rOpm').value.trim();
+      delete G.zonder; G.naarKlant = false;
+      b.disabled = true;
+      try { if (await controleer(r, res, G, F)) { await beslis(r, res, G); return go('ingeleverd', res === 'vrij' ? 'vrij' : res === 'onderhoud' ? 'onderhoud' : 'beoordelen'); } }
+      catch (e) { M2G_UI.melding('Dat lukte niet: ' + (e.message || e), { soort: 'fout' }); }
+      b.disabled = false;
+    });
+  }
+
+  async function maakInname(r) {
+    const L = await docs('vehicles');
+    let v = L.find(x => pn(x.kenteken) === r.k);
+    if (!v) {
+      const [merk, ...rest] = String(r.wagen || '').split(' ');
+      v = { id: 'v' + uid(), kenteken: String(r.plaat).toUpperCase(), merk: rest.length ? merk : '', type: rest.length ? rest.join(' ') : merk, km: '', damages: [], status: 'beschikbaar', updatedAt: Date.now() };
+      await saveDoc('vehicles/' + v.id, v); vehiclesCache.push(v);
+    }
+    delete v._id;
+    cur = { vehicle: v };
+    window.M2G_NIEUW_FILIAAL = r.filiaal || '';
+    try { await createForm('inname'); } finally { window.M2G_NIEUW_FILIAAL = ''; }
+  }
+
+  async function platformAuto(k) { const L = await docs('cars').catch(() => []); return L.find(c => pn(c.plaat) === k && c.status !== 'archief') || null; }
+  async function binnenkomst(k) { const L = await docs('binnenkomsten').catch(() => []); return L.filter(b => pn(b.plaat) === k).sort((a, b) => t0(b.aangemaakt) - t0(a.aangemaakt))[0] || null; }
+
+  /* wat moet in orde zijn: medewerkers kunnen niet voorbij, de beheerder wel (gelogd) */
+  async function controleer(r, res, G, F) {
+    if (!m2gIsBeheerder() && !r.oInn.length) { await M2G_UI.melding('Enkel de beheerder kan deze wagen voorlopig vrijgeven of naar onderhoud zetten.', { soort: 'fout' }); return false; }
+    if (res === 'afgesloten') return M2G_UI.bevestig('De wagen verdwijnt uit de ingeleverde wagens. In de voorraad en op de website verandert niets.', { titel: 'Afsluiten zonder wagen te wijzigen', ok: 'Afsluiten' });
+    const tekort = [];
+    if (res === 'vrij') {
+      if (!r.demo) {
+        const b = await binnenkomst(r.k);
+        if (b && b.status === 'open') { await M2G_UI.melding('Voor deze wagen loopt nog een contract (' + (b.klant || '') + '). Kies eerst in Beheer › Werkoverzicht: einde contract of tijdelijk binnen.', { titel: 'Eerst het contract', soort: 'fout' }); return false; }
+        const car = await platformAuto(r.k);
+        if (b && b.status === 'tijdelijk' && t0(b.beslist) >= r.sinds - 864e5) G.naarKlant = true;
+        else if (car && car.status === 'verhuurd' && !r.oInn.length) tekort.push('de wagen staat nog als verhuurd in de voorraad');
+      }
+      const nieuw = new Set(F.filter(x => x.nieuw.length).map(x => x.titel));
+      const mist = BUITEN.filter(t => !nieuw.has(t));
+      if (mist.length) tekort.push('innamefoto ' + mist.join(', ').toLowerCase());
+      for (const [key, titel, , nok] of PUNTEN) { if (!G.punten[key]) tekort.push(titel.toLowerCase() + ' niet beoordeeld'); else if (G.punten[key] === 'nok') tekort.push(titel.toLowerCase() + ': ' + nok.toLowerCase()); }
+      if (!(G.km > 0)) tekort.push('kilometerstand');
+    } else if (!G.opm && !Object.values(G.punten).includes('nok')) tekort.push('wat er moet gebeuren (opmerking)');
+    if (tekort.length) {
+      if (!m2gIsBeheerder()) { await M2G_UI.melding('Nog niet in orde:\n• ' + tekort.join('\n• '), { titel: res === 'vrij' ? 'Vrijgeven kan nog niet' : 'Nog niet volledig', soort: 'fout' }); return false; }
+      if (!await M2G_UI.bevestig('Nog niet in orde:\n• ' + tekort.join('\n• ') + '\n\nAls beheerder toch doorgaan? Dit wordt gelogd.', { titel: res === 'vrij' ? 'Toch vrijgeven?' : 'Toch doorgaan?', ok: 'Toch doorgaan' })) return false;
+      G.zonder = tekort.join(', ');
+    }
+    return true;
+  }
+
+  async function bewaar(r, patch, x) {
+    const db = await window.claude.use('db'); const nu = new Date().toISOString();
+    const oud = r.n, id = oud ? oud._id : r.k + '-' + Date.now().toString(36);
+    const status = r.map === 'vrij' || r.map === 'onderhoud' ? r.map : 'open';
+    const basis = oud ? Object.assign({}, oud) : { id, plaat: r.plaat, wagen: r.wagen, op: nu, status, log: [], ...(status !== 'open' ? { beslistOp: new Date(r.beslistOp || Date.now()).toISOString() } : {}), ...(r.demo ? { demo: true } : {}) };
+    delete basis._id;
+    const doc = Object.assign(basis, patch);
+    if (x) doc.log = [...(doc.log || []), { t: nu, door: currentStaff(), x }].slice(-40);
+    await db.doc('nazicht/' + id).set(doc);
+    r.n = Object.assign({ _id: id }, doc); cache = null;
+    return doc;
+  }
+
+  async function beslis(r, res, G) {
+    const db = await window.claude.use('db');
+    const tekst = res === 'vrij' ? (G.naarKlant ? 'Beoordeeld: wagen terug naar de klant (contract loopt door)' : 'Vrijgegeven voor verhuur na beoordeling') : res === 'onderhoud' ? 'Naar onderhoud of schadeherstel na beoordeling' : 'Afgesloten zonder de wagen te wijzigen';
+    const sam = [...PUNTEN.map(p => p[1] + ': ' + (G.punten[p[0]] === 'ok' ? p[2] : G.punten[p[0]] === 'nok' ? p[3] : 'niet beoordeeld')), G.batterij != null ? 'batterij ' + G.batterij + '%' : '', G.opm, G.zonder ? 'zonder volledige controle: ' + G.zonder : ''].filter(Boolean).join('; ');
+    const let_op = [];
+    if (res !== 'afgesloten' && !G.naarKlant) {
+      for (const i of r.oInn) await W().rpc('m2g_inname_controle', { p_id: i.id, p_actie: res === 'vrij' ? 'vrijgeven' : 'onderhoud', p_opm: sam, p_km: G.km, p_door: currentStaff() });
+      if (!r.demo) {
+        const car = await platformAuto(r.k);
+        if (car) {
+          const patch = { status: res === 'vrij' ? 'voorraad' : 'onderhoud', bezetTot: null, gepubliceerd: res === 'vrij' && !!car.prijzen, sync: res === 'vrij' ? 'Vrijgegeven na beoordeling (Aflever & inname)' : 'Naar onderhoud na beoordeling (Aflever & inname)' };
+          if (G.km > 0) patch.km = G.km;
+          try { await db.doc('cars/' + car._id).update(patch); } catch (e) { if (!r.oInn.length) throw new Error('de wagen in de voorraad kon niet aangepast worden'); }
+          if (res === 'vrij' && !car.prijzen) let_op.push('Zonder prijzen komt de wagen nog niet op de website.');
+        }
+        const v = (await docs('vehicles').catch(() => [])).find(y => pn(y.kenteken) === r.k);
+        if (v) await db.doc('vehicles/' + v._id).update({ status: res === 'vrij' ? 'beschikbaar' : 'apart', currentAflever: null, huurder: '', updatedAt: Date.now(), ...(G.km > 0 ? { km: String(G.km) } : {}) }).catch(() => { });
+      }
+    }
+    try {
+      await bewaar(r, { status: res, beslistOp: new Date().toISOString(), door: currentStaff(), punten: G.punten, km: G.km, batterij: G.batterij, opm: G.opm, filiaal: r.filiaal || '', zonder: G.zonder || null, naarKlant: G.naarKlant || false }, tekst + (G.zonder ? ' (zonder volledige controle: ' + G.zonder + ')' : ''));
+    } catch (e) { if (!r.oInn.length) throw e; }
+    cache = null;
+    toast([res === 'vrij' ? (G.naarKlant ? 'Klaar: terug naar de klant.' : 'Vrijgegeven voor verhuur.') : res === 'onderhoud' ? 'Wagen staat op onderhoud.' : 'Afgesloten.', ...let_op].join(' '), 4500);
+  }
+
+  /* "+ Wagen afmelden": een wagen die ergens binnengebracht werd, nog zonder documenten */
+  async function afmelden() {
+    stijl();
+    const [V, C] = await Promise.all([docs('vehicles').catch(() => []), docs('cars').catch(() => [])]);
+    const opties = new Map();
+    for (const c of C) if (c.plaat && c.status !== 'archief') opties.set(pn(c.plaat), { plaat: c.plaat, wagen: [c.merk, c.model].filter(Boolean).join(' ') });
+    for (const v of V) if (v.kenteken && !opties.has(pn(v.kenteken))) opties.set(pn(v.kenteken), { plaat: v.kenteken, wagen: [v.merk, v.type].filter(Boolean).join(' ') });
+    let fil = '';
+    const m = openModal(`<h3>Wagen afmelden</h3>
+      <div class="field"><label for="aPl">Nummerplaat</label><input id="aPl" list="aPls" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase"><datalist id="aPls">${[...opties.values()].map(o => `<option value="${h(o.plaat)}">${h(o.wagen)}</option>`).join('')}</datalist></div>
+      <div class="muted" id="aWg" style="font-size:14px;margin:-6px 0 8px"></div>
+      <div style="font-weight:600;font-size:14px;margin-bottom:6px">In welk filiaal?</div>
+      <div class="rchips">${FILIALEN.map(f => `<button type="button" class="rchip" data-f="${h(f)}">${h(f)}</button>`).join('')}</div>
+      <div class="field" style="margin-top:10px"><label for="aOpm">Opmerking (optioneel)</label><input id="aOpm" maxlength="300"></div>
+      <p id="aM" role="alert" style="color:#d92d20;min-height:1.2em;margin:4px 0"></p>
+      <div class="mfoot"><button class="btn" type="button" data-a="no">Annuleren</button><button class="btn primary" type="button" data-a="yes">Afmelden</button></div>`);
+    const pl = m.querySelector('#aPl'), wg = m.querySelector('#aWg');
+    pl.oninput = () => { const o = opties.get(pn(pl.value)); wg.textContent = o ? o.wagen : ''; };
+    m.onclick = async e => {
+      const c = e.target.closest('[data-f]');
+      if (c) { fil = c.dataset.f; m.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === c)); return; }
+      const a = e.target.closest('[data-a]'); if (!a) return;
+      if (a.dataset.a === 'no') return closeModal();
+      const k = pn(pl.value), M = m.querySelector('#aM');
+      if (k.length < 4) { M.textContent = 'Vul een nummerplaat in.'; return; }
+      if (!fil) { M.textContent = 'Kies het filiaal.'; return; }
+      a.disabled = true;
+      try {
+        const o = opties.get(k) || { plaat: pl.value.trim().toUpperCase(), wagen: '' };
+        const d = await laad(true), bestaand = d.R.find(x => x.k === k && (x.map === 'afgemeld' || x.map === 'beoordelen'));
+        const r = bestaand || { k, plaat: o.plaat, wagen: o.wagen, map: 'afgemeld', n: null };
+        const opm = m.querySelector('#aOpm').value.trim();
+        await bewaar(r, { filiaal: fil, ...(opm ? { opm } : {}) }, 'Afgemeld in filiaal ' + fil);
+        closeModal(); toast('Afgemeld: ' + o.plaat + ' · ' + fil, 3500);
+        go('ingeleverd', r.map);
+      } catch (err) { a.disabled = false; M.textContent = 'Bewaren lukte niet: enkel de beheerder kan dit voorlopig.'; }
+    };
+  }
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-afmeld]')) { e.preventDefault(); afmelden(); } });
+
+  Object.assign(window.M2G_RETOUR, { tegels, lijst, beoordeel, afmelden });
 })();
 
 /* Personeel: rollen Administratie, Werkplaats en Extern; klantfiche; wagen klaarzetten; personeel uitnodigen (beheerder) */
@@ -7815,7 +8233,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/></svg>', 'Keuringen', 'Wie moet wanneer naar de keuring: uitnodigen, antwoorden en afspraken', open('M2G_KEURINGEN_DLG')],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M3 13l2.2-5.2A2 2 0 0 1 7 6.5h10a2 2 0 0 1 1.8 1.3L21 13v4a1 1 0 0 1-1 1h-1.5M3 13v4a1 1 0 0 0 1 1h1.5M3 13h18"/><circle cx="7.5" cy="16" r="1.2"/><circle cx="16.5" cy="16" r="1.2"/></svg>', 'Voertuigen', 'Elke wagen per chassisnummer, met de volledige BBT-historiek en statusgeschiedenis', open('M2G_VOERTUIGEN_DLG')],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>', 'Dagelijkse controle', 'Verschillen tussen BBT en het platform; opvolgen of met een reden negeren', open('M2G_CONTROLE_DLG')],
-      ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 11h6M9 15h4"/></svg>', 'Innames te controleren', 'Innames die de huurder zelf deed, nakijken en vrijgeven', open('M2G_INNAMES_DLG')],
+      ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 11h6M9 15h4"/></svg>', 'Ingeleverde wagens', 'Afgemelde wagens per filiaal: foto\'s beoordelen en vrijgeven voor verhuur', () => { document.getElementById('m2gWerk')?.remove(); location.href = 'aflever.html#ingeleverd=beoordelen'; }],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>', 'Aflever- en innameformulieren', 'De app voor de werkplaats; zoeken op documentnummer (AFL-/INN-), kenteken of huurder', () => { location.href = 'aflever.html'; }]]],
     ['Klanten', [
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>', 'Klanten', 'Eén fiche per klant: BBT-klanten, platformaccount, bedrijf en contracten samen', open('M2G_KLANTEN_DLG')],
@@ -7837,12 +8255,14 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   let tCache = null, tTijd = 0;
   function tellen(vers) { if (!vers && tCache && Date.now() - tTijd < 45000) return tCache; tTijd = Date.now(); tCache = tellen0().catch(e => { tTijd = 0; throw e; }); return tCache; }
   async function tellen0() {
-    const [o, fw, inn, kr] = await Promise.all([W().rpc('m2g_werkoverzicht').catch(() => null), W().rpc('m2g_foto_import_wacht').catch(() => 0), (window.M2G_INNAMES_TEL ? window.M2G_INNAMES_TEL() : Promise.resolve(0)).catch(() => 0), W().rpc('m2g_keuring_tel').catch(() => null)]);
-    return { ...(o || {}), ...(kr || {}), innames: inn || 0, fotos: +fw || 0, ok: !!o };
+    const [o, fw, inn, kr, ret] = await Promise.all([W().rpc('m2g_werkoverzicht').catch(() => null), W().rpc('m2g_foto_import_wacht').catch(() => 0), (window.M2G_INNAMES_TEL ? window.M2G_INNAMES_TEL() : Promise.resolve(0)).catch(() => 0), W().rpc('m2g_keuring_tel').catch(() => null), (window.M2G_RETOUR ? window.M2G_RETOUR.tel() : Promise.resolve(null)).catch(() => null)]);
+    return { ...(o || {}), ...(kr || {}), innames: ret ? 0 : inn || 0, ret_af: ret ? ret.afgemeld : 0, ret_beoordeel: ret ? ret.beoordelen : 0, fotos: +fw || 0, ok: !!o };
   }
   /* wat vraagt vandaag aandacht: [aantal, tekst, ernst, actie] */
   /* Huurkorting: naar Beheer › Huurkorting (fase Wacht op voorschot) */
   const naarHuurkorting = () => { document.getElementById('m2gWerk')?.remove(); const S = (window.M2G_CAT_CTX || {}).S; if (S) S.btab = 'huurkorting'; if (location.hash !== '#beheer') location.hash = '#beheer'; else window.dispatchEvent(new HashChangeEvent('hashchange')); };
+  /* ingeleverde wagens staan in Aflever & inname, per mapje en filiaal */
+  const naarRetour = map => () => { document.getElementById('m2gWerk')?.remove(); location.href = 'aflever.html#ingeleverd=' + map; };
   const PUNTEN = t => { const adm = !!(W().st || {}).admin, lv = window.M2G_LEVERING ? M2G_LEVERING.tel() : {}; return [
     [adm ? t.hk_offerte : 0, n => `${n} ondertekende ${n === 1 ? 'offerte' : 'offertes'} met huurkorting: koper niet automatisch geregistreerd`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_OFFERTES_SAMENGESTELD && window.M2G_OFFERTES_SAMENGESTELD(); }],
     [adm ? t.hk_voorschot : 0, n => `${n} ${n === 1 ? 'koper' : 'kopers'} met huurkorting: voorschot opvolgen`, 'oranje', naarHuurkorting],
@@ -7864,6 +8284,8 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     [t.sync_verschil, n => `${n} synchronisatieverschil${n === 1 ? '' : 'len'} tussen BBT en het platform na te kijken`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_SYNC_DLG && window.M2G_SYNC_DLG(); }],
     [t.bbt_contract, n => `${n} ${n === 1 ? 'contract' : 'contracten'} in BBT te stoppen of te verwijderen na een einde contract`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); rrBbtDlg(); }],
     [t.rr_bbt, n => `${n} ${n === 1 ? 'nieuwe RentRight-prijs' : 'nieuwe RentRight-prijzen'} aan te passen in BBT`, 'oranje', () => { document.getElementById('m2gWerk')?.remove(); rrBbtDlg(); }],
+    [t.ret_beoordeel, n => `${n} ingeleverde ${n === 1 ? 'wagen' : 'wagens'} te beoordelen vóór vrijgave`, 'rood', naarRetour('beoordelen')],
+    [t.ret_af, n => `${n} ${n === 1 ? 'wagen' : 'wagens'} afgemeld, nog zonder innamefoto's`, 'oranje', naarRetour('afgemeld')],
     [t.innames, n => `${n} ${n === 1 ? 'inname' : 'innames'} te controleren`, 'oranje', open('M2G_INNAMES_DLG')],
     [adm && window.M2G_BATTERIJ ? window.M2G_BATTERIJ.tel() : 0, n => `${n} ${n === 1 ? 'batterijtest-aanvraag' : 'batterijtest-aanvragen'} te bevestigen`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_BATTERIJ.open(); }],
     [lv.lev_prijs, n => `${n} ${n === 1 ? 'levering' : 'leveringen'} aan huis: kost nog te bepalen`, 'oranje', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_LEVERING.lijst(); }],
@@ -13879,7 +14301,8 @@ button[data-ic][hidden]{display:none!important}`;
       ['vloot', 'Vloot en alarmen', fn('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })],
       ['tesla', 'Tesla', fn('M2G_TESLA_DLG'), { admin: 1 }],
       ['controle', 'Dagelijkse controle', fn('M2G_CONTROLE_DLG')],
-      ['innames', 'Innames te controleren', fn('M2G_INNAMES_DLG'), { inn: 1, werkplaats: 1 }],
+      ['ingeleverd', 'Ingeleverde wagens', () => { location.href = 'aflever.html#ingeleverd=beoordelen'; }, { inn: 1, werkplaats: 1, zoals: 'aflever' }],
+      ['innames', 'Innames door de klant', fn('M2G_INNAMES_DLG'), { werkplaats: 1 }],
       ['bestek', 'Schadebestekken', fn('M2G_BESTEK_DLG')],
       ['vaa', 'VAA-gegevens voor HR', fn('M2G_VAA_DLG')],
       ['zonderchassis', 'Wagen aanmaken zonder chassis', fn('M2G_WAGEN_NIEUW_DLG'), { admin: 1 }],
@@ -14071,8 +14494,8 @@ button[data-ic][hidden]{display:none!important}`;
   }
   window.M2G_CAT_TEL = catTel;
   async function innTel() {
-    if (!window.M2G_INNAMES_TEL || !document.querySelector('[data-inn]')) return;
-    let n = 0; try { n = +(await window.M2G_INNAMES_TEL()) || 0; } catch (e) { return; }
+    if (!window.M2G_RETOUR || !document.querySelector('[data-inn]')) return;
+    let n = 0; try { const t = await window.M2G_RETOUR.tel(); n = t.afgemeld + t.beoordelen; } catch (e) { return; }
     document.querySelectorAll('[data-inn]').forEach(x => { x.textContent = n || ''; x.style.display = n ? 'inline-block' : 'none'; });
     catTel();
   }
@@ -20244,7 +20667,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     t.disabled = false;
   }, true);
 })();
-</script><script>window.M2G_VERSIE="2e2c4bea3d6b";
+</script><script>window.M2G_VERSIE="5e78380f069d";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

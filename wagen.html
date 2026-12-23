@@ -64,6 +64,7 @@ h2{font:600 20px "Space Grotesk",sans-serif;margin:0 0 10px}
 .btn svg{flex:none}
 .link{display:block;width:100%;background:none;border:0;color:var(--mut);text-decoration:underline;font:inherit;padding:14px;cursor:pointer;min-height:44px}
 input:not([type=checkbox]):not([type=radio]):not([type=file]){width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;font-size:17px;background:#fff;margin-top:8px}
+#fil{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;font-size:17px;background:#fff;color:inherit;margin-top:8px;min-height:50px}
 input#plaat{font:700 26px "Space Grotesk",Inter,sans-serif;letter-spacing:.06em;text-align:center;text-transform:uppercase}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.grid input{min-width:0;box-sizing:border-box;padding-left:10px;padding-right:8px}
 label.lb{display:block;font-weight:600;margin-top:10px}
@@ -346,24 +347,30 @@ function terugForm(w){
   <div class="grid"><label class="lb">Datum<input type="date" id="datum" min="${iso(nu)}" value="${iso(nu)}"></label><label class="lb">Uur<input type="time" id="uur" value="${uur}"></label></div>
   <label class="keuze"><input type="radio" name="hoe" value="zelf" checked><span><b>Ik breng de wagen zelf</b></span></label>
   <label class="keuze"><input type="radio" name="hoe" value="ophalen"><span><b>Move2Green haalt de wagen op</b><br><span class="note">Betalende dienst</span></span></label>
-  <label class="lb" for="adres" id="adresl">Waar lever je de wagen in? (mag leeg blijven)</label><input id="adres" autocomplete="street-address" maxlength="200" placeholder="Straat en nummer, postcode, gemeente">
-  <button type="button" class="btn s" id="loc">${IC.pin}<span>Deel mijn locatie</span></button><p class="note" id="locm" style="margin:6px 0 0"></p>
+  <div id="filw"><label class="lb" for="fil">Bij welk filiaal breng je de wagen?</label><select id="fil"><option value="">Kies het filiaal…</option><option>Destelbergen</option><option>Sint-Niklaas</option><option>Dendermonde</option><option>Wetteren</option><option>Dendermonde Stellantis</option><option>Bornem</option><option>Fiat Sint-Niklaas</option><option value="andere">Andere plaats</option></select></div>
+  <div id="adresw" hidden><label class="lb" for="adres" id="adresl">Waar lever je de wagen in?</label><input id="adres" autocomplete="street-address" maxlength="200" placeholder="Straat en nummer, postcode, gemeente">
+  <button type="button" class="btn s" id="loc">${IC.pin}<span>Deel mijn locatie</span></button><p class="note" id="locm" style="margin:6px 0 0"></p></div>
   <div id="ophaal" hidden><div class="grid"><label class="lb">Contactpersoon<input id="cnaam" autocomplete="name" maxlength="120"></label><label class="lb">Gsm<input id="cgsm" type="tel" autocomplete="tel" maxlength="40"></label></div>
   <label class="tick"><input type="checkbox" id="akk"><span>Ik weet dat ophalen een <b>betalende dienst</b> is en ga daarmee akkoord.</span></label></div>
   <button type="button" class="btn p groot" id="ok">Wagen afmelden</button><p id="m" class="err" role="alert" hidden></p></div>
   <button type="button" class="link" id="nee">Annuleren</button>${hulp()}`);
   const $=s=>app.querySelector(s),ophalen=()=>$('input[name=hoe]:checked').value==='ophalen';
   let gemeld=false;
-  app.querySelectorAll('input[name=hoe]').forEach(x=>x.onchange=()=>{const o=ophalen();$('#ophaal').hidden=!o;$('#adresl').textContent=o?'Op welk adres halen we de wagen op?':'Waar lever je de wagen in? (mag leeg blijven)';
+  const toon=()=>{const o=ophalen();$('#filw').hidden=o;$('#adresw').hidden=!o&&$('#fil').value!=='andere';$('#adresl').textContent=o?'Op welk adres halen we de wagen op?':'Waar lever je de wagen in?'};
+  $('#fil').onchange=toon;
+  app.querySelectorAll('input[name=hoe]').forEach(x=>x.onchange=()=>{const o=ophalen();$('#ophaal').hidden=!o;toon();
     if(o&&!gemeld){gemeld=true;M2G_UI.melding('Ophalen door Move2Green is een betalende dienst. Vul het adres en de contactpersoon in en vink aan dat je akkoord gaat.',{titel:'Betalende dienst'})}});
   op('loc',()=>{const M=$('#locm');if(!navigator.geolocation){M.textContent='Dit toestel kan de locatie niet delen. Vul het adres in.';return}M.textContent='Locatie vragen…';
     navigator.geolocation.getCurrentPosition(p=>{loc={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6)};M.textContent='Locatie gedeeld ✓ (tot op ongeveer '+Math.round(p.coords.accuracy)+' m)'},()=>{M.textContent='Locatie niet gedeeld. Sta locatie toe, of vul het adres in.'},{enableHighAccuracy:true,timeout:15000,maximumAge:60000})});
   op('nee',async()=>{try{await rpc('m2g_publiek_los',{p_token:S.token})}catch(e){}opslag.wis();start()});
   op('ok',e=>{const o=ophalen(),adres=$('#adres').value.trim(),cn=$('#cnaam').value.trim(),cg=$('#cgsm').value.trim(),datum=$('#datum').value,tijd=$('#uur').value;
     if(!datum)return fout('Kies een datum.');
+    const fil=o?'':$('#fil').value;
+    if(!o&&!fil)return fout('Kies bij welk filiaal je de wagen brengt.');
+    if(fil==='andere'&&!adres&&!loc)return fout('Vul het adres in of deel je locatie.');
     if(o){if(!adres)return fout('Vul het adres in waar we de wagen ophalen.');if(!cn||cg.replace(/\D/g,'').length<9)return fout('Vul de contactpersoon en het gsm-nummer in.');if(!$('#akk').checked)return fout('Vink aan dat ophalen een betalende dienst is.')}
-    bezig(e.currentTarget,async()=>{await rpc('m2g_publiek_terug',{p_token:S.token,p_datum:datum,p_uur:tijd,p_plaats:{adres,...(loc||{})},p_ophalen:o,p_contact:{naam:cn,gsm:cg},p_akkoord_betalend:o&&$('#akk').checked});
-      checklist(o?'We komen de wagen ophalen op '+dnl(datum)+'. We bevestigen nog het uur.':'Je brengt de wagen terug op '+dnl(datum)+(tijd?' om '+tijd:'')+'.')})});
+    bezig(e.currentTarget,async()=>{await rpc('m2g_publiek_terug',{p_token:S.token,p_datum:datum,p_uur:tijd,p_plaats:o||fil==='andere'?{adres,...(loc||{})}:{adres:'Filiaal: '+fil},p_ophalen:o,p_contact:{naam:cn,gsm:cg},p_akkoord_betalend:o&&$('#akk').checked});
+      checklist(o?'We komen de wagen ophalen op '+dnl(datum)+'. We bevestigen nog het uur.':'Je brengt de wagen terug op '+dnl(datum)+(tijd?' om '+tijd:'')+(fil&&fil!=='andere'?' bij filiaal '+fil:'')+'.')})});
 }
 function checklist(zin){
   scherm(`<div class="card" style="text-align:center"><div class="ok-big">✓</div><h2>Je wagen is afgemeld</h2><p>${esc(zin)}</p><p class="muted">Vul bij het inleveren de checklist in: foto's, kilometers, batterij en sleutel.</p>
