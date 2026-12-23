@@ -3910,6 +3910,7 @@ function admDlg(){
  if(a.status==='actief')acts.push('<button class="btn q" data-act="sluit">Contract afsluiten</button>');
  if(window.M2G_KAN_GELEVERD&&window.M2G_KAN_GELEVERD(a))acts.push('<button class="btn q" data-geleverd="1">Wagen is al geleverd</button>');
  if(window.M2G_KAN_INSTRUCTIE&&window.M2G_KAN_INSTRUCTIE(a))acts.push('<button class="btn q" data-instructie="1">Instructiemail sturen</button>');
+ if(window.M2G_KAN_TERUGOPEN&&window.M2G_KAN_TERUGOPEN(a))acts.push('<button class="btn q" data-terugopen="1">Terugbrengen openzetten</button>');
  if(['voorstel','getekend','goedgekeurd'].includes(a.status)&&['beheerder',undefined,null].includes(window.M2G_ROL))acts.push('<button class="btn q" data-act="annuleer">Annuleren en wagen vrijgeven</button>');
  if(a.bedrijf&&a.formule!=='verkoop'&&!['geweigerd','geannuleerd'].includes(a.status)&&((S.dos||{})[u]||{}).type==='bedrijf'&&['beheerder',undefined,null].includes(window.M2G_ROL)){const i=acts.findIndex(x=>x.includes('data-act="weiger"'));acts.splice(i<0?acts.length:i,0,'<button class="btn q" data-act="extrawagen">+ Extra wagen toevoegen</button>')}
  if(['beheerder',undefined,null].includes(window.M2G_ROL))acts.push('<button class="btn q m-weg" data-act="verwijder">Aanvraag verwijderen</button>');
@@ -5485,8 +5486,14 @@ render();
     card.innerHTML = '<p class="note">Laden…</p>'; await klaar();
   }
 
+  /* standaardduur voor externen komt uit Bedrijfsinstellingen › Tijden & toegang */
+  let TIJDEN = null;
+  const EXT = () => (TIJDEN && TIJDEN.externUren) || 48;
+  const urenTekst = u => u % 24 === 0 && u >= 72 ? (u / 24) + ' dagen' : u + ' uur';
+  const overUren = u => { const d = new Date(Date.now() + u * 3600e3); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   /* één medewerker toevoegen of aanpassen */
   function mwDlg(m, klaar) {
+    if (!TIJDEN) W().rpc('m2g_tijden').then(x => { TIJDEN = x; }).catch(() => { });
     const nieuw = !m, d = dlgEl('m2gMwDlg', 900), card = d.querySelector('.card');
     const st = { groep: (m && GROEPEN[m.groep] ? m.groep : 'sales'), tabs: new Set(m ? (m.tabs || []) : GROEPEN.sales.tabs), rechten: new Set(m ? (m.rechten || []) : GROEPEN.sales.rechten),
       voornaam: m ? (m.voornaam || '') : '', achternaam: m ? (m.achternaam || '') : '', email: m ? (m.email || '') : '', telefoon: m ? (m.telefoon || '') : '', tot: m && m.tot ? String(m.tot).slice(0, 10) : '', filiaal: m ? (m.filiaal || '') : '' };
@@ -5508,7 +5515,8 @@ render();
         ${G.rol === 'administratie' ? sectie('Rechten', `${RECHTEN.map(([k, t, u]) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:5px 0;cursor:pointer"><input type="checkbox" data-recht="${k}" ${st.rechten.has(k) ? 'checked' : ''} style="accent-color:#37B63F;width:17px;height:17px;margin:2px 0 0"><span><b>${esc(t)}</b><br><span class="note">${esc(u)}</span></span></label>`).join('')}
           <p class="note" style="margin:6px 0 0">Prijzen, aankoopprijzen en marges ziet enkel de beheerder.</p>`) : ''}
         ${sectie('Toegang', `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-          <div class="fld" style="margin:0"><label for="mwTot">Toegang tot (optioneel)</label><input id="mwTot" type="date" value="${esc(st.tot)}"></div>
+          <div class="fld" style="margin:0"><label for="mwTot">Toegang tot en met (leeg = onbeperkt)</label><input id="mwTot" type="date" value="${esc(st.tot)}">
+            <span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn q sm" type="button" data-duur="${EXT()}">${urenTekst(EXT())}</button><button class="btn q sm" type="button" data-duur="168">1 week</button><button class="btn q sm" type="button" data-duur="">Onbeperkt</button></span></div>
           ${G.rol === 'extern' ? `<div class="fld" style="margin:0"><label for="mwF">Filiaal of bedrijf</label><input id="mwF" value="${esc(st.filiaal)}" placeholder="bv. Filiaal Gent"></div>` : ''}</div>`)}
         <p id="mwM" role="alert" style="color:#C0392B;min-height:1.2em;margin:10px 0 0"></p>
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px">
@@ -5516,7 +5524,9 @@ render();
           <span style="display:flex;gap:8px"><button class="btn q" type="button" data-x>Annuleren</button><button class="btn p" type="button" data-ok>${nieuw ? 'Uitnodigen en mail versturen' : 'Opslaan'}</button></span></div>
         <div id="mwL"></div>`;
       card.querySelectorAll('[data-x]').forEach(b => b.onclick = () => d.remove());
-      card.querySelectorAll('input[name="mwG"]').forEach(r => r.onchange = () => { lees(); st.groep = r.value; st.tabs = new Set(GROEPEN[st.groep].tabs); st.rechten = new Set(GROEPEN[st.groep].rechten); teken(); });
+      card.querySelectorAll('input[name="mwG"]').forEach(r => r.onchange = () => { lees(); st.groep = r.value; st.tabs = new Set(GROEPEN[st.groep].tabs); st.rechten = new Set(GROEPEN[st.groep].rechten);
+        if (nieuw) { if (GROEPEN[st.groep].rol === 'extern' && !st.tot) { st.tot = overUren(EXT()); st.auto = st.tot; } else if (GROEPEN[st.groep].rol !== 'extern' && st.auto && st.tot === st.auto) { st.tot = ''; st.auto = ''; } } teken(); });
+      card.querySelectorAll('[data-duur]').forEach(b => b.onclick = () => { lees(); st.tot = b.dataset.duur ? overUren(+b.dataset.duur) : ''; teken(); });
       card.querySelector('[data-std]').onclick = () => { lees(); st.tabs = new Set(GROEPEN[st.groep].tabs); st.rechten = new Set(GROEPEN[st.groep].rechten); teken(); };
       card.querySelectorAll('[data-tab]').forEach(c => c.onchange = () => { if (c.checked) st.tabs.add(c.dataset.tab); else st.tabs.delete(c.dataset.tab); });
       card.querySelectorAll('[data-recht]').forEach(c => c.onchange = () => { if (c.checked) st.rechten.add(c.dataset.recht); else st.rechten.delete(c.dataset.recht); });
@@ -5526,6 +5536,7 @@ render();
         lees(); const M = card.querySelector('#mwM'), G2 = GROEPEN[st.groep], tabs = [...st.tabs].filter(t => (ROLTABS[G2.rol] || []).includes(t));
         if (!st.voornaam) { M.textContent = 'Vul de voornaam in.'; return; }
         if (nieuw && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(st.email)) { M.textContent = 'Vul een geldig e-mailadres in.'; return; }
+        if (nieuw && st.tot && st.tot <= overUren(0)) { M.textContent = 'Kies bij "Toegang tot en met" een dag na vandaag, of laat leeg. Anders is de toegang meteen voorbij.'; return; }
         if (!tabs.length && G2.rol !== 'extern') { M.textContent = 'Vink minstens één tabblad aan.'; return; }
         const data = { voornaam: st.voornaam, achternaam: st.achternaam, email: st.email, telefoon: st.telefoon, groep: st.groep, tabs, rechten: [...st.rechten], tot: st.tot || null, filiaal: st.filiaal };
         e.target.disabled = true;
@@ -12366,6 +12377,7 @@ button[data-ic][hidden]{display:none!important}`;
     ['Financiële modellen', 'Moeder-Excel, prijsberekening en versies'],
     ['Koopoptie & huurkoop', 'Aankoopvoorwaarden en berekeningsregels'],
     ['Verzekering & schade', 'Franchise, Renta-norm en schadekosten'],
+    ['Tijden & toegang', 'Nakijktijd, terugbrengen, links en personeel'],
     ['Medewerkers & bevoegdheden', 'Rollen, limieten en goedkeuringen'],
     ['Privacy & documenten', 'Toegangsrechten en bewaartermijnen'],
     ['Fiscaliteit bedrijfswagens', 'VAA: minimum, CO2-referentie en leeftijd'],
@@ -12386,7 +12398,7 @@ button[data-ic][hidden]{display:none!important}`;
     const teken = () => {
       const R = D.regels || [], tel = s => R.filter(r => r.sectie === s && r.status === 'open').length, beh = !!D.beheerder;
       const lijst = R.filter(r => r.sectie === sel);
-      const rij = r => { const [sn, sk] = STAT[r.status] || [r.status, 'o'], open = bewerk === r.sleutel, excel = r.koppeling === 'excel', live = (r.koppeling || '').startsWith('settings:');
+      const rij = r => { const [sn, sk] = STAT[r.status] || [r.status, 'o'], open = bewerk === r.sleutel, excel = r.koppeling === 'excel', live = (r.koppeling || '').startsWith('settings:') || r.koppeling === 'platform';
         return `<div class="rg-rij${r.status === 'open' ? ' rg-open' : ''}"><div class="rg-l"><b>${esc(r.label)}</b>${r.toelichting ? `<div class="note">${esc(r.toelichting)}</div>` : ''}
           <div class="note" style="margin-top:4px">${live ? 'Het platform gebruikt deze waarde: een wijziging werkt meteen.' : excel ? 'Komt uit de moeder-Excel: wijzigen in Beheer › Moeder-Excel, hier bevestigen.' : 'Nog niet gekoppeld aan het platform: dit is het register van de beslissing.'}${r.bron ? ' Bron: ' + esc(r.bron) + '.' : ''}</div></div>
           <div class="rg-w">${open ? `<input data-rw value="${esc(toon(r.waarde))}" placeholder="waarde${r.eenheid ? ' (' + esc(r.eenheid) + ')' : ''}" ${excel ? 'disabled' : ''}><select data-rs>${Object.entries(STAT).map(([k, v]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select><input data-rr placeholder="Reden van de wijziging (verplicht)"><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm q" type="button" data-ann>Annuleren</button><button class="btn sm p" type="button" data-opsl="${esc(r.sleutel)}">Opslaan</button></div>`
@@ -12396,12 +12408,12 @@ button[data-ic][hidden]{display:none!important}`;
         return L.length ? `<table class="ka-t"><thead><tr><th>Wanneer</th><th>Regel</th><th>Oud</th><th>Nieuw</th><th>Status</th><th>Reden</th><th>Wie</th></tr></thead><tbody>${L.map(l => `<tr><td style="white-space:nowrap">${dt(l.op)}</td><td>${esc(lab(l.sleutel))}</td><td>${esc(toon(l.oud)) || '–'}</td><td>${esc(toon(l.nieuw)) || '–'}</td><td>${esc((STAT[l.oud_status] || [l.oud_status])[0])} → ${esc((STAT[l.nieuw_status] || [l.nieuw_status])[0])}</td><td>${esc(l.reden || '')}</td><td>${esc(l.door || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Nog geen wijzigingen.</p>'; };
       C.innerHTML = `<div class="vl-kop"><div><h3 style="margin:0">Move2Green · Bedrijfsinstellingen</h3><p class="note" style="margin:2px 0 0">Jij bent eigenaar van de bedrijfslogica. Wat <b>open</b> staat is nog niet beslist en wordt nergens als feit gebruikt. <b>In gebruik</b> = het platform werkt vandaag met die waarde, maar ze is nog niet door jou bevestigd. Elke wijziging komt in de wijzigingshistoriek.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
         <div class="rg-grid"><div class="rg-nav">${RUB.map(([n, s]) => `<button type="button" class="rg-tegel${sel === n ? ' on' : ''}" data-rub="${esc(n)}"><b>${esc(n)}</b><span>${esc(s)}</span>${n !== 'Wijzigingshistoriek' && tel(n) ? `<i>${tel(n)} open</i>` : ''}</button>`).join('')}</div>
-        <div class="rg-paneel">${sel === 'Wijzigingshistoriek' ? `<h4 style="margin:0 0 8px">Wijzigingshistoriek</h4><div class="ka-wrap">${historiek()}</div>` : `<h4 style="margin:0 0 8px">${esc(sel)}</h4>${lijst.map(rij).join('') || '<p class="note">Geen regels.</p>'}`}</div></div>`;
+        <div class="rg-paneel">${sel === 'Wijzigingshistoriek' ? `<h4 style="margin:0 0 8px">Wijzigingshistoriek</h4><div class="ka-wrap">${historiek()}</div>` : `<h4 style="margin:0 0 8px">${esc(sel)}</h4>${lijst.map(rij).join('') || (sel === 'Tijden & toegang' ? '<p class="note">Nog niet actief. De tijden verschijnen hier na de database-update.</p>' : '<p class="note">Geen regels.</p>')}`}</div></div>`;
     };
     C.addEventListener('click', async e => {
       const g = s => e.target.closest('[' + s + ']');
       let b;
-      if ((b = g('data-rub'))) { sel = b.dataset.rub; bewerk = null; teken(); return; }
+      if ((b = g('data-rub'))) { sel = b.dataset.rub; bewerk = null; teken(); naarPaneel(); return; }
       if ((b = g('data-bew'))) { bewerk = b.dataset.bew; teken(); C.querySelector('[data-rw]:not([disabled])')?.focus(); return; }
       if (g('data-ann')) { bewerk = null; teken(); return; }
       if ((b = g('data-bev'))) { const r = D.regels.find(x => x.sleutel === b.dataset.bev); if (!(await M2G_UI.bevestig(`"${r.label}" bevestigen met de waarde ${toon(r.waarde)}${r.eenheid ? ' ' + r.eenheid : ''}?`, { ok: 'Bevestigen' }))) return;
@@ -12412,7 +12424,9 @@ button[data-ic][hidden]{display:none!important}`;
         try { await W().rpc('m2g_regel_zet', { p_sleutel: r.sleutel, p_waarde: nieuw, p_status: st, p_reden: re }); bewerk = null; await laad(); } catch (x) { M2G_UI.melding('Lukte niet: ' + (x.message || x), { soort: 'fout' }); } return; }
     });
     d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
-    laad();
+    /* smalle gsm: meteen naar de regels van de gekozen rubriek */
+    const naarPaneel = () => { if (matchMedia('(max-width:760px)').matches) C.querySelector('.rg-paneel')?.scrollIntoView({ block: 'start' }); };
+    laad().then(() => { if (start) naarPaneel(); });
   }
   window.M2G_REGELS_DLG = dlg;
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-xregels]')) { e.preventDefault(); e.stopPropagation(); dlg(); } }, true);
@@ -13434,6 +13448,7 @@ button[data-ic][hidden]{display:none!important}`;
       ['bbt', 'BBT openen', () => window.open('https://bbt-cloud.be/login/', '_blank', 'noopener')]]],
     ['Instellingen', 'instellingen', [
       ['regels', 'Bedrijfsinstellingen', fn('M2G_REGELS_DLG'), { admin: 1 }],
+      ['tijden', 'Tijden & toegang', fn('M2G_REGELS_DLG', 'Tijden & toegang'), { admin: 1 }],
       ['toestemmingen', 'Nieuwsbrief en toestemmingen', fn('M2G_TOESTEMMINGEN_DLG'), { admin: 1 }],
       ['modellen', 'Modellenlijst', fn('M2G_CATALOGUS_DLG'), { admin: 1 }],
       ['instellingen', 'Instellingen', tab('instellingen'), { tab: 'instellingen' }],
@@ -19548,7 +19563,23 @@ html:not(.m2g-shell) .slot{min-height:44px}
   const mag = () => ['beheerder', 'medewerker', 'werkplaats', 'administratie'].includes(window.M2G_ROL) || !!(W() && W().st && W().st.admin);
   window.M2G_PUB = false;
   window.M2G_KAN_INSTRUCTIE = a => window.M2G_PUB && mag() && !!a && a.formule !== 'verkoop' && !!a.plaat && !a.geleverdOp && ['getekend', 'goedgekeurd', 'actief', 'lopend', 'voorstel'].includes(a.status);
+  window.M2G_KAN_TERUGOPEN = a => window.M2G_PUB && mag() && !!a && a.formule !== 'verkoop' && !!a.plaat && (!!a.geleverdOp || ['actief', 'lopend'].includes(a.status));
   (async () => { try { await W().ready; await W().rpc('m2g_publiek_actief'); window.M2G_PUB = true; window.M2G_RENDER && window.M2G_RENDER(); } catch (e) { } })();
+  document.addEventListener('click', async ev => {
+    const t = ev.target.closest && ev.target.closest('[data-terugopen]'); if (!t) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const r = t.closest('[data-d2ref]'); if (!r) return;
+    const [u, id] = r.dataset.d2ref.split('|'), S = CX().S, a = S && (S.all[u] || []).find(x => x.id === id);
+    if (!a) return;
+    const open = a.publiekTerugTot && Date.parse(a.publiekTerugTot) > Date.now();
+    const k = await M2G_UI.kies((open ? 'Nu open tot ' + new Date(a.publiekTerugTot).toLocaleDateString('nl-BE') + '. ' : '') + 'Zo lang kan ' + a.plaat + ' via de nummerplaat teruggebracht worden, zonder account.',
+      [{ v: 7, t: '7 dagen' }, { v: 14, t: '14 dagen' }, { v: 30, t: '30 dagen' }, ...(open ? [{ v: 0, t: 'Sluiten' }] : [])], { titel: 'Terugbrengen openzetten' });
+    if (k === null || k === undefined) return;
+    try {
+      const x = await W().rpc('m2g_publiek_terug_open', { p_path: 'dossiers/' + u + '/aanvragen/' + id, p_dagen: k });
+      a.publiekTerugTot = x.tot; M2G_UI.melding(k === 0 ? 'Gesloten.' : 'Open tot ' + new Date(x.tot).toLocaleDateString('nl-BE') + '.'); window.M2G_RENDER && window.M2G_RENDER();
+    } catch (e) { M2G_UI.melding('Dat lukte niet: ' + (e.message || e), { soort: 'fout' }); }
+  }, true);
   document.addEventListener('click', async ev => {
     const t = ev.target.closest && ev.target.closest('[data-instructie]'); if (!t) return;
     ev.preventDefault(); ev.stopPropagation();
@@ -19565,7 +19596,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     t.disabled = false;
   }, true);
 })();
-</script><script>window.M2G_VERSIE="308c957703a0";
+</script><script>window.M2G_VERSIE="a9abc7c10df8";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
