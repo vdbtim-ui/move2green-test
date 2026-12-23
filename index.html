@@ -1793,7 +1793,7 @@ function levBlok(a,admin){const v=a.levering,ref=esc(a.uid+'|'+a.id),k=a.klant||
  return `<div class="card" style="margin-top:16px;border-color:var(--y)"><h3>${window.M2G_LEVERING&&M2G_LEVERING.info(a)?'Kies je levermoment':'Kies je ophaalmoment'}</h3><p class="note" style="margin:-4px 0 10px">Je wagen staat klaar vanaf ${dnl(van)}. Kies een dag en een tijdslot van 30 minuten. ${window.M2G_LEVERING&&M2G_LEVERING.info(a)?'Leveradres: '+esc(M2G_LEVERING.info(a).adres):'Adres: Hooistraat 128, 9070 Destelbergen'}.</p>
  <div class="m-chips" style="margin:0 0 10px">${dagen.map(d=>`<button type="button" class="m-chip ${d===sel?'on':''}" data-sdag="${d}">${WD[wdOf(d)]} ${dnl(d).slice(0,5)}</button>`).join('')}</div>
  <div class="slots">${SLOT_T.map(x=>{const id=sel+'_'+x,b=bez[id];return `<button type="button" class="slot" ${b?'disabled':`data-slot="${ref}|${sel}|${x}"`}>${x}${b?'<span>bezet</span>':''}</button>`}).join('')}</div></div>`}
-const CSTAT={inkoop:'Inkoopdossier',voorraad:'Beschikbaar',gereserveerd:'Gereserveerd',voorbereiding:'In voorbereiding',aflevering:'In aflevering',verhuurd:'Verhuurd',onbeschikbaar:'Tijdelijk onbeschikbaar',apart:'Apart (niet beschikbaar)',onderhoud:'In onderhoud of herstelling',verkocht:'Verkocht',archief:'Gearchiveerd'};
+const CSTAT={inkoop:'Inkoopdossier',voorraad:'Beschikbaar',gereserveerd:'Gereserveerd',voorbereiding:'In voorbereiding',aflevering:'In aflevering',verhuurd:'Verhuurd',onbeschikbaar:'Tijdelijk onbeschikbaar',apart:'Apart (niet beschikbaar)',onderhoud:'In onderhoud of herstelling',verkocht:'Verkocht',archief:'Gearchiveerd'};window.M2G_CSTAT=CSTAT;
 const DEF_SET={gifts:[],waarborg:{kort:500,maand:1000,rentright:1500,renting:1500,huurkoop:0,verkoop:0},voorschotVerkoop:10,iban:'',btw:'BE',naam:'Move2Green',adres:'Hooistraat 128, 9070 Destelbergen',av:'https://move2green.be/algemene-voorwaarden-verhuur/',avVerkoop:'https://move2green.be/algemene-voorwaarden-verkoop/',franchise:'1.500'};
 
 /* ---------- toestand ---------- */
@@ -4698,7 +4698,7 @@ app.addEventListener('click',async e=>{
   if(!alle&&!(await ask('Nog niet alles afgevinkt','Toch als klaar aanduiden? Niet afgevinkte punten blijven zichtbaar in de opmerking.','Toch klaar',false))){return}
   try{await db.doc('klaarzet/'+x.id.replace(/[|:]/g,'_')).set({items,klaar:true,notitie:($('#kzN')||{}).value||'',door:S.me||'',op:new Date().toISOString(),carId:x.carId,van:x.van});toast('Genoteerd: wagen staat klaar.')}catch(e){toast('Opslaan mislukt.','w')}S.kzDlg=null;render();return}
  if(d.wox){S.webOffDlg=null;render();return}
- if(d.wosave&&S.webOff&&S.webOff.blob){const w=S.webOff;try{if(downloads)await downloads.save({filename:w.name,data:w.blob});else{const a=document.createElement('a');a.href=URL.createObjectURL(w.blob);a.download=w.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}w.bewaar=false;w.blob=null;toast('Je offerte '+w.nr+' is bewaard.')}catch(e){toast('Bewaren lukte niet: '+(e&&e.message||e),'w')}render();return}
+ if(d.wosave&&S.webOff&&S.webOff.blob){const w=S.webOff;try{if(typeof downloads!=='undefined'&&downloads)await downloads.save({filename:w.name,data:w.blob});else{const a=document.createElement('a');a.href=URL.createObjectURL(w.blob);a.download=w.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}w.bewaar=false;w.blob=null;toast('Je offerte '+w.nr+' is bewaard.')}catch(e){toast('Bewaren lukte niet: '+(e&&e.message||e),'w')}render();return}
  if(d.wogo&&S.webOffDlg){const c=carById(route().slice(6)),g=cfgFor(c),k=S.webOffDlg;k.bezig=true;render();await new Promise(z=>requestAnimationFrame(()=>setTimeout(z,80)));
   try{const r=await window.M2G_webOfferte(c.id,{looptijd:g.lt,km:g.km,inbreng:g.f==='huurkoop'?+g.inbreng||0:0,toon:g.f==='huurkoop'?'Huurkoop':'Renting'},k);S.webOff={...r,carId:c.id};S.webOffDlg=null;toast(r.bewaar?'Je offerte is klaar: klik op "Bewaar je offerte (PDF)".':'Je offerte '+r.nr+' is gedownload.')}
   catch(e){k.bezig=false;toast('Offerte maken lukte niet: '+(e&&e.message||e),'w')}render();return}
@@ -6643,7 +6643,7 @@ render();
     let acc = []; try { acc = await W().rpc('m2g_accounts') || []; } catch (e) { }
     const K = new Map();
     acc.filter(a => a.rol === 'klant').forEach(a => K.set('u:' + a.id, { uid: a.id, email: a.email, naam: a.bedrijf || a.naam || a.email, sub: a.email + (a.aanvragen ? ' · ' + a.aanvragen + ' aanvra' + (a.aanvragen === 1 ? 'ag' : 'gen') : ''), account: true }));
-    (typeof allAanvragen === 'function' ? allAanvragen() : []).forEach(a => { if (/^[0-9a-f-]{36}$/.test(a.uid || '')) return; const k = a.klant || {}, m = String(k.email || '').toLowerCase(); const key = 'm:' + (m || a.uid + a.id);
+    (window.M2G_ALLE ? window.M2G_ALLE() : []).forEach(a => { if (/^[0-9a-f-]{36}$/.test(a.uid || '')) return; const k = a.klant || {}, m = String(k.email || '').toLowerCase(); const key = 'm:' + (m || a.uid + a.id);
       if (!K.has(key)) K.set(key, { uid: a.uid, email: m, naam: k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' ') || a.nummer, sub: (m || 'geen e-mail') + ' · geen account · ' + (a.wagen || ''), account: false }); });
     const L = [...K.values()].sort((x, y) => String(x.naam).localeCompare(String(y.naam)));
     card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">Klantportaal bekijken</h3><button class="btn q sm" data-x>Sluiten</button></div>
@@ -7321,7 +7321,7 @@ render();
       let B = { id: null, gegevens: { land: 'België', taal: 'Nederlands' }, beheerder: {}, leden: [], contracten: [], status: 'actief' };
       if (id) try { B = await W().rpc('m2g_bedrijf', { p_id: id }); } catch (e) { M2G_UI.melding(e.message); return; }
       const G = B.gegevens || {}, H = B.beheerder || {};
-      const vrij = (typeof allAanvragen === 'function' ? allAanvragen() : []).filter(a => !a.bedrijf && (a.klant || {}).type === 'bedrijf');
+      const vrij = (window.M2G_ALLE ? window.M2G_ALLE() : []).filter(a => !a.bedrijf && (a.klant || {}).type === 'bedrijf');
       card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px"><button class="btn q sm" data-terug>← Alle bedrijven</button><button class="btn q sm" type="button" data-sluit>Sluiten</button></div>
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><h3 style="margin:0">${esc(G.naam || 'Nieuw bedrijf')}</h3>${id ? chip(B.status) : ''}</div>
         ${id && B.status === 'wacht' ? `<div class="msg w" style="margin-top:10px">Dit bedrijf vroeg een account aan op de website. Kijk de gegevens na en keur goed: de beheerder krijgt dan een welkomstbericht.<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn p sm" data-st="actief">Goedkeuren</button><button class="btn q sm" data-st="geweigerd">Weigeren</button></div></div>` : ''}
@@ -12965,7 +12965,7 @@ ${B} .btn{border-radius:10px}
     if (!(e.target.closest && e.target.closest('[data-xllos]')) || !window.M2G_EXCEL) return;
     const L = (((window.M2G_S || {}).cars) || []).filter(c => !INBBT(c));
     const kol = [{ t: 'Merk', k: 'merk' }, { t: 'Model', k: 'model' }, { t: 'Uitvoering', k: 'uitvoering' }, { t: 'Nummerplaat', k: 'plaat' }, { t: 'Chassisnummer', k: 'vin' },
-      { t: 'Status', x: c => (typeof CSTAT !== 'undefined' && CSTAT[c.status]) || c.status || '' }, { t: 'Online', x: c => c.gepubliceerd ? 'ja' : 'nee' }];
+      { t: 'Status', x: c => (window.M2G_CSTAT && window.M2G_CSTAT[c.status]) || c.status || '' }, { t: 'Online', x: c => c.gepubliceerd ? 'ja' : 'nee' }];
     if (!window.M2G_ROL || window.M2G_ROL === 'beheerder') kol.push({ t: 'Onze prijs', x: c => +c.onzePrijs || '' });
     window.M2G_EXCEL('Wagens niet in BBT', kol, L);
   });
@@ -21594,7 +21594,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     t.disabled = false;
   }, true);
 })();
-</script><script>window.M2G_VERSIE="b246191f7f73";
+</script><script>window.M2G_VERSIE="9f8f9145ef29";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
