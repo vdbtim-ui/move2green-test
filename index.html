@@ -4444,14 +4444,7 @@ function bAanvragen(){
  return `<p class="note" style="margin:0 0 10px">Ondertekende contracten staan in <button type="button" class="btn q sm" data-bt="contracten">Lopende contracten (${n})</button>. Veeg een aanvraag opzij om ze te verwijderen.</p><div class="scroll"><table class="stack"><thead><tr><th>Datum</th><th>Klant</th><th>Wagen</th><th>Formule</th><th class="num">Prijs</th><th>Status</th><th></th></tr></thead><tbody>
  ${L.map(a=>`<tr><td>${dnl((a.aangemaakt||'').slice(0,10))}</td><td>${esc([a.klant?.voornaam,a.klant?.naam].join(' '))}${a.klant?.bedrijf?'<br><span class="muted">'+esc(a.klant.bedrijf)+'</span>':''}</td><td>${esc(ontdubbel(a.wagen))}</td><td>${F[a.formule]?.n||''}</td><td class="num">${a.formule==='verkoop'?eur(a.prijsIncl,0):eur(a.prijs,0)}</td><td><span class="m-tag ${['aangevraagd','getekend'].includes(a.status)?'warn':a.status==='geweigerd'?'bad':'ok'}">${esc(STAT[a.status]||a.status)}</span>${['getekend','goedgekeurd'].includes(a.status)&&betaalPlan(a).totaal>0?(a.betaald?'<br><span class="m-tag ok">Betaald</span>':'<br><span class="m-tag warn">Wacht op betaling</span>'):''}${a.wijziging&&!a.wijziging.bevestigd?'<br><span class="m-tag warn">Wijziging niet bevestigd</span>':''}${a.bbt?'<br><span class="note">BBT '+esc(a.bbt.klantnr)+(a.bbt.proforma?' · PF '+esc(a.bbt.proforma.nr):'')+'</span>':''}${docOpen(a)?'<br><span class="m-tag bad">Documenten onvolledig</span>':''}</td><td><button class="btn sm q" data-adm="${esc(a.uid)}|${esc(a.id)}">Openen</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">Nog geen aanvragen.</td></tr>'}</tbody></table></div>`;
 }
-function bContracten(){
- const L=allAanvragen().filter(a=>['getekend','goedgekeurd','actief'].includes(a.status)).sort((a,b)=>CONTRACT_ST.indexOf(a.status)-CONTRACT_ST.indexOf(b.status));
- const klaar=allAanvragen().filter(a=>a.status==='afgesloten');
- const stand=a=>`<span class="m-tag ${a.status==='getekend'?'warn':'ok'}">${esc(STAT[a.status]||a.status)}</span>${a.status!=='actief'&&!a.betaald&&betaalPlan(a).totaal>0?'<br><span class="m-tag warn">Wacht op betaling</span>':''}`;
- const nxt=a=>schedule(a).find(r=>r.d>=today());
- return `<div class="scroll"><table class="stack"><thead><tr><th>Contract</th><th>Klant</th><th>Wagen</th><th>Start</th><th>Einde</th><th>Volgende factuur</th><th>Status</th><th></th></tr></thead><tbody>
- ${L.map(a=>{const s=schedule(a),n=nxt(a);return `<tr><td>${esc(a.nummer)}<br><span class="muted">${F[a.formule]?.n}</span></td><td>${a.klant?.bedrijf||a.bedrijfNaam?'<b>'+esc(a.klant?.bedrijf||a.bedrijfNaam)+'</b><br>':''}${esc([a.klant?.voornaam,a.klant?.naam].filter(Boolean).join(' '))}</td><td>${esc(ontdubbel(a.wagen))}</td><td>${dnl(a.start)}</td><td>${a.eind?dnl(a.eind):a.bbtEind?dnl(a.bbtEind)+'<br><span class="muted">volgens BBT'+(a.looptijd?' · looptijd '+a.looptijd+' mnd':'')+'</span>':s.length?dnl(s[s.length-1].d):'–'}</td><td>${n?dnl(n.d)+' · '+eur(n.b):'–'}</td><td>${stand(a)}${window.M2G_BEV_CHIP?window.M2G_BEV_CHIP(a):''}</td><td><button class="btn sm q" data-adm="${esc(a.uid)}|${esc(a.id)}">Openen</button></td></tr>`}).join('')||'<tr><td colspan="8" class="muted">Nog geen lopende contracten.</td></tr>'}</tbody></table></div>${klaar.length?`<details style="margin-top:14px"><summary class="note">Afgesloten contracten (${klaar.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Contract</th><th>Klant</th><th>Wagen</th><th></th></tr></thead><tbody>${klaar.map(a=>`<tr><td>${esc(a.nummer)}</td><td>${esc([a.klant?.voornaam,a.klant?.naam].join(' '))}</td><td>${esc(ontdubbel(a.wagen))}</td><td><button class="btn sm q" data-adm="${esc(a.uid)}|${esc(a.id)}">Openen</button></td></tr>`).join('')}</tbody></table></div></details>`:''}`;
-}
+function bContracten(){return window.M2G_LOPENDE?window.M2G_LOPENDE(allAanvragen(),{schedule,dnl,eur,esc,F,STAT,ontdubbel,betaalPlan,today,S}):'<p class="note">Laden…</p>'}
 function bInst(){
  const s=S.set;
  return `<div class="card" style="max-width:760px;margin-bottom:14px"><h3>Handtekening Move2Green</h3><p class="note" style="margin:-4px 0 10px">Deze handtekening komt automatisch op elk contract dat je naar een klant stuurt, met datum en uur.</p>${s.m2gSig&&s.m2gSig.beeld?`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><img src="${/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s.m2gSig.beeld)?s.m2gSig.beeld:''}" alt="Handtekening Move2Green" style="max-height:70px;background:#fff;border-radius:8px;padding:4px"><span>${esc(s.m2gSig.naam||'')}${s.m2gSig.functie?' · '+esc(s.m2gSig.functie):''}</span></div>`:''}<canvas class="sig" id="m2gSigC" width="800" height="200" aria-label="Handtekening Move2Green"></canvas><div class="m-g2" style="margin-top:8px"><div class="fld"><label for="m2gN">Naam</label><input id="m2gN" data-keep="1" value="${esc((s.m2gSig&&s.m2gSig.naam)||'Tim Van den Bussche')}"></div><div class="fld"><label for="m2gF">Functie</label><input id="m2gF" data-keep="1" value="${esc((s.m2gSig&&s.m2gSig.functie)||'Zaakvoerder')}"></div></div><div style="display:flex;gap:8px"><button class="btn sm q" data-m2gclr="1">Wissen</button><button class="btn sm p" data-m2gsave="1">Handtekening bewaren</button></div></div><div class="card" style="max-width:760px"><h3>Waarborg per formule (€)</h3><div class="m-g2">${ORDER.map(k=>`<div class="fld"><label for="w_${k}">${F[k].n}</label><input id="w_${k}" data-w="${k}" data-keep="1" type="number" min="0" step="100" value="${esc(s.waarborg[k]??0)}"></div>`).join('')}</div><h4 style="margin:14px 0 6px">Korte termijn, per periode (€)</h4><div class="m-g2">${[['dag','Een dag'],['weekend','Weekend'],['week','Week (ma–vr)'],['maand','Maand']].map(([k,t])=>`<div class="fld"><label for="wp_${k}">${t}</label><input id="wp_${k}" data-wp="${k}" data-keep="1" type="number" min="0" step="50" placeholder="standaard" value="${esc((s.waarborgPeriode||{})[k]??'')}"></div>`).join('')}</div>
@@ -21664,7 +21657,197 @@ html:not(.m2g-shell) .slot{min-height:44px}
     t.disabled = false;
   }, true);
 })();
-</script><script>window.M2G_VERSIE="caf7cc80cc2c";
+</script><script>
+/* Lopende contracten: alles van één klant samen (handtekening, aflevering, inname, betaling), met zoeken en Excel */
+(() => {
+  const W = () => window.M2G_WEB;
+  const herteken = () => window.M2G_RENDER && window.M2G_RENDER();
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const plaatN = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const dm = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const basis = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+  const VERS = 15000;
+  let db = null; const DB = async () => db || (db = await window.claude.use('db'));
+  const C = { forms: null, at: 0, bezig: false, fout: '', tek: new Map() };
+  let X = null, groepen = [], klaar = [];
+
+  async function laadForms() {
+    if (C.bezig) return; C.bezig = true;
+    try {
+      // enkel de velden die nodig zijn: nooit identiteitsgegevens bijhouden
+      C.forms = (await (await DB()).collection('forms').get()).docs.map(d => { const x = d.data() || {}; return { id: d.id, kind: x.kind, status: x.status, datum: x.datum || '', aanvraag: x.aanvraag || '', plaat: plaatN(x.auto && x.auto.kenteken), imported: !!x.imported, dealer: !!x.dealerLev, bij: x.updatedAt || 0 }; });
+      C.fout = '';
+    } catch (e) { C.fout = 'De aflever- en innamedocumenten konden niet geladen worden.'; }
+    C.at = Date.now(); C.bezig = false; herteken();
+  }
+  async function laadTek(bid) {
+    const e = C.tek.get(bid) || { L: null, at: 0, bezig: false }; C.tek.set(bid, e);
+    if (e.bezig) return; e.bezig = true;
+    try { e.L = ((await W().rpc('m2g_tekenverzoeken', { p_bedrijf: bid })) || []).map(t => ({ status: t.status, naam: t.naam || '', aanvragen: t.aanvragen || [], verloopt: t.verloopt, link: t.link })); e.fout = false; }
+    catch (x) { e.fout = true; }
+    e.at = Date.now(); e.bezig = false; herteken();
+  }
+
+  const ref = a => a.uid + '|' + a.id;
+  const pad = a => 'dossiers/' + a.uid + '/aanvragen/' + a.id;
+  const persoon = a => [a.klant && a.klant.voornaam, a.klant && a.klant.naam].filter(Boolean).join(' ');
+  const bedrijfNaam = a => (a.klant && a.klant.bedrijf) || a.bedrijfNaam || '';
+  const teTekenen = a => !a.handtekening && !!(a.tekenLink || a.zonderHandtekening || a.status === 'voorstel');
+
+  // documenten van één contract; een document in opmaak zonder contract telt mee op nummerplaat
+  function docsVan(a, kind) {
+    const F = (C.forms || []).filter(f => f.kind === kind), r = ref(a), p = plaatN(a.plaat);
+    let L = F.filter(f => f.aanvraag === r || (kind === 'aflever' && f.id === a.afleverForm));
+    if (!L.length && p) L = F.filter(f => !f.aanvraag && !f.imported && !f.dealer && f.plaat === p && (kind === 'aflever' ? f.status !== 'afgerond' : !!a.start && f.datum >= a.start)).map(f => Object.assign({ los: true }, f));
+    return L.sort((x, y) => (x.status === 'afgerond') - (y.status === 'afgerond') || (y.bij || 0) - (x.bij || 0))[0] || null;
+  }
+  const openLinks = (a) => { const e = a.bedrijf && C.tek.get(a.bedrijf); return e && e.L ? e.L.filter(t => t.status === 'open' && t.aanvragen.includes(pad(a))) : []; };
+
+  function stHandtekening(a) {
+    if (a.handtekening) return { t: 'Getekend', s: dm(a.handtekening.op), k: 'ok' };
+    if (openLinks(a).length) return { t: 'Wacht op klant', s: 'link verstuurd', k: 'let' };
+    if (teTekenen(a)) { const e = a.bedrijf && C.tek.get(a.bedrijf); return a.bedrijf && !(e && e.L) ? { t: e && e.fout ? 'Niet getekend' : '…', s: '', k: 'let' } : { t: 'Niet getekend', s: a.bedrijf ? 'geen geldige link' : '', k: 'let' }; }
+    return { t: 'Niet digitaal', s: '', k: '' };
+  }
+  function stAflever(a) {
+    if (C.forms === null) return { t: '…', s: '', k: '' };
+    const f = docsVan(a, 'aflever');
+    if (f && f.status === 'afgerond') return { t: 'Klaar', s: dm(a.geleverdOp || f.datum), k: 'ok' };
+    if (f) return { t: 'In opmaak', s: f.los ? 'nog niet gekoppeld' : 'afwerken', k: 'let' };
+    if (a.geleverdOp) return { t: 'Geleverd', s: dm(a.geleverdOp), k: 'ok' };
+    return { t: 'Niet gestart', s: '', k: '' };
+  }
+  function stInname(a) {
+    if (C.forms === null) return { t: '…', s: '', k: '', id: '' };
+    const f = docsVan(a, 'inname');
+    if (f) return { t: f.status === 'afgerond' ? 'Klaar' : 'In opmaak', s: dm(f.datum), k: f.status === 'afgerond' ? 'ok' : 'let', id: f.id };
+    if (a.teruggebrachtOp) return { t: 'Ingeleverd', s: dm(a.teruggebrachtOp), k: 'ok', id: '' };
+    return { t: '–', s: '', k: '', id: '' };
+  }
+  function stBetaling(a) {
+    if (a.status === 'voorstel') return { t: '–', s: '', k: '' };
+    if (a.status !== 'actief' && !a.betaald && X.betaalPlan(a).totaal > 0) return { t: 'Wacht op betaling', s: '', k: 'let' };
+    const n = X.schedule(a).find(r => r.d >= X.today());
+    return n ? { t: 'Factuur ' + dm(n.d).slice(0, 5), s: X.eur(n.b), k: '' } : { t: '–', s: '', k: '' };
+  }
+  const einde = a => { if (a.eind) return dm(a.eind); if (a.bbtEind) return dm(a.bbtEind) + ' (BBT)'; const s = X.schedule(a); return s.length ? dm(s[s.length - 1].d) : ''; };
+
+  function tegel(naam, st, doel) {
+    const e = X.esc, binnen = `<span class="lc-n">${naam}</span><b>${e(st.t)}</b><span class="lc-s">${e(st.s || '')}</span>`, k = 'lc-t' + (st.k ? ' lc-' + st.k : '');
+    if (doel && doel.href) return `<a class="${k}" href="${e(doel.href)}">${binnen}</a>`;
+    if (doel && doel.adm) return `<button type="button" class="${k}" data-adm="${e(doel.adm)}">${binnen}</button>`;
+    return `<div class="${k} lc-uit">${binnen}</div>`;
+  }
+
+  function rij(a, g) {
+    const e = X.esc, F = X.F, r = ref(a), h = stHandtekening(a), af = stAflever(a), inn = stInname(a), bet = stBetaling(a);
+    const wie = persoon(a), eind = einde(a), start = dm(a.start);
+    const meta = [a.nummer, F[a.formule] && F[a.formule].n, +a.prijs && a.formule !== 'verkoop' ? X.eur(a.prijs) + (a.formule === 'kort' ? '' : ' per maand') : '', start ? 'van ' + start : '', eind && eind !== start ? 'tot ' + eind : '', wie && wie !== g.naam && wie !== g.contact ? wie : ''].filter(Boolean).join(' · ');
+    const zoek = norm([g.naam, wie, a.nummer, a.wagen, a.plaat, plaatN(a.plaat), a.bbtNummer].filter(Boolean).join(' '));
+    return `<div class="lc-rij" data-zoek="${e(zoek)}">
+      <div class="lc-kop"><div><b>${e(X.ontdubbel(a.wagen))}</b>${a.plaat ? ` <span class="lc-plaat">${e(a.plaat)}</span>` : ''}${a.status !== 'actief' ? ` <span class="m-tag warn">${e(X.STAT[a.status] || a.status)}</span>` : ''}<div class="note">${e(meta)}</div></div>
+        <div class="lc-knop">${window.M2G_BEV_CHIP ? window.M2G_BEV_CHIP(a).replace(/^<br>/, '') : ''}<button type="button" class="btn sm q" data-adm="${e(r)}">Contract openen</button></div></div>
+      <div class="lc-tegels">
+        ${tegel('Handtekening', h, { adm: r })}
+        ${tegel('Aflevering', a.plaat ? af : { t: 'Geen nummerplaat', s: '', k: 'let' }, a.plaat && a.formule !== 'verkoop' ? { href: 'aflever.html#start=' + encodeURIComponent(r) } : { adm: r })}
+        ${tegel('Inname', inn, inn.id ? { href: 'aflever.html#doc=' + encodeURIComponent(inn.id) } : null)}
+        ${tegel('Betaling', bet, { adm: r })}
+      </div></div>`;
+  }
+
+  // handtekening staat per bedrijf bovenaan: één link kan meerdere wagens bevatten
+  function tekenBlok(g) {
+    const e = X.esc, open = g.rijen.filter(a => !a.handtekening);
+    if (!g.bid || !g.rijen.some(a => a.handtekening || teTekenen(a))) return '';
+    if (!open.some(teTekenen)) return g.rijen.every(a => a.handtekening) ? '<div class="lc-teken lc-ok">Alles getekend</div>' : '';
+    const c = C.tek.get(g.bid);
+    if (!c || !c.L) return `<div class="lc-teken">${c && c.fout ? 'De ondertekenlinks konden niet geladen worden.' : 'Ondertekenlinks laden…'}</div>`;
+    const paden = open.map(pad), platen = L => L.map(a => a.plaat || X.ontdubbel(a.wagen)).join(', ');
+    let h = c.L.filter(t => t.status === 'open' && t.aanvragen.some(p => paden.includes(p))).map(t => {
+      const u = basis() + t.link, voor = open.filter(a => t.aanvragen.includes(pad(a)));
+      const tekst = 'Dag ' + String(t.naam).split(' ')[0] + ', Move2Green zette het contract voor ' + g.naam + ' klaar. Lees alles na en onderteken online, zonder account: ' + u;
+      return `<div class="lc-teken lc-let"><span>Wacht op handtekening van <b>${e(t.naam)}</b> · ${e(platen(voor))}${t.verloopt ? ' · geldig tot ' + dm(t.verloopt) : ''}</span><span class="lc-knop"><button type="button" class="btn sm p" data-lckop="${e(u)}">Link kopiëren</button><a class="btn sm q" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(tekst)}">WhatsApp</a></span></div>`;
+    }).join('');
+    const zonder = open.filter(a => teTekenen(a) && !openLinks(a).length);
+    if (zonder.length) h += `<div class="lc-teken lc-let"><span>Niet getekend en geen geldige link: ${e(platen(zonder))}</span><span class="lc-knop"><button type="button" class="btn sm p" data-lcteken="${e(ref(zonder[0]))}">Ter ondertekening versturen</button></span></div>`;
+    return h;
+  }
+
+  function filter(el, q) {
+    const w = norm(q).split(/\s+/).filter(Boolean), past = z => w.every(x => z.includes(x) || z.includes(x.replace(/[^a-z0-9]/g, '') || x));
+    let n = 0;
+    el.querySelectorAll('.lc-grp').forEach(g => {
+      let zichtbaar = 0;
+      g.querySelectorAll('.lc-rij').forEach(r => { const ok = past(r.dataset.zoek); r.hidden = !ok; if (ok) zichtbaar++; });
+      g.hidden = !zichtbaar; n += zichtbaar;
+    });
+    const leeg = el.querySelector('.lc-geen'); if (leeg) leeg.hidden = !!n || !w.length;
+  }
+
+  const CSS = `<style>.lc-top{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.lc-top input{flex:1 1 240px;min-height:46px;font-size:16px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.lc-grp{margin:0 0 14px;padding:14px}.lc-grp h3{margin:0}.lc-gk{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.lc-teken{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 8px}
+.lc-teken.lc-let{border-left-color:#E8A13B}.lc-teken.lc-ok{border-left-color:#37B63F}.lc-knop{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.lc-rij{border-top:1px solid var(--line);padding:10px 0 4px}.lc-kop{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.lc-plaat{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-weight:700;font-size:13px;white-space:nowrap}
+.lc-tegels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0 6px}@media(max-width:640px){.lc-tegels{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lc-t{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card);color:var(--ink);font:inherit;text-decoration:none;cursor:pointer;min-width:0}
+.lc-t b{font-size:15px}.lc-n{font-size:12px;color:var(--mut)}.lc-s{font-size:12px;color:var(--mut);min-height:1em}.lc-t.lc-ok{border-left-color:#37B63F}.lc-t.lc-let{border-left-color:#E8A13B}.lc-uit{cursor:default}
+.lc-rij[hidden],.lc-grp[hidden],.lc-geen[hidden]{display:none}</style>`;
+
+  window.M2G_LOPENDE = (alle, ctx) => {
+    X = ctx;
+    const e = X.esc, S = X.S;
+    const L = alle.filter(a => ['getekend', 'goedgekeurd', 'actief'].includes(a.status) || (a.status === 'voorstel' && a.tekenLink));
+    klaar = alle.filter(a => a.status === 'afgesloten');
+    const M = new Map();
+    for (const a of L) {
+      const bn = bedrijfNaam(a), wie = persoon(a), k = a.bedrijf ? 'b:' + a.bedrijf : bn ? 'n:' + norm(bn) : 'p:' + (norm((a.klant && a.klant.email) || wie) || ref(a));
+      let g = M.get(k); if (!g) M.set(k, g = { k, bid: a.bedrijf || '', naam: bn || wie || 'Zonder naam', contact: '', rijen: [] });
+      if (bn && wie && !g.contact) g.contact = wie;
+      g.rijen.push(a);
+    }
+    // gegevens (opnieuw) ophalen wanneer ze ouder zijn dan enkele seconden
+    if (L.length && Date.now() - C.at > VERS) laadForms();
+    for (const g of M.values()) if (g.bid && g.rijen.some(a => !a.handtekening && teTekenen(a))) { const c = C.tek.get(g.bid); if (!c || Date.now() - c.at > VERS) laadTek(g.bid); }
+    const actie = g => g.rijen.some(a => (!a.handtekening && teTekenen(a)) || stAflever(a).k === 'let' || stBetaling(a).k === 'let') ? 1 : 0;
+    groepen = [...M.values()].sort((a, b) => actie(b) - actie(a) || a.naam.localeCompare(b.naam, 'nl'));
+    for (const g of groepen) g.rijen.sort((a, b) => String(a.plaat || '').localeCompare(String(b.plaat || '')));
+    const q = S.lcZoek || '';
+    setTimeout(() => { const el = document.getElementById('lcLijst'); if (el) filter(el, S.lcZoek || ''); }, 0);
+    return `${CSS}<div id="lcLijst">
+      <div class="lc-top"><input type="search" id="lcZoek" data-keep="1" autocomplete="off" placeholder="Zoek op bedrijf, naam, nummerplaat of contract" aria-label="Zoek in lopende contracten" value="${e(q)}"><button type="button" class="btn q" data-lcexcel>Excel</button></div>
+      ${C.fout ? `<p class="note" role="alert">${e(C.fout)}</p>` : ''}
+      ${groepen.map(g => `<section class="card lc-grp"><div class="lc-gk"><div><h3>${e(g.naam)}</h3><span class="note">${g.rijen.length} ${g.rijen.length === 1 ? 'wagen' : 'wagens'}${g.contact && g.contact !== g.naam ? ' · contact ' + e(g.contact) : ''}</span></div></div>${tekenBlok(g)}${g.rijen.map(a => rij(a, g)).join('')}</section>`).join('') || '<p class="muted">Nog geen lopende contracten.</p>'}
+      <p class="muted lc-geen" hidden>Niets gevonden.</p></div>
+      ${klaar.length ? `<details style="margin-top:14px"><summary class="note">Afgesloten contracten (${klaar.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Contract</th><th>Klant</th><th>Wagen</th><th></th></tr></thead><tbody>${klaar.map(a => `<tr><td>${e(a.nummer)}</td><td>${e([bedrijfNaam(a), persoon(a)].filter(Boolean).join(' · '))}</td><td>${e(X.ontdubbel(a.wagen))}</td><td><button class="btn sm q" data-adm="${e(ref(a))}">Openen</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+  };
+
+  async function excel() {
+    try {
+      const XL = await window.M2G_XLSX_LADEN(), rijen = [];
+      for (const g of groepen.concat([{ naam: '', rijen: klaar }])) for (const a of g.rijen) rijen.push({
+        Klant: g.naam || bedrijfNaam(a) || persoon(a), Contract: a.nummer || '', Formule: (X.F[a.formule] || {}).n || '', Wagen: X.ontdubbel(a.wagen), Nummerplaat: a.plaat || '', Status: X.STAT[a.status] || a.status,
+        Start: dm(a.start), Einde: einde(a), Prijs: +a.prijs || '', Handtekening: stHandtekening(a).t, Aflevering: stAflever(a).t, Inname: stInname(a).t, Betaling: [stBetaling(a).t, stBetaling(a).s].filter(Boolean).join(' ') });
+      const wb = XL.utils.book_new(); XL.utils.book_append_sheet(wb, XL.utils.json_to_sheet(rijen), 'Contracten');
+      XL.writeFile(wb, 'lopende-contracten-' + X.today() + '.xlsx');
+    } catch (e) { window.M2G_UI.melding('Excel maken mislukt: ' + (e.message || e)); }
+  }
+
+  document.addEventListener('input', e => { if (e.target && e.target.id === 'lcZoek' && X) { X.S.lcZoek = e.target.value; filter(document.getElementById('lcLijst'), e.target.value); } });
+  document.addEventListener('click', async e => {
+    const t = e.target.closest && e.target.closest('[data-lckop],[data-lcteken],[data-lcexcel]'); if (!t) return;
+    e.preventDefault();
+    if (t.hasAttribute('data-lcexcel')) return excel();
+    if (t.dataset.lckop) { try { await navigator.clipboard.writeText(t.dataset.lckop); window.M2G_CTX.toast('Link gekopieerd.'); } catch (x) { window.M2G_UI.invoer('Kopieer de link:', t.dataset.lckop, { titel: 'Ondertekenlink', ok: 'Sluiten' }); } return; }
+    const a = groepen.flatMap(g => g.rijen).find(x => ref(x) === t.dataset.lcteken);
+    if (a && window.M2G_BEDRIJF_TEKEN) { const c = C.tek.get(a.bedrijf); if (c) c.at = 0; window.M2G_BEDRIJF_TEKEN(a); }
+  });
+  // terug op het scherm (bv. na een document): meteen verse gegevens
+  window.addEventListener('pageshow', e => { if (e.persisted) { C.at = 0; C.tek.clear(); herteken(); } });
+})();
+</script>
+<script>window.M2G_VERSIE="56729adff2dd";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
