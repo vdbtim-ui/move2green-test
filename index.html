@@ -21113,7 +21113,9 @@ html:not(.m2g-shell) #st.o-weg{display:none}
   #o-tab svg,#o-blad svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   #o-tab [aria-current="page"]{color:#0B1F0C;background:#37B63F}
   html:not(.m2g-shell) #o-blad.open{display:block;position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.55)}
-  #o-blad>div{position:absolute;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));background:var(--card);border:1px solid var(--line);border-radius:26px;padding:10px}
+  #o-blad>div{position:absolute;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));background:var(--card);border:1px solid var(--line);border-radius:26px;padding:10px;max-height:calc(100vh - 200px - env(safe-area-inset-bottom));overflow-y:auto}
+  #o-intern:not(:empty){border-bottom:1px solid var(--line);margin-bottom:6px;padding-bottom:6px}
+  #o-intern a{padding:13px 14px}
   #o-blad a{display:flex;align-items:center;gap:14px;padding:16px 14px;color:var(--ink);text-decoration:none;font:600 16px Inter,system-ui,sans-serif;border-radius:16px}
   html:not(.m2g-shell) .m-hero2 h1{font-size:clamp(44px,13vw,60px)}
   html:not(.m2g-shell) .o-cta .btn{width:100%;text-align:center;justify-content:center}
@@ -21154,7 +21156,11 @@ html:not(.m2g-shell) .slot{min-height:44px}
     bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
     meer: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
     huis: '<path d="M3 11.5L12 4l9 7.5M5.5 10v10h13V10M10 20v-5h4v5"/>',
-    winkel: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6H3zM9 20v-5h6v5"/>'
+    winkel: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6H3zM9 20v-5h6v5"/>',
+    beheer: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    blad: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>',
+    plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+    mensen: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c1-3.6 3.4-5 6-5s5 1.4 6 5M16 5a3.5 3.5 0 0 1 0 6.5M18 15.5c1.6.8 2.6 2.3 3 4.5"/>'
   };
   const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`;
   const kop = document.querySelector('header.top .in');
@@ -21186,7 +21192,33 @@ html:not(.m2g-shell) .slot{min-height:44px}
   blad.addEventListener('click', e => { if (e.target === blad) return dicht(); const a = e.target.closest('[data-auth]'); if (a) { e.preventDefault(); const m = document.getElementById('m2gAuth'); if (m) m.click(); } if (e.target.closest('a')) dicht(); });
   addEventListener('keydown', e => { if (e.key === 'Escape') dicht(); });
 
+  // Gsm: het hoofdmenu bovenaan is verborgen. Wie mag beheren krijgt 'Beheer' in de onderbalk en de rest onder 'Meer';
+  // wat zichtbaar is volgt exact het hoofdmenu (dus ook de rechten van medewerkers).
+  const menu = document.querySelector('header.top nav[aria-label="Hoofdmenu"]');
+  const intern = document.createElement('div'); intern.id = 'o-intern'; blad.firstElementChild.prepend(intern);
+  const energie = tab.querySelector('a[href^="https://energy"]');
+  const beheerTab = document.createElement('a'); beheerTab.href = '#beheer'; beheerTab.innerHTML = svg('beheer') + '<span>Beheer</span>';
+  const ICOON = { '#offertes': 'blad', '#nieuw': 'plus', '#klanten': 'mensen', 'aflever.html': 'auto' };
+  let vorigMenu = '';
+  function internMenu() {
+    const L = menu ? [...menu.querySelectorAll('a[data-own]')].filter(a => !a.hidden && a.style.display !== 'none') : [];
+    const sleutel = L.map(a => a.textContent).join('|');
+    if (sleutel === vorigMenu) return; vorigMenu = sleutel;
+    const beheer = L.find(a => a.getAttribute('href') === '#beheer');
+    if (beheer) { tab.insertBefore(beheerTab, tab.children[1]); energie.remove(); }
+    else { beheerTab.remove(); if (!energie.isConnected) tab.insertBefore(energie, knop); }
+    const rijen = L.filter(a => a !== beheer).map(a => {
+      const c = document.createElement('a'); c.href = a.getAttribute('href'); c.innerHTML = svg(ICOON[c.getAttribute('href')] || 'ik'); c.append(a.textContent);
+      c.addEventListener('click', e => { e.preventDefault(); a.click(); });
+      return c;
+    });
+    if (beheer) { const e = energie.cloneNode(true); e.innerHTML = svg('bolt') + 'Energie'; rijen.push(e); }
+    intern.replaceChildren(...rijen);
+  }
+  if (menu) new MutationObserver(() => { internMenu(); actief(); }).observe(menu, { subtree: true, attributes: true, attributeFilter: ['hidden', 'style'] });
+
   function actief() {
+    internMenu();
     const h = (location.hash || '#aanbod').split('/')[0];
     tab.querySelectorAll('a[href^="#"]').forEach(a => h === a.getAttribute('href') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     const st = document.getElementById('st'); if (st) st.classList.toggle('o-weg', /Testversie/.test(st.textContent));
@@ -21847,7 +21879,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.addEventListener('pageshow', e => { if (e.persisted) { C.at = 0; C.tek.clear(); herteken(); } });
 })();
 </script>
-<script>window.M2G_VERSIE="56729adff2dd";
+<script>window.M2G_VERSIE="22930f83f952";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
