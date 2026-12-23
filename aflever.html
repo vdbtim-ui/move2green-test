@@ -1419,7 +1419,6 @@ document.addEventListener('change', e => {
 
   /* wat moet in orde zijn: medewerkers kunnen niet voorbij, de beheerder wel (gelogd) */
   async function controleer(r, res, G, F) {
-    if (!m2gIsBeheerder() && !r.oInn.length) { await M2G_UI.melding('Enkel de beheerder kan deze wagen voorlopig vrijgeven of naar onderhoud zetten.', { soort: 'fout' }); return false; }
     if (res === 'afgesloten') return M2G_UI.bevestig('De wagen verdwijnt uit de ingeleverde wagens. In de voorraad en op de website verandert niets.', { titel: 'Afsluiten zonder wagen te wijzigen', ok: 'Afsluiten' });
     const tekort = [];
     if (res === 'vrij') {
@@ -1465,14 +1464,22 @@ document.addEventListener('change', e => {
     if (res !== 'afgesloten' && !G.naarKlant) {
       for (const i of r.oInn) await W().rpc('m2g_inname_controle', { p_id: i.id, p_actie: res === 'vrij' ? 'vrijgeven' : 'onderhoud', p_opm: sam, p_km: G.km, p_door: currentStaff() });
       if (!r.demo) {
-        const car = await platformAuto(r.k);
+        /* medewerkers zonder klant-inname: de database-functie doet de controle en past de wagen aan */
+        if (!m2gIsBeheerder() && !r.oInn.length) {
+          let x;
+          try { x = await W().rpc('m2g_retour_beslis', { p_plaat: r.plaat, p_actie: res === 'vrij' ? 'vrijgeven' : 'onderhoud', p_punten: G.punten, p_km: G.km, p_opm: sam }); }
+          catch (e) { if (e.code === 'PGRST202' || /could not find the function/i.test(e.message || '')) throw new Error('enkel de beheerder kan deze wagen voorlopig vrijgeven of naar onderhoud zetten'); throw e; }
+          G.naarKlant = !!(x && x.naarKlant);
+          if (res === 'vrij' && x && x.wagen && !x.prijzen && !G.naarKlant) let_op.push('Zonder prijzen komt de wagen nog niet op de website.');
+        }
+        const car = m2gIsBeheerder() || r.oInn.length ? await platformAuto(r.k) : null;
         if (car) {
           const patch = { status: res === 'vrij' ? 'voorraad' : 'onderhoud', bezetTot: null, gepubliceerd: res === 'vrij' && !!car.prijzen, sync: res === 'vrij' ? 'Vrijgegeven na beoordeling (Aflever & inname)' : 'Naar onderhoud na beoordeling (Aflever & inname)' };
           if (G.km > 0) patch.km = G.km;
           try { await db.doc('cars/' + car._id).update(patch); } catch (e) { if (!r.oInn.length) throw new Error('de wagen in de voorraad kon niet aangepast worden'); }
           if (res === 'vrij' && !car.prijzen) let_op.push('Zonder prijzen komt de wagen nog niet op de website.');
         }
-        const v = (await docs('vehicles').catch(() => [])).find(y => pn(y.kenteken) === r.k);
+        const v = G.naarKlant ? null : (await docs('vehicles').catch(() => [])).find(y => pn(y.kenteken) === r.k);
         if (v) await db.doc('vehicles/' + v._id).update({ status: res === 'vrij' ? 'beschikbaar' : 'apart', currentAflever: null, huurder: '', updatedAt: Date.now(), ...(G.km > 0 ? { km: String(G.km) } : {}) }).catch(() => { });
       }
     }
@@ -1515,7 +1522,7 @@ document.addEventListener('change', e => {
         const d = await laad(true), bestaand = d.R.find(x => x.k === k && (x.map === 'afgemeld' || x.map === 'beoordelen'));
         const r = bestaand || { k, plaat: o.plaat, wagen: o.wagen, map: 'afgemeld', n: null };
         const opm = m.querySelector('#aOpm').value.trim();
-        await bewaar(r, { filiaal: fil, ...(opm ? { opm } : {}) }, 'Afgemeld in filiaal ' + fil);
+        await bewaar(r, { filiaal: fil, afgemeld: true, ...(opm ? { opm } : {}) }, 'Afgemeld in filiaal ' + fil);
         closeModal(); toast('Afgemeld: ' + o.plaat + ' · ' + fil, 3500);
         go('ingeleverd', r.map);
       } catch (err) { a.disabled = false; M.textContent = 'Bewaren lukte niet: enkel de beheerder kan dit voorlopig.'; }
