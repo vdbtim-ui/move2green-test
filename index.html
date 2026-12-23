@@ -983,7 +983,7 @@ table.l tr.cl{cursor:pointer}table.l tr.cl:hover td{background:var(--soft)}
 </style>
 <section class="view" id="v-offerte">
 <div class="dbar"><a class="btn q sm" href="#offertes">← Alle offertes</a><span id="dSt"></span><span style="flex:1"></span>
-<button class="btn q sm" id="dEdit" type="button">Bewerken</button><button class="btn q sm" id="dMail" type="button">Mail opstellen</button><button class="btn q sm" id="dSent" type="button">Markeer als verzonden</button><button class="btn k sm" id="dSign" type="button">Klant laat tekenen</button><button class="btn q sm" id="dSignM" type="button">Tekenen voor Move2Green</button><button class="btn p sm" id="dPdf" type="button">PDF downloaden</button><button class="btn q sm" id="dDel" type="button">Verwijderen</button></div>
+<button class="btn q sm" id="dEdit" type="button">Bewerken</button><button class="btn q sm" id="dKopie" type="button">Kopie met wijzigingen</button><button class="btn q sm" id="dMail" type="button">Mail opstellen</button><button class="btn q sm" id="dSent" type="button">Markeer als verzonden</button><button class="btn k sm" id="dSign" type="button">Klant laat tekenen</button><button class="btn q sm" id="dSignM" type="button">Tekenen voor Move2Green</button><button class="btn p sm" id="dPdf" type="button">PDF downloaden</button><button class="btn q sm" id="dDel" type="button">Verwijderen</button></div>
 <div id="dMsg"></div>
 <div id="opv"></div><div class="paperwrap" id="pw"><div class="papers" id="papers"></div></div>
 </section>
@@ -1260,7 +1260,7 @@ async function extract(file,msgSel,target,after){const m=$(msgSel);
 $('#kAi').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)extract(f,'#kAiMsg',D.klant,got=>{D.klantId=D.klantId||'';$('#kF').dataset.for='';renderWizard();got.forEach(k=>$(`#kF label[data-k="${k}"]`)?.classList.add('fill'))})};
 
 /* ---------- opslaan ---------- */
-function nextNr(d){const base='OF-'+d.replace(/-/g,'');const n=S.offertes.filter(o=>(o.nr||'').startsWith(base)).length+1;return base+'-'+pad2(n)}
+function nextNr(d){const base='OF-'+d.replace(/-/g,'');let m=0;S.offertes.forEach(o=>{const s=String(o.nr||'');if(s.startsWith(base+'-')){const n=parseInt(s.slice(base.length+1),10);if(n>m)m=n}});return base+'-'+pad2(m+1)}
 $('#bSave').onclick=async()=>{if(missing().length)return;
  const k={...D.klant},heeft=ovHeeft(k);const kid=heeft?(D.klantId||ovZoekKlant(k)||uid()):'';
  if(heeft)await put('klanten',{...(S.klanten.find(x=>x.id===kid)||{}),...k,id:kid});
@@ -1642,6 +1642,42 @@ function renderDetail(){const o=S.offertes.find(x=>x.id===cur);if(!o){$('#papers
  $('#dMsg').innerHTML='';
  $('#opv').innerHTML=opvolgHTML(o);const os=$('#opStart');if(os)os.onchange=async()=>{await put('offertes',{...o,start:os.value||null,log:offLog(o,'Levering gepland op '+(os.value?fdate(os.value):'–'))});toast('Leverdatum bewaard')};const oh=$('#opH');if(oh)oh.onclick=()=>mailDlg(o,offHerinnering(o).type);const og=$('#opG');if(og)og.onclick=async()=>{await put('offertes',{...o,geopend:new Date().toISOString(),log:offLog(o,'Klant reageerde of opende de offerte')});toast('Genoteerd')};
  try{$('#papers').innerHTML=quote(o)}catch(err){$('#papers').innerHTML=`<div class="msg w">Deze offerte kan niet getoond worden: ${esc(err.message)}</div>`}requestAnimationFrame(fitPapers)}
+/* ---- kopie met wijzigingen ---- */
+const ovKlem=(f,n)=>{const l=OV[f].lt;return Math.min(l[l.length-1],Math.max(l[0],n))};
+async function ovKopie(){
+ const o=S.offertes.find(x=>x.id===cur),UI=window.M2G_UI;if(!o||!UI)return;
+ if(!(o.prod&&o.excel&&ovKan(o))){UI.melding('Deze offerte is niet uit de voorraad berekend. Gebruik Bewerken.',{soort:'fout'});return}
+ const e0=o.excel,lt0=+e0.looptijd||36,km0=+e0.km||15000,ib0=+e0.inbreng||0,bk=(e0.over||{}).banden||e0.banden,b0=VK_BANDEN.includes(bk)?bk:VK_BANDEN[0];
+ const w=await UI.vraag({titel:'Kopie met wijzigingen',tekst:'Offerte '+o.nr+' blijft zoals ze is. Je krijgt een nieuwe offerte met een eigen nummer.',ok:'Maak kopie',velden:[
+  {k:'lt',label:'Looptijd',type:'select',waarde:String(lt0),opties:VK_LT.map(n=>[String(n),n+' maanden']),hint:'Geldt voor alle formules (RentRight tot 60, huurkoop vanaf 36 maanden)'},
+  {k:'km',label:'Kilometers per jaar',type:'number',waarde:km0},
+  {k:'banden',label:'Banden',type:'select',waarde:b0,opties:VK_BANDEN},
+  {k:'vs',label:'Voorschot excl. btw (€)',type:'number',waarde:ib0}]});
+ if(!w)return;
+ const lt=+w.lt||lt0,km=Math.round(+w.km)||km0,ib=Math.max(0,+w.vs||0),banden=w.banden||b0,b=$('#dKopie');
+ b.disabled=true;b.textContent='Berekenen…';
+ try{
+  for(let i=0;i<60&&window.M2G_PRIJS&&!window.M2G_PRIJS.klaar();i++)await new Promise(z=>setTimeout(z,500));
+  const k=JSON.parse(JSON.stringify(o));
+  for(const x of ['nr','created','updated','verzonden','online','geopend','handtekening','m2g','herinneringen','log','start','kopieVan'])delete k[x];
+  const nu=new Date().toISOString();k.id=uid();k.status='concept';k.datum=today();k.geldig=addDays(k.datum,30);k.variantVan=o.nr;
+  const e=k.excel;e.km=km;e.banden=banden;e.over={...(e.over||{}),banden};
+  if(lt!==lt0)OVK.forEach(f=>{if(k.prod[f])k.prod[f].looptijd=ovKlem(f,lt)});
+  if(ib!==ib0)OVK.forEach(f=>{if(k.prod[f])k.prod[f].inbreng=ib});
+  e.per={};ovReken(k);
+  const weg=OVK.filter(f=>k.prod[f]&&k.prod[f].aan&&ovPrijs(f,ovData(k,f))==null);
+  if(!ovLijst(k).length||weg.length){UI.melding('Niet alles kon berekend worden'+(weg.length?' ('+weg.map(ovNaam).join(', ')+')':'')+'. Er is geen kopie gemaakt.',{soort:'fout'});return}
+  if(!(k.jaar>=2000&&k.jaar<=2100))k.jaar=(e.t&&e.t.jaar)||new Date().getFullYear();
+  if(k.verw!==0.4&&k.verw!==0.17)k.verw=e.t&&typeof e.t.verw==='number'?e.t.verw:0.17;
+  k.tco=k.tcoTonen!==false?tco(e,k.jaar,k.verw):null;
+  k._vk={...(k._vk||{}),looptijd:+e.looptijd,km,inbreng:+e.inbreng||0,banden,bandenKeuze:true,kmUitz:km>VK_KM_NORM};
+  for(const x of ['_prijsOpen','_kmMsg','_wacht','_vul','_vuOpen','_nieuweWagen'])delete k._vk[x];
+  const wijz=[lt!==lt0&&lt+' maanden',km!==km0&&num(km)+' km per jaar',banden!==b0&&banden.toLowerCase(),ib!==ib0&&'voorschot '+eur(ib)].filter(Boolean);
+  k.log=[{t:nu,x:'Kopie van '+o.nr+(wijz.length?': '+wijz.join(', '):'')}];k.nr=nextNr(k.datum);k.created=nu;
+  await put('offertes',k);cur=k.id;history.replaceState({m2gBewerk:k.id},'',location.href);go('offerte');window.scrollTo(0,0);toast('Nieuwe offerte '+k.nr+' gemaakt')
+ }catch(err){console.error(err);UI.melding('Kopie maken lukte niet: '+(err.message||err),{soort:'fout'})}
+ finally{b.disabled=false;b.textContent='Kopie met wijzigingen'}}
+$('#dKopie').onclick=ovKopie;
 $('#dEdit').onclick=()=>{const o=S.offertes.find(x=>x.id===cur);if(o.status==='ondertekend'){ask('Ondertekende offerte bewerken?','De handtekening vervalt als je de offerte aanpast.','Toch bewerken',true).then(ok=>{if(ok){editDraft({...o,handtekening:null,status:'concept'});location.hash='nieuw';history.replaceState({m2gBewerk:o.id},'',location.href);go('nieuw')}});return}editDraft(o);location.hash='nieuw';history.replaceState({m2gBewerk:o.id},'',location.href);go('nieuw')};
 $('#dSent').onclick=async()=>{const o=S.offertes.find(x=>x.id===cur);await put('offertes',{...o,status:'verzonden',verzonden:new Date().toISOString(),log:offLog(o,'Gemarkeerd als verzonden')});toast('Gemarkeerd als verzonden')};
 $('#dDel').onclick=async()=>{if(await ask('Offerte verwijderen?','Dit kan niet ongedaan gemaakt worden.','Verwijderen',true)){await del('offertes',cur);location.hash='offertes'}};
@@ -21628,7 +21664,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     t.disabled = false;
   }, true);
 })();
-</script><script>window.M2G_VERSIE="f23e7441fb6b";
+</script><script>window.M2G_VERSIE="8b2e75e27f87";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
