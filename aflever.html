@@ -340,6 +340,7 @@ window.M2G_WEB = (() => {
   };
   async function engine() {
     await ready;
+    rpc('m2g_fin_jaar').then(j => { window.M2G_FIN_JAAR = +j || 2023; }).catch(() => { });
     if (st.admin) {
       if (!window.HyperFormula) (0, eval)(await intern('hyperformula.js'));
       if (!window.M2GEngine) (0, eval)(await intern('engine.js'));
@@ -2226,7 +2227,7 @@ async function finishForm(){
   const f=cur.form;
   if(f.kind==='aflever'&&window.M2G_WEB){try{let c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f});
     if(c&&c.ok===false&&c.soort==='kies'){const L=(c.bestuurders||[]).filter(b=>/goedgekeurd/.test(b.status));const b=await M2G_UI.kies('Controleer identiteitskaart en rijbewijs: de persoon die de wagen meeneemt moet dezelfde zijn. Komt er iemand anders? Annuleer: die persoon moet eerst als bestuurder opgegeven en gecontroleerd worden.',L.map(b=>({v:b,t:b.naam,sub:[b.geboorte?'°'+String(b.geboorte).split('-').reverse().join('/'):'',b.rol==='hoofd'?'hoofdbestuurder':'extra bestuurder'].filter(Boolean).join(' · ')})),{titel:'Welke bestuurder neemt de wagen mee?'});if(!b)return;
-      f.bestuurderCheck={id:b.id,naam:b.naam,door:currentStaff(),op:new Date().toISOString()};f.bestuurder=f.bestuurder||{};if(!f.bestuurder.naam)f.bestuurder.naam=b.naam;await saveFormNow();c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f})}
+      f.bestuurderCheck={id:b.id,naam:b.naam,door:currentStaff(),op:new Date().toISOString()};f.bestuurder=f.bestuurder||{};f.bestuurder.naam=b.naam;await saveFormNow();c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f})}
     if(c&&c.ok===false&&c.soort==='bestuurder'){M2G_UI.melding(c.reden+'\n\nDe huurder geeft de bestuurder(s) op in zijn klantzone (Bestuurders), of jullie doen het via Beheer › 🪪 Bestuurders.',{titel:'Afleveren geblokkeerd',soort:'fout'});return}
     if(c&&c.ok===false){const adm=window.M2G_WEB.st&&window.M2G_WEB.st.admin;
     if(!adm){M2G_UI.melding(c.reden+'\n\nVraag de klant om eerst te betalen (link in zijn klantzone), of vraag de beheerder om een uitzondering.',{titel:'Afleveren geblokkeerd',soort:'fout'});return}
@@ -2608,13 +2609,28 @@ async function startVanAanvraag(uidK,aid){
   const a=await Store.get('dossiers/'+uidK+'/aanvragen/'+aid);if(!a)throw new Error('aanvraag niet gevonden of geen toegang');
   const k=a.klant||{},ken=String(a.plaat||'').toUpperCase();if(!ken)throw new Error('deze wagen heeft nog geen nummerplaat');
   if(!vehiclesCache.length)vehiclesCache=await Store.list('vehicles');
+  const ref=uidK+'|'+aid,bedrijfsContract=!!(a.bedrijf||k.bedrijf);
+  const alle=(await Store.list('forms',['kind','aflever'])).sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0));
+  const open=x=>x.status!=='afgerond';
+  const bestaand=alle.find(x=>x.aanvraag===ref&&open(x))||alle.find(x=>x.id===a.afleverForm)||alle.find(x=>x.aanvraag===ref);
+  if(bestaand){toast('Afleverdocument voor '+(a.nummer||'deze aanvraag')+' geopend',3500);return go('form',bestaand.id)}
+  // staat er al een document in opmaak voor deze nummerplaat (foto's al genomen), maar nog zonder contract: koppelen
+  const los=alle.filter(x=>open(x)&&!x.aanvraag&&!x.dealerLev&&normPlate(x.auto&&x.auto.kenteken)===normPlate(ken))[0];
+  if(los){const n=(los.photos||[]).length+(los.damages||[]).reduce((t,d)=>t+((d.photos||[]).length||0),0);
+    const ja=await M2G_UI.kies('Er staat al een afleverdocument in opmaak voor '+ken+(los.datum?' van '+fmtD(los.datum):'')+(n?' met '+n+' foto\'s':'')+'. Koppelen aan contract '+(a.nummer||'')+'? De foto\'s en schades blijven behouden.',
+      [{v:'koppel',t:'Koppelen aan dit contract',sub:'aanbevolen'},{v:'nieuw',t:'Nieuw leeg document'}],{titel:'Bestaand document gebruiken'});
+    if(!ja)return go('home');
+    if(ja==='koppel'){const lv=vehiclesCache.find(x=>x.id===los.vid)||vehiclesCache.find(x=>normPlate(x.kenteken)===normPlate(ken))||{id:los.vid,kenteken:ken,merk:'',type:a.wagen||'',km:'',damages:[]};
+      cur={vehicle:lv};const f=clone(los);f.aanvraag=ref;f.contract=a.nummer||'';
+      const nm=[k.voornaam,k.naam].filter(Boolean).join(' '),ad=k.straat||'',po=[k.postcode,k.gemeente].filter(Boolean).join(' '),leeg=o=>!o||!Object.values(o).some(Boolean);
+      if(k.bedrijf&&leeg(f.werkgever))f.werkgever={bedrijf:k.bedrijf,adres:ad,postcode:po,contact:nm,tel:k.tel||''};
+      if(!bedrijfsContract&&leeg(f.bestuurder))f.bestuurder={naam:nm,adres:ad,postcode:po,tel:k.tel||'',email:k.email||'',contact:''};
+      logEntry(f,'gekoppeld aan contract '+(a.nummer||''));stamp(f);await saveDoc('forms/'+f.id,f);toast('Document gekoppeld aan '+(a.nummer||'het contract'),3500);return go('form',f.id)}}
   let v=vehiclesCache.find(x=>normPlate(x.kenteken)===normPlate(ken))||await vehFromStock(ken);
   if(!v){v={id:'v'+uid(),kenteken:ken,merk:'',type:a.wagen||'',km:'',damages:[],status:'beschikbaar',updatedAt:Date.now()};await saveDoc('vehicles/'+v.id,v);vehiclesCache.push(v)}
-  const forms=(await Store.list('forms',['vid',v.id])).filter(x=>x.status!=='afgerond'&&x.kind==='aflever');
-  const ref=uidK+'|'+aid,bestaand=forms.find(x=>x.aanvraag===ref);if(bestaand){toast('Afleverformulier voor '+(a.nummer||'deze aanvraag')+' verder geopend',3500);return go('form',bestaand.id)}
   cur={vehicle:v};const f=blankForm('aflever',v);
   const naam=[k.voornaam,k.naam].filter(Boolean).join(' ').replace(/^(\S+)\s+\1\b/i,'$1'),adres=k.straat||'',pc=[k.postcode,k.gemeente].filter(Boolean).join(' ');
-  Object.assign(f.bestuurder,{naam,adres,postcode:pc,tel:k.tel||'',email:k.email||''});
+  if(!bedrijfsContract)Object.assign(f.bestuurder,{naam,adres,postcode:pc,tel:k.tel||'',email:k.email||''});
   if(k.bedrijf)Object.assign(f.werkgever,{bedrijf:k.bedrijf,adres,postcode:pc,contact:naam,tel:k.tel||''});
   f.aanvraag=ref;f.contract=a.nummer||'';f.datum=todayISO();
   f.klantDocs={idnr:k.idnr||'',idgeldig:k.idgeldig||'',rbnr:k.rbnr||'',rbgeldig:k.rbgeldig||'',idvoor:!!k.idvoor,idachter:!!k.idachter,rbvoor:!!k.rbvoor,rbachter:!!k.rbachter};
