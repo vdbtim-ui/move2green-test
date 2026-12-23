@@ -1045,7 +1045,7 @@ function go(v){view=v;$$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'
 function route(){const h=location.hash.slice(1)||'offertes';
  if(/^(aanbod|formules|wagen-|aanvragen$|klantzone|inname|beheer|huurkorting|hk-|verkoop$|dealer$|dealer-uitnodiging-|inleveren-|laadpas$|wij-zijn-move2green$)/.test(h)){go('m2g');return}
  if(!/^(offertes|nieuw|klanten|offerte)$/.test(h)){go('m2g');return}
- if(h==='nieuw'){if(!D||D._saved)newDraft();go('nieuw')}else if(h==='klanten')go('klanten');else if(h==='offerte'&&cur)go('offerte');else go('offertes')}
+ if(h==='nieuw'){const b=history.state&&history.state.m2gBewerk,o=b&&S.offertes.find(x=>x.id===b);if(o&&o.status!=='ondertekend'){if(!D||D.id!==b||D._saved)editDraft(o)}else if(!D||D._saved||(!b&&D._new===false))newDraft();go('nieuw')}else if(h==='klanten')go('klanten');else if(h==='offerte'&&cur)go('offerte');else go('offertes')}
 addEventListener('hashchange',route);
 
 /* ---------- toast/dialoog ---------- */
@@ -1241,7 +1241,7 @@ $('#bSave').onclick=async()=>{if(missing().length)return;
  const e=D.excel,key=KEY(e.merk+' '+e.model);if(D.fotos.length)await put('fotos',{id:key,fotos:D.fotos,hoofd:D.hoofd});
  const o={...D,klantId:kid,klant:heeft?{...k,id:kid}:{},tco:D.tcoTonen?tco(e,D.jaar,D.verw):null};delete o._new;delete o._saved;delete o._ovOpen;delete o._ovTop;if(o._vk){o._vk={...o._vk};delete o._vk._prijsOpen;delete o._vk._kmMsg;delete o._vk._wacht}
  if(!o.nr)o.nr=nextNr(o.datum);if(!o.created)o.created=new Date().toISOString();
- await put('offertes',o);D._saved=true;cur=o.id;location.hash='offerte';go('offerte');toast('Offerte '+o.nr+' bewaard')};
+ await put('offertes',o);D._saved=true;cur=o.id;history.replaceState({m2gBewerk:o.id},'',location.href);location.hash='offerte';go('offerte');toast('Offerte '+o.nr+' bewaard')};
 $('#bCancel').onclick=()=>{D=null;location.hash='offertes'};
 
 /* ---------- lijsten ---------- */
@@ -1609,7 +1609,7 @@ function renderDetail(){const o=S.offertes.find(x=>x.id===cur);if(!o){$('#papers
  $('#dMsg').innerHTML='';
  $('#opv').innerHTML=opvolgHTML(o);const os=$('#opStart');if(os)os.onchange=async()=>{await put('offertes',{...o,start:os.value||null,log:offLog(o,'Levering gepland op '+(os.value?fdate(os.value):'–'))});toast('Leverdatum bewaard')};const oh=$('#opH');if(oh)oh.onclick=()=>mailDlg(o,offHerinnering(o).type);const og=$('#opG');if(og)og.onclick=async()=>{await put('offertes',{...o,geopend:new Date().toISOString(),log:offLog(o,'Klant reageerde of opende de offerte')});toast('Genoteerd')};
  try{$('#papers').innerHTML=quote(o)}catch(err){$('#papers').innerHTML=`<div class="msg w">Deze offerte kan niet getoond worden: ${esc(err.message)}</div>`}requestAnimationFrame(fitPapers)}
-$('#dEdit').onclick=()=>{const o=S.offertes.find(x=>x.id===cur);if(o.status==='ondertekend'){ask('Ondertekende offerte bewerken?','De handtekening vervalt als je de offerte aanpast.','Toch bewerken',true).then(ok=>{if(ok){editDraft({...o,handtekening:null,status:'concept'});location.hash='nieuw';go('nieuw')}});return}editDraft(o);location.hash='nieuw';go('nieuw')};
+$('#dEdit').onclick=()=>{const o=S.offertes.find(x=>x.id===cur);if(o.status==='ondertekend'){ask('Ondertekende offerte bewerken?','De handtekening vervalt als je de offerte aanpast.','Toch bewerken',true).then(ok=>{if(ok){editDraft({...o,handtekening:null,status:'concept'});location.hash='nieuw';history.replaceState({m2gBewerk:o.id},'',location.href);go('nieuw')}});return}editDraft(o);location.hash='nieuw';history.replaceState({m2gBewerk:o.id},'',location.href);go('nieuw')};
 $('#dSent').onclick=async()=>{const o=S.offertes.find(x=>x.id===cur);await put('offertes',{...o,status:'verzonden',verzonden:new Date().toISOString(),log:offLog(o,'Gemarkeerd als verzonden')});toast('Gemarkeerd als verzonden')};
 $('#dDel').onclick=async()=>{if(await ask('Offerte verwijderen?','Dit kan niet ongedaan gemaakt worden.','Verwijderen',true)){await del('offertes',cur);location.hash='offertes'}};
 $('#dMail').onclick=()=>{const o=S.offertes.find(x=>x.id===cur);mailDlg(o,'offerte')};
@@ -21594,7 +21594,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     t.disabled = false;
   }, true);
 })();
-</script><script>window.M2G_VERSIE="71b0e0bf31a7";
+</script><script>window.M2G_VERSIE="b246191f7f73";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
