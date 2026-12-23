@@ -1246,40 +1246,44 @@ document.addEventListener('change', e => {
   }
   const ZEKER = { high: 'zeker', medium: 'waarschijnlijk', low: 'twijfel' };
   const vakje = (kleur, inhoud) => `<div class="card" style="margin-top:12px;border-left:4px solid ${kleur}">${inhoud}</div>`;
-  function schadeHtml(D, bezig) {
-    const knop = `<button type="button" class="btn q sm" data-schade-opnieuw${bezig ? ' disabled' : ''} style="margin-top:8px">${bezig ? 'Bezig met vergelijken… (kan een minuut duren)' : D ? 'Opnieuw controleren' : 'Nu controleren'}</button>`;
-    if (!D) return vakje('#8A8F98', `<b>AI-schadecontrole</b><div class="muted" style="font-size:14px;margin-top:4px">Nog niet gecontroleerd.</div>${knop}`);
+  function schadeHtml(D, bezig, afl) {
+    const kop = afl ? 'AI-controle van de afleverfoto\'s' : 'AI-schadecontrole';
+    const knop = `<button type="button" class="btn q sm" data-schade-opnieuw${bezig ? ' disabled' : ''} style="margin-top:8px">${bezig ? (afl ? 'Bezig met nakijken… (kan een minuut duren)' : 'Bezig met vergelijken… (kan een minuut duren)') : D ? 'Opnieuw controleren' : 'Nu controleren'}</button>`;
+    if (!D) return vakje('#8A8F98', `<b>${kop}</b> <span class="muted" style="font-size:12px">enkel intern</span><div class="muted" style="font-size:14px;margin-top:4px">${afl ? 'Nog niet gecontroleerd. Dit gebeurt ook vanzelf zodra de aflevering afgerond is.' : 'Nog niet gecontroleerd.'}</div>${knop}`);
     const rij = x => `<li style="margin-top:4px">${h([x.zone, x.plaats].filter(Boolean).join(' · '))}: ${h(x.omschrijving)} <span class="muted">(${ZEKER[x.zekerheid] || ''})</span></li>`;
     const niet = (D.zones || []).filter(z => !z.vergelijkbaar);
-    const uit = [`<b>AI-schadecontrole</b> <span class="muted" style="font-size:12px">${h(datumUur(t0(D.op)))} · enkel intern</span>`];
-    if (D.mislukt) uit.push(`<div style="margin-top:6px;font-weight:600">Niet kunnen vergelijken: ${h(D.reden || 'onbekende reden')}. Kijk de wagen zelf na.</div>`);
-    if ((D.nieuw || []).length) uit.push(`<div style="margin-top:6px;font-weight:700;color:#D9433B">Mogelijk nieuwe schade${D.klantZegtGeen ? ', terwijl de klant geen schade meldde' : ''}:</div><ul style="margin:4px 0 0 18px;padding:0;font-size:14px">${D.nieuw.map(rij).join('')}</ul>`);
-    else if (!D.mislukt) uit.push('<div style="margin-top:6px">De AI zag geen nieuwe schade. Kijk de foto\'s toch zelf na.</div>');
+    const uit = [`<b>${kop}</b> <span class="muted" style="font-size:12px">${h(datumUur(t0(D.op)))} · enkel intern</span>`];
+    if (D.mislukt) uit.push(`<div style="margin-top:6px;font-weight:600">${afl ? 'Niet kunnen nakijken' : 'Niet kunnen vergelijken'}: ${h(D.reden || 'onbekende reden')}. Kijk de wagen zelf na.</div>`);
+    if ((D.nieuw || []).length) uit.push(`<div style="margin-top:6px;font-weight:700;color:#D9433B">${afl ? 'Mogelijk schade die niet op het document staat' : 'Mogelijk nieuwe schade' + (D.klantZegtGeen ? ', terwijl de klant geen schade meldde' : '')}:</div><ul style="margin:4px 0 0 18px;padding:0;font-size:14px">${D.nieuw.map(rij).join('')}</ul>`);
+    else if (!D.mislukt) uit.push(`<div style="margin-top:6px">${afl ? 'De AI zag geen schade die nog niet genoteerd is.' : 'De AI zag geen nieuwe schade.'} Kijk de foto's toch zelf na.</div>`);
     if ((D.twijfel || []).length) uit.push(`<details style="margin-top:6px;font-size:14px"><summary>Twijfelgevallen (${D.twijfel.length})</summary><ul style="margin:4px 0 0 18px;padding:0">${D.twijfel.map(rij).join('')}</ul></details>`);
-    if (niet.length) uit.push(`<div class="muted" style="font-size:13px;margin-top:6px">Niet vergeleken: ${niet.map(z => h(z.zone + (z.reden ? ' (' + z.reden + ')' : ''))).join(', ')}</div>`);
+    if (niet.length) uit.push(`<div class="muted" style="font-size:13px;margin-top:6px">${afl ? 'Niet nagekeken' : 'Niet vergeleken'}: ${niet.map(z => h(z.zone + (z.reden ? ' (' + z.reden + ')' : ''))).join(', ')}</div>`);
     uit.push(knop);
     return vakje((D.nieuw || []).length ? '#D9433B' : D.mislukt ? '#E8A13B' : '#37B63F', uit.join(''));
   }
-  async function schadeBlok(el, id) {
+  // opt.aflever: het blok in een afleverdocument (afleverfoto's op niet-genoteerde schade); opt.voor: eerst opslaan
+  async function schadeBlok(el, id, opt) {
     if (!el || !id || !(await schadeBeschikbaar())) return;
-    let D = null; try { D = await schadeLees(id); } catch (e) { return; }
-    const teken = bezig => { if (el.isConnected) el.innerHTML = schadeHtml(D, bezig); };
+    const afl = !!(opt && opt.aflever), sleutel = afl ? 'aflever-' + id : id;
+    let D = null; try { D = await schadeLees(sleutel); } catch (e) { return; }
+    const teken = bezig => { if (el.isConnected) el.innerHTML = schadeHtml(D, bezig, afl); };
     teken(false);
     el.onclick = async e => {
       if (!e.target.closest('[data-schade-opnieuw]')) return;
       teken(true);
       try {
+        if (opt && opt.voor) await opt.voor();
         const { data: { session } } = await W().sb.auth.getSession();
-        const r = await fetch(W().SB + '/functions/v1/m2g-schadecheck', { method: 'POST', headers: { apikey: W().KEY || '', authorization: 'Bearer ' + (session ? session.access_token : ''), 'content-type': 'application/json' }, body: JSON.stringify({ inname: id }) });
+        const r = await fetch(W().SB + '/functions/v1/m2g-schadecheck', { method: 'POST', headers: { apikey: W().KEY || '', authorization: 'Bearer ' + (session ? session.access_token : ''), 'content-type': 'application/json' }, body: JSON.stringify(afl ? { aflever: id } : { inname: id }) });
         const j = await r.json().catch(() => ({}));
         if (r.status === 404) throw new Error('De schadecontrole is nog niet geactiveerd.');
-        D = await schadeLees(id).catch(() => D);
+        D = await schadeLees(sleutel).catch(() => D);
         if (!j.ok && !(D && D.mislukt)) throw new Error(j.fout || 'De server gaf fout ' + r.status + '.');
       } catch (er) { if (window.M2G_UI) M2G_UI.melding(er.message || String(er), { titel: 'Schadecontrole', soort: 'let' }); }
       teken(false);
     };
   }
-  window.M2G_SCHADE = { blok: schadeBlok };
+  window.M2G_SCHADE = { blok: schadeBlok, blokAflever: (el, id, voor) => schadeBlok(el, id, { aflever: true, voor }) };
 
   /* ---------- schermen (enkel in Aflever & inname) ---------- */
   const IC_MAP = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/></svg>';
@@ -2741,6 +2745,7 @@ async function renderForm(app,id){
     <div class="muted" style="margin-top:3px">Aangemaakt ${fmtDT(f.createdAt)}${(f.createdBy||f.createdByName)?' door '+whoSpan(f.createdBy,f.createdByName):''} · laatst bewerkt ${fmtDT(f.updatedAt)}${(f.updatedBy||f.updatedByName)?' door '+whoSpan(f.updatedBy,f.updatedByName):''}${f.status==='afgerond'&&(f.finishedBy||f.finishedByName)?' · afgerond door '+whoSpan(f.finishedBy,f.finishedByName):''}</div></div>
   ${L?`<div class="ro-note">✔︎ ${f.imported?'Geïmporteerd van papier/PDF ('+fmtD(f.kind==='aflever'?f.datum:f.datumInname)+')':'Afgerond op '+fmtDT(f.finishedAt)} – alleen-lezen. ${'<button class="btn" style="min-height:32px;padding:4px 10px;margin-left:6px" data-act="reopen">Heropenen</button>'}</div>`:''}
   ${leverHTML(f,L)}
+  ${isA&&!f.dealerLev&&!f.imported?'<div data-schadeafl style="max-width:900px;margin:0 auto"></div>':''}
   <div class="sheet ${L?'locked':''}" id="sheet">
     <div class="shead"><h1>${isA?'afleverformulier':'Innameformulier'}<small>Officieel innamepunt</small></h1><img src="${LOGO}" alt="Move2Green"></div>
     <section class="box deel"><span class="deel-l">DEEL I</span>
@@ -2809,6 +2814,7 @@ async function renderForm(app,id){
   <div style="height:40px"></div>
   </div>`;
   hydrateImgs($('#sheet'));
+  if(window.M2G_SCHADE)M2G_SCHADE.blokAflever(app.querySelector('[data-schadeafl]'),f.id,async()=>{if(f.status!=='afgerond')await saveFormNow()});
   if(f.linkedId){Store.get('forms/'+f.linkedId).then(l=>{if(cur&&cur.form&&cur.form.id===f.id)cur.linked=l}).catch(()=>{})}
 }
 function refreshDamages(){
@@ -3327,6 +3333,7 @@ document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closes
   if(await window.M2G_AFL_GUARD())return;
   await Store.init();
   try{const s=await Store.get('afleverSettings/main');if(s)SETTINGS=Object.assign(clone(DEFAULT_SETTINGS),s)}catch(e){}
+  const dm=/^#doc=([A-Za-z0-9_-]{1,64})$/.exec(location.hash||'');if(dm){history.replaceState(null,'',location.pathname);view={name:'form',arg:dm[1]}}
   const ig=/^#(ingeleverd|nazicht)(?:=([^&]+))?$/.exec(location.hash||'');if(ig){history.replaceState(null,'',location.pathname);view={name:ig[1],arg:ig[2]?decodeURIComponent(ig[2]):''}}
   const st=/^#start=([^|]+)\|(.+)$/.exec(decodeURIComponent(location.hash||''));
   if(st){history.replaceState(null,'',location.pathname);try{await startVanAanvraag(st[1],st[2]);return}catch(e){toast('De aanvraag kon niet geopend worden: '+(e&&e.message||e),4000)}}
