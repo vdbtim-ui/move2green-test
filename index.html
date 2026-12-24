@@ -481,8 +481,12 @@ window.M2G_WEB = (() => {
     return 'intern:' + pad;
   };
   const docCache = new Map();
+  // eigen foto net opgeladen: voorbeeld uit het toestel zelf (een klant mag niet terug lezen uit de privémap)
+  const docEigen = new Map();
+  const docLokaal = (v, f) => { if (v && f && /^image\//.test(f.type || '')) docEigen.set(String(v), URL.createObjectURL(f)); };
   const docUrl = async v => {
     v = String(v || ''); if (!v) return '';
+    if (docEigen.has(v)) return docEigen.get(v);
     const c = docCache.get(v); if (c && c.tot > Date.now()) return c.u;
     const teken = async (bak, pad) => { try { const { data } = await sb.storage.from(bak).createSignedUrl(pad, 900); return (data && data.signedUrl) || ''; } catch (e) { return ''; } };
     const u = v.startsWith('intern:') ? await teken('m2g-intern', v.slice(7))
@@ -633,7 +637,7 @@ window.M2G_WEB = (() => {
   /* #login=aan|nieuw&terug=<adres>: vanuit levering.html of aflever.html eerst aanmelden */
   (async () => { const m = location.hash.match(/^#login=(aan|nieuw)(?:&terug=(.+))?$/); if (!m) return; await ready; const tg = m[2] ? decodeURIComponent(m[2]) : null; const veilig = tg && tg.startsWith(location.origin + '/') ? tg : null; if (st.user && veilig) { location.href = veilig; return; } location.hash = 'aanbod'; const go = () => dlg(m[1], veilig); if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(go, 300)); else setTimeout(go, 300); })();
 
-  return { sb, SB, KEY, isMw, docBewaar, docUrl, rpc, engine, ready, st, ververs: () => opnieuw(), login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
+  return { sb, SB, KEY, isMw, docBewaar, docLokaal, docUrl, rpc, engine, ready, st, ververs: () => opnieuw(), login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
 })();
 
 </script>
@@ -2524,7 +2528,7 @@ function vAanbod(){
  const list=S.filter==='alle'||!FL.includes(S.filter)?inG:inG.filter(c=>formVan(c)[S.filter]||(S.filter==='rentright'&&formVan(c).renting)||(S.filter==='kort'&&formVan(c).maand));
  const WN=window.M2G_WN&&!S.wnAlles?window.M2G_WN:null,binnen=c=>{const l=lowest(c);return !!(l.maand&&l.maand<=WN.budget)},list2=WN?list.filter(binnen):list;
  const st=S.carsLoaded===true?'':S.carsLoaded==='traag'?'<div class="msg w">Het aanbod laadt trager dan normaal.</div>':S.carsLoaded==='geen'?'<div class="msg w">De database is niet bereikbaar in deze weergave.</div>':S.carsLoaded==='fout'?'<div class="msg w">Het aanbod kon niet geladen worden.</div>':'<p class="note">Aanbod laden…</p>';
- return `${btStrook()}<section class="m-hero m-hero2"><div class="mh-l"><span class="m-pill">Move2Green · elektrisch &amp; zorgeloos</span><h1>Elektrisch rijden. <span style="white-space:nowrap">Op jouw maat.</span></h1><p class="mh-sub">Jouw wagen. Jouw termijn. Jouw vrijheid.</p><p>Een paar dagen, een paar maanden of meerdere jaren: bij Move2Green kies je zelf hoe, wanneer en hoelang je elektrisch rijdt. Van flexibele verhuur tot aankoop en slimme laadoplossingen.</p><div class="mh-cta"><button type="button" class="btn p" data-grp="direct">Huren per dag, week of maand</button><button type="button" class="btn q" data-grp="alle">Bekijk alle wagens</button>${window.M2G_PUB?'<a class="btn q" href="wagen.html">Wagen ontvangen of terugbrengen</a>':''}</div><a class="mh-wij" href="#wij-zijn-move2green">Wij zijn Move2Green: waarom wij anders zijn →</a><div class="mh-usp"><span>✓ All-in: verzekering, onderhoud, banden en taksen</span><span>✓ Geen verrassingen achteraf</span><span>✓ Ook voor jaren: RentRight wordt elk jaar goedkoper</span></div></div><div class="mh-r" aria-label="Zo werkt het"><b class="mh-t">Zo werkt het</b><div class="mh-s"><i>1</i><div><b>Kies</b><span>je elektrische wagen en ziet meteen je prijs</span></div></div><div class="mh-s"><i>2</i><div><b>Boek</b><span>online, in een paar minuten</span></div></div><div class="mh-s"><i>3</i><div><b>Pick up</b><span>in Destelbergen en rij weg</span></div></div><p class="mh-f">Book &amp; pick up. Zo simpel is elektrisch rijden.</p></div>${nuCarrousel(pub,HKV)}</section>
+ return `${btStrook()}<section class="m-hero m-hero2"><div class="mh-l"><span class="m-pill">Move2Green · elektrisch &amp; zorgeloos</span><h1>Elektrisch rijden. <span style="white-space:nowrap">Op jouw maat.</span></h1><p class="mh-sub">Jouw wagen. Jouw termijn. Jouw vrijheid.</p><p>Een paar dagen, een paar maanden of meerdere jaren: bij Move2Green kies je zelf hoe, wanneer en hoelang je elektrisch rijdt. Van flexibele verhuur tot aankoop en slimme laadoplossingen.</p><div class="mh-cta"><button type="button" class="btn p" data-grp="direct">Huren per dag, week of maand</button><button type="button" class="btn q" data-grp="alle">Bekijk alle wagens</button>${window.M2G_PUB?'<a class="btn q" href="wagen.html">Wagen ontvangen of terugbrengen</a>':''}</div><a class="mh-wij" href="#wij-zijn-move2green">Wij zijn Move2Green: waarom wij anders zijn →</a><div class="mh-usp"><span>✓ All-in huren: verzekering, onderhoud, banden en taksen</span><span>✓ Geen verrassingen achteraf</span><span>✓ Ook voor jaren: RentRight wordt elk jaar goedkoper</span></div></div><div class="mh-r" aria-label="Zo werkt het"><b class="mh-t">Zo werkt het</b><div class="mh-s"><i>1</i><div><b>Kies</b><span>je elektrische wagen en ziet meteen je prijs</span></div></div><div class="mh-s"><i>2</i><div><b>Boek</b><span>online, in een paar minuten</span></div></div><div class="mh-s"><i>3</i><div><b>Pick up</b><span>in Destelbergen en rij weg</span></div></div><p class="mh-f">Book &amp; pick up. Zo simpel is elektrisch rijden.</p></div>${nuCarrousel(pub,HKV)}</section>
  <div class="m-groep" role="tablist" aria-label="Soort aanbod"><button type="button" role="tab" aria-selected="${G==='alle'}" class="${G==='alle'?'on':''}" data-grp="alle"><b>Alle wagens</b><span>Huren, RentRight of kopen</span>${grpLive('alle',pub)}</button>${Object.entries(GROEP).map(([k,g])=>`<button type="button" role="tab" aria-selected="${G===k}" class="${G===k?'on':''}" data-grp="${k}"><b>${g.n}</b><span>${g.s}</span>${grpLive(k,pub)}</button>`).join('')}${HKV?`<button type="button" role="tab" aria-selected="${G==='hk'}" class="${G==='hk'?'on':''}" data-grp="hk"><b>Kopen met huurkorting</b><span>Eerst 3, 6, 9 of 12 maanden verhuurd, daarna gekocht</span></button>`:''}</div>
  ${G==='hk'?'':`<div class="m-filter" role="group" aria-label="Filter op formule"><button type="button" class="m-chip ${S.filter==='alle'||!FL.includes(S.filter)?'on':''}" data-f="alle">${G==='alle'?'Alle formules':'Alles in '+GROEP[G].n.toLowerCase()}</button>${FL.map(k=>`<button type="button" class="m-chip ${S.filter===k?'on':''}" data-f="${k}">${F[k].n}</button>`).join('')}${(S.set.hkOnline||S.owner)&&G==='koop'?`<button type="button" class="m-chip m-chip-hk" data-hkgo="koop">Kopen met huurkorting →</button>`:''}${btwSw()}<span class="note" style="margin-left:auto">${list2.length} wagen${list2.length===1?'':'s'}</span></div>`}
  ${S.set.hkOnline&&G!=='hk'?`<a href="#huurkorting" class="hk-banner"><b>Nieuw: droomwagen met huurkorting</b><span>Laat je nieuwe wagen eerst 3 tot 12 maanden verhuren en koop hem daarna met een flinke korting. →</span></a>`:''}
@@ -2534,7 +2538,7 @@ function vAanbod(){
   if(KO.length&&G==='koop')h+=`<section class="hk-uit hk-uit-k"><div class="hk-uit-h"><span class="hk-uit-b">Kopen met huurkorting</span><h2>Kies uw korting: hoe langer eerst verhuurd, hoe goedkoper</h2></div><div class="m-cars">${KO.map(hkKaart).join('')}</div></section>`;
   return h})()}
  ${window.M2G_WN?`<div class="wn-band"><div><b>Werkgeversaanbod ${esc(window.M2G_WN.naam||'')}</b><span>${S.wnAlles?'Je ziet nu alle wagens. Je werkgever keurt enkel wagens binnen je budget goed.':'Je ziet enkel wagens binnen je budget van '+eur(window.M2G_WN.budget,0)+' per maand excl. btw'+(window.M2G_WN.maxKm?', tot '+fmt(window.M2G_WN.maxKm,0)+' km per jaar':'')+'. Je keuze gaat ter goedkeuring naar je werkgever.'}</span></div><button type="button" class="btn q" data-wnalles="1">${S.wnAlles?'Enkel binnen mijn budget':'Toon alle wagens'}</button></div>`:''}${G==='hk'?'':`${st}<div class="m-cars">${list2.map(carCard).join('')||(S.carsLoaded===true?'<div class="empty">Er staan nog geen wagens online voor deze formule.</div>':'')}</div>`}
- <section class="m-how"><h2>${S.set.hkOnline||S.owner?'Vijf':'Vier'} manieren om met ons te rijden</h2><div class="m-g3">${WEB_ORDER.map(k=>{const g=HOW_GO[k]||['alle','alle'];return `<a class="card m-howc" href="#aanbod" data-gof="${g[0]}|${g[1]}"><h3>${F[k].n}</h3><p class="note" style="margin:4px 0 8px">${F[k].s}</p><p style="margin:0">${F[k].u}</p><b class="m-howgo">Bekijk de wagens →</b></a>`}).join('')}${S.set.hkOnline||S.owner?`<a class="card m-howc" href="#huurkorting" style="border-color:#37B63F"><h3>Kopen met huurkorting</h3><p class="note" style="margin:4px 0 8px">Verhuurd en daarna gekocht · 3, 6, 9 of 12 maanden</p><p style="margin:0">U kiest uw droomwagen en uw korting. Wij verhuren hem eerst en elke maand huur gaat van uw prijs af. Daarna krijgt u hem schadevrij en met minstens 24 maanden garantie. <b style="color:#23862B">Bekijk het aanbod →</b></p></a>`:''}</div></section>${siteFoot()}`;
+ <section class="m-how"><h2>${S.set.hkOnline||S.owner?'Vijf':'Vier'} manieren om met ons te rijden</h2><div class="m-g3">${WEB_ORDER.map(k=>{const g=HOW_GO[k]||['alle','alle'];return `<a class="card m-howc" href="#aanbod" data-gof="${g[0]}|${g[1]}"><h3>${F[k].n}</h3><p class="note" style="margin:4px 0 8px">${F[k].s}</p><p style="margin:0">${window.M2G_KN?window.M2G_KN.formuleTekst(F[k].u,k):F[k].u}</p><b class="m-howgo">Bekijk de wagens →</b></a>`}).join('')}${S.set.hkOnline||S.owner?`<a class="card m-howc" href="#huurkorting" style="border-color:#37B63F"><h3>Kopen met huurkorting</h3><p class="note" style="margin:4px 0 8px">Verhuurd en daarna gekocht · 3, 6, 9 of 12 maanden</p><p style="margin:0">U kiest uw droomwagen en uw korting. Wij verhuren hem eerst en elke maand huur gaat van uw prijs af. Daarna krijgt u hem schadevrij en met minstens 24 maanden garantie. <b style="color:#23862B">Bekijk het aanbod →</b></p></a>`:''}</div></section>${siteFoot()}`;
 }
 function vFormules(){return vAanbod()}
 const HOW_GO={kort:['direct','alle'],maand:['direct','maand'],rentright:['lang','rentright'],renting:['lang','renting'],huurkoop:['lang','huurkoop'],verkoop:['koop','alle']};
@@ -2579,7 +2583,7 @@ function vWagen(id){
  const fotos=fotosOf(c).length?fotosOf(c):(c.fotoWeb?[c.fotoWeb]:[]);
  const specs=[['Brandstof',c.brandstof==='Elektrisch'||!c.brandstof?'100% elektrisch':c.brandstof],['Eerste inschrijving',dnl(c.eersteInschrijving||'Nieuw')],['Kilometerstand (indicatief)',!fictief(c)&&c.km!=null&&c.km!==''?fmt(+c.km,0)+' km':''],['Vermogen',c.vermogen?c.vermogen+' kW':''],['Actieradius',c.range?c.range+' km':''],['Kleur',window.M2G_UITRUSTING?window.M2G_UITRUSTING.kleur(c.kleur):c.kleur],['CO₂ (WLTP)',c.co2!=null&&c.co2!==''?c.co2+' g/km':''],['Fiscale pk',c.pk]].filter(x=>x[1]);
  const priceBox=!S.eng?`<div class="m-dark"><span class="m-dk">${S.engErr?'Rekenmodel kon niet laden: '+esc(S.engErr):'Rekenmodel laden…'}</span></div>`:!q||q.prijs==null?`<div class="m-dark"><span class="m-dk">Voor deze wagen ontbreken nog gegevens om een prijs te berekenen.</span></div>`:
- `<div class="m-dark"><span class="m-dk">${g.f==='verkoop'?'Prijs':g.f==='kort'||g.f==='maand'?'Uw prijs, all-in':g.f==='rentright'?'Uw maandprijs in jaar 1':'Uw maandprijs, all-in'}</span>
+ `<div class="m-dark"><span class="m-dk">${g.f==='verkoop'?'Prijs':g.f==='kort'||g.f==='maand'?'Uw prijs, all-in':g.f==='rentright'?'Uw maandprijs in jaar 1':g.f==='huurkoop'?'Uw maandprijs':'Uw maandprijs, all-in'}</span>
  <div class="m-sb" style="justify-content:flex-start;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="m-big">${g.f==='verkoop'?eur(vk(+c.verkoopprijsIncl),0):eur(wp(q.prijs))}</span><span class="m-dk">${g.f==='verkoop'?btwT():'/ '+esc(q.eenheid.replace(' (jaar 1)',''))+' '+btwT()}</span></div>
  ${g.f!=='verkoop'?`<span class="m-dk">${W_BTW.in?eur(q.prijs)+' excl. btw':eur(inc(q.prijs))+' incl. btw'}</span>`:`<span class="m-dk">${W_BTW.in?eur(+c.verkoopprijsIncl/1.21,0)+' excl. btw':eur(+c.verkoopprijsIncl,0)+' incl. btw'}</span>`}${yrs}
  ${q.rows.length?`<div style="margin-top:6px">${q.rows.map(r=>`<div class="m-drow"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>`:''}</div>`+(g.f==='renting'&&q.r&&q.r.tco&&typeof q.r.tco.t1==='number'&&/^ja/i.test(String(q.r.tco.toon||''))?`<div class="m-tco"><span class="m-lb">Kost voor uw bedrijf (TCO), per maand</span>
@@ -2590,10 +2594,10 @@ function vWagen(id){
  ${fotos.length?(()=>{const G=(c.fotos||[]).length?fotoVolgorde(c):fotos,gi=Math.min((S.gal||{})[c.id]||0,G.length-1),cat=f=>fcatOf(c,f);return `<div class="m-gal"><img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(G[gi])}" alt="${esc(label(c)+(cat(G[gi])?' – '+cat(G[gi]):''))}" class="m-main${isMF(G[gi])?' fit':''}">${!fotosOf(c).length&&c.fotoWeb?'<span class="m-gcount">Foto ter illustratie</span>':''}${G.length>1?`<button type="button" class="m-gnav l" data-gal="${esc(c.id)}|${(gi-1+G.length)%G.length}" aria-label="Vorige foto">‹</button><button type="button" class="m-gnav r" data-gal="${esc(c.id)}|${(gi+1)%G.length}" aria-label="Volgende foto">›</button><span class="m-gcount">${gi+1} / ${G.length}${cat(G[gi])?' · '+esc(cat(G[gi])):''}</span>`:''}</div>${G.length>1?`<div class="m-thumbs m-gthumbs">${G.map((f,i)=>`<button type="button" class="${i===gi?'on':''}" data-gal="${esc(c.id)}|${i}" aria-label="${esc(cat(f)||'Foto '+(i+1))}"><img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(f)}" alt=""></button>`).join('')}</div>`:''}`})():slot(c,'Hoofdfoto '+label(c),'aspect-ratio:16/10;border-radius:24px')}
  <section class="card m-about"><h2>Over deze wagen</h2><div class="m-specgrid">${specs.map(s=>`<div><div class="note">${s[0]}</div><strong>${esc(s[1])}</strong></div>`).join('')}</div>${window.M2G_KN?window.M2G_KN.tegels(c.kenmerken):''}${window.M2G_UITRUSTING?window.M2G_UITRUSTING.publiek(c.pluspunten,CHECK):''}
  ${c.beschrijving&&!/^Overgenomen|^Huurwagen/.test(c.beschrijving)?`<p style="white-space:pre-wrap;margin:0">${esc(c.beschrijving)}</p>`:''}
- ${window.M2G_KN?window.M2G_KN.publiek(c,g.f,CHECK):''}
+ ${window.M2G_KN?window.M2G_KN.publiek(c,g.f,CHECK,g.f==='rentright'&&g.rrBasis==='huurkoop'):''}
  ${g.f!=='verkoop'?`<div class="m-fr">${SHIELD}<span>Eigen risico (franchise) bij een ongeval in fout: <strong>€ ${esc(S.set.franchise)}</strong> per schadegeval.</span></div>`:''}</section></div>
  <aside class="m-aside"><div><span class="note">${esc(c.merk)}</span><h1 class="m-h1">${esc(c.model)}</h1>${c.uitvoering?`<div class="note">${esc(c.uitvoering)}</div>`:''}<span class="m-tag ${c.status==='voorraad'?'ok':'warn'}" style="margin-top:8px">${esc(avail(c))}</span></div>
- <div class="m-blk"><span class="m-lb">Formule</span><div class="m-seg">${fs.map(k=>`<button type="button" class="${sel(g.f===k||(k==='kort'&&g.f==='maand'&&km2))}" data-cf="${k}">${F[k].n}<span>${esc(F[k].s)}</span></button>`).join('')}</div><span class="note">${F[g.f].u}</span></div>
+ <div class="m-blk"><span class="m-lb">Formule</span><div class="m-seg">${fs.map(k=>`<button type="button" class="${sel(g.f===k||(k==='kort'&&g.f==='maand'&&km2))}" data-cf="${k}">${F[k].n}<span>${esc(F[k].s)}</span></button>`).join('')}</div><span class="note">${window.M2G_KN?window.M2G_KN.formuleTekst(F[g.f].u,g.f,g.f==='rentright'?(g.rrBasis||'renting'):''):F[g.f].u}</span></div>
  ${g.f==='rentright'?`<div class="m-blk"><span class="m-lb">RentRight op basis van</span><div class="m-seg"><button type="button" class="${(g.rrBasis||'renting')==='renting'?'on':''}" data-crb="renting">Renting<span>wagen gaat terug</span></button><button type="button" class="${g.rrBasis==='huurkoop'?'on':''}" data-crb="huurkoop">Met koopoptie<span>wagen wordt van u</span></button></div></div>`:''}${ctl}<div class="m-btwrow">${btwSw()}</div>${priceBox}
  <button type="button" class="m-cta" id="goAanvraag" ${!q||q.prijs==null?'disabled':''}>${g.f==='verkoop'?'Deze wagen kopen':'Aanvragen'}</button>
  ${['renting','huurkoop','rentright'].includes(g.f)&&q&&q.prijs!=null?`<button type="button" class="m-cta2" id="goWebOff">Download je offerte (PDF)</button>${S.webOffDlg?webOffDlg():''}${S.webOff&&S.webOff.carId===c.id?(S.webOff.bewaar?`<button type="button" class="m-cta" data-wosave="1" style="margin-top:6px">Bewaar je offerte (PDF)</button>`:`<p class="note" style="margin:6px 0 0">Je offerte <strong>${esc(S.webOff.nr)}</strong> is gedownload, geldig tot ${dnl(S.webOff.geldig)}. Vermeld dit nummer als je ons contacteert.</p>`):''}`:''}
@@ -2618,7 +2622,7 @@ function vAanvraag(){
  const c=carById(d.carId),k=d.klant;
  const inp=(id,lab,type='text',extra='')=>`<div class="fld${d.tried&&!k[id]&&(DOC_REQ.includes(id)||(d.step===0&&REQ_K.includes(id)))?' m-bad':''}${(k._ai||[]).includes(id)?' m-ai':''}"><label for="k_${id}">${lab}${REQ_K.includes(id)?' *':''}${(k._ai||[]).includes(id)?' <span class="note">· uitgelezen, kijk na</span>':''}</label><input id="k_${id}" data-k="${id}" data-keep="1" type="${type}" value="${esc(k[id]||'')}" ${extra}></div>`;
  let body='';
- if(d.step===0)body=`<div class="card" style="background:var(--soft);margin-bottom:14px"><h3 style="margin:0 0 4px">Sneller invullen met je identiteitskaart of paspoort</h3><p class="note" style="margin:0 0 10px">Scan de voorkant: we vullen je voornaam, naam en geboortedatum automatisch in, en ook de gegevens van je document voor de volgende stap. Lukt dat niet, vul ze dan zelf in. Je adres vul je zelf in.</p>
+ if(d.step===0)body=`<div class="card" ${S.owner?'':'hidden'} style="background:var(--soft);margin-bottom:14px"><h3 style="margin:0 0 4px">Sneller invullen met je identiteitskaart of paspoort</h3><p class="note" style="margin:0 0 10px">Scan de voorkant: we vullen je voornaam, naam en geboortedatum automatisch in, en ook de gegevens van je document voor de volgende stap. Lukt dat niet, vul ze dan zelf in. Je adres vul je zelf in.</p>
  <div class="fld" style="margin:0 0 8px;max-width:260px"><label for="k_idsoort0">Soort document</label><select id="k_idsoort0" data-k="idsoort"><option ${k.idsoort!=='Paspoort'&&k.idsoort!=='Verblijfskaart'?'selected':''}>Identiteitskaart</option><option ${k.idsoort==='Paspoort'?'selected':''}>Paspoort</option><option ${k.idsoort==='Verblijfskaart'?'selected':''}>Verblijfskaart</option></select></div>
  ${k.idvoor?`<p style="margin:0;color:#23862B"><b>✓ Document gescand.</b> Kijk de groen gemarkeerde velden hieronder na.</p>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" data-camgo="idvoor">📷 Scannen met camera</button><label class="btn q" style="cursor:pointer">Foto of bestand kiezen<input type="file" accept="image/*,application/pdf" data-up="idvoor" hidden></label></div>`}</div>
  <div class="m-chips"><button class="m-chip ${k.type!=='bedrijf'?'on':''}" data-kt="particulier">Particulier</button><button class="m-chip ${k.type==='bedrijf'?'on':''}" data-kt="bedrijf">Bedrijf of zelfstandige</button></div>
@@ -2683,10 +2687,11 @@ async function camSnap(){const v=document.getElementById('camV');if(!v||!v.video
  const cv=document.createElement('canvas');cv.width=Math.round(w);cv.height=Math.round(h);cv.getContext('2d').drawImage(v,x,y,w,h,0,0,cv.width,cv.height);
  const blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',.92));S.cam={...S.cam,fase:'check',blob,url:URL.createObjectURL(blob)};camStop();render()}
 async function docVerwerk(key,file){const I=CAM_INFO[key]||{},k=S.draft.klant;
- if(!assets){toast('Opladen is in deze testweergave niet beschikbaar.');S.cam=null;render();return}
+ if(!S.me){toast('Meld je eerst aan om je document op te laden.');S.cam=null;render();window.M2G_WEB.login('aan');return}
  S.cam={key,fase:'bezig',tekst:'Foto opslaan…'};render();
- try{k[key]=await window.M2G_WEB.docBewaar(key,file)}catch(err){toast(err&&err.message?err.message:'Opladen mislukt.');S.cam=null;render();return}
- if(/^image\//.test(file.type||'image/jpeg')){S.cam={key,fase:'bezig',tekst:'Gegevens uitlezen…'};render();const got=await leesDoc(file,I.soort,I.zijde);
+ try{k[key]=await window.M2G_WEB.docBewaar(key,file);window.M2G_WEB.docLokaal&&window.M2G_WEB.docLokaal(k[key],file)}catch(err){console.warn('document opladen',err);toast(S.owner&&err&&err.message?err.message:'Opladen lukte niet. Probeer opnieuw of mail je document naar info@move2green.be.','w');S.cam=null;render();return}
+ if(!await sampleKlaar())toast('Document opgeladen.');
+ else if(/^image\//.test(file.type||'image/jpeg')){S.cam={key,fase:'bezig',tekst:'Gegevens uitlezen…'};render();const got=await leesDoc(file,I.soort,I.zijde);
   toast(got.length?got.length+' veld'+(got.length===1?'':'en')+' ingevuld uit je document. Kijk ze na.':'Geen gegevens kunnen uitlezen: vul ze zelf in.',got.length?'':'w')}
  if(I.volg&&!k[I.volg]){S.cam={key:I.volg,fase:'live'};render();camStart(I.volg);return}
  S.cam=null;render()}
@@ -18385,6 +18390,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
 
 
+
 /* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
    Kiezen (gsm: camera of galerij), foto's verkleinen, opladen naar privé-opslag 'm2g-schade' in de eigen map van de gebruiker,
    en tonen met tijdelijke links (1 uur). Enkel de eigenaar en Move2Green (beheer of administratie) kunnen ze openen. */
@@ -22696,8 +22702,28 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     ['trekhaak', 'Trekhaak', [['ja', 'Aanwezig', 'Aanwezig', 'trekhaak'], ['geen', 'Geen', 'Niet aanwezig', '']]],
   ];
   const LEV = [[0, 'Uit voorraad'], [7, '1 week'], [14, '2 weken'], [21, '3 weken'], [28, '4 weken']];
-  const INCL = ['Omnium, BA en rechtsbijstand', '24/7 pechhulp', 'Onderhoud volgens de fabrikant', 'Nieuwe banden bij normale slijtage', 'Herstelling van glasschade (met eigen risico)', 'Verkeersbelasting, BIV en inschrijving', 'Laadpas op aanvraag'];
-  const NIET = 'laden en energie, winterbanden (tenzij als optie), wassen, parkeren, tol, LEZ en boetes';
+  /* De teksten volgen de huurvoorwaarden die aanstaan: pas met de versie van 24/12/2026 verschijnen de nieuwe. */
+  const av24 = () => { try { return /2026-12-24/.test(String((window.M2G_S && window.M2G_S.set && window.M2G_S.set.av) || '')); } catch (e) { return false; } };
+  const INCL_OUD = ['Omnium, BA en rechtsbijstand', '24/7 pechhulp', 'Onderhoud volgens de fabrikant', 'Nieuwe banden bij normale slijtage', 'Herstelling van glasschade (met eigen risico)', 'Verkeersbelasting, BIV en inschrijving', 'Laadpas op aanvraag'];
+  const NIET_OUD = 'laden en energie, winterbanden (tenzij als optie), wassen, parkeren, tol, LEZ en boetes';
+  const KOOPTEKST = 'BIV, verkeersbelasting en technische keuring betaal je zelf.';
+  /* wat er in de huur zit, volgens artikel 8 van de huurvoorwaarden (tabel 24/12/2026):
+     [tekst, enkel huur, huur met aankoopoptie] */
+  const INCL = [
+    ['Onderhoud en mechanische herstellingen', 1, 1],
+    ['BA en dekking van materiële schade (met eigen risico)', 1, 1],
+    ['Bestuurdersverzekering en rechtsbijstand', 1, 1],
+    ['Glasbreuk (met eigen bijdrage)', 1, 1],
+    ['Europese pechbijstand, 24/7', 1, 1],
+    ['Vervangwagen als je wagen langer dan 24 uur niet rijklaar is', 1, 1],
+    ['All-seasonbanden, en nieuwe bij normale slijtage', 1, 1],
+    ['BIV, jaarlijkse verkeersbelasting en technische keuring', 1, 0],
+    ['Inschrijving', 1, 0],
+    ['Laadpas op aanvraag', 1, 1],
+    ['Aankoopoptie op het einde van de huur', 0, 1],
+  ];
+  const NIET = 'laden en energie, aparte winterbanden (tenzij als optie), wassen, parkeren, tol, LEZ en boetes';
+  const NIET_KOOP = 'BIV, verkeersbelasting, technische keuring, ' + NIET;
 
   const weg = v => v === 'geen' || v === 'standaard';
   const keuze = (k, v) => { const r = LIJST.find(x => x[0] === k); return r && r[2].find(y => y[0] === v); };
@@ -22719,10 +22745,22 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     if (!L.length) return '';
     return `<h3>Opties</h3><div class="kn-tegels">${L.map(([s, naam]) => `<div class="kn-t${weg(k[s]) ? ' uit' : ''}">${svg(s)}<b>${esc(naam)}</b><span>${esc(k[s] === 'verschilt' ? 'Verschilt per wagen' : keuze(s, k[s])[2])}</span></div>`).join('')}</div>`;
   }
-  function publiek(c, formule, vink) {
-    const lev = levTekst(c && c.wachtDagen);
+  /* koop = huur met aankoopoptie (RentRight met koopoptie) */
+  function publiek(c, formule, vink, koop) {
+    const lev = levTekst(c && c.wachtDagen), k = koop || formule === 'huurkoop';
+    const lijstje = av24() ? INCL.filter(t => t[k ? 2 : 1]).map(t => t[0]) : INCL_OUD, niet = av24() ? (k ? NIET_KOOP : NIET) : NIET_OUD;
     return (lev ? `<p class="kn-lev">${svg('lev')}<span>${esc(lev)}</span></p>` : '')
-      + (formule === 'verkoop' ? '' : `<h3>Dit zit inbegrepen</h3><ul class="m-inc">${INCL.map(t => `<li>${vink || ''}<span>${esc(t)}</span></li>`).join('')}</ul><p class="kn-niet">Niet inbegrepen: ${esc(NIET)}.</p>`);
+      + (formule === 'verkoop' ? '' : `<h3>Dit zit inbegrepen</h3><ul class="m-inc">${lijstje.map(t => `<li>${vink || ''}<span>${esc(t)}</span></li>`).join('')}</ul><p class="kn-niet">Niet inbegrepen: ${esc(niet)}.</p>`);
+  }
+
+  /* uitleg bij een formule: met aankoopoptie zitten de taksen niet in de huur (art. 8) */
+  function formuleTekst(u, formule, rrBasis) {
+    if (!av24()) return u;
+    if (formule === 'huurkoop') return 'Je huurt met verzekering, onderhoud en banden en kan de wagen op het einde overnemen tegen een vooraf vastgelegde aankoopoptie. ' + KOOPTEKST + ' Een hoger eigen voorschot verlaagt je maandprijs.';
+    if (formule === 'rentright') return (rrBasis === 'huurkoop' ? 'Huren met verzekering, onderhoud en banden, en op het einde kan je de wagen overnemen. ' + KOOPTEKST
+      : rrBasis === 'renting' ? 'All-in huren met verzekering, onderhoud, banden en taksen.' : 'Huren met verzekering, onderhoud en banden; zonder koopoptie zijn ook de taksen inbegrepen.')
+      + ' Minimum 12 maanden, daarna maandelijks opzegbaar. Je huurprijs zakt elk contractjaar, en rijd je zorgvuldig, dan krijg je de RentRight-beloning bovenop de standaardkorting.';
+    return u;
   }
 
   /* één advertentie per model: enkel wat van alle wagens gekend is */
@@ -22821,13 +22859,13 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
   if (typeof document !== 'undefined') {
     const st = document.createElement('style');
     st.textContent = '.kn-tegels{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.kn-t{display:flex;flex-direction:column;gap:2px;border:1px solid rgba(127,127,127,.3);border-radius:14px;padding:11px 12px;min-width:0}.kn-t svg{width:28px;height:28px;color:#37B63F;margin-bottom:4px}.kn-t b{font-size:13.5px;line-height:1.3;overflow-wrap:anywhere}.kn-t span{font-size:12.5px;line-height:1.35;opacity:.75}.kn-t.uit{opacity:.45}.kn-t.uit svg{color:currentColor}'
-      + '.kn-lev{display:flex;align-items:center;gap:10px;margin:14px 0 0;font-weight:700}.kn-lev svg{width:24px;height:24px;color:#37B63F;flex:none}.kn-niet{font-size:13px;line-height:1.5;opacity:.7;margin:8px 0 0}'
+      + '.kn-lev{display:flex;align-items:center;gap:10px;margin:14px 0 0;font-weight:700}.kn-lev svg{width:24px;height:24px;color:#37B63F;flex:none}.kn-niet{font-size:13px;line-height:1.5;opacity:.7;margin:8px 0 0}.m-inc li>svg{flex:0 0 auto}'
       + '.kn-blok{margin-top:14px}.kn-kop{font-weight:700;margin:0 0 8px}.kn-kop .note{font-weight:400}.kn-paneel{display:grid;gap:10px}.kn-rij{display:grid;gap:5px}.kn-rij>b{display:flex;align-items:center;gap:7px;font-size:13px}.kn-rij>b svg{width:19px;height:19px;color:#37B63F;flex:none}.kn-rij>div{display:flex;flex-wrap:wrap;gap:6px}.kn-rij button{font:inherit;font-size:13px;line-height:1.2;min-height:36px;padding:7px 12px;border-radius:999px;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;cursor:pointer}.kn-rij button[aria-pressed="true"]{background:#37B63F;border-color:#37B63F;color:#0d0c0b;font-weight:700}@media(min-width:720px){.kn-rij{grid-template-columns:200px 1fr;align-items:center}}'
       + '.m-tag[style*="display:block"]{white-space:normal;min-width:0;max-width:100%;flex:0 1 auto;line-height:1.45}';
     document.head.appendChild(st);
   }
 
-  window.M2G_KN = { tegels, publiek, paneel, doel, opWagen, wizard, formulier, schoon, lijst, regel, levTekst, uitTekst, gemeen, gemeenLev, naam, heeftDagen };
+  window.M2G_KN = { formuleTekst, tegels, publiek, paneel, doel, opWagen, wizard, formulier, schoon, lijst, regel, levTekst, uitTekst, gemeen, gemeenLev, naam, heeftDagen };
   if (typeof module !== 'undefined') module.exports = window.M2G_KN;
 })();
 
@@ -25119,7 +25157,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="696421abf91b";
+<script>window.M2G_VERSIE="74a4f1cd0fa3";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
