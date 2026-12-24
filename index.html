@@ -12736,8 +12736,12 @@ ${window.M2G_LEVERING ? M2G_LEVERING.dossierBlok(a) : ''}
     try { x = await W().rpc('m2g_betaal_overzicht', { p_aanvraag: pad }); }
     catch (e) { el.innerHTML = /geen toegang|could not find the function/i.test(String(e.message || e)) || (e && e.code === 'PGRST202') ? '' : `<span class="d2-cap">Online betalen kon niet geladen worden: ${esc(e.message || e)}</span>`; return; }
     if (!x) { el.innerHTML = ''; return; }
+    // een contract dat al loopt (of niet doorging) krijgt geen startbetaling meer: geen knoppen die toch niets doen
+    const [, uid, , id] = pad.split('/'), S = C().S, doc = S && S.all && (S.all[uid] || []).find(y => y.id === id);
+    const loopt = !x.post && !x.betaald && ['actief', 'lopend', 'afgesloten', 'overgenomen', 'geweigerd', 'geannuleerd'].includes(doc && doc.status);
+    if (loopt) x.start = null;
     const p = x.post, s = status(x), d = x.domi || {}, instel = x.instel || {};
-    const proefTekst = instel.ccv_modus !== 'live' ? 'CCV staat in testmodus: uitnodigingen voor echte klanten gaan naar info@ en tellen niet, tenzij je hieronder een proefrit aanzet.' : !instel.mail_live ? 'De mail staat in testmodus.' : '';
+    const proefTekst = loopt ? 'Online betalen bij de start geldt voor nieuwe contracten.' : instel.ccv_modus !== 'live' ? 'CCV staat in testmodus: uitnodigingen voor echte klanten gaan naar info@ en tellen niet, tenzij je hieronder een proefrit aanzet.' : !instel.mail_live ? 'De mail staat in testmodus.' : '';
     el.innerHTML = `<div class="d2-div"></div>
       <div class="d2-row btw" style="flex-wrap:wrap;gap:6px"><h3>Online betalen (CCV)</h3>${badge(s[0], s[1])}</div>
       ${x.start ? `<div class="d2-row btw"><span>Bij de start online te betalen</span><strong>${esc(eur(x.start.totaal))}</strong></div>
@@ -12754,7 +12758,7 @@ ${window.M2G_LEVERING ? M2G_LEVERING.dossierBlok(a) : ''}
         : `<label class="d2-chk"><input type="checkbox" data-cc="domiPlicht" ${d.plicht ? 'checked' : ''}>Domiciliëring verplicht${d.plicht && d.maanden ? ' · minimum ' + esc(d.maanden) + ' maanden' : ''}</label>`}
       ${d.nodig ? (d.actief ? '<span class="d2-cap">Domiciliëring is actief.</span>' : '<button type="button" class="d2-btn" data-cc="domi">Uitnodiging domiciliëring sturen</button>') : ''}
       ${x.start && !x.betaald && !x.opFactuur ? `<label class="d2-chk"><input type="checkbox" data-cc="klaarmaken" ${x.klaarmakenZonder ? 'checked' : ''}>Wagen toch klaarmaken vóór de betaling</label>` : ''}
-      ${instel.ccv_modus !== 'live' && !x.betaald ? `<label class="d2-chk"><input type="checkbox" data-cc="proefrit" ${x.proefbetaling ? 'checked' : ''}>Proefrit: proefbetaling telt voor dit contract</label>` : ''}
+      ${instel.ccv_modus !== 'live' && !x.betaald && !loopt ? `<label class="d2-chk"><input type="checkbox" data-cc="proefrit" ${x.proefbetaling ? 'checked' : ''}>Proefrit: proefbetaling telt voor dit contract</label>` : ''}
       ${proefTekst ? `<span class="d2-cap">${esc(proefTekst)}</span>` : ''}`;
 
     const opnieuw = () => { delete el.dataset.geladen; blok(el); };
@@ -17984,6 +17988,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
   window.M2G_VERZ_BEHEER = dlg;
 })();
+
 
 
 
@@ -23642,7 +23647,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="b3881d14fdfe";
+<script>window.M2G_VERSIE="4e678046504f";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
