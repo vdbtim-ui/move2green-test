@@ -72,13 +72,13 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
 
   const proefBalk = x => x.proef ? '<div class="proef">Proefbetaling: dit is de testomgeving, er gaat geen echt geld van je rekening.</div>' : '';
   const domi = x => x.domiNodig && !x.domiActief ? `<div class="kaart let"><h2>Domiciliëring nodig</h2><p>Voor dit contract is ook domiciliëring verplicht. Je tekent ze online in je klantzone.</p><a class="knop tweede" href="index.html#klantzone">Naar mijn klantzone</a></div>` : '';
-  const titel = x => x.soort === 'periode' ? 'Je maandhuur' : x.soort === 'start' ? 'Je huur bevestigen' : 'Je betaling';
+  const titel = x => x.soort === 'periode' ? 'Je maandhuur' : x.soort === 'start' ? (x.boeking ? 'Je boeking' : 'Je huur bevestigen') : 'Je betaling';
 
   function teken(x, bezig) {
     document.querySelector('h1').textContent = titel(x);
     const kop = `<div class="kaart"><h2>${esc(x.wagen || x.omschrijving || 'Je huur')}</h2><div class="zacht">${x.nummer ? 'Contract ' + esc(x.nummer) : ''}${x.van ? ' · start ' + dnl(x.van) : ''}${x.tot ? ' tot ' + dnl(x.tot) : ''}</div></div>`;
     if (x.betaald) {
-      app.innerHTML = `<div class="kaart ok"><h2>Betaling ontvangen ✓</h2><p>Dank je${x.voornaam ? ', ' + esc(x.voornaam) : ''}. ${x.soort === 'start' ? 'We maken je wagen nu klaar en laten je weten wanneer je hem kan ophalen.' : 'Je betaling is verwerkt.'}</p></div>${kop}${domi(x)}`;
+      app.innerHTML = `<div class="kaart ok"><h2>Betaling ontvangen ✓</h2><p>Dank je${x.voornaam ? ', ' + esc(x.voornaam) : ''}. ${x.boeking ? (x.boeking.bevestigNodig ? 'Je boeking is binnen. We bevestigen je startmoment zo snel mogelijk, je krijgt bericht. Kunnen we niet leveren, dan bellen we je voor een ander moment of krijg je je geld terug.' : 'Je boeking is bevestigd. We maken je wagen klaar.') : x.soort === 'start' ? 'We maken je wagen nu klaar en laten je weten wanneer je hem kan ophalen.' : 'Je betaling is verwerkt.'}</p></div>${kop}${domi(x)}`;
       return;
     }
     if (x.geannuleerd) { mislukt('Niet meer te betalen', 'Dit contract loopt niet meer, dus je hoeft niets te betalen.'); return; }
@@ -91,7 +91,7 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
       <div class="kaart">${lijnen}<div class="lijn totaal"><span>Te betalen</span><span>${eur(x.bedrag)}</span></div>
       <button type="button" id="betaal"${bezig ? ' disabled' : ''}>Betaal ${eur(x.bedrag)} online</button>
       <p class="fout" id="fout" role="alert"></p>
-      <p class="zacht">Je betaalt op de beveiligde pagina van onze betaalpartner CCV, met Bancontact of een andere online betaalwijze.${x.soort === 'start' ? ' Zodra je betaling binnen is, maken we je wagen klaar.' : ''}</p></div>${domi(x)}`;
+      <p class="zacht">Je betaalt op de beveiligde pagina van onze betaalpartner CCV, met Bancontact of een andere online betaalwijze.${x.boeking ? ' Je boeking is pas definitief na betaling.' : x.soort === 'start' ? ' Zodra je betaling binnen is, maken we je wagen klaar.' : ''}</p></div>${domi(x)}`;
     document.getElementById('betaal').onclick = async e => {
       const knop = e.currentTarget; knop.disabled = true; knop.textContent = 'Even geduld…'; fout('');
       try {
