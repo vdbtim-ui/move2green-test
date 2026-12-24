@@ -17667,8 +17667,8 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 .wp-kop{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.wp-kop h3{margin:0}.wp-kop .note{margin:3px 0 0}
 .wp-band{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:rgba(232,161,59,.13);border:1px solid rgba(232,161,59,.45);font-size:14px}
 .wp-link{background:none;border:0;padding:0;color:#37B63F;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
-.wp-tabs{display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--line);overflow-x:auto}
-.wp-tab{flex:none;background:none;border:0;padding:8px 14px;font:600 14px Inter,system-ui,sans-serif;color:inherit;opacity:.65;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.wp-tabs{display:flex;flex:none;gap:4px;margin:14px 0 10px;box-shadow:inset 0 -1px 0 var(--line);overflow-x:auto;overflow-y:hidden}
+.wp-tab{flex:none;background:none;border:0;padding:8px 14px;font:600 14px Inter,system-ui,sans-serif;color:inherit;opacity:.65;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
 .wp-tab.on{opacity:1;border-bottom-color:#37B63F}.wp-tab span{display:inline-block;min-width:22px;padding:1px 7px;border-radius:999px;background:rgba(127,127,127,.18);font-size:12px;margin-left:4px}.wp-tab.on span{background:#37B63F;color:#fff}
 .wp-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.wp-bar input[type=search]{flex:1;min-width:200px}
 .wp-bar input,.wp-bar select,.wp-zoek input{min-height:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font-size:15px;width:auto}
@@ -18135,7 +18135,18 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 .ts-link{word-break:break-all;font-size:13px;border:1px dashed var(--line);border-radius:10px;padding:10px;margin:8px 0}
 .ts-bar .btn{display:inline-flex;align-items:center;gap:7px}
 #m2gTesla .ts-v{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:700px){#m2gTesla .ts-v{text-align:right}}`;
+@media (max-width:700px){#m2gTesla .ts-v{text-align:right}}
+.ts-live{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 10px;font-size:13px;color:var(--mut)}
+.ts-live:empty{display:none}
+.ts-live .btn{padding:3px 11px;min-height:0;font-size:12.5px}
+.m-dlg>.card.ts-bg{background-image:url(tesla-logo.png);background-repeat:no-repeat;background-position:center 66%;background-size:auto min(52%,430px)}
+@media (max-width:700px){.m-dlg>.card.ts-bg{background-position:center 190px;background-size:58% auto}}
+.ts-dot{display:inline-block;width:8px;height:8px;margin-right:7px;vertical-align:1px;border-radius:50%;background:#37B63F;animation:tsPuls 2s ease-in-out infinite}
+.ts-dot.uit{background:var(--mut);animation:none}.ts-dot.let{background:#E8A13B;animation:none}
+@keyframes tsPuls{50%{opacity:.3}}
+.ts-nieuw{animation:tsNieuw 3s ease-out}
+@keyframes tsNieuw{0%,40%{background-color:color-mix(in srgb,#37B63F 30%,transparent)}100%{background-color:transparent}}
+@media (prefers-reduced-motion:reduce){.ts-dot,.ts-nieuw{animation:none}}`;
   document.head.appendChild(css);
 
   async function server(actie, extra) {
@@ -18149,6 +18160,102 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   let D = null; // { wagens, log, opdracht }
   const laad = async () => { D = (await W().rpc('m2g_tesla_overzicht')) || { wagens: [], log: [] }; D.wagens = D.wagens || []; D.log = D.log || []; return D; };
   const wagen = vin => (D && D.wagens.find(w => w.vin === vin)) || null;
+
+  /* ---------- verse gegevens, zonder continu meekijken ----------
+     Eén uitlezing als je het scherm of een wagen opent. Na wekken of een opdracht wordt die ene wagen 2 minuten gevolgd.
+     Tesla rekent per uitlezing; slapende wagens worden niet uitgelezen en niet gewekt. */
+  const VOLG_OM = 20000, VOLG_DUUR = 120000;
+  const Live = { t: 0, tot: 0, nu: false, vin: '', bezig: false, opdracht: false, laatst: 0, fout: '', lijst: null, fiche: null, bezet: null };
+  const klok = (t, sec) => new Date(t).toLocaleTimeString('nl-BE', { timeZone: TZ, hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}) });
+  const rijenVan = () => [...document.querySelectorAll('#m2gTesla [data-wagens] tr[data-id]')].map(r => r.dataset.id);
+  // welke wagens staan op dit moment op het scherm? null = Tesla-scherm is dicht
+  const doel = () => {
+    if (Live.vin && document.getElementById('m2gTeslaWagen')) return [Live.vin];
+    Live.vin = ''; Live.fiche = null; Live.tot = 0;
+    return document.getElementById('m2gTesla') ? rijenVan() : null;
+  };
+  const volgt = () => !!Live.vin && Date.now() < Live.tot;
+  const plan = ms => { clearTimeout(Live.t); Live.t = setTimeout(tik, ms); };
+  const lees = () => { Live.nu = true; plan(400); };
+  const volg = () => { if (!Live.vin) return; Live.tot = Date.now() + VOLG_DUUR; Live.nu = true; plan(1200); toonStatus(); };
+  function toonStatus() {
+    document.querySelectorAll('#m2gTesla [data-live], #m2gTeslaWagen [data-live]').forEach(el => {
+      const knop = (doe, tekst) => `<button type="button" class="btn q sm" data-live-doe="${doe}">${tekst}</button>`;
+      let h = '';
+      if (el.closest('#m2gTeslaWagen')) {
+        const w = wagen(Live.vin) || {}, slaapt = w.staat && w.staat !== 'online' ? ' · de wagen slaapt' : '';
+        const tekst = Live.fout ? esc(Live.fout)
+          : volgt() ? `Volgt deze wagen tot ${klok(Live.tot)}${Live.laatst ? ` · bijgewerkt ${klok(Live.laatst, true)}` : ''}${slaapt}`
+          : Live.laatst ? `Gelezen om ${klok(Live.laatst, true)}${slaapt}` : 'Uitlezen…';
+        h = `<span><span class="ts-dot${Live.fout ? ' let' : volgt() ? '' : ' uit'}"></span>${tekst}</span>${volgt() ? knop('stop', 'Stop') : knop('volg', 'Volg 2 minuten')}`;
+      } else {
+        const rij = rijenVan(), wakker = rij.filter(v => (wagen(v) || {}).staat === 'online').length;
+        if (rij.length && (Live.laatst || Live.fout)) h = `<span><span class="ts-dot${Live.fout ? ' let' : ' uit'}"></span>${Live.fout ? esc(Live.fout) : `Gelezen om ${klok(Live.laatst, true)} · ${wakker} van ${rij.length} wakker`}</span>`;
+      }
+      if (el.__h !== h) { el.__h = h; el.innerHTML = h; }
+    });
+  }
+  async function tik() {
+    Live.t = 0;
+    const vins = doel();
+    if (vins === null) { Live.nu = false; return; }
+    if (!Live.nu && !volgt()) { toonStatus(); return; }
+    if (document.hidden || Live.bezig || Live.opdracht || (Live.bezet && Live.bezet())) { plan(2000); return; }
+    Live.bezig = true; Live.nu = false;
+    let wacht = VOLG_OM;
+    if (vins.length) {
+      try {
+        const online = vins.filter(v => (wagen(v) || {}).staat === 'online');
+        const x = await server('live', { vins, online });
+        Live.fout = x.ok ? '' : (x.fout || 'Tesla gaf geen antwoord.');
+        if ((x.wagens || []).length) {
+          await laad(); Live.laatst = Date.now();
+          if (Live.lijst) Live.lijst();
+          if (Live.fiche) Live.fiche();
+        }
+        if (!x.ok) wacht = 60000;
+      } catch (e) { Live.fout = e.message || 'Geen verbinding.'; wacht = 60000; }
+    }
+    Live.bezig = false;
+    toonStatus();
+    if (Live.nu || volgt()) plan(Live.nu ? 1200 : wacht);
+  }
+  const liveKlik = e => {
+    const b = e.target.closest('[data-live-doe]'); if (!b) return false;
+    if (b.dataset.liveDoe === 'stop') { Live.tot = 0; toonStatus(); } else volg();
+    return true;
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && volgt()) plan(200); });
+
+  /* ---------- alle km-standen in één keer: enkel na een klik; slapende wagens worden daarvoor gewekt ---------- */
+  async function alleKm(zeg) {
+    const euro = n => '€ ' + n.toFixed(2).replace('.', ',');
+    const alle = D.wagens.map(w => w.vin), heeft = new Set();
+    let pings = 0, gewekt = 0;
+    const haal = async vins => {
+      const x = await server('live', { vins, online: [] });
+      pings += x.aanvragen || 0;
+      if (!x.ok && !(x.wagens || []).length) throw new Error(x.fout || 'Tesla gaf geen antwoord.');
+      (x.wagens || []).forEach(r => { if (r.stand && r.stand.km != null) heeft.add(r.vin); });
+    };
+    zeg('Kijken wie wakker is…');
+    await haal(alle); await laad();
+    let rest = alle.filter(v => !heeft.has(v));
+    if (rest.length) {
+      if (!await M2G_UI.bevestig(`${rest.length === 1 ? '1 wagen slaapt' : rest.length + ' wagens slapen'}. Om de km-stand te lezen worden ze even gewekt; er gebeurt verder niets met de wagens. Kost ongeveer ${euro(rest.length * 0.022)}.`, { titel: 'Alle km ophalen', ok: 'Wek en lees' })) return;
+      zeg(`${rest.length} wagens wekken…`);
+      await Promise.all(rest.map(vin => server('wek', { vin, bevestig: true, reden: 'km-stand ophalen' }).then(() => { gewekt++; }, () => null)));
+      for (let ronde = 0; ronde < 3 && rest.length; ronde++) {
+        zeg(`Wachten tot ze wakker zijn… nog ${rest.length}`);
+        await new Promise(k => setTimeout(k, ALLEKM_WACHT));
+        await haal(rest); rest = rest.filter(v => !heeft.has(v));
+      }
+      await laad();
+    }
+    const naam = v => (wagen(v) || {}).plaat || v;
+    await M2G_UI.melding(`Km-stand van ${heeft.size} van ${alle.length} wagens geregistreerd.${rest.length ? '\nNiet wakker geworden: ' + rest.map(naam).join(', ') + '. Probeer straks nog eens.' : ''}\n${pings + gewekt} pings, ongeveer ${euro(gewekt * 0.02 + pings * 0.002)}.`, { titel: 'Alle km ophalen', soort: rest.length ? 'let' : 'ok' });
+  }
+  const ALLEKM_WACHT = 20000;
 
   /* ---------- weergave van één wagen ---------- */
   const plaat = w => w.plaat || 'zonder plaat';
@@ -18205,7 +18312,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   const TABS = [['alle', 'Alle wagens'], ['nakijken', 'Nakijken'], ['huur', 'Verhuurtoegang'], ['log', 'Logboek']];
 
   async function lijstDlg() {
-    const [d, C] = venster('m2gTesla', 1240); C.classList.add('wp-groot');
+    const [d, C] = venster('m2gTesla', 1240); C.classList.add('wp-groot', 'ts-bg');
     C.innerHTML = '<p class="note">Tesla-wagens laden…</p>';
     const S = { tab: 'alle', zoek: '', bezig: '' };
     const rijen = () => {
@@ -18217,26 +18324,54 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       const L = D.log.filter(l => !z || [l.door_naam, l.actie, l.reden, (wagen(l.vin) || {}).plaat, l.vin].join(' ').toLowerCase().includes(z));
       return L.length ? `<table class="wp-t"><thead><tr><th>Wanneer</th><th>Wie</th><th>Wagen</th><th>Wat</th><th>Reden</th><th>Gelukt</th></tr></thead><tbody>${L.map(l => `<tr><td data-l="Wanneer">${esc(moment(l.op))}</td><td data-l="Wie">${esc(l.door_naam || '')}</td><td data-l="Wagen">${esc(l.vin ? ((wagen(l.vin) || {}).plaat || l.vin) : 'alle')}</td><td data-l="Wat">${esc(l.actie)}</td><td data-l="Reden">${esc(l.reden || '')}</td><td data-l="Gelukt">${l.ok ? 'ja' : pil('nee', '#E5534B')}</td></tr>`).join('')}</tbody></table>` : '<p class="note wp-leeg">Nog niets in het logboek.</p>';
     };
+    let vorige = '';
+    const kopStand = () => { const g = Math.max(0, ...D.wagens.map(w => w.stand_op ? +new Date(w.stand_op) : 0)); return g ? ' Laatste stand: ' + moment(g) + '.' : ''; };
+    const aantal = t => t === 'alle' ? D.wagens.length : t === 'nakijken' ? D.wagens.filter(w => aandacht(w).length).length : D.log.length;
+    const tabelHtml = () => {
+      const K = KOL.filter(k => k.f), L = rijen();
+      return S.tab === 'log' ? logHtml() : L.length ? `<table class="wp-t"><thead><tr>${K.map(k => `<th>${k.t}</th>`).join('')}</tr></thead><tbody>${L.map(w => `<tr data-id="${esc(w.vin)}" tabindex="0">${K.map(k => `<td data-l="${esc(k.t)}"><span class="ts-v">${k.f(w)}</span></td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="note wp-leeg">${S.tab === 'nakijken' ? 'Niets na te kijken.' : 'Geen wagens gevonden.'}</p>`;
+    };
+    // nieuwe gegevens: enkel de cijfers en de tabel vervangen, zodat zoekvak en schuifpositie blijven; wat veranderde licht even op
+    const verversLijst = () => {
+      const wrap = C.querySelector('.wp-wrap'); if (!wrap || !document.body.contains(d)) return;
+      const nieuw = tabelHtml(); if (nieuw === vorige) return;
+      const waarde = td => { const k = td.cloneNode(true); k.querySelectorAll('.ts-sub').forEach(x => x.remove()); return k.textContent.trim(); };
+      const sleutel = td => td.parentElement.dataset.id + '|' + td.dataset.l;
+      const oud = new Map([...wrap.querySelectorAll('tr[data-id] td')].map(td => [sleutel(td), waarde(td)]));
+      const f = document.activeElement && document.activeElement.closest('tr[data-id]'), fid = f && wrap.contains(f) ? f.dataset.id : '';
+      wrap.innerHTML = nieuw; vorige = nieuw;
+      wrap.querySelectorAll('tr[data-id] td').forEach(td => { if (oud.has(sleutel(td)) && oud.get(sleutel(td)) !== waarde(td)) td.classList.add('ts-nieuw'); });
+      if (fid) { const r = wrap.querySelector(`tr[data-id="${fid}"]`); if (r) r.focus({ preventScroll: true }); }
+      const g = C.querySelector('[data-gelezen]'); if (g) g.textContent = kopStand();
+      C.querySelectorAll('[data-tab] span').forEach(x => { x.textContent = aantal(x.parentElement.dataset.tab); });
+    };
     const teken = () => {
       if (!document.body.contains(d)) return;
-      const K = KOL.filter(k => k.f), L = rijen();
-      const gelezen = Math.max(0, ...D.wagens.map(w => w.stand_op ? +new Date(w.stand_op) : 0));
-      C.innerHTML = `<div class="wp-kop"><div><h3>Tesla</h3><p class="note">${D.wagens.length} wagens uit de Tesla-account.${gelezen ? ' Laatste stand: ' + esc(moment(gelezen)) + '.' : ''} De km-stand komt enkel binnen als de wagen wakker is. Er gaat niets naar een wagen zonder jouw klik en bevestiging, behalve als je de automatische verhuurtoegang aanzet.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
-        <div class="wp-tabs" role="tablist">${TABS.map(t => `<button type="button" role="tab" aria-selected="${S.tab === t[0]}" class="wp-tab${S.tab === t[0] ? ' on' : ''}" data-tab="${t[0]}">${t[1]}${t[0] === 'huur' ? '' : ` <span>${t[0] === 'alle' ? D.wagens.length : t[0] === 'nakijken' ? D.wagens.filter(w => aandacht(w).length).length : D.log.length}</span>`}</button>`).join('')}</div>
+      C.innerHTML = `<div class="wp-kop"><div><h3>Tesla</h3><p class="note">${D.wagens.length} wagens uit de Tesla-account.<span data-gelezen>${esc(kopStand())}</span> De km-stand komt enkel binnen als de wagen wakker is. Er gaat niets naar een wagen zonder jouw klik en bevestiging, behalve als je de automatische verhuurtoegang aanzet.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        <div class="ts-live" data-live></div>
+        <div class="wp-tabs" role="tablist">${TABS.map(t => `<button type="button" role="tab" aria-selected="${S.tab === t[0]}" class="wp-tab${S.tab === t[0] ? ' on' : ''}" data-tab="${t[0]}">${t[1]}${t[0] === 'huur' ? '' : ` <span>${aantal(t[0])}</span>`}</button>`).join('')}</div>
         ${S.tab === 'huur' ? '<div class="hu-wrap" data-huur></div>' : `<div class="wp-bar ts-bar"><input type="search" data-zoek placeholder="Zoek plaat, huurder of wagen" value="${esc(S.zoek)}" aria-label="Zoeken in Tesla">
+          ${D.opdracht ? `<button class="btn q sm" type="button" data-doe="km"${S.bezig ? ' disabled' : ''}>${I.lees}${S.bezig === 'km' ? esc(S.kmTekst) : 'Alle km ophalen'}</button>` : ''}
           <button class="btn q sm" type="button" data-doe="stand"${S.bezig ? ' disabled' : ''}>${I.lees}${S.bezig === 'stand' ? 'Bezig met uitlezen…' : 'Standen uitlezen'}</button>
           <button class="btn q sm" type="button" data-doe="vloot"${S.bezig ? ' disabled' : ''}>${I.lijst}${S.bezig === 'vloot' ? 'Bezig…' : 'Wagenlijst verversen'}</button>
           <button class="btn q sm" type="button" data-xl>Exporteren naar Excel</button></div>
-        <div class="wp-wrap">${S.tab === 'log' ? logHtml() : L.length ? `<table class="wp-t"><thead><tr>${K.map(k => `<th>${k.t}</th>`).join('')}</tr></thead><tbody>${L.map(w => `<tr data-id="${esc(w.vin)}" tabindex="0">${K.map(k => `<td data-l="${esc(k.t)}"><span class="ts-v">${k.f(w)}</span></td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="note wp-leeg">${S.tab === 'nakijken' ? 'Niets na te kijken.' : 'Geen wagens gevonden.'}</p>`}</div>`}`;
+        <div class="wp-wrap"${S.tab === 'log' ? '' : ' data-wagens'}>${vorige = tabelHtml()}</div>`}`;
       if (S.tab === 'huur') { const el = C.querySelector('[data-huur]'); if (window.M2G_HUUR) window.M2G_HUUR.beheer(el); else el.innerHTML = '<p class="note">De verhuurtoegang is niet geladen.</p>'; }
+      toonStatus();
     };
     const herlaad = async () => { await laad(); teken(); };
     C.addEventListener('click', async e => {
+      if (liveKlik(e)) return;
       const t = e.target.closest('[data-tab]'); if (t) { S.tab = t.dataset.tab; teken(); return; }
       const r = e.target.closest('tr[data-id]'); if (r) { detail(r.dataset.id, herlaad); return; }
       if (e.target.closest('[data-xl]')) { window.M2G_EXCEL('Move2Green Tesla', KOL.map(k => ({ t: k.t, x: k.x })), rijen()); return; }
       const b = e.target.closest('[data-doe]');
       if (b && !S.bezig) {
+        if (b.dataset.doe === 'km') {
+          S.bezig = 'km'; S.kmTekst = 'Bezig…'; teken();
+          try { await alleKm(t => { S.kmTekst = t; teken(); }); } catch (er) { M2G_UI.melding(er.message, { titel: 'Alle km ophalen', soort: 'let' }); }
+          S.bezig = ''; await herlaad().catch(() => teken()); return;
+        }
         S.bezig = b.dataset.doe; teken();
         let melding = null;
         try {
@@ -18254,7 +18389,10 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       S.zoek = e.target.value; const p = e.target.selectionStart; teken();
       const z = C.querySelector('[data-zoek]'); z.focus(); try { z.setSelectionRange(p, p); } catch (x) { }
     });
-    try { await laad(); teken(); }
+    try {
+      await laad(); teken();
+      Live.vin = ''; Live.fiche = null; Live.tot = 0; Live.laatst = 0; Live.fout = ''; Live.lijst = verversLijst; Live.bezet = () => !!S.bezig; lees();
+    }
     catch (e) { C.innerHTML = `<p>Kon de Tesla-gegevens niet laden: ${esc(e.message || e)}</p><button class="btn q" type="button" data-x>Sluiten</button>`; }
   }
 
@@ -18281,10 +18419,10 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   const DAAD = { blokkeer: 'geblokkeerd', vrijgeven: 'vrijgegeven', slot: 'op slot gezet', open: 'geopend', wek: 'gewekt' };
 
   function detail(vin, klaar) {
-    const [d, C] = venster('m2gTeslaWagen', 640);
+    const [d, C] = venster('m2gTeslaWagen', 640); C.classList.add('ts-bg');
     let toegang = null, bezig = '';
-    const teken = () => {
-      const w = wagen(vin); if (!w) { d.remove(); return; }
+    let vorigeInfo = '';
+    const infoHtml = w => {
       const s = w.stand || {}, info = [
         ['Huurder', huurder(w) || 'geen contract'], ['Contract', contractTxt(w)],
         ['Batterij', s.accu != null ? `${s.accu}%${s.bereik_km != null ? ` · ${nl(s.bereik_km)} km bereik` : ''}${s.laden === 'Charging' ? ' · laadt' : ''}` : 'niet gelezen'],
@@ -18294,7 +18432,25 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
         ['Stand van', w.stand_op ? `${moment(w.stand_op)}${w.stand_bron === 'cache' ? ' (laatst bewaard bij Tesla)' : ''}` : ''],
         ['Verbinding', verbinding(w)], ['Software', w.firmware || s.software || ''],
         ['Sleutels in de wagen', w.sleutels_aantal != null ? String(w.sleutels_aantal) : ''], ['Chassisnummer', w.vin]];
+      return info.filter(x => x[1]).map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('');
+    };
+    const logjeHtml = () => {
       const log = D.log.filter(l => l.vin === vin).slice(0, 8);
+      return log.length ? `<div class="ts-lijst">${log.map(l => `<div class="ts-rij"><span>${esc(l.actie)}${l.ok ? '' : ' ' + pil('niet gelukt', '#E5534B')}<span class="ts-sub">${esc(moment(l.op))} · ${esc(l.door_naam || '')}${l.reden ? ' · ' + esc(l.reden) : ''}</span></span></div>`).join('')}</div>` : '<p class="note">Nog niets gebeurd met deze wagen.</p>';
+    };
+    const verversFiche = () => {
+      const w = wagen(vin), box = C.querySelector('.wp-info'); if (!w || !box) return;
+      const nieuw = infoHtml(w);
+      if (nieuw !== vorigeInfo) {
+        const paren = () => [...box.querySelectorAll(':scope > span')].map(x => [x.textContent, x.nextElementSibling]);
+        const oud = new Map(paren().map(([k, b]) => [k, b.textContent]));
+        box.innerHTML = nieuw; vorigeInfo = nieuw;
+        paren().forEach(([k, b]) => { if (k !== 'Stand van' && oud.has(k) && oud.get(k) !== b.textContent) b.classList.add('ts-nieuw'); });
+      }
+      const logje = C.querySelector('[data-logje]'); if (logje) logje.innerHTML = logjeHtml();
+    };
+    const teken = () => {
+      const w = wagen(vin); if (!w) { d.remove(); return; }
       const knop = (actie, icoon, tekst, cls) => `<button type="button" class="btn q sm ${cls || ''}" data-a="${actie}"${bezig || !bedienbaar(w) ? ' disabled' : ''}>${icoon}${bezig === actie ? 'Bezig…' : tekst}</button>`;
       let toeg = '';
       if (toegang) {
@@ -18303,20 +18459,23 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
           ${U.map(u => `<div class="ts-rij"><span>Uitnodiging · ${esc(INV[u.state] || u.state || 'open')}${u.expires_at ? ` <span class="ts-sub">geldig tot ${esc(moment(u.expires_at))}</span>` : ''}</span>${D.opdracht && u.state === 'pending' ? `<button type="button" class="btn q sm" data-trek="${esc(u.id_s || u.id)}">Intrekken</button>` : ''}</div>`).join('')}</div>`;
       }
       C.innerHTML = `<div class="wp-kop"><div><h3>${esc(plaat(w))}</h3><p class="note">${esc(naamWagen(w))}</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
-        <div class="wp-info">${info.filter(x => x[1]).map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>
+        <div class="ts-live" data-live></div>
+        <div class="wp-info">${vorigeInfo = infoHtml(w)}</div>
         <div class="ts-knop"><button type="button" class="btn q sm" data-a="lees"${bezig ? ' disabled' : ''}>${I.lees}${bezig === 'lees' ? 'Bezig…' : 'Nu uitlezen'}</button>${D.opdracht ? `<button type="button" class="btn q sm" data-a="wek"${bezig ? ' disabled' : ''}>${I.wek}${bezig === 'wek' ? 'Bezig…' : 'Wekken'}</button>` : ''}</div>
         ${D.opdracht ? `<div class="ts-kop">Bediening</div><div class="ts-knop">${knop('blokkeer', I.stop, 'Blokkeren (rijcode)', 'rood')}${knop('vrijgeven', I.ok, 'Vrijgeven')}${knop('slot', I.slot, 'Op slot')}${knop('open', I.open, 'Openen')}</div>${waaromNiet(w) ? `<p class="note">${esc(waaromNiet(w))}</p>` : ''}
         <div class="ts-kop">Toegang via de Tesla-app</div><div class="ts-knop"><button type="button" class="btn q sm" data-a="toegang"${bezig ? ' disabled' : ''}>${I.mensen}${bezig === 'toegang' ? 'Bezig…' : toegang ? 'Opnieuw ophalen' : 'Wie heeft toegang?'}</button><button type="button" class="btn q sm" data-a="uitnodigen"${bezig ? ' disabled' : ''}>Bestuurder uitnodigen</button></div>${toeg}` : ''}
-        <div class="ts-kop">Logboek van deze wagen</div>${log.length ? `<div class="ts-lijst">${log.map(l => `<div class="ts-rij"><span>${esc(l.actie)}${l.ok ? '' : ' ' + pil('niet gelukt', '#E5534B')}<span class="ts-sub">${esc(moment(l.op))} · ${esc(l.door_naam || '')}${l.reden ? ' · ' + esc(l.reden) : ''}</span></span></div>`).join('')}</div>` : '<p class="note">Nog niets gebeurd met deze wagen.</p>'}`;
+        <div class="ts-kop">Logboek van deze wagen</div><div data-logje>${logjeHtml()}</div>`;
+      toonStatus();
     };
     const vernieuw = async () => { await laad().catch(() => { }); teken(); klaar && klaar().catch(() => { }); };
     const doe = async (naam, fn) => {
-      bezig = naam; teken();
+      bezig = naam; Live.opdracht = true; teken();
       try { await fn(); } catch (e) { M2G_UI.melding(e.message, { titel: 'Niet gelukt', soort: 'fout' }); }
-      bezig = ''; await vernieuw();
+      bezig = ''; Live.opdracht = false; await vernieuw();
     };
     const haalToegang = async () => { const x = await server('toegang', { vin }); if (!x.ok) throw new Error(x.fout || 'Tesla gaf de toegang niet terug.'); toegang = x; };
     C.addEventListener('click', async e => {
+      if (liveKlik(e)) return;
       const w = wagen(vin); if (!w || bezig) return;
       const weg = e.target.closest('[data-weg]'), trek = e.target.closest('[data-trek]');
       if (weg || trek) {
@@ -18334,11 +18493,12 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       if (a === 'toegang') return doe('toegang', haalToegang);
       if (a === 'wek') {
         if (!await M2G_UI.bevestig(`${plaat(w)} wekken? Er gebeurt verder niets met de wagen.`, { titel: 'Wekken', ok: 'Wek de wagen' })) return;
-        return doe('wek', async () => { const x = await server('wek', { vin, bevestig: true }); if (!x.ok) throw new Error(x.fout || 'Niet gelukt.'); M2G_UI.melding(x.staat === 'online' ? `${plaat(w)} is wakker.` : `Het wekken is gestart. Wacht een halve minuut en kies dan "Nu uitlezen".`, { soort: 'ok' }); });
+        return doe('wek', async () => { const x = await server('wek', { vin, bevestig: true }); if (!x.ok) throw new Error(x.fout || 'Niet gelukt.'); volg(); M2G_UI.melding(x.staat === 'online' ? `${plaat(w)} is wakker.` : `Het wekken is gestart. De gegevens verschijnen hier vanzelf binnen een minuut.`, { soort: 'ok' }); });
       }
       const body = await bevestigdeOpdracht(w, a); if (!body) return;
       return doe(a, async () => {
         const x = await server(a, body);
+        if (a !== 'uitnodigen') { Live.opdracht = false; volg(); }
         if (!x.ok) throw new Error(x.fout || 'Niet gelukt.');
         if (a === 'uitnodigen') { await toonLink(w, x); await haalToegang().catch(() => { }); return; }
         const extra = a === 'blokkeer' ? `\nRijcode: ${body.pin}. Noteer ze nu; ze wordt nergens bewaard.` : '';
@@ -18346,6 +18506,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       });
     });
     teken();
+    Live.vin = vin; Live.fiche = verversFiche; Live.tot = 0; Live.laatst = 0; Live.fout = ''; lees(); toonStatus();
   }
 
   async function toonLink(w, x) {
@@ -22003,7 +22164,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="30f03c5ea916";
+<script>window.M2G_VERSIE="5f53ed6ddeb2";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
