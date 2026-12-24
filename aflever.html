@@ -741,7 +741,7 @@ async function klantModus(id, code, pub) {
   saveFormNow = async () => {
     if (bewaard || !(f.sigDriver && f.sigDriver.img)) return;
     try { if (pub) await pub.teken(f.sigDriver); else await M2G_WEB.rpc('m2g_form_teken', { p_id: id, p_code: code, p_sig: f.sigDriver }); bewaard = true; toast('Bedankt: je handtekening is bewaard.', 4000); waarStuur(); }
-    catch (e) { f.sigDriver = null; toast('Ondertekenen lukte niet: ' + (e && e.message || e), 5000); }
+    catch (e) { f.sigDriver = null; toast('Ondertekenen lukte niet: ' + String(e && e.message || e).replace(/^.*NIET_BETAALD:\s*/, ''), 7000); }
   };
   const titel = f.kind === 'inname' ? 'Innamedocument' : 'Afleverdocument';
   const a = f.auto || {};
@@ -910,6 +910,7 @@ document.addEventListener('click', async e => {
     <div class="field"><input id="klLink" value="${esc(url)}" readonly onclick="this.select()"></div>
     <div class="mfoot"><button class="btn" onclick="closeModal()">Sluiten</button><a class="btn" href="${esc(mail)}">Mailen</a><button class="btn primary" type="button" id="klCopy">Kopiëren</button></div>`);
   $('#klCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link gekopieerd'); } catch (x) { $('#klLink').select(); toast('Selecteer en kopieer de link'); } };
+  if (window.betaalOpen) betaalOpen(f).then(c => { const v = c && document.querySelector('#modal .field'); if (v) v.insertAdjacentHTML('beforebegin', '<p style="background:#fdecea;color:#8a2b20;border-radius:8px;padding:8px 10px;font-size:13px"><b>Nog niet betaald.</b> De klant kan via de link wel kijken, maar pas tekenen als de betaling binnen is.</p>'); });
 }, true);
 
 /* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
@@ -2839,6 +2840,7 @@ async function renderForm(app,id){
   <div style="height:40px"></div>
   </div>`;
   hydrateImgs($('#sheet'));
+  betaalMelding(f);
   if(window.M2G_SCHADE&&!f.oefen)M2G_SCHADE.blokAflever(app.querySelector('[data-schadeafl]'),f.id,async()=>{if(f.status!=='afgerond')await saveFormNow()});
   if(f.linkedId){Store.get('forms/'+f.linkedId).then(l=>{if(cur&&cur.form&&cur.form.id===f.id)cur.linked=l}).catch(()=>{})}
 }
@@ -2929,6 +2931,25 @@ function damageModal(d,isNew){
 }
 
 /* ---------- signature ---------- */
+/* startbetaling nog niet binnen? dan tekent de klant niet (de rest van het document kan wel) */
+async function betaalOpen(f){
+  if(!f||f.kind!=='aflever'||f.oefen||f.imported||f.status==='afgerond'||f.beheerderAkkoord||!window.M2G_WEB)return null;
+  try{const c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f});return c&&c.ok===false&&c.bedrag!=null?c:null}catch(e){return null}
+}
+function betaalMelding(f){betaalOpen(f).then(c=>{const el=$('#sig-driver');if(!c||!el||!cur||!cur.form||cur.form.id!==f.id||el.querySelector('.m2g-nietbetaald'))return;
+  el.insertAdjacentHTML('beforeend','<div class="m2g-nietbetaald" style="background:#fdecea;color:#8a2b20;border-radius:8px;padding:8px 10px;font-size:13px;margin-top:6px;text-align:left"><b>Nog niet betaald.</b> De klant kan pas tekenen als de betaling binnen is. Al de rest kan je wel invullen.</div>')})}
+async function openSig(which){
+  const f=cur.form;
+  if(which==='driver'){const c=await betaalOpen(f);
+    if(c){const uitleg=c.reden+'\n\nDe klant kan nog niet tekenen. Je kan het document wel verder klaarzetten.';
+      if(!m2gIsBeheerder()){M2G_UI.melding(uitleg,{titel:'Nog niet betaald',soort:'fout'});return}
+      const r=await M2G_UI.invoer(uitleg+'\n\nAls beheerder kan je een uitzondering toestaan. Dit wordt gelogd.','',{titel:'Nog niet betaald',label:'Reden van de uitzondering',hint:'bv. betaling op rekening van de leasingmaatschappij',ok:'Uitzondering toestaan'});
+      if(!r)return;
+      try{await window.M2G_WEB.rpc('m2g_aflever_uitzondering',{p_aanvraag:c.aanvraag,p_reden:r})}catch(e){M2G_UI.melding('Uitzondering lukte niet: '+(e&&e.message||e));return}
+    }
+  }
+  if(cur&&cur.form===f)sigModal(which);
+}
 function sigModal(which){
   const f=cur.form;const prev=which==='driver'?f.sigDriver:f.sigStaff;
   const defName=prev?.name||(which==='driver'?f.bestuurder.naam:currentStaff())||'';
@@ -2958,10 +2979,11 @@ function sigModal(which){
     const w=x1-x0,h=y1-y0,s=Math.min(1,600/w,220/h);const o=document.createElement('canvas');o.width=Math.max(1,Math.round(w*s));o.height=Math.max(1,Math.round(h*s));
     o.getContext('2d').drawImage(c,x0,y0,w,h,0,0,o.width,o.height);
     const sig={img:o.toDataURL('image/png'),name:$('#sn').value.trim(),at:Date.now()};
+    const vorigeSig=f.sigDriver,vorigeOnt=f.ontvanger;
     if($('#svn')){const vnm=$('#svn').value.trim(),anm=$('#sn').value.trim();sig.voornaam=vnm;sig.achternaam=anm;sig.name=vnm+' '+anm;f.ontvanger={voornaam:vnm,naam:anm}}
     if(which==='driver')f.sigDriver=sig;else{f.sigStaff=sig}
     if(which==='driver')f.sigDriverNone=null;
-    closeModal();touchForm();const y=window.scrollY;saveFormNow().catch(()=>{}).then(()=>render()).then(()=>window.scrollTo(0,y))};
+    closeModal();touchForm();const y=window.scrollY;saveFormNow().catch(e=>{if(which==='driver'&&/betaling is nog niet ontvangen/i.test(String(e&&e.message||e))){f.sigDriver=vorigeSig;f.ontvanger=vorigeOnt;touchForm();M2G_UI.melding('De betaling is nog niet binnen. De handtekening van de klant is niet bewaard.',{titel:'Nog niet betaald',soort:'fout'})}}).then(()=>render()).then(()=>window.scrollTo(0,y))};
 }
 
 /* ---------- finish ---------- */
@@ -3294,7 +3316,7 @@ document.addEventListener('click',async e=>{
       <div class="mfoot"><button class="btn" data-a="no">Annuleren</button><button class="btn" data-a="new">Toch nieuw ${kind==='aflever'?'afleverformulier':'innameformulier'}</button><button class="btn primary" data-a="open">Bestaand formulier openen</button></div>`);
       b.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;closeModal();if(a==='open')go('form',concept.id);if(a==='new')createForm(kind)};return}
     return createForm(kind)}
-  if(act==='sig')return sigModal(ac.dataset.which);
+  if(act==='sig')return openSig(ac.dataset.which);
   if(act==='whoAmI')return staffModal();
   if(act==='export')return exportAll({pdf:$('#ex_pdf').checked,photos:$('#ex_ph').checked,videos:$('#ex_vid').checked,ids:$('#ex_id').checked});
   if(act==='toggleBeta'){SETTINGS.betaDetect=!betaOn();await saveDoc('afleverSettings/main',SETTINGS);refreshAround();toast('Automatische schadedetectie '+(betaOn()?'aan':'uit'));return}
@@ -3437,6 +3459,18 @@ async function startVanAanvraag(uidK,aid){
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const wacht = ms => new Promise(r => setTimeout(r, ms));
+  /* De oefenwagen in de filmpjes, met eigen foto's (nummerplaat vervangen, zonder locatiegegevens) en specimenkaarten.
+     window.M2G_OEFENWAGEN = null zet ze uit (enkel de tekening). */
+  const OEFENWAGEN = window.M2G_OEFENWAGEN !== undefined ? window.M2G_OEFENWAGEN : {
+    merk: 'Polestar', type: '2', km: '7930', kmAflevering: 6200,
+    rondom: { voor: 'oefen/voor.jpg', dashboard: 'oefen/dashboard.jpg', intachter: 'oefen/intachter.jpg' },
+    extra: ['oefen/band.jpg'],
+    schade: { foto: 'oefen/schade.jpg', soort: 'overige', ernst: 'middel', punt: [.55, .55], tekst: 'Ventilatierooster achteraan afgebroken' },
+    ids: { idv: 'oefen/id_voor.jpg', ida: 'oefen/id_achter.jpg', rbv: 'oefen/rb_voor.jpg', rba: 'oefen/rb_achter.jpg' },
+    driverId: { idNr: '000-0011032-71', idGeldig: '2030-01-06', rbNr: '0123456789', rbGeldig: '2029-09-01', geboortedatum: '1996-06-01', categorieen: ['AM', 'B', 'C1'] },
+    werkgever: { bedrijf: 'Move2Green', adres: 'Hooistraat 128', postcode: '9070 Destelbergen', contact: '', tel: '' },
+    bestuurder: { naam: 'Specimen Specimen', adres: 'Hooistraat 128', postcode: '9070 Destelbergen', contact: '', tel: '', email: 'bestuurder@voorbeeld.be' }
+  };
   const zichtbaar = el => {
     if (!el || !el.getClientRects().length) return false;
     const r = el.getBoundingClientRect(), s = getComputedStyle(el);
@@ -3480,6 +3514,48 @@ async function startVanAanvraag(uidK,aid){
 
   /* ---------- oefenformulier in Aflever & inname (wordt nooit bewaard) ---------- */
   const oefen = () => { try { return !!(window.M2G_OEFEN && cur && cur.form && cur.form.id === window.M2G_OEFEN.id); } catch (e) { return false; } };
+  const fotoOpslag = window.storePhoto0;
+  if (typeof fotoOpslag === 'function') window.storePhoto0 = bestand => oefen() ? Promise.resolve({ id: 'oefen-foto', url: URL.createObjectURL(bestand) }) : fotoOpslag(bestand);
+  async function zetRondom() {
+    for (const [k, url] of Object.entries((OEFENWAGEN && OEFENWAGEN.rondom) || {})) {
+      if (!oefen() || (loopt && loopt.stop)) return;
+      cur.form.around = cur.form.around || {}; cur.form.around[k] = { id: 'oefen-' + k, url, at: Date.now() };
+      refreshAround(); await wacht(700);
+    }
+    for (const url of (OEFENWAGEN && OEFENWAGEN.extra) || []) {
+      if (!oefen() || (loopt && loopt.stop)) return;
+      (cur.form.aroundExtra = cur.form.aroundExtra || []).push({ id: 'oefen-extra-' + cur.form.aroundExtra.length, url, at: Date.now() });
+      refreshAround(); await wacht(700);
+    }
+  }
+  /* identiteitskaart en rijbewijs rechtstreeks in het oefenformulier zetten: er wordt niets opgeladen of uitgelezen */
+  async function zetIds() {
+    if (!oefen() || !OEFENWAGEN || !OEFENWAGEN.ids) return;
+    const f = cur.form; f.idConsent = true; f.idDocs = f.idDocs || {};
+    for (const [k, url] of Object.entries(OEFENWAGEN.ids)) {
+      if (!oefen() || (loopt && loopt.stop)) return;
+      f.idDocs[k] = { id: 'oefen-' + k, url, at: Date.now() }; refreshId(); await wacht(600);
+    }
+    f.driverId = Object.assign({}, OEFENWAGEN.driverId); refreshId();
+  }
+  async function zetSchadeFoto() {
+    const invoer = $('#phin'); if (!invoer || !oefen()) return;
+    const blob = await (await fetch(OEFENWAGEN.schade.foto)).blob();
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'schade.jpg', { type: 'image/jpeg' }));
+    invoer.files = dt.files; invoer.dispatchEvent(new Event('change', { bubbles: true }));
+    await wacht(900);
+  }
+  /* een echte schade toevoegen: soort, ernst, foto en opslaan (enkel in het oefenformulier) */
+  const schadeStappen = () => [
+    { el: () => $('#carwrap .car img'), punt: OEFENWAGEN.schade.punt, klik: true, t: 'Is er schade? Tik op de tekening, op de plek van de schade.' },
+    { el: () => $(`#modal.open [data-kind="${OEFENWAGEN.schade.soort}"]`), klik: true, t: 'Kies de soort schade.' },
+    { el: () => $(`#modal.open [data-ernst="${OEFENWAGEN.schade.ernst}"]`), klik: true, t: 'En hoe erg ze is.' },
+    { als: () => !!OEFENWAGEN.schade.tekst, el: () => $('#modal.open #dn'), typ: OEFENWAGEN.schade.tekst, t: 'Schrijf kort wat er is.' },
+    { dan: zetSchadeFoto, el: () => $('#modal.open #th'), t: 'Neem een foto van dichtbij. Ze hangt meteen aan deze schade.' },
+    { el: () => $('#modal.open [data-a="ok"]'), klik: true, t: 'Tik op Opslaan.' },
+    { el: () => $('#carwrap'), t: 'De schade staat nu op de tekening en in de lijst, met de foto.' }
+  ];
+  const metSchade = () => !!(OEFENWAGEN && OEFENWAGEN.schade);
   async function naarStart() {
     window.M2G_OEFEN = null;
     try { if ($('#modal.open') && typeof closeModal === 'function') closeModal(); } catch (e) { }
@@ -3487,14 +3563,15 @@ async function startVanAanvraag(uidK,aid){
   }
   function openOefen(soort) {
     const dag = 864e5, iso = t => new Date(t).toISOString().slice(0, 10);
-    const v = { id: 'oefen-wagen', kenteken: '1-OEF-001', merk: 'Oefenwagen', type: 'Demo', km: '', status: 'beschikbaar', damages: soort === 'inname' ? [{ id: 'oefen-d1', kind: 'kras', zone: 1, x: 68, y: 30, note: 'kras die er al was', photos: [], at: Date.now() - 30 * dag }] : [] };
+    const W = OEFENWAGEN || {};
+    const v = { id: 'oefen-wagen', kenteken: '1-OEF-001', merk: W.merk || 'Oefenwagen', type: W.type || 'Demo', km: '', status: 'beschikbaar', damages: soort === 'inname' ? [{ id: 'oefen-d1', kind: 'kras', zone: 1, x: 68, y: 30, note: 'kras die er al was', photos: [], at: Date.now() - 30 * dag }] : [] };
     const f = blankForm(soort, v);
     f.id = 'oefen-' + soort; f.oefen = true;
     if (soort === 'aflever') {
-      f.werkgever = { bedrijf: 'Voorbeeld BV', adres: 'Teststraat 1', postcode: '9000 Gent', contact: 'An Voorbeeld', tel: '' };
-      f.bestuurder = { naam: 'Jan Voorbeeld', adres: 'Teststraat 2', postcode: '9000 Gent', contact: '', tel: '', email: 'jan@voorbeeld.be' };
+      f.werkgever = Object.assign({ bedrijf: 'Voorbeeld BV', adres: 'Teststraat 1', postcode: '9000 Gent', contact: 'An Voorbeeld', tel: '' }, W.werkgever);
+      f.bestuurder = Object.assign({ naam: 'Jan Voorbeeld', adres: 'Teststraat 2', postcode: '9000 Gent', contact: '', tel: '', email: 'jan@voorbeeld.be' }, W.bestuurder);
     } else {
-      f.kmAflevering = 12500; f.datumAflevering = iso(Date.now() - 30 * dag); f.datumInname = iso(Date.now());
+      f.kmAflevering = W.kmAflevering || 12500; f.datumAflevering = iso(Date.now() - 30 * dag); f.datumInname = iso(Date.now());
     }
     window.M2G_OEFEN = f;
     return go('form', f.id);
@@ -3510,17 +3587,18 @@ async function startVanAanvraag(uidK,aid){
       { el: () => $('#teLeveren h3') && $('#teLeveren'), mag: true, wacht: 1500, t: 'Staat de boeking onder “Klaar om af te leveren”? Tik erop: het formulier is dan al ingevuld.' },
       { doe: () => openOefen('aflever'), el: () => $('#leverbox'), t: 'Dit is het afleverformulier. Kies de dag en het uur, afgehaald of op locatie, en wie de wagen ontvangt.' },
       { el: () => $('#sheet .cols2'), t: 'Controleer de gegevens van werkgever en bestuurder. Je kan ze typen of inlezen van een foto.' },
-      { el: () => $('#kmIn'), typ: '12600', t: 'Vul de kilometerstand in. Je kan ook het dashboard fotograferen.' },
-      { el: () => $('#iddocs'), t: 'Identiteitskaart en rijbewijs van wie de wagen meeneemt: de nummers en geldigheid, of foto’s van de kaarten.' },
+      { el: () => $('#kmIn'), typ: (OEFENWAGEN && OEFENWAGEN.km) || '12600', t: 'Vul de kilometerstand in. Je kan ook het dashboard fotograferen.' },
+      { el: () => $('#iddocs'), dan: zetIds, t: 'Identiteitskaart en rijbewijs van wie de wagen meeneemt: foto’s van de kaarten, met de nummers en de geldigheid. Een kopie van de identiteitskaart bewaar je enkel met toestemming van de klant.' },
       { el: () => $('#sheet .staat'), t: 'Duid de staat aan: netheid, brandstof, sleutels en toebehoren.' },
+      ...(metSchade() ? schadeStappen() : [
       { el: () => $('#carwrap .car img'), punt: [.3, .42], klik: true, t: 'Is er schade? Tik op de tekening, op de plek van de schade.' },
       { el: () => $('#modal.open > *'), mag: true, punt: [.5, .2], t: 'Kies de soort en de ernst, voeg foto’s of een korte video toe en tik op Opslaan.' },
-      { el: () => $('#modal.open [data-a="no"]'), mag: true, klik: true, t: 'In deze oefening annuleren we.' },
-      { el: () => $('#around .agrid'), t: 'Neem de foto’s rondom de wagen, ook als er geen schade is.' },
-      { el: () => $('#sig-driver'), t: 'De klant tekent in dit vak.' },
+      { el: () => $('#modal.open [data-a="no"]'), mag: true, klik: true, t: 'In deze oefening annuleren we.' }]),
+      { el: () => $('#around .agrid'), dan: OEFENWAGEN ? zetRondom : null, t: 'Neem de foto’s rondom de wagen, ook als er geen schade is. Een extra foto, bv. van een band, kan er altijd bij.' },
+      { el: () => $('#sig-driver'), t: 'De klant tekent in dit vak. Dat kan pas als er betaald is. Al de rest kan je al klaarzetten.' },
       { el: () => $('[data-act="noSig"]'), mag: true, t: 'Kan de klant niet tekenen? Gebruik deze knop en geef de reden.' },
       { el: () => $('#sig-staff'), t: 'Jij tekent hier.' },
-      { el: () => $('#m2gKlaar'), t: 'Alles klaar? Tik op “Auto afleveren”. Is er niet betaald of ontbreken geldige documenten, dan houdt het platform dat tegen.' },
+      { el: () => $('#m2gKlaar'), t: 'Alles klaar? Tik op “Auto afleveren”. Ontbreken er geldige documenten, dan houdt het platform dat tegen.' },
       { el: () => $('.topbar [data-act="mail"]'), mag: true, t: 'Met deze knop mail je het document naar de klant. Ernaast maak je een PDF.' },
       { doe: naarStart, t: 'Dat was de aflevering. Het oefenformulier is niet bewaard.' }
     ],
@@ -3529,11 +3607,12 @@ async function startVanAanvraag(uidK,aid){
       { doe: naarStart, el: () => $('#retourBlok h3') && $('#retourBlok'), mag: true, wacht: 1500, t: 'Wagens die de klant zelf inleverde, staan hier om te beoordelen.' },
       { el: () => $('#q'), t: 'Zoek de wagen, open hem en kies “Innameformulier”.' },
       { doe: () => openOefen('inname'), el: () => $('[data-act="copyAfl"]'), mag: true, t: 'Is het vak leeg? Neem de gegevens over van het afleverformulier.' },
-      { el: () => $('#kmIn'), typ: '14350', t: 'Vul de kilometerstand in. Eronder zie je de stand bij de aflevering.' },
+      { el: () => $('#kmIn'), typ: (OEFENWAGEN && OEFENWAGEN.km) || '14350', t: 'Vul de kilometerstand in. Eronder zie je de stand bij de aflevering.' },
       { el: filiaalRij, mag: true, t: 'Duid aan in welk filiaal de wagen staat.' },
       { el: () => $('#sheet .staat'), t: 'Duid de staat aan bij het terugkomen.' },
       { el: () => $('#carwrap'), t: 'Schade van bij de aflevering staat er al op. Nieuwe schade tik je erbij op de tekening.' },
-      { el: () => $('#around .agrid'), t: 'Neem de foto’s rondom de wagen, vanuit dezelfde hoek als bij de aflevering.' },
+      ...(metSchade() ? schadeStappen() : []),
+      { el: () => $('#around .agrid'), dan: OEFENWAGEN ? zetRondom : null, t: 'Neem de foto’s rondom de wagen, vanuit dezelfde hoek als bij de aflevering.' },
       { el: () => $('[data-apart]') && $('[data-apart]').closest('label'), mag: true, t: 'Mag de wagen niet meteen terug in voorraad? Vink “apart zetten” aan.' },
       { el: () => $('#sig-driver'), t: 'De klant tekent hier.' },
       { el: () => $('#sig-staff'), t: 'En jij hier.' },
@@ -3571,7 +3650,7 @@ async function startVanAanvraag(uidK,aid){
       { t: 'Een werkorder maken', nk: 'werkorders', knop: 'Nieuw werkorder', z: 'werkorder werkorders werkplaats herstelling onderhoud banden technieker taak', s: ['Ga naar Werkplaats › Werkorders.', 'Tik op “Nieuw werkorder” en kies de wagen en het werk.'] },
       { t: 'Keuringen opvolgen', nk: 'keuringen', z: 'keuring keuringen autokeuring schouwing uitnodigen afspraak', s: ['Ga naar Werkplaats › Keuringen.', 'Je ziet wie wanneer naar de keuring moet, met uitnodigingen, antwoorden en afspraken.'] },
       { t: 'Een afspraak of levering plannen', nk: 'agenda', knop: '+ Nieuwe afspraak', z: 'agenda afspraak levering ophalen moment plannen uitnodiging kalender', s: ['Ga naar Overzicht › Agenda.', 'Tik op “+ Nieuwe afspraak”, of op “+ Leveringsuitnodiging” als de klant zelf een moment mag kiezen.'] },
-      { t: 'Een medewerker uitnodigen', nk: 'personeel', z: 'medewerker personeel collega gebruiker account uitnodigen rechten tabbladen toegang', s: ['Ga naar Instellingen › Personeel.', 'Nodig de medewerker uit en kies zijn groep, tabbladen en rechten.'] },
+      { t: 'Een medewerker uitnodigen', nk: 'personeel', z: 'medewerker personeel collega gebruiker account uitnodigen rechten tabbladen toegang', s: ['Scrol in Beheer helemaal naar onder en tik op “Medewerker uitnodigen” (of ga naar Instellingen › Personeel).', 'Vul zijn gegevens in en kies zijn groep, tabbladen en rechten. Hij kiest zelf een wachtwoord.'] },
       { t: 'Iets terughalen dat verwijderd is', nk: 'prullenbak', z: 'verwijderd weg prullenbak herstellen terughalen gewist', s: ['Ga naar Instellingen › Prullenbak.', 'Alles blijft daar 30 dagen herstelbaar.'] },
       { t: 'Prijzen aanpassen', nk: 'moeder', klik: false, z: 'prijs prijzen moeder excel korting tarief aanpassen', s: ['Standaardprijzen komen uit de moeder-Excel (Instellingen › Moeder-Excel).', 'Een afgesproken prijs per offerte of contract kan je manueel ingeven.', 'Prijzen veranderen nooit zonder akkoord van Tim.'] },
       { t: 'Zien wat een klant ziet', nk: 'alsklant', klik: false, z: 'klant meekijken klantzone klantportaal als klant', s: ['Tik onderaan het menu op “Kijk mee als klant”.', 'Kies de klant; je ziet precies zijn klantzone.'] },
@@ -3592,10 +3671,10 @@ async function startVanAanvraag(uidK,aid){
       { t: 'Een vraag stellen aan Move2Green', kz: 'contact', z: 'vraag vragen contact ticket bericht probleem helpen', s: ['Tik op “Vragen en tickets”.', 'Typ je vraag. Het antwoord vind je daar ook terug.'] }
     ],
     aflever: [
-      { t: 'Een wagen afleveren', film: 'afl', z: 'afleveren aflevering leveren sleutel overdracht document', waar: 'Filmpje met oefenformulier', s: ['Zoek de wagen, of kies hem bij “Klaar om af te leveren”.', 'Vul het document in: staat, kilometers, schade, foto’s en handtekeningen.', 'Tik onderaan op “Auto afleveren”.'] },
+      { t: 'Een wagen afleveren', film: 'afl', z: 'afleveren aflevering leveren sleutel overdracht document', waar: 'Filmpje met oefenformulier', s: ['Zoek de wagen, of kies hem bij “Klaar om af te leveren”.', 'Vul het document in: staat, kilometers, schade, foto’s en handtekeningen. De klant kan pas tekenen als er betaald is.', 'Tik onderaan op “Auto afleveren”.'] },
       { t: 'Een wagen terugnemen (inname)', film: 'inn', z: 'inname innemen terugnemen terug binnen retour einde huur', waar: 'Filmpje met oefenformulier', s: ['Zoek de wagen en kies “Innameformulier”.', 'Vul kilometers, staat, schade en foto’s in en laat tekenen.', 'Tik op “Inname afronden”.'] },
       { t: 'Schade aanduiden', z: 'schade kras deuk foto video tekening zone', s: ['Tik op de tekening van de auto, op de plek van de schade.', 'Kies de soort en de ernst, voeg foto’s of een korte video toe en tik op Opslaan.'] },
-      { t: 'Laten tekenen, of de klant kan niet tekenen', z: 'handtekening tekenen afwezig niet aanwezig', s: ['De klant tekent in zijn vak, met de vinger of een Apple Pencil.', 'Jij tekent in het vak ernaast.', 'Kan de klant niet tekenen, gebruik dan de knop onder zijn vak en geef de reden.'] },
+      { t: 'Laten tekenen, of de klant kan niet tekenen', z: 'handtekening tekenen afwezig niet aanwezig', s: ['De klant tekent in zijn vak, met de vinger of een Apple Pencil. Bij een aflevering kan dat pas als er betaald is.', 'Jij tekent in het vak ernaast.', 'Kan de klant niet tekenen, gebruik dan de knop onder zijn vak en geef de reden.'] },
       { t: 'Het document mailen of als PDF', z: 'mail mailen pdf versturen kopie afdrukken document', s: ['Open het formulier.', 'Tik bovenaan op het envelopje om te mailen, of op PDF.'] },
       { t: 'Klantgegevens inlezen van een foto', z: 'foto inlezen scannen identiteitskaart gegevens automatisch', s: ['Open het formulier.', 'Tik op “Klantgegevens inlezen van foto” en neem de foto.'] },
       { t: 'Ingeleverde wagens beoordelen', z: 'ingeleverd ingeleverde beoordelen vrijgeven retour', s: ['Tik op het startscherm bij “Ingeleverde wagens” op de juiste map.', 'Bekijk alle foto’s voor je de wagen vrijgeeft.'] },
@@ -3657,7 +3736,7 @@ async function startVanAanvraag(uidK,aid){
   function klik(el, s) {
     if (el.matches(VEILIG) || s.veilig) return el.click();
     if (!oefen()) return;
-    if (el.matches('#modal [data-a="no"]')) return el.click();
+    if (el.matches('#modal [data-a="no"], #modal [data-a="ok"], #modal [data-kind], #modal [data-ernst]')) return el.click();
     if (el.matches('.car img')) {
       const r = el.getBoundingClientRect(), p = s.punt || [.5, .5];
       el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * p[0], clientY: r.top + r.height * p[1] }));
@@ -3700,8 +3779,9 @@ async function startVanAanvraag(uidK,aid){
       if (ik.stop) return af();
       if (ms !== Infinity) t = setInterval(() => { const nu = Date.now(); if (!ik.pauze) rest -= nu - vorige; vorige = nu; if (rest <= 0) af(); }, 100);
     });
-    let doel = null, punt = null;
+    let doel = null, punt = null, zoekDoel = null;
     const plaats = () => {
+      if (doel && !doel.isConnected && zoekDoel) { try { doel = zoekDoel() || doel; } catch (e) { } }
       if (!doel || !doel.isConnected || !zichtbaar(doel)) { spot.hidden = true; return null; }
       const r = doel.getBoundingClientRect();
       const boven = Math.max(r.top - 6, 4), onder = Math.min(r.bottom + 6, innerHeight - 4);
@@ -3736,11 +3816,11 @@ async function startVanAanvraag(uidK,aid){
         if (s.doe) { spot.hidden = true; doel = null; await s.doe(); await wacht(s.na || 400); if (ik.stop) break; if (!s.t && !s.el) continue; }
         let el = null;
         if (s.el) { el = await zoekEl(s.el, s.wacht || 2500); if (ik.stop) break; if (!el && s.mag) continue; }
-        doel = el; punt = s.punt || null;
+        doel = el; punt = s.punt || null; zoekDoel = s.el || null;
         if (el) {
           const r = el.getBoundingClientRect();
           el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
-          await wacht(120); plaats(); await wacht(muis ? 850 : 200); plaats();
+          await wacht(120); plaats(); await wacht(muis ? 1150 : 200); plaats();
         } else spot.hidden = true;
         if (ik.stop) break;
         const tekst = typeof s.t === 'function' ? s.t() : s.t;
@@ -3751,14 +3831,15 @@ async function startVanAanvraag(uidK,aid){
             : `<button type="button" class="m2gw-b2" data-w="stop">Stoppen</button>${laatste ? '' : `<button type="button" class="m2gw-b2" data-w="pauze">${ik.pauze ? 'Verder spelen' : 'Pauze'}</button>`}<button type="button" class="m2gw-b1" data-w="verder">${laatste ? 'Klaar' : 'Volgende'}</button>`}</div>`;
           bal.hidden = false; zetBal();
         }
-        if (s.typ && el && oefen() && el.closest('.sheet')) { el.value = ''; for (const c of s.typ) { if (ik.stop) break; el.value += c; await wacht(110); } }
+        if (s.dan && !ik.stop) await s.dan();
+        if (s.typ && el && oefen() && el.closest('.sheet, #modal')) { el.value = ''; for (const c of s.typ) { if (ik.stop) break; el.value += c; await wacht(150); } if (oefen()) el.dispatchEvent(new Event('input', { bubbles: true })); }
         if (s.klik && el) {
-          await wacht(tekst ? 1300 : 200); if (ik.stop) break;
+          await wacht(tekst ? 1800 : 300); if (ik.stop) break;
           while (ik.pauze && !ik.stop) await wacht(150);
           if (muis) { muis.classList.remove('m2gw-druk'); void muis.offsetWidth; muis.classList.add('m2gw-druk'); }
-          await wacht(220); if (ik.stop) break; klik(el, s); await wacht(s.na || 550); doel = null;
+          await wacht(300); if (ik.stop) break; klik(el, s); await wacht(s.na || 750); doel = null;
         }
-        if (tekst) await lees(opt.hand ? Infinity : Math.max(2400, 900 + tekst.length * 42));
+        if (tekst) await lees(opt.hand ? Infinity : Math.max(3400, 1400 + tekst.length * 58));
       }
     } catch (e) { console.warn('wegwijs', e); }
     clearInterval(volg); removeEventListener('resize', meebewegen); document.removeEventListener('scroll', meebewegen, true);
@@ -3805,7 +3886,7 @@ async function startVanAanvraag(uidK,aid){
     zetGezien(om);
     const L = document.createElement('div'); L.className = 'm2gw-laag m2gw-welkom';
     const inhoud = om === 'aflever'
-      ? ['Welkom bij Aflever & inname', 'Kijk eerst even mee: in een kort filmpje doe ik een aflevering voor, met een oefenformulier. Er wordt niets bewaard.', 'Speel het filmpje', () => film('afl')]
+      ? ['Welkom bij Aflever & inname', 'Kijk eerst even mee: in een kort filmpje doe ik een aflevering voor, met een oefenformulier. Er wordt niets bewaard. Je kan het later altijd opnieuw bekijken.', 'Speel het filmpje', () => film('afl')]
       : om === 'klant'
         ? ['Welkom bij Move2Green', 'Dit is je klantzone. Zal ik even tonen waar alles staat?', 'Toon mij rond', () => rondleiding(om)]
         : ['Welkom bij Move2Green', 'Dit is Beheer. Ik toon je in een paar stappen waar alles staat.', 'Start de rondleiding', () => rondleiding(om)];
@@ -3909,10 +3990,24 @@ async function startVanAanvraag(uidK,aid){
     if (!bezig && !loopt && !gezien(om) && Date.now() - klaarSinds > 1500 && (om !== 'aflever' || $('#q'))) welkom(om);
   }
 
+  /* ---------- de filmpjes altijd bij de hand op het startscherm van Aflever & inname ---------- */
+  function filmKnoppen() {
+    if (!window.M2G_WEGWIJS_AFL) return;
+    const q = $('#app #q'); if (!q || $('#m2gwFilms')) return;
+    const rij = q.closest('.row'); if (!rij) return;
+    const d = document.createElement('div'); d.id = 'm2gwFilms'; d.className = 'row'; d.style.marginTop = '10px';
+    d.innerHTML = `<button type="button" class="btn" data-film="afl">${IK_SPEEL} Filmpje: afleveren</button><button type="button" class="btn" data-film="inn">${IK_SPEEL} Filmpje: innemen</button>`;
+    d.addEventListener('click', e => { const b = e.target.closest('[data-film]'); if (b) { e.stopPropagation(); film(b.dataset.film); } });
+    rij.after(d);
+  }
+  const volgFilms = () => { const app = document.getElementById('app'); if (app && window.M2G_WEGWIJS_AFL) { new MutationObserver(filmKnoppen).observe(app, { childList: true, subtree: true }); filmKnoppen(); } };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', volgFilms); else volgFilms();
+
   /* ---------- opmaak ---------- */
   const css = document.createElement('style');
   css.textContent = `
 #m2gwZweef{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:70;width:48px;height:48px;border-radius:50%;border:0;padding:0;background:#37B63F;color:#110F0D;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer}
+#m2gwFilms .btn{display:inline-flex;align-items:center;gap:6px}
 #app .topbar #m2gwKnop{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:6px 8px}
 .m2gw-paneel,.m2gw-laag{font:15px/1.45 Inter,system-ui,-apple-system,Arial,sans-serif;--wg:#37B63F;--wbg:var(--card,#fff);--wink:var(--ink,#110F0D);--wln:var(--line,#dfe2e6);--wmut:var(--mut,#5f6368);text-align:left}
 .m2gw-paneel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:2147482000;display:flex;flex-direction:column;background:var(--wbg);color:var(--wink);border-left:1px solid var(--wln);box-shadow:-14px 0 44px rgba(0,0,0,.28);padding-top:env(safe-area-inset-top)}
@@ -3940,7 +4035,7 @@ async function startVanAanvraag(uidK,aid){
 .m2gw-laag{position:fixed;inset:0;z-index:2147483000;background:transparent;touch-action:none}
 .m2gw-spot{position:fixed;border:3px solid var(--wg);border-radius:12px;box-shadow:0 0 0 200vmax rgba(8,8,8,.46);pointer-events:none;transition:left .45s,top .45s,width .45s,height .45s}
 .m2gw-spot[hidden]{display:none}
-.m2gw-muis{position:fixed;z-index:3;margin:-3px 0 0 -6px;pointer-events:none;transition:left .8s cubic-bezier(.45,.05,.25,1),top .8s cubic-bezier(.45,.05,.25,1);filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
+.m2gw-muis{position:fixed;z-index:3;margin:-3px 0 0 -6px;pointer-events:none;transition:left 1.05s cubic-bezier(.45,.05,.25,1),top 1.05s cubic-bezier(.45,.05,.25,1);filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
 .m2gw-muis::after{content:'';position:absolute;left:-13px;top:-15px;width:36px;height:36px;border-radius:50%;border:3px solid #37B63F;opacity:0}
 .m2gw-druk::after{animation:m2gwDruk .55s ease-out}
 @keyframes m2gwDruk{0%{transform:scale(.25);opacity:1}100%{transform:scale(1.35);opacity:0}}
