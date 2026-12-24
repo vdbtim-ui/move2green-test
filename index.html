@@ -1854,8 +1854,8 @@ function aanvStappen(a){const i=FLOW.indexOf(a.status),bp=betaalPlan(a),vk=a.for
  ...(bp.totaal>0?[{n:KT(a.formule)?'Waarborg en huur betaald':vk?'Voorschot betaald':bp.vs&&bp.wb?'Waarborg en voorschot betaald':bp.vs?'Voorschot betaald':'Waarborg betaald',done:!!a.betaald||i>=5}]:[]),
  {n:vk?'Levering ingepland':'Ophaalmoment gekozen',done:!!a.levering||i>=5},{n:vk?'Geleverd':'Afgeleverd',done:i>=5}]}
 function betaalNu(a,admin){const bp=betaalPlan(a);if(admin||a.betaald||!(bp.totaal>0)||!['getekend','goedgekeurd'].includes(a.status))return '';
- return `<div class="card pay-now" style="margin-top:16px"><span class="m-yes-b">✓ Contract getekend · goedgekeurd door Move2Green</span><h3 style="margin:10px 0 4px">Betaal nu om je wagen vast te leggen</h3><p style="margin:0 0 12px">Schrijf <b>${eur(bp.totaal)}</b> incl. btw over: de waarborg van ${eur(bp.wb,0)} en ${esc(bp.tekst)} (${eur(bp.huur)}). Zodra je betaling binnen is, kies je hier je ophaalmoment.</p>
- <dl class="kv">${S.set.iban?`<dt>Rekening</dt><dd><span class="ogm">${esc(S.set.iban)}</span> <button type="button" class="btn sm q" data-copy="${esc(S.set.iban)}">Kopiëren</button></dd><dt>Op naam van</dt><dd>Move2Green</dd>`:''}<dt>Bedrag</dt><dd><span class="ogm">${eur(bp.totaal)}</span></dd><dt>Mededeling</dt><dd><span class="ogm">${payRef(a)}</span> <button type="button" class="btn sm q" data-copy="${esc(payRef(a))}">Kopiëren</button></dd></dl>
+ return `<div class="card pay-now" style="margin-top:16px"><span class="m-yes-b">✓ Contract getekend · goedgekeurd door Move2Green</span><h3 style="margin:10px 0 4px">Betaal nu om je wagen vast te leggen</h3><p style="margin:0 0 12px">Schrijf <b>${eur(bp.totaal)}</b> incl. btw over: de waarborg van ${eur(bp.wb,0)} en ${esc(bp.tekst)} (${eur(bp.huur)})${bp.vs?' en het voorschot van '+eur(bp.vs,0):''}. Zodra je betaling binnen is, kies je hier je ophaalmoment.</p>
+ <div data-mijnbetaal="dossiers/${esc(a.uid)}/aanvragen/${esc(a.id)}"></div><dl class="kv">${S.set.iban?`<dt>Rekening</dt><dd><span class="ogm">${esc(S.set.iban)}</span> <button type="button" class="btn sm q" data-copy="${esc(S.set.iban)}">Kopiëren</button></dd><dt>Op naam van</dt><dd>Move2Green</dd>`:''}<dt>Bedrag</dt><dd><span class="ogm">${eur(bp.totaal)}</span></dd><dt>Mededeling</dt><dd><span class="ogm">${payRef(a)}</span> <button type="button" class="btn sm q" data-copy="${esc(payRef(a))}">Kopiëren</button></dd></dl>
  <p class="note" style="margin:10px 0 0">Gebruik zeker de gestructureerde mededeling, dan koppelen we je betaling meteen aan je contract.</p>${window.M2G_BETAAL_QR_BLOK?M2G_BETAAL_QR_BLOK({iban:S.set.iban,bic:S.set.bic,naam:S.set.rekeningNaam||'T-electro BV',bedrag:bp.totaal,mededeling:payRef(a)}):''}</div>`}
 const SLOT_T=(()=>{const o=[];for(let m=9*60;m<17*60;m+=30)o.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));return o})();
 const okImg=b=>/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(b||'')?b:'';const dtu=x=>{try{return new Date(x).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return x||''}};
@@ -2512,7 +2512,7 @@ function quote(c,g){
 const KM_MAAND_STD=4000,perLbl=l=>String(l||'').replace('Weekend (za + zo)','Weekend (vr 17:00 – ma 09:00)').replace('Week (7 dagen)','Week (ma–vr)');window.M2G_PERLBL=perLbl;
 const KORT=['1 dag','Weekend (za + zo)','Week (7 dagen)'],MAANDEN=['1 maand','2 maanden','3 maanden','4 maanden','5 maanden','6 maanden','7 maanden','8 maanden','9 maanden','10 maanden','11 maanden','12 maanden','18 maanden','24 maanden'];window.M2G_PRIJS={klaar:()=>!!S.eng,engFout:()=>S.engErr,quote:(c,g)=>quote(c,g),cars:()=>S.cars,set:()=>S.set,lowest:c=>lowest(c),avail:c=>avail(c),label:c=>label(c),fotosOf:c=>fotosOf(c),cfg:c=>({...cfgFor(c)})};
 function betaalCtl(g,q){if(!q||q.prijs==null)return '';const n=parseInt(g.maandLt)||1;
- if(n<=2)return `<div class="m-blk" style="margin-top:10px"><span class="m-lb">Betaling</span><p class="note" style="margin:4px 0 0">Bij ${n} maand${n>1?'en':''} betaal je de volledige huur, <b>${eur(q.prijs*n)}</b> excl. btw, samen met de waarborg vóór de start.</p></div>`;
+ if(n<=3)return `<div class="m-blk" style="margin-top:10px"><span class="m-lb">Betaling</span><p class="note" style="margin:4px 0 0">Bij ${n} maand${n>1?'en':''} betaal je de volledige huur in één keer, <b>${eur(q.prijs*n*(n>=3?0.95:1))}</b> excl. btw${n>=3?' (5% korting)':''}, samen met de waarborg vóór de start.</p></div>`;
  const bw=g.bw==='ineens'?'ineens':'maand';return `<div class="m-blk" style="margin-top:10px"><span class="m-lb">Hoe wil je betalen?</span><div class="m-seg"><button type="button" class="${bw==='maand'?'on':''}" data-cbw="maand">Per maand<span>${eur(q.prijs)} / maand</span></button><button type="button" class="${bw==='ineens'?'on':''}" data-cbw="ineens">In één keer · 5% korting<span>${eur(q.prijs*n*0.95)} voor ${n} maanden</span></button></div><span class="note">${bw==='ineens'?'Je bespaart '+eur(q.prijs*n*0.05)+' excl. btw. Je betaalt alles samen met de waarborg vóór de start.':'Je betaalt de eerste maand samen met de waarborg vóór de start, daarna maandelijks.'}</span></div>`}
 function vWagen(id){
  const c=carById(id);if(!c)return `<p>${S.carsLoaded===true?'Deze wagen staat niet (meer) online.':'Laden…'}</p><a class="btn q" href="#aanbod">Terug naar het aanbod</a>`;
@@ -2598,9 +2598,9 @@ function vAanvraag(){
 const DOC_ALL=[['idnr','documentnummer'],['idgeldig','geldigheid document'],['idvoor','foto document voorkant'],['idachter','foto document achterkant'],['rbnr','rijbewijsnummer'],['rbgeldig','geldigheid rijbewijs'],['rbvoor','foto rijbewijs voorkant'],['rbachter','foto rijbewijs achterkant']];
 const docMissing=k=>DOC_ALL.filter(([f])=>!(k||{})[f]).map(x=>x[1]),docOpen=a=>!!a&&a.formule!=='verkoop'&&docMissing(a.klant).length>0;
 const KT=f=>f==='kort'||f==='maand',nMaand=a=>a.formule==='maand'?(parseInt(a.periode)||1):0;
-function betaalPlan(a){const wb=(a.waarborg||0)+(a.extraWaarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);if(!KT(a.formule))return {wb,vs,huur:0,totaal:wb+vs,tekst:''};
- const n=nMaand(a),ineens=a.formule==='kort'||n<=2||a.betaalwijze==='ineens',korting=a.formule==='maand'&&n>=3&&ineens?0.05:0,huurEx=a.formule==='kort'?+a.prijs||0:ineens?(+a.prijs||0)*n*(1-korting):+a.prijs||0,huur=Math.round(huurEx*1.21*100)/100;
- return {wb,vs,huur,ineens,korting,n,totaal:Math.round((wb+huur)*100)/100,tekst:a.formule==='kort'?'de volledige huur':ineens?(n>1?'de huur voor '+n+' maanden in één keer'+(korting?' (5% korting)':''):'de huur voor 1 maand'):'de eerste maand huur, daarna maandelijks'}}
+function betaalPlan(a){const wb=(a.waarborg||0)+(a.extraWaarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);if(!KT(a.formule)){const lang=['rentright','renting','huurkoop'].includes(a.formule),hu=lang?Math.round((+a.prijs||0)*121)/100:0;return {wb,vs,huur:hu,totaal:Math.round((wb+vs+hu)*100)/100,tekst:hu?'de eerste maand huur':''}}
+ const n=nMaand(a),ineens=a.formule==='kort'||n<=3||a.betaalwijze==='ineens',korting=a.formule==='maand'&&n>=3&&ineens?0.05:0,huurEx=a.formule==='kort'?+a.prijs||0:ineens?(+a.prijs||0)*n*(1-korting):+a.prijs||0,huur=Math.round(huurEx*1.21*100)/100;
+ return {wb,vs,huur,ineens,korting,n,totaal:Math.round((wb+vs+huur)*100)/100,tekst:a.formule==='kort'?'de volledige huur':ineens?(n>1?'de huur voor '+n+' maanden in één keer'+(korting?' (5% korting)':''):'de huur voor 1 maand'):'de eerste maand huur, daarna maandelijks'}}
 const DOC_REQ=['idnr','idgeldig','rbnr','rbgeldig','idvoor','rbvoor'],REQ_K=['voornaam','naam','email','tel','geboorte','straat','postcode','gemeente','idnr','idgeldig','rbnr','rbgeldig'];
 function upl(key,lab){const d=S.draft,v=d.klant[key];return `<div class="fld${d.tried&&!v&&DOC_REQ.includes(key)?' m-bad':''}"><label for="u_${key}">${lab}</label>${v?`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(v)}" alt="${lab}" style="height:70px;border-radius:8px"><button class="btn sm q" data-unup="${key}">Vervangen</button></div>`:`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sm p" data-camgo="${key}">📷 Scannen met camera</button><label class="btn sm q" style="cursor:pointer">Foto of bestand kiezen<input id="u_${key}" type="file" accept="image/*,application/pdf" data-up="${key}" hidden></label></div>`}</div>`}
 /* ---------- document scannen: camera met sjabloon, uitlezen, invullen ---------- */
@@ -3379,7 +3379,7 @@ function dossierView(a,admin){
  <div class="card"><h3>${esc(ontdubbel(a.wagen))}</h3><p class="muted" style="margin-top:-4px">${esc(a.nummer||'')} · ${F[a.formule]?.n||''}</p>${tl}</div>
  <div class="card"><h3>Afspraken</h3><dl class="kv"><dt>Prijs</dt><dd>${a.formule==='verkoop'?eur(a.prijsIncl,0)+' incl. btw':eur(a.prijs)+' per '+esc(a.eenheid)+' excl. btw'}</dd>
  ${a.formule==='verkoop'?'':`<dt>Looptijd</dt><dd>${esc(a.periode||(a.looptijd+' maanden'))}</dd>`}<dt>Start</dt><dd>${dnl(a.start||a.klant?.start)}</dd><dt>Waarborg</dt><dd>${eur(wb,0)}</dd>${vs?`<dt>Voorschot</dt><dd>${eur(vs,0)}</dd>`:''}
- ${(()=>{const bp=betaalPlan(a),open=['getekend','goedgekeurd','actief'].includes(a.status);if(!(bp.totaal>0))return '';if(!open&&!admin)return `<dt>Betalen</dt><dd class="note">${a.status==='voorstel'?'Na het tekenen van je contract betaal je '+eur(bp.totaal)+' incl. btw. Daarna kies je je '+(window.M2G_LEVERING&&M2G_LEVERING.info(a)?'levermoment':'ophaalmoment')+'.':'Je krijgt de betaalgegevens zodra je contract klaarstaat.'}</dd>`;return `${KT(a.formule)?`<dt>Te betalen vóór de start</dt><dd><b>${eur(bp.totaal)}</b> incl. btw<br><span class="note">Waarborg ${eur(bp.wb,0)} + ${esc(bp.tekst)} ${eur(bp.huur)}</span></dd>`:''}<dt>Betalen met</dt><dd>${S.set.iban?esc(S.set.iban)+'<br>':''}mededeling<br><span class="ogm">${payRef(a)}</span>${a.betaald?' · <span class="m-tag ok">ontvangen</span>':''}</dd>`})()}</dl>
+ ${(()=>{const bp=betaalPlan(a),open=['getekend','goedgekeurd','actief'].includes(a.status);if(!(bp.totaal>0))return '';if(!open&&!admin)return `<dt>Betalen</dt><dd class="note">${a.status==='voorstel'?'Na het tekenen van je contract betaal je '+eur(bp.totaal)+' incl. btw. Daarna kies je je '+(window.M2G_LEVERING&&M2G_LEVERING.info(a)?'levermoment':'ophaalmoment')+'.':'Je krijgt de betaalgegevens zodra je contract klaarstaat.'}</dd>`;return `${bp.huur?`<dt>Te betalen vóór de start</dt><dd><b>${eur(bp.totaal)}</b> incl. btw<br><span class="note">Waarborg ${eur(bp.wb,0)} + ${esc(bp.tekst)} ${eur(bp.huur)}${bp.vs?' + voorschot '+eur(bp.vs,0):''}</span></dd>`:''}<dt>Betalen met</dt><dd>${S.set.iban?esc(S.set.iban)+'<br>':''}mededeling<br><span class="ogm">${payRef(a)}</span>${a.betaald?' · <span class="m-tag ok">ontvangen</span>':''}</dd>`})()}</dl>
  ${a.boodschap?`<p style="background:var(--soft);padding:12px;border-radius:10px;margin-bottom:0"><strong>Bericht van Move2Green:</strong> ${esc(a.boodschap)}</p>`:''}</div></div>
  ${bbtBlok(a,admin)}${betaalNu(a,admin)}${a.betaald&&betaalPlan(a).totaal>0?`<div class="card" style="margin-top:16px;border-color:#37B63F"><p style="margin:0"><span class="m-tag ok">✓ Betaling ontvangen</span>${a.betaaldOp?' op '+dnl(a.betaaldOp.slice(0,10)):''} · ${eur(betaalPlan(a).totaal)} incl. btw</p></div>`:''}${window.M2G_LEVERING?M2G_LEVERING.klantBlok(a,admin):''}${levBlok(a,admin)}${a.contract?`<div class="card" style="margin-top:16px"><h3>Contract</h3><div class="contract">${esc(a.contract)}</div>${sigBlok(a)}${a.goedgekeurdOp?`<p><span class="m-tag ok">Goedgekeurd door Move2Green op ${dnl(a.goedgekeurdOp.slice(0,10))}</span></p>`:''}</div>`:''}
  ${sign}
@@ -4852,7 +4852,7 @@ app.addEventListener('click',async e=>{
  if(d.clt||d.ck||d.cm){const g=cfgFor(carById(route().slice(6)));if(d.clt)g.lt=+d.clt;if(d.ck){g.kort=d.ck;if(g.f==='maand')g.f='kort'}if(d.cm){g.maandLt=d.cm;if(g.f==='kort')g.f='maand'}render();return}
  if(t.id==='goWebOff'){if(!window.html2pdf)loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js').catch(()=>{});const g=cfgFor(carById(route().slice(6)));S.webOffDlg={...(S.webOffDlg||{}),rr:g.f==='rentright'};render();setTimeout(()=>{const i=$('#wo_v');if(i)i.focus()},40);return}
  if(t.id==='goAanvraag'){if(window.M2G_WEB&&!window.M2G_WEB.st.user){window.M2G_WEB.login('nieuw',location.href);return}const c=carById(route().slice(6)),g=cfgFor(c),q=quote(c,g);if(!q)return;
-  S.draft={webOfferte:S.webOff&&S.webOff.carId===c.id?S.webOff.nr:null,rrBasis:g.f==='rentright'?(g.rrBasis||'renting'):null,rrTot:q.rrTot||null,carId:c.id,formule:g.f,looptijd:g.f==='kort'||g.f==='maand'||g.f==='verkoop'?null:g.lt,km:g.f==='kort'||g.f==='maand'||g.f==='verkoop'?null:g.km,periode:q.periode||null,kmMaand:g.f==='maand'?(+g.kmM||KM_MAAND_STD):null,betaalwijze:g.f==='maand'&&(parseInt(g.maandLt)||1)>=3?(g.bw==='ineens'?'ineens':'maand'):KT(g.f)?'ineens':null,inbreng:g.f==='huurkoop'||g.f==='rentright'?+g.inbreng||0:0,risico:q.risico||null,prijs:q.prijs,eenheid:q.eenheid,prijsIncl:g.f==='verkoop'?+c.verkoopprijsIncl:null,jaren:q.years||null,step:0,klant:{type:'particulier',land:'België',...(window.M2G_KLANT_VOORINVUL?window.M2G_KLANT_VOORINVUL():{}),voorschot:g.f==='huurkoop'||g.f==='rentright'?+g.inbreng||0:0},av:false};location.hash='#aanvragen';return}
+  S.draft={webOfferte:S.webOff&&S.webOff.carId===c.id?S.webOff.nr:null,rrBasis:g.f==='rentright'?(g.rrBasis||'renting'):null,rrTot:q.rrTot||null,carId:c.id,formule:g.f,looptijd:g.f==='kort'||g.f==='maand'||g.f==='verkoop'?null:g.lt,km:g.f==='kort'||g.f==='maand'||g.f==='verkoop'?null:g.km,periode:q.periode||null,kmMaand:g.f==='maand'?(+g.kmM||KM_MAAND_STD):null,betaalwijze:g.f==='maand'&&(parseInt(g.maandLt)||1)>3?(g.bw==='ineens'?'ineens':'maand'):KT(g.f)?'ineens':null,inbreng:g.f==='huurkoop'||g.f==='rentright'?+g.inbreng||0:0,risico:q.risico||null,prijs:q.prijs,eenheid:q.eenheid,prijsIncl:g.f==='verkoop'?+c.verkoopprijsIncl:null,jaren:q.years||null,step:0,klant:{type:'particulier',land:'België',...(window.M2G_KLANT_VOORINVUL?window.M2G_KLANT_VOORINVUL():{}),voorschot:g.f==='huurkoop'||g.f==='rentright'?+g.inbreng||0:0},av:false};location.hash='#aanvragen';return}
  if(d.kt){S.draft.klant.type=d.kt;render();return}
  if(t.id==='dNext'){S.draft.tried=true;const mm=missing(S.draft);if(mm.length&&S.draft.step===1){S.docWarn=mm;render();return}if(mm.length){render();return}if(S.draft.step===1)S.draft.docOnvolledig=null;S.draft.tried=false;S.draft.step++;render();window.scrollTo(0,0);return}
  if(t.id==='dPrev'){S.draft.step--;render();return}
@@ -8990,6 +8990,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   const GROEPEN = [
     ['Geld', [
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M15 9.5a3.5 3.5 0 1 0 0 5M8.5 11h5M8.5 13h5"/></svg>', 'Betalingen & facturatie', 'Posten, domiciliëringen, betaalverzoeken en facturatie', open('M2G_TWIKEY_DLG')],
+      ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19M6 15h4"/></svg>', 'Online betalen (CCV)', 'Startbetalingen, betaaluitnodigingen en de instellingen', open('M2G_BETAAL_DLG')],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', 'Bankuittreksel inladen', 'CODA-bestand van de bank: betalingen met gestructureerde mededeling worden automatisch geboekt', open('M2G_CODA_DLG')],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>', 'Eindafrekening', 'Na de inname: extra kilometers, schade en terugbetaling van de waarborg', open('M2G_AFREKENING_KIES')],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>', 'Boetes', 'Opzoeken op nummerplaat en tijdstip, of een stapel boetes inscannen', open('M2G_BOETE_ZOEK')]]],
@@ -12437,13 +12438,14 @@ ${o.wijz || ''}
 
 <section ${P('betaling')}>
 <h3>Financieel overzicht</h3>
-${s.moet ? `<span class="d2-cap">${o.kt ? 'Waarborg + ' + e(bp.tekst || 'huur') : 'Waarborg en voorschot'}</span><div class="d2-money">${e(eu(bp.totaal))}</div><div class="d2-div"></div>
+${s.moet ? `<span class="d2-cap">${o.kt || bp.huur ? 'Waarborg + ' + e(bp.tekst || 'huur') + (!o.kt && vs ? ' + voorschot' : '') : 'Waarborg en voorschot'}</span><div class="d2-money">${e(eu(bp.totaal))}</div><div class="d2-div"></div>
 <div class="d2-row btw"><span>Waarborg</span><span>${e(eu(wb))}</span></div>${bp.huur ? `<div class="d2-row btw"><span>${e(bp.tekst ? bp.tekst.charAt(0).toUpperCase() + bp.tekst.slice(1) : 'Huur')}</span><span>${e(eu(bp.huur))}</span></div>` : ''}${vs ? `<div class="d2-row btw"><span>Voorschot</span><span>${e(eu(vs))}</span></div>` : ''}<div class="d2-div"></div>
 <span class="d2-cap">Gestructureerde mededeling</span><div class="d2-row btw"><strong>${e(o.payRef || '')}</strong><button type="button" class="d2-ghost" data-d2copy="${e(o.payRef || '')}" aria-label="Mededeling kopiëren">${ico('copy')}</button></div>${!a.betaald && window.M2G_BETAAL_QR_BLOK ? (M2G_BETAAL_QR_BLOK({ iban: (C.S && C.S.set || {}).iban, bic: (C.S && C.S.set || {}).bic, naam: (C.S && C.S.set || {}).rekeningNaam || 'T-electro BV', bedrag: bp.totaal, mededeling: o.payRef }) || `<span class="d2-cap">Betaal-QR: vul eerst het IBAN van Move2Green in bij Beheer › Instellingen.</span>`) : ''}
 <div class="d2-note">${badge(s.bet[0], a.betaald ? 'Betaling ontvangen' + (a.betaaldOp ? ' op ' + d(a.betaaldOp) : '') : 'Betaling nog niet ontvangen')}
 <label class="d2-chk"><input type="checkbox" data-a="betaald" ${a.betaald ? 'checked' : ''}>${e(o.betaalTekst || 'Betaling ontvangen')}</label>
 <span class="d2-cap">${a.status === 'getekend' ? 'Vink pas aan als het bedrag op de rekening staat. Daarna wordt de aanvraag goedgekeurd en de wagen gereserveerd.' : 'Vink pas aan als het bedrag op de rekening staat.'} De maandelijkse posten volg je op in Werkoverzicht › Betalingen &amp; facturatie.</span></div>`
       : `<span class="d2-cap">Voor deze aanvraag is niets vooraf te betalen.</span>`}
+${a.formule === 'verkoop' ? '' : `<div class="d2-col" data-ccv="dossiers/${e(a.uid)}/aanvragen/${e(a.id)}"></div>`}
 </section>
 
 <section ${P('aflever')}>
@@ -12672,6 +12674,187 @@ ${window.M2G_LEVERING ? M2G_LEVERING.dossierBlok(a) : ''}
       } catch (er) { M2G_UI.melding('Opladen lukte niet: ' + (er.message || er)); }
     }
   }, true);
+})();
+
+/* Online betalen (CCV) in Beheer: blok in het dossier ([data-ccv]) en het overzicht met instellingen.
+   De CCV-sleutel staat enkel in Supabase; deze pagina praat alleen met de databank en de serverfunctie m2g-betaal. */
+(function () {
+  // op een smalle gsm: omschrijving boven de waarde, zodat de mededeling niet wegvalt
+  document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '@media(max-width:480px){.pay-now .kv{grid-template-columns:minmax(0,1fr);gap:2px}.pay-now .kv dt{margin-top:8px}}' }));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const W = () => window.M2G_WEB, C = () => window.M2G_CTX || {};
+  const eur = n => n == null || n === '' ? '–' : new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(Number(n));
+  const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+  const dt = s => s ? new Date(s).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const toast = t => C().toast ? C().toast(t) : M2G_UI.melding(t);
+  const fout = e => M2G_UI.melding(String((e && e.message) || e), { titel: 'Dat lukte niet', soort: 'fout' });
+  const SITE = () => location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+  const badge = (k, t) => `<span class="d2-b d2-${k}">${esc(t)}</span>`;
+  const CCV = { nieuw: 'niet afgewerkt', open: 'niet afgewerkt', betaald: 'betaald', mislukt: 'mislukt', dubbel: 'dubbel betaald', fout: 'nakijken' };
+
+  function status(x) {
+    if (x.betaald) return ['ok', 'Betaald'];
+    const p = x.post;
+    if (x.opFactuur) return ['n', 'Betaalt op factuur'];
+    if (!x.start) return ['n', 'Geen online startbetaling'];
+    if (!p) return ['w', 'Nog niet uitgenodigd'];
+    if (p.status === 'betaald') return ['ok', 'Betaald'];
+    if (p.uitnodigingen > 0) return ['w', 'Uitgenodigd' + (p.uitnodigingen > 1 ? ' (' + p.uitnodigingen + '×)' : '') + ' op ' + dt(p.uitgenodigd)];
+    return ['w', 'Nog niet uitgenodigd'];
+  }
+
+  async function uitnodigen(pad) {
+    const r = await W().rpc('m2g_start_uitnodigen', { p_aanvraag: pad });
+    toast(r && r.proef ? 'Testmodus: de uitnodiging gaat naar ' + r.naar + '.' : 'Uitnodiging verstuurd naar ' + ((r && r.naar) || 'de klant') + '.');
+  }
+  async function kopieer(link) {
+    const url = SITE() + link;
+    try { await navigator.clipboard.writeText(url); toast('Betaallink gekopieerd.'); }
+    catch { M2G_UI.vraag({ titel: 'Betaallink', velden: [{ k: 'u', label: 'Kopieer deze link', waarde: url }], ok: 'Sluiten' }); }
+  }
+  async function nakijken(pad) {
+    const { data: { session } } = await W().sb.auth.getSession();
+    const r = await fetch(W().SB + '/functions/v1/m2g-betaal', { method: 'POST', headers: { apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : ''), 'content-type': 'application/json' }, body: JSON.stringify({ actie: 'controleer', aanvraag: pad }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.fout || 'CCV kon niet bereikt worden.');
+    toast(j.n ? (j.fout ? 'CCV gaf een fout voor ' + j.fout + ' van ' + j.n + ' betalingen.' : j.n + ' betaling' + (j.n > 1 ? 'en' : '') + ' nagekeken bij CCV.') : 'Er staat niets open bij CCV.');
+  }
+
+  /* het dossier zelf kent de wijziging pas na een nieuwe synchronisatie: lokaal meteen bijwerken */
+  function lokaal(pad, velden, log) {
+    const S = C().S, [, uid, , id] = pad.split('/');
+    const a = S && S.all && (S.all[uid] || []).find(y => y.id === id);
+    if (!a) return;
+    Object.entries(velden).forEach(([k, v]) => { if (v === null) delete a[k]; else a[k] = v; });
+    if (log) a.log = [...(a.log || []), { t: new Date().toISOString(), x: log }];
+  }
+
+  async function blok(el) {
+    el.dataset.geladen = '1';
+    const pad = el.dataset.ccv;
+    let x;
+    try { x = await W().rpc('m2g_betaal_overzicht', { p_aanvraag: pad }); }
+    catch (e) { el.innerHTML = /geen toegang|could not find the function/i.test(String(e.message || e)) || (e && e.code === 'PGRST202') ? '' : `<span class="d2-cap">Online betalen kon niet geladen worden: ${esc(e.message || e)}</span>`; return; }
+    if (!x) { el.innerHTML = ''; return; }
+    const p = x.post, s = status(x), d = x.domi || {}, instel = x.instel || {};
+    const proefTekst = instel.ccv_modus !== 'live' ? 'CCV staat in testmodus: uitnodigingen voor echte klanten gaan naar info@ en tellen niet, tenzij je hieronder een proefrit aanzet.' : !instel.mail_live ? 'De mail staat in testmodus.' : '';
+    el.innerHTML = `<div class="d2-div"></div>
+      <div class="d2-row btw" style="flex-wrap:wrap;gap:6px"><h3>Online betalen (CCV)</h3>${badge(s[0], s[1])}</div>
+      ${x.start ? `<div class="d2-row btw"><span>Bij de start online te betalen</span><strong>${esc(eur(x.start.totaal))}</strong></div>
+        ${(x.start.lijnen || []).map(l => `<div class="d2-row btw d2-cap"><span>${esc(l.name)}</span><span>${esc(eur((+l.amount || 0) * (+l.price || 0)))}</span></div>`).join('')}` : ''}
+      ${x.wacht && !x.betaald ? '<span class="d2-cap">De voorbereiding van de wagen wacht op deze betaling.</span>' : ''}
+      <div class="d2-row" style="flex-wrap:wrap;gap:8px">
+        ${x.start && !x.betaald && !x.opFactuur ? `<button type="button" class="d2-btn" data-cc="uitnodigen">${p && p.uitnodigingen ? 'Uitnodiging opnieuw sturen' : 'Betaaluitnodiging sturen'}</button>` : ''}
+        ${p && p.link ? '<button type="button" class="d2-btn" data-cc="link">Betaallink kopiëren</button>' : ''}
+        ${(x.ccv || []).some(c => c.status === 'open') ? '<button type="button" class="d2-btn" data-cc="nakijken">Nu nakijken bij CCV</button>' : ''}
+      </div>
+      ${(x.ccv || []).length ? `<div class="d2-col">${x.ccv.map(c => `<div class="d2-row btw d2-cap"><span>${esc(dt(c.op))} · ${esc(c.ref || '–')}${c.proef ? ' · proef' : ''}</span><span>${esc(eur(c.bedrag))} · ${esc(CCV[c.status] || c.status)}</span></div>`).join('')}</div>` : ''}
+      <div class="d2-div"></div>
+      ${d.verplichtDoorFormule ? '<span class="d2-cap">RentRight: domiciliëring is altijd verplicht.</span>'
+        : `<label class="d2-chk"><input type="checkbox" data-cc="domiPlicht" ${d.plicht ? 'checked' : ''}>Domiciliëring verplicht${d.plicht && d.maanden ? ' · minimum ' + esc(d.maanden) + ' maanden' : ''}</label>`}
+      ${d.nodig ? (d.actief ? '<span class="d2-cap">Domiciliëring is actief.</span>' : '<button type="button" class="d2-btn" data-cc="domi">Uitnodiging domiciliëring sturen</button>') : ''}
+      ${x.start && !x.betaald && !x.opFactuur ? `<label class="d2-chk"><input type="checkbox" data-cc="klaarmaken" ${x.klaarmakenZonder ? 'checked' : ''}>Wagen toch klaarmaken vóór de betaling</label>` : ''}
+      ${instel.ccv_modus !== 'live' && !x.betaald ? `<label class="d2-chk"><input type="checkbox" data-cc="proefrit" ${x.proefbetaling ? 'checked' : ''}>Proefrit: proefbetaling telt voor dit contract</label>` : ''}
+      ${proefTekst ? `<span class="d2-cap">${esc(proefTekst)}</span>` : ''}`;
+
+    const opnieuw = () => { delete el.dataset.geladen; blok(el); };
+    el.querySelectorAll('[data-cc]').forEach(n => {
+      const wat = n.dataset.cc;
+      const doe = async () => {
+        n.disabled = true;
+        try {
+          if (wat === 'uitnodigen') await uitnodigen(pad);
+          else if (wat === 'link') await kopieer(p.link);
+          else if (wat === 'nakijken') await nakijken(pad);
+          else if (wat === 'domi') { await W().rpc('m2g_domi_uitnodigen', { p_aanvraag: pad }); toast('Uitnodiging domiciliëring verstuurd.'); }
+          else if (wat === 'domiPlicht') {
+            let p2 = { domiPlicht: 'false' };
+            if (n.checked) {
+              const r = await M2G_UI.vraag({ titel: 'Domiciliëring verplichten', tekst: 'Het contract loopt dan minstens zoveel maanden.', ok: 'Verplichten', velden: [{ k: 'm', label: 'Minimum aantal maanden', type: 'number', waarde: '6', verplicht: true }] });
+              if (!r) { n.checked = false; n.disabled = false; return; }
+              p2 = { domiPlicht: 'true', domiMaanden: String(parseInt(r.m, 10) || 6) };
+            }
+            const uit = await W().rpc('m2g_contract_betaling', { p_aanvraag: pad, p: p2 });
+            lokaal(pad, n.checked ? { domiPlicht: 'true', domiMaanden: +p2.domiMaanden, minMaanden: +p2.domiMaanden } : { domiPlicht: null, domiMaanden: null, minMaanden: null });
+            if (uit && uit.waarschuwing) await M2G_UI.melding(uit.waarschuwing, { titel: 'Let op', soort: 'fout' });
+          }
+          else if (wat === 'klaarmaken') {
+            const p2 = { klaarmakenZonderBetaling: n.checked ? 'true' : 'false' };
+            if (n.checked) {
+              const r = await M2G_UI.vraag({ titel: 'Klaarmaken zonder betaling', tekst: 'De wagen wordt voorbereid terwijl er nog niet betaald is. Meegeven blijft geblokkeerd tot de betaling binnen is.', ok: 'Toestaan', velden: [{ k: 'r', label: 'Reden', verplicht: true }] });
+              if (!r) { n.checked = false; n.disabled = false; return; }
+              p2.reden = r.r;
+            }
+            await W().rpc('m2g_contract_betaling', { p_aanvraag: pad, p: p2 });
+            lokaal(pad, { klaarmakenZonderBetaling: n.checked ? 'true' : null });
+          }
+          else if (wat === 'proefrit') {
+            await W().rpc('m2g_contract_betaling', { p_aanvraag: pad, p: { proefbetaling: n.checked ? 'true' : 'false' } });
+            lokaal(pad, { proefbetaling: n.checked ? 'true' : null });
+          }
+          opnieuw();
+        } catch (e) { if (n.type === 'checkbox') n.checked = !n.checked; n.disabled = false; fout(e); }
+      };
+      if (n.type === 'checkbox') n.onchange = e => { e.stopPropagation(); doe(); };
+      else n.onclick = e => { e.preventDefault(); e.stopPropagation(); doe(); };
+    });
+  }
+
+  /* overzicht vanuit Werkoverzicht › Online betalen */
+  async function overzicht() {
+    document.getElementById('m2gBetaal')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gBetaal'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card" style="max-width:820px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); });
+    const K = d.firstElementChild;
+    const laad = async () => {
+      let x;
+      try { x = await W().rpc('m2g_betaal_lijst'); }
+      catch (e) { K.innerHTML = `<p>${esc(e.message || e)}</p><button type="button" class="btn q sm" data-x>Sluiten</button>`; return; }
+      if (!x) { K.innerHTML = '<p>Online betalen is nog niet beschikbaar.</p><button type="button" class="btn q sm" data-x>Sluiten</button>'; return; }
+      const i = x.instel || {}, B = !!x.beheerder, uit = B ? '' : ' disabled';
+      const open = (x.posten || []).filter(p => p.status !== 'betaald'), klaar = (x.posten || []).filter(p => p.status === 'betaald');
+      const rij = p => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-top:1px solid rgba(127,127,127,.25)">
+        <span style="min-width:0"><b>${esc(p.klant)}</b> · ${esc(p.nummer || '')}${p.demo ? ' · DEMO' : ''}<br><span class="note">${esc(p.wagen || '')} · ${esc(eur(p.bedrag))} · start ${esc(dnl(p.start))} · ${p.status === 'betaald' ? 'betaald' + (p.betaald_op ? ' ' + esc(dnl(p.betaald_op)) : '') : p.uitnodigingen ? 'uitgenodigd ' + esc(dt(p.uitgenodigd)) : 'nog niet uitgenodigd'}${p.contract && p.contract !== 'goedgekeurd' && p.status !== 'betaald' ? ' · contract ' + esc(p.contract) : ''}</span></span>
+        ${p.status === 'betaald' ? '' : `<span style="display:flex;gap:6px;flex-wrap:wrap">${p.contract === 'goedgekeurd' ? `<button type="button" class="btn p sm" data-u="${esc(p.aanvraag)}">${p.uitnodigingen ? 'Opnieuw sturen' : 'Uitnodigen'}</button>` : ''}${p.link ? `<button type="button" class="btn q sm" data-l="${esc(p.link)}">Link</button>` : ''}</span>`}</div>`;
+      const vink = (k, label, uitleg) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-weight:500"><input type="checkbox" data-i="${k}" ${i[k] ? 'checked' : ''}${uit} style="width:20px;min-height:20px;flex:none"><span>${label}<br><span class="note">${uitleg}</span></span></label>`;
+      K.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="margin:0">Online betalen</h3><p class="note" style="margin:2px 0 0">CCV: <b>${i.ccv_modus === 'live' ? 'live' : 'testmodus'}</b> · mail: <b>${x.mail_live ? 'live' : 'testmodus'}</b></p></div><button type="button" class="btn q sm" data-x>Sluiten</button></div>
+        <h4 style="margin:18px 0 4px">Openstaande startbetalingen</h4>
+        ${open.length ? open.map(rij).join('') : '<p class="note">Niets openstaand.</p>'}
+        ${klaar.length ? `<details style="margin-top:12px"><summary>Betaald in de laatste 30 dagen (${klaar.length})</summary>${klaar.map(rij).join('')}</details>` : ''}
+        <h4 style="margin:22px 0 4px">Instellingen${B ? '' : ' (alleen de beheerder kan wijzigen)'}</h4>
+        ${vink('start_auto', 'Betaaluitnodiging automatisch sturen', 'Zodra een contract goedgekeurd is. Uit: je stuurt ze zelf met de knop.')}
+        ${vink('eerst_betalen', 'Eerst betalen, dan de wagen klaarmaken', 'De voorbereiding in de werkplaats start pas na de betaling.')}
+        <label style="display:block;padding:8px 0;font-weight:500">Taak als er na zoveel uur nog niet betaald is<input type="number" min="1" max="720" data-i="betaal_termijn_uren" value="${esc(i.betaal_termijn_uren)}"${uit} style="display:block;max-width:140px;margin-top:4px"></label>
+        <h4 style="margin:18px 0 4px">Vlak voor de vervaldag</h4>
+        ${vink('aan', 'Klant mailen met de keuze: verlengen en betalen, of inleveren', 'Voor korte termijn en maandhuur. In testmodus gaat alles naar info@.')}
+        <label style="display:block;padding:8px 0;font-weight:500">Aantal dagen vooraf<input type="number" min="1" max="30" data-i="dagen_voor" value="${esc(i.dagen_voor)}"${uit} style="display:block;max-width:140px;margin-top:4px"></label>`;
+      K.querySelectorAll('[data-u]').forEach(b => b.onclick = async () => { b.disabled = true; try { await uitnodigen(b.dataset.u); laad(); } catch (e) { b.disabled = false; fout(e); } });
+      K.querySelectorAll('[data-l]').forEach(b => b.onclick = () => kopieer(b.dataset.l));
+      K.querySelectorAll('[data-i]').forEach(n => n.onchange = async () => {
+        const k = n.dataset.i, v = n.type === 'checkbox' ? n.checked : parseInt(n.value, 10);
+        if (n.type !== 'checkbox' && !(v >= +n.min && v <= +n.max)) { toast('Kies een getal van ' + n.min + ' tot ' + n.max + '.'); return; }
+        try { await W().rpc('m2g_keuze_instel_zet', { p: { [k]: v } }); toast('Bewaard.'); laad(); } catch (e) { if (n.type === 'checkbox') n.checked = !v; fout(e); }
+      });
+    };
+    laad();
+  }
+  window.M2G_BETAAL_DLG = overzicht;
+
+  /* klantzone: eigen betaalknop bovenaan de kaart 'Betaal nu' */
+  async function mijn(el) {
+    el.dataset.geladen = '1';
+    try {
+      const r = await W().rpc('m2g_mijn_betaling', { p_aanvraag: el.dataset.mijnbetaal });
+      if (r && r.ok) el.innerHTML = `<a class="btn p" style="display:flex;justify-content:center;margin:0 0 8px" href="${esc(r.link)}">Betaal ${esc(eur(r.bedrag))} online</a><p class="note" style="margin:0 0 10px">Met Bancontact of een andere online betaalwijze. Liever overschrijven? Gebruik de gegevens hieronder.</p>`;
+    } catch { /* geen knop: de overschrijvingsgegevens blijven staan */ }
+  }
+  const zoek = () => {
+    document.querySelectorAll('[data-ccv]:not([data-geladen])').forEach(blok);
+    document.querySelectorAll('[data-mijnbetaal]:not([data-geladen])').forEach(mijn);
+  };
+  new MutationObserver(zoek).observe(document.documentElement, { childList: true, subtree: true });
 })();
 
 /* Move2Green – klantzone "Mijn contracten" in dezelfde stijl als het klantdossier:
@@ -17801,6 +17984,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
   window.M2G_VERZ_BEHEER = dlg;
 })();
+
 
 
 /* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
@@ -23458,7 +23642,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="489d44273a57";
+<script>window.M2G_VERSIE="b3881d14fdfe";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
