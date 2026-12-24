@@ -16965,6 +16965,29 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     if (!window.PDFLib) throw new Error('pdf-lib');
     return window.PDFLib;
   })().catch(e => { pdfLibP = null; throw e; }));
+  /* lange PDF's lezen we in stukken van 20 pagina's (anders past het antwoord van de AI er niet in).
+     Pagina's die de AI niet vermeldt, tellen als 'zonder nummerplaat' zodat er niets stil verdwijnt. */
+  const PER = 20;
+  async function lees(f, stap) {
+    if (!(/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name))) return leesAI(f);
+    let L, bron; try { L = await pdfLib(); bron = await L.PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }); } catch (e) { return leesAI(f); }
+    const n = bron.getPageCount(), goed = j => j && !j.fout && Array.isArray(j.paginas);
+    const vulAan = (j, aantal) => { const er = new Set(j.paginas.map(p => +p.pagina)); for (let i = 1; i <= aantal; i++) if (!er.has(i)) j.paginas.push({ pagina: i, plaat: null }); };
+    if (n <= PER) { const j = await leesAI(f); if (goed(j)) vulAan(j, n); return j; }
+    const uit = { paginas: [] };
+    for (let van = 0; van < n; van += PER) {
+      const tot = Math.min(van + PER, n), deel = await L.PDFDocument.create();
+      (await deel.copyPages(bron, Array.from({ length: tot - van }, (_, i) => van + i))).forEach(p => deel.addPage(p));
+      const stuk = new File([await deel.save()], f.name, { type: 'application/pdf' });
+      let j = await leesAI(stuk); if (!goed(j)) j = await leesAI(stuk); // één keer opnieuw proberen
+      if (!goed(j)) return { fout: 'pagina ' + (van + 1) + ' tot ' + tot + ' niet gelezen' + (j && j.fout ? ', ' + j.fout : '') };
+      vulAan(j, tot - van);
+      j.paginas.forEach(p => { const nr = +p.pagina; if (nr >= 1 && nr <= tot - van) uit.paginas.push({ pagina: van + nr, plaat: p.plaat }); });
+      for (const k of ['soort', 'verzekeraar', 'geldigTot']) if (!uit[k] && j[k]) uit[k] = j[k];
+      if (stap) stap(tot, n);
+    }
+    return uit;
+  }
   async function splits(f, groepen) {
     const L = await pdfLib(), bron = await L.PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }), n = bron.getPageCount(), uit = [];
     for (const [pl, pag] of groepen) {
@@ -17050,11 +17073,26 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
         rijen.push(r);
       }
       teken();
-      // lezen: één bestand tegelijk (de AI leest ook PDF's met meerdere pagina's)
-      for (const r of rijen.filter(x => x.status === 'lezen')) {
+      await leesRijen();
+    };
+
+    // lezen: één bestand tegelijk, ook als er intussen nieuwe bestanden bijkomen (anders wordt een bestand twee keer gelezen)
+    let leest = false;
+    const leesRijen = async () => {
+      if (leest) return; leest = true;
+      try {
+        let r; while (d.isConnected && (r = rijen.find(x => x.status === 'lezen'))) { // venster dicht = niet verder lezen
+          try { await leesRij(r); } catch (e) { r.status = 'klaar'; r.bron = 'let op: lezen lukte niet, kijk zelf na'; teken(); }
+        }
+      } finally { leest = false; }
+    };
+    const leesRij = async r => {
         const isPdf = /pdf$/i.test(r.file.type) || /\.pdf$/i.test(r.file.name);
-        if (r.plaat && !isPdf) { r.status = 'klaar'; teken(); continue; }
-        const j = await leesAI(r.file);
+        if (r.plaat && !isPdf) { r.status = 'klaar'; teken(); return; }
+        const bron0 = r.bron;
+        const j = await lees(r.file, (a, n) => { r.bron = a + ' van ' + n + ' pagina\'s gelezen'; teken(); });
+        r.bron = bron0;
+        if (!rijen.includes(r)) return; // intussen met 'Weg' weggehaald
         if (j && !j.fout) {
           const pag = (Array.isArray(j.paginas) ? j.paginas : []).map(p => ({ p: +p.pagina || 0, pl: okPlaat(p.plaat) ? norm(p.plaat) : '' })).filter(p => p.p > 0);
           const platen = [...new Set(pag.map(p => p.pl).filter(Boolean))];
@@ -17063,13 +17101,13 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
           if (j.verzekeraar) r.verzekeraar = String(j.verzekeraar).slice(0, 60);
           if (platen.length > 1 && isPdf) {
             // meerdere nummerplaten: per nummerplaat een eigen PDF (pagina's zonder nummerplaat horen bij de vorige)
-            const groepen = new Map(); let vorige = '';
-            for (const p of pag.sort((a, b) => a.p - b.p)) { const pl = p.pl || vorige; if (!pl) continue; vorige = pl; groepen.set(pl, [...(groepen.get(pl) || []), p.p]); }
+            const groepen = new Map(), zonderPl = new Map(); let vorige = '';
+            for (const p of pag.sort((a, b) => a.p - b.p)) { const pl = p.pl || vorige; if (!pl) continue; vorige = pl; groepen.set(pl, [...(groepen.get(pl) || []), p.p]); if (!p.pl) zonderPl.set(pl, [...(zonderPl.get(pl) || []), p.p]); }
             try {
               const delen = await splits(r.file, [...groepen.entries()]);
-              const i = rijen.indexOf(r);
-              rijen.splice(i, 1, ...delen.map(x => ({ file: x.file, plaat: x.plaat, paginas: x.paginas, soort: r.soort, geldigTot: r.geldigTot, verzekeraar: r.verzekeraar, bron: 'gesplitst uit ' + r.file.name + ' (AI)', status: 'klaar' })));
-              teken(); continue;
+              const i = rijen.indexOf(r); if (i < 0) return;
+              rijen.splice(i, 1, ...delen.map(x => ({ file: x.file, plaat: x.plaat, paginas: x.paginas, soort: r.soort, geldigTot: r.geldigTot, verzekeraar: r.verzekeraar, bron: 'gesplitst uit ' + r.file.name + ' (AI)' + (zonderPl.has(x.plaat) ? ' · let op: pagina ' + zonderPl.get(x.plaat).join(', ') + ' zonder nummerplaat hierbij gezet' : ''), status: 'klaar' })));
+              teken(); return;
             } catch (e) { r.bron = 'bevat ' + platen.length + ' nummerplaten (' + platen.map(toon).join(', ') + '); splitsen lukte niet, kies er één of splits het bestand zelf'; r.plaat = r.plaat || ''; }
           } else if (platen.length === 1) {
             if (!r.plaat) { r.plaat = platen[0]; r.bron = 'nummerplaat gelezen door de AI'; }
@@ -17077,8 +17115,8 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
             else r.bron = 'nummerplaat uit de bestandsnaam, bevestigd door de AI';
           } else if (!r.plaat) r.bron = 'geen nummerplaat gevonden: vul ze zelf in';
         } else if (!r.plaat) r.bron = j && j.fout ? 'automatisch lezen lukte niet (' + j.fout + '): vul de nummerplaat in' : 'automatisch lezen is niet beschikbaar: vul de nummerplaat in';
+        else if (isPdf) r.bron += ' · let op: inhoud niet gelezen, kijk na of dit maar over 1 wagen gaat';
         r.status = 'klaar'; teken();
-      }
     };
 
     async function opladen() {
@@ -22694,7 +22732,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="e9b703131be0";
+<script>window.M2G_VERSIE="839a5e1d71d8";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
