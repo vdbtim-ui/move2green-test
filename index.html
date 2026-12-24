@@ -595,7 +595,17 @@ window.M2G_WEB = (() => {
     const d = document.createElement('div'); d.className = 'm-dlg'; d.id = 'm2gLogin';
     d.innerHTML = `<div class="card" style="max-width:440px;width:100%"><h3 style="margin:0 0 10px">Kies een nieuw wachtwoord</h3><form id="m2gPf"><div class="fld"><label for="m2gPn">Nieuw wachtwoord</label><input id="m2gPn" type="password" autocomplete="new-password" minlength="8"></div><p id="m2gPm" role="alert" style="color:#c62828;min-height:1.2em"></p><button class="btn p" type="submit">Opslaan</button></form></div>`;
     document.body.appendChild(d);
-    d.querySelector('#m2gPf').addEventListener('submit', async e => { e.preventDefault(); const pw = d.querySelector('#m2gPn').value; if (pw.length < 8) { d.querySelector('#m2gPm').textContent = 'Minstens 8 tekens.'; return; } const { error } = await sb.auth.updateUser({ password: pw }); if (error) { d.querySelector('#m2gPm').textContent = error.message; return; } location.hash = ''; location.reload(); });
+    /* pagina zonder eigen vensteropmaak (aflever & inname): toch een echt venster */
+    if (getComputedStyle(d).position !== 'fixed') {
+      d.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(10,15,20,.55);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto';
+      d.querySelector('.card').style.marginTop = '14vh';
+      d.querySelector('input').style.cssText = 'display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px 12px;font-size:16px;border:1px solid #cfd6dd;border-radius:10px';
+      const k = d.querySelector('button'); k.className = 'btn primary'; k.style.width = '100%';
+    }
+    d.querySelector('#m2gPf').addEventListener('submit', async e => { e.preventDefault(); const pw = d.querySelector('#m2gPn').value; if (pw.length < 8) { d.querySelector('#m2gPm').textContent = 'Minstens 8 tekens.'; return; } const { error } = await sb.auth.updateUser({ password: pw }); if (error) { d.querySelector('#m2gPm').textContent = error.message; return; }
+      /* een lopende uitnodiging gaat na het nieuwe wachtwoord gewoon verder */
+      try { const l = JSON.parse(localStorage.getItem('m2gTeamLater') || 'null'); localStorage.removeItem('m2gTeamLater'); if (l && l.tot > Date.now()) sessionStorage.setItem('m2gTeamCode', l.code); } catch (x) { }
+      location.hash = ''; location.reload(); });
   }
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') nieuwWachtwoord(); });
 
@@ -18188,6 +18198,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
 
 
+
 /* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
    Kiezen (gsm: camera of galerij), foto's verkleinen, opladen naar privé-opslag 'm2g-schade' in de eigen map van de gebruiker,
    en tonen met tijdelijke links (1 uur). Enkel de eigenaar en Move2Green (beheer of administratie) kunnen ze openen. */
@@ -24713,7 +24724,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="7f7b48b7f32e";
+<script>window.M2G_VERSIE="e9c6dd1ac659";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

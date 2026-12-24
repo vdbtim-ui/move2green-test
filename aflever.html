@@ -525,7 +525,17 @@ window.M2G_WEB = (() => {
     const d = document.createElement('div'); d.className = 'm-dlg'; d.id = 'm2gLogin';
     d.innerHTML = `<div class="card" style="max-width:440px;width:100%"><h3 style="margin:0 0 10px">Kies een nieuw wachtwoord</h3><form id="m2gPf"><div class="fld"><label for="m2gPn">Nieuw wachtwoord</label><input id="m2gPn" type="password" autocomplete="new-password" minlength="8"></div><p id="m2gPm" role="alert" style="color:#c62828;min-height:1.2em"></p><button class="btn p" type="submit">Opslaan</button></form></div>`;
     document.body.appendChild(d);
-    d.querySelector('#m2gPf').addEventListener('submit', async e => { e.preventDefault(); const pw = d.querySelector('#m2gPn').value; if (pw.length < 8) { d.querySelector('#m2gPm').textContent = 'Minstens 8 tekens.'; return; } const { error } = await sb.auth.updateUser({ password: pw }); if (error) { d.querySelector('#m2gPm').textContent = error.message; return; } location.hash = ''; location.reload(); });
+    /* pagina zonder eigen vensteropmaak (aflever & inname): toch een echt venster */
+    if (getComputedStyle(d).position !== 'fixed') {
+      d.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(10,15,20,.55);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto';
+      d.querySelector('.card').style.marginTop = '14vh';
+      d.querySelector('input').style.cssText = 'display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px 12px;font-size:16px;border:1px solid #cfd6dd;border-radius:10px';
+      const k = d.querySelector('button'); k.className = 'btn primary'; k.style.width = '100%';
+    }
+    d.querySelector('#m2gPf').addEventListener('submit', async e => { e.preventDefault(); const pw = d.querySelector('#m2gPn').value; if (pw.length < 8) { d.querySelector('#m2gPm').textContent = 'Minstens 8 tekens.'; return; } const { error } = await sb.auth.updateUser({ password: pw }); if (error) { d.querySelector('#m2gPm').textContent = error.message; return; }
+      /* een lopende uitnodiging gaat na het nieuwe wachtwoord gewoon verder */
+      try { const l = JSON.parse(localStorage.getItem('m2gTeamLater') || 'null'); localStorage.removeItem('m2gTeamLater'); if (l && l.tot > Date.now()) sessionStorage.setItem('m2gTeamCode', l.code); } catch (x) { }
+      location.hash = ''; location.reload(); });
   }
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') nieuwWachtwoord(); });
 
@@ -620,7 +630,7 @@ async function wieBenJij(st) {
   const mw = st.mw;
   if (st.user && mw && mw.status === 'wacht') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je registratie is goed ontvangen. Ze <b>wacht op goedkeuring</b> door Move2Green. Zodra ze goedgekeurd is, kun je hier wagens binnen en buiten melden.</p><button class="btn" type="button" id="m2gUit">Uitloggen</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
   if (st.user && mw && mw.status === 'geweigerd') { m2gKaart(`<p>Je registratie werd niet goedgekeurd. Neem contact op met Move2Green.</p><button class="btn" type="button" id="m2gUit">Uitloggen</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
-  if (st.user) { m2gKaart(`<p>Je bent aangemeld als <b>${esc(st.user.email || '')}</b>. Dat is geen medewerkersaccount, daarom zie je de aflever- en innamedocumenten niet.</p><p><button class="btn primary" type="button" id="m2gWissel" style="width:100%">Wissel van account</button></p>`); { const w = document.getElementById('m2gWissel'); if (w) w.onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.replace(location.pathname); }; } return; }
+  if (st.user) { m2gKaart(`<p>Je bent aangemeld als <b>${esc(st.user.email || '')}</b>. Dat is geen medewerkersaccount, daarom zie je de aflever- en innamedocumenten niet.</p><p class="muted">Ben je uitgenodigd door Move2Green? Tik dan nog eens op de link in je uitnodigingsmail.</p><p><button class="btn primary" type="button" id="m2gWissel" style="width:100%">Wissel van account</button></p>`); { const w = document.getElementById('m2gWissel'); if (w) w.onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.replace(location.pathname); }; } return; }
   let team = []; try { team = await M2G_WEB.rpc('m2g_team') || []; } catch (e) {}
   m2gKaart(`<p style="margin:0 0 10px"><b>Wie ben jij?</b> Kies je naam. Zo weten we altijd wie een wagen ontving of meegaf.</p>
     <div class="list" style="margin:0 0 12px">${team.map((t, i) => `<button class="litem" type="button" data-wie="${i}"><div class="grow"><b>${esc(t.naam)}</b> <span class="muted">${esc(t.hint || '')}</span></div>›</button>`).join('') || '<div class="muted">Nog geen medewerkers.</div>'}</div>
@@ -633,6 +643,8 @@ async function wieBenJij(st) {
 async function wwMail(mail, M) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { M.textContent = 'Vul eerst je e-mailadres in.'; return; }
   M.textContent = 'Even geduld…';
+  /* bij een uitnodiging: even onthouden, de mail opent een nieuw tabblad (de server laat enkel het uitgenodigde adres toe) */
+  try { const c = sessionStorage.getItem('m2gTeamCode'); if (c) localStorage.setItem('m2gTeamLater', JSON.stringify({ code: c, tot: Date.now() + 2 * 3600 * 1000 })); } catch (e) { }
   try {
     const { error } = await M2G_WEB.sb.auth.resetPasswordForEmail(mail, { redirectTo: location.origin + location.pathname });
     if (error) throw error;
