@@ -7050,6 +7050,13 @@ render();
 
   /* ---------- klantfiche: geen bedragen, wel het aantal boetes per contractjaar en de bijlagen ---------- */
   const INC = { boete: 'Boete', ongeval: 'Schade of ongeval', betaling: 'Betalingsprobleem' };
+  /* de databank zoekt op 'naam voornaam'; vindt ze niets bij meerdere woorden, dan in om het even welke volgorde */
+  async function zoekKlant(q) {
+    const R = await W().rpc('m2g_klantfiche', { p_zoek: q }) || [], w = q.trim().toLowerCase().split(/\s+/);
+    if (R.length || w.length < 2) return R;
+    const lang = w.reduce((a, b) => b.length > a.length ? b : a);
+    return (await W().rpc('m2g_klantfiche', { p_zoek: lang }) || []).filter(f => { const h = [f.naam, f.bedrijf, f.plaat, f.wagen, f.nummer, f.bestuurder].join(' ').toLowerCase(); return w.every(x => h.includes(x)); });
+  }
   async function klantfiche() {
     const d = dlgEl('m2gKfDlg', 720), card = d.querySelector('.card');
     card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">Klantfiche opzoeken</h3><button class="btn q sm" data-x>Sluiten</button></div>
@@ -7058,7 +7065,7 @@ render();
     let tm = null; const z = card.querySelector('#kfZ'); z.focus();
     z.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => {
       const L = card.querySelector('#kfL'); if (z.value.trim().length < 2) { L.innerHTML = '<p class="note">Typ minstens 2 tekens.</p>'; return; }
-      let R = []; try { R = await W().rpc('m2g_klantfiche', { p_zoek: z.value }) || []; } catch (e) { L.innerHTML = '<p class="note">Geen toegang.</p>'; return; }
+      let R = []; try { R = await zoekKlant(z.value); } catch (e) { L.innerHTML = '<p class="note">Geen toegang.</p>'; return; }
       L.innerHTML = R.length ? R.map(f => {
         const jaren = {}; (f.incidenten || []).forEach(i => { (jaren[i.jaar || 0] = jaren[i.jaar || 0] || []).push(i); });
         return `<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(f.bedrijf || f.naam || '')}</b>${f.bedrijf && f.naam ? ' · ' + esc(f.naam) : ''}${f.bestuurder ? '<br><span class="note">Bestuurder: ' + esc(f.bestuurder) + '</span>' : ''}<br><span class="note">${[f.tel, f.email].filter(Boolean).map(esc).join(' · ')}</span></div>
@@ -9593,7 +9600,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     : `<a><span class="kf-geen">${e(label)}<br>ontbreekt</span><span>&nbsp;</span></a>`;
 
   /* a = aanvraag; o = { verplicht: true/false, bewerk: true/false } */
-  window.M2G_KLANTFICHE = function (a, o = {}) {
+  window.M2G_KLANTBLOK = function (a, o = {}) {
     const k = a.klant || {}, mag = o.bewerk !== false, deel = o.deel || 'alles';
     const ver = o.verplicht !== false && a.formule !== 'verkoop';
     const naam = [k.voornaam, k.naam].filter(Boolean).join(' ').replace(/^(\S+)\s+\1\b/i, '$1');
@@ -18105,6 +18112,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
 
 
+
 /* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
    Kiezen (gsm: camera of galerij), foto's verkleinen, opladen naar privé-opslag 'm2g-schade' in de eigen map van de gebruiker,
    en tonen met tijdelijke links (1 uur). Enkel de eigenaar en Move2Green (beheer of administratie) kunnen ze openen. */
@@ -24557,7 +24565,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="86c19f65665f";
+<script>window.M2G_VERSIE="df6c3598edbc";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
