@@ -182,7 +182,7 @@ h3.sec{margin:22px 0 4px;font-size:17px}
 }
 </style>
 </head>
-<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script>
+<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script><script src="testomgeving.js?v=a91c07f89c"></script>
 <script>
 /* Move2Green – vaste vensters voor het hele platform (in plaats van de browser-pop-ups).
    M2G_UI.melding(tekst, {titel, soort})            → Promise<void>
@@ -1643,10 +1643,12 @@ const Store={db:null,assets:null,downloads:null,online:false,
     try{const v=localStorage.getItem(this.lk(path));return v?JSON.parse(v):null}catch(e){return null}
   },
   async set(path,data){
+    if(/\/oefen-/.test('/'+path))return;
     if(this.db)return this.retry(()=>this.db.doc(path).set(clone(data)));
     try{localStorage.setItem(this.lk(path),JSON.stringify(data))}catch(e){toast('Opslaan op dit toestel mislukt (geheugen vol?)')}
   },
   async del(path){
+    if(/\/oefen-/.test('/'+path))return;
     if(this.db)return this.retry(()=>this.db.doc(path).delete());
     try{localStorage.removeItem(this.lk(path))}catch(e){}
   },
@@ -2754,7 +2756,7 @@ async function vulKlant(f){
   }catch(e){}
 }
 async function renderForm(app,id){
-  const f=await Store.get('forms/'+id);if(!f){toast('Formulier niet gevonden');return go('home')}
+  const f=window.M2G_OEFEN&&window.M2G_OEFEN.id===id?window.M2G_OEFEN:await Store.get('forms/'+id);if(!f){toast('Formulier niet gevonden');return go('home')}
   f.around=f.around||{};f.aroundExtra=f.aroundExtra||[];
   cur={form:f};
   await vulKlant(f);
@@ -2837,7 +2839,7 @@ async function renderForm(app,id){
   <div style="height:40px"></div>
   </div>`;
   hydrateImgs($('#sheet'));
-  if(window.M2G_SCHADE)M2G_SCHADE.blokAflever(app.querySelector('[data-schadeafl]'),f.id,async()=>{if(f.status!=='afgerond')await saveFormNow()});
+  if(window.M2G_SCHADE&&!f.oefen)M2G_SCHADE.blokAflever(app.querySelector('[data-schadeafl]'),f.id,async()=>{if(f.status!=='afgerond')await saveFormNow()});
   if(f.linkedId){Store.get('forms/'+f.linkedId).then(l=>{if(cur&&cur.form&&cur.form.id===f.id)cur.linked=l}).catch(()=>{})}
 }
 function refreshDamages(){
@@ -3010,9 +3012,10 @@ async function finishForm(){
     f.status='concept';delete f.finishedAt;delete f.overdracht;delete f.beheerderAkkoord;f.log.pop();
     M2G_UI.melding(tekst,{titel:'Niet afgerond',soort:'fout'});try{await saveFormNow()}catch(_){};render();return}}
   if(f.aanvraag&&f.kind==='aflever'){try{const [u,i]=f.aanvraag.split('|'),pth='dossiers/'+u+'/aanvragen/'+i,a=await Store.get(pth);if(a&&a.status!=='afgesloten'){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;a.status='actief';a.kmLevering=km;a.geleverdOp=a.geleverdOp||f.overdracht||new Date().toISOString();a.afleverForm=f.id;a.log=[...(a.log||[]),{t:new Date().toISOString(),x:'Wagen afgeleverd via het afleverformulier'+(km?' · '+km+' km':'')}];await Store.set(pth,a);toast('Aanvraag '+(a.nummer||'')+' staat nu op "Contract loopt"',3500)}}catch(e){toast('Afgerond, maar de aanvraag kon niet bijgewerkt worden',4000)}}
-  if(f.kind==='inname'){try{const v0=await Store.get('vehicles/'+f.vid),ds=await Store.list('deals'),pl=normPlate(v0&&v0.kenteken||'');const d=pl&&(ds||[]).find(x=>x.status==='lopend'&&[x.plaat,(x.dealer||{}).plaat].some(p=>p&&normPlate(p)===pl));if(d&&!(d.einde||{}).ingeleverd){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;await Store.set('deals/'+d.id,{...d,einde:{...(d.einde||{}),ingeleverd:{op:new Date().toISOString(),form:f.id,km,schades:(f.damages||[]).length}},gewijzigd:new Date().toISOString()});toast('Huurkorting: '+[d.merk,d.model].filter(Boolean).join(' ')+' is ingeleverd. De verkoopfase aan de koper start.',4500)}}catch(e){}}
+  let proef=isTest(f);try{const sf=await Store.get('forms/'+f.id);proef=proef||isTest(sf);if(!proef&&f.linkedId)proef=isTest(await Store.get('forms/'+f.linkedId))}catch(e){}
+  if(f.kind==='inname'&&!proef){try{const v0=await Store.get('vehicles/'+f.vid),ds=await Store.list('deals'),pl=normPlate(v0&&v0.kenteken||'');const d=pl&&(ds||[]).find(x=>x.status==='lopend'&&[x.plaat,(x.dealer||{}).plaat].some(p=>p&&normPlate(p)===pl));if(d&&!(d.einde||{}).ingeleverd){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;await Store.set('deals/'+d.id,{...d,einde:{...(d.einde||{}),ingeleverd:{op:new Date().toISOString(),form:f.id,km,schades:(f.damages||[]).length}},gewijzigd:new Date().toISOString()});toast('Huurkorting: '+[d.merk,d.model].filter(Boolean).join(' ')+' is ingeleverd. De verkoopfase aan de koper start.',4500)}}catch(e){}}
   if(f.dealerLev&&f.kind==='aflever'){try{const wid=f.dealerLev.split('|')[1],pth='dealers/'+Store.uid+'/wagens/'+wid,w=await Store.get(pth);if(w){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;await Store.set(pth,{...w,geleverdOp:new Date().toISOString(),kmLevering:km,afleverForm:f.id});toast('Geleverd! Move2Green krijgt het meteen te zien.',3500);setTimeout(()=>{location.href='index.html#dealer'},2500)}}catch(e){toast('Afgerond, maar de status kon niet bijgewerkt worden',4000)}}
-  const v=await Store.get('vehicles/'+f.vid);
+  const v=proef?null:await Store.get('vehicles/'+f.vid);
   if(v){
     const ids=new Set(f.damages.map(d=>d.id));v.repairLog=v.repairLog||[];
     for(const d of v.damages||[])if(!ids.has(d.id))v.repairLog.push({zone:d.zone,kind:d.kind,note:d.note||'',at:Date.now(),formId:f.id});
@@ -3281,6 +3284,7 @@ document.addEventListener('click',async e=>{
   const ai=e.target.closest('[data-aires]');if(ai&&cur&&cur.form){const f=cur.form,k=ai.dataset.aires;const afl=await linkedAfl(f);detectModal(k,afl&&afl.around&&afl.around[k],f.around[k]);return}
   const ar=e.target.closest('[data-around],[data-aextra]');if(ar&&cur&&cur.form){if(ar.dataset.around)aroundModal('slot',ar.dataset.around);else aroundModal('extra',ar.dataset.aextra);return}
   const ac=e.target.closest('[data-act]');if(!ac)return;const act=ac.dataset.act;
+  if(cur&&cur.form&&cur.form.oefen){toast('Dit is een oefenformulier: er wordt niets bewaard of verstuurd',3000);return}
   if(act==='newVehicle')return vehicleModal(null);
   if(act==='editVehicle')return vehicleModal(cur.vehicle);
   if(act==='newForm'){const kind=ac.dataset.kind;const concepts=(await Store.list('forms',['vid',cur.vehicle.id])).filter(x=>x.status!=='afgerond').sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
@@ -3355,6 +3359,7 @@ document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closes
 (async()=>{
   if(await window.M2G_AFL_GUARD())return;
   await Store.init();
+  window.M2G_WEGWIJS_AFL=1;
   try{const s=await Store.get('afleverSettings/main');if(s)SETTINGS=Object.assign(clone(DEFAULT_SETTINGS),s)}catch(e){}
   const dm=/^#doc=([A-Za-z0-9_-]{1,64})$/.exec(location.hash||'');if(dm){history.replaceState(null,'',location.pathname);view={name:'form',arg:dm[1]}}
   const ig=/^#(ingeleverd|nazicht)(?:=([^&]+))?$/.exec(location.hash||'');if(ig){history.replaceState(null,'',location.pathname);view={name:ig[1],arg:ig[2]?decodeURIComponent(ig[2]):''}}
@@ -3378,6 +3383,8 @@ async function startVanDealer(wid){
   f.dealerLev=ref;f.contract='Huurkorting · '+(st.naam||'');f.datum=todayISO();
   claimNew(f);logEntry(f,'aangemaakt door de dealer');await saveDoc('forms/'+f.id,f);
   toast('Afleverformulier gestart voor '+(H.naam||'de huurder'),4000);go('form',f.id)}
+/* testcontracten en -documenten veranderen nooit een echte wagen */
+function isTest(x){return !!(x&&(x.testaccount===true||x.testaccount==='true'||(x.demo&&String(x.demo)!=='false')))}
 /* levering starten vanuit een goedgekeurde aanvraag in Move2Green Offertes */
 async function startVanAanvraag(uidK,aid){
   const a=await Store.get('dossiers/'+uidK+'/aanvragen/'+aid);if(!a)throw new Error('aanvraag niet gevonden of geen toegang');
@@ -3389,7 +3396,7 @@ async function startVanAanvraag(uidK,aid){
   const bestaand=alle.find(x=>x.aanvraag===ref&&open(x))||alle.find(x=>x.id===a.afleverForm)||alle.find(x=>x.aanvraag===ref);
   if(bestaand){toast('Afleverdocument voor '+(a.nummer||'deze aanvraag')+' geopend',3500);return go('form',bestaand.id)}
   // staat er al een document in opmaak voor deze nummerplaat (foto's al genomen), maar nog zonder contract: koppelen
-  const los=alle.filter(x=>open(x)&&!x.aanvraag&&!x.dealerLev&&normPlate(x.auto&&x.auto.kenteken)===normPlate(ken))[0];
+  const los=alle.filter(x=>open(x)&&!x.aanvraag&&!x.dealerLev&&isTest(x)===isTest(a)&&normPlate(x.auto&&x.auto.kenteken)===normPlate(ken))[0];
   if(los){const n=(los.photos||[]).length+(los.damages||[]).reduce((t,d)=>t+((d.photos||[]).length||0),0);
     const ja=await M2G_UI.kies('Er staat al een afleverdocument in opmaak voor '+ken+(los.datum?' van '+fmtD(los.datum):'')+(n?' met '+n+' foto\'s':'')+'. Koppelen aan contract '+(a.nummer||'')+'? De foto\'s en schades blijven behouden.',
       [{v:'koppel',t:'Koppelen aan dit contract',sub:'aanbevolen'},{v:'nieuw',t:'Nieuw leeg document'}],{titel:'Bestaand document gebruiken'});
@@ -3406,7 +3413,7 @@ async function startVanAanvraag(uidK,aid){
   const naam=[k.voornaam,k.naam].filter(Boolean).join(' ').replace(/^(\S+)\s+\1\b/i,'$1'),adres=k.straat||'',pc=[k.postcode,k.gemeente].filter(Boolean).join(' ');
   if(!bedrijfsContract)Object.assign(f.bestuurder,{naam,adres,postcode:pc,tel:k.tel||'',email:k.email||''});
   if(k.bedrijf)Object.assign(f.werkgever,{bedrijf:k.bedrijf,adres,postcode:pc,contact:naam,tel:k.tel||''});
-  f.aanvraag=ref;f.contract=a.nummer||'';f.datum=todayISO();leverVanContract(f,a);
+  f.aanvraag=ref;f.contract=a.nummer||'';f.datum=todayISO();leverVanContract(f,a);if(isTest(a)){f.demo=true;f.testaccount=!!a.testaccount}
   f.klantDocs={idnr:k.idnr||'',idgeldig:k.idgeldig||'',rbnr:k.rbnr||'',rbgeldig:k.rbgeldig||'',idvoor:!!k.idvoor,idachter:!!k.idachter,rbvoor:!!k.rbvoor,rbachter:!!k.rbachter};
   f.driverId={idNr:k.idnr||'',idGeldig:k.idgeldig||'',rbNr:k.rbnr||'',rbGeldig:k.rbgeldig||'',geboortedatum:k.geboorte||'',nationaliteit:k.nationaliteit||''};
   const forms2=(await Store.list('forms',['vid',v.id])).filter(x=>x.status==='afgerond').sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
@@ -3414,5 +3421,553 @@ async function startVanAanvraag(uidK,aid){
   claimNew(f);logEntry(f,'aangemaakt vanuit aanvraag '+(a.nummer||''));await saveDoc('forms/'+f.id,f);
   toast('Afleverformulier gestart voor '+(naam||'de klant')+' · '+(a.nummer||''),4000);go('form',f.id)}
 </script>
+<!-- wegwijs:begin -->
+<script>
+/* Wegwijs: de helpknop van Move2Green.
+   - vraagteken: zoekvak "Wat wil je doen?", korte uitleg per taak en "Toon het mij" (demo met een bewegende muisaanwijzer)
+   - de eerste keer: welkom met een rondleiding in tekstballonnetjes, met "Overslaan"
+   Werkt in Beheer en de klantzone (index.html) en in Aflever & inname (aflever.html).
+   Alles staat in de pagina zelf: er gaat niets naar een server.
+   De demo klikt alleen om te bladeren (menu, venster openen) of in een oefenformulier dat nooit bewaard wordt;
+   nooit op bewaren, versturen, verwijderen, vrijgeven of betalen. */
+(function () {
+  'use strict';
+  if (window.M2G_WEGWIJS) return;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const wacht = ms => new Promise(r => setTimeout(r, ms));
+  const zichtbaar = el => {
+    if (!el || !el.getClientRects().length) return false;
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && r.right > 0 && r.left < innerWidth;
+  };
+  const omgeving = () => {
+    if (window.M2G_WEGWIJS_AFL) return 'aflever';
+    if (document.body.classList.contains('m2g-shell')) return 'beheer';
+    if (/^#klantzone/.test(location.hash) && zichtbaar($('#kzNav'))) return 'klant';
+    return null;
+  };
+
+  const svg = (p, m = 20) => `<svg width="${m}" height="${m}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const IK_HULP = m => svg('<circle cx="12" cy="12" r="9.2"/><path d="M9.3 9.3a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.2-2.7 4"/><path d="M12 17.3h.01"/>', m);
+  const IK_DICHT = svg('<path d="M6 6l12 12M18 6 6 18"/>');
+  const IK_ZOEK = svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 18);
+  const IK_SPEEL = svg('<path d="M7 5.5v13l11-6.5z"/>', 16);
+  const MUIS = '<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.5 19.5 14l-6.6.8 3.7 6.1-2.9 1.7-3.6-6.2L5 20.6z" fill="#fff" stroke="#110F0D" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+
+  /* ---------- zoeken in het menu (Beheer en klantzone) ---------- */
+  const menuItem = nk => $(`#m2gNav [data-nk="${nk}"]`);
+  const kzItem = k => { for (const x of [].concat(k)) { const e = $(x.endsWith(':') ? `#kzNav [data-kzg^="${x}"]` : `#kzNav [data-kzg="${x}"]`); if (e) return e; } return null; };
+  const naamVan = e => { if (!e) return ''; const s = e.querySelector('span'); return ((s || e).textContent || '').trim(); };
+  const waarBeheer = nk => { const i = menuItem(nk); if (!i) return ''; const g = i.closest('.m2g-ngroep'); return (g ? g.dataset.g + ' › ' : 'Menu › ') + naamVan(i); };
+
+  /* een knop of link op het scherm met deze tekst; de laatste in de pagina is die van het bovenste venster */
+  function knopMet(tekst) {
+    const t = tekst.toLowerCase();
+    const hit = $$('button, a, label, [role="button"]').filter(b => !b.closest('.m2gw-laag, .m2gw-paneel, #m2gNav') && zichtbaar(b) && (b.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(t));
+    return hit.length ? hit[hit.length - 1] : null;
+  }
+
+  function menuStappen(nk) {
+    const item = () => menuItem(nk), groep = () => item() && item().closest('.m2g-ngroep');
+    return [
+      { als: () => zichtbaar($('#m2gTop .m2g-burger')) && !document.body.classList.contains('m2g-nav-open'), el: () => $('#m2gTop .m2g-burger'), klik: true, t: 'Open eerst het menu met deze knop.' },
+      { als: () => !!(groep() && !groep().classList.contains('open')), el: () => groep().querySelector('.m2g-ncat'), klik: true, t: () => `Kies “${groep().dataset.g}”.` },
+      { el: item, klik: true, t: () => `Tik op “${naamVan(item())}”.` }
+    ];
+  }
+
+  /* ---------- oefenformulier in Aflever & inname (wordt nooit bewaard) ---------- */
+  const oefen = () => { try { return !!(window.M2G_OEFEN && cur && cur.form && cur.form.id === window.M2G_OEFEN.id); } catch (e) { return false; } };
+  async function naarStart() {
+    window.M2G_OEFEN = null;
+    try { if ($('#modal.open') && typeof closeModal === 'function') closeModal(); } catch (e) { }
+    await go('home');
+  }
+  function openOefen(soort) {
+    const dag = 864e5, iso = t => new Date(t).toISOString().slice(0, 10);
+    const v = { id: 'oefen-wagen', kenteken: '1-OEF-001', merk: 'Oefenwagen', type: 'Demo', km: '', status: 'beschikbaar', damages: soort === 'inname' ? [{ id: 'oefen-d1', kind: 'kras', zone: 1, x: 68, y: 30, note: 'kras die er al was', photos: [], at: Date.now() - 30 * dag }] : [] };
+    const f = blankForm(soort, v);
+    f.id = 'oefen-' + soort; f.oefen = true;
+    if (soort === 'aflever') {
+      f.werkgever = { bedrijf: 'Voorbeeld BV', adres: 'Teststraat 1', postcode: '9000 Gent', contact: 'An Voorbeeld', tel: '' };
+      f.bestuurder = { naam: 'Jan Voorbeeld', adres: 'Teststraat 2', postcode: '9000 Gent', contact: '', tel: '', email: 'jan@voorbeeld.be' };
+    } else {
+      f.kmAflevering = 12500; f.datumAflevering = iso(Date.now() - 30 * dag); f.datumInname = iso(Date.now());
+    }
+    window.M2G_OEFEN = f;
+    return go('form', f.id);
+  }
+  const filiaalRij = () => { const d = $$('#sheet div').find(x => x.textContent.trim() === 'Filiaal waar de wagen staat:'); return d ? d.nextElementSibling : null; };
+
+  /* ---------- de filmpjes ---------- */
+  const FILM = {
+    afl: () => [
+      { t: 'Zo lever je een wagen af. Dit is een oefening: er wordt niets bewaard.' },
+      { doe: naarStart, el: () => $('#q'), t: 'Zoek de wagen op nummerplaat, merk of huurder.' },
+      { el: () => $('#plateIn') && $('#plateIn').closest('label'), mag: true, t: 'Of neem een foto van de nummerplaat.' },
+      { el: () => $('#teLeveren h3') && $('#teLeveren'), mag: true, wacht: 1500, t: 'Staat de boeking onder “Klaar om af te leveren”? Tik erop: het formulier is dan al ingevuld.' },
+      { doe: () => openOefen('aflever'), el: () => $('#leverbox'), t: 'Dit is het afleverformulier. Kies de dag en het uur, afgehaald of op locatie, en wie de wagen ontvangt.' },
+      { el: () => $('#sheet .cols2'), t: 'Controleer de gegevens van werkgever en bestuurder. Je kan ze typen of inlezen van een foto.' },
+      { el: () => $('#kmIn'), typ: '12600', t: 'Vul de kilometerstand in. Je kan ook het dashboard fotograferen.' },
+      { el: () => $('#iddocs'), t: 'Identiteitskaart en rijbewijs van wie de wagen meeneemt: de nummers en geldigheid, of foto’s van de kaarten.' },
+      { el: () => $('#sheet .staat'), t: 'Duid de staat aan: netheid, brandstof, sleutels en toebehoren.' },
+      { el: () => $('#carwrap .car img'), punt: [.3, .42], klik: true, t: 'Is er schade? Tik op de tekening, op de plek van de schade.' },
+      { el: () => $('#modal.open > *'), mag: true, punt: [.5, .2], t: 'Kies de soort en de ernst, voeg foto’s of een korte video toe en tik op Opslaan.' },
+      { el: () => $('#modal.open [data-a="no"]'), mag: true, klik: true, t: 'In deze oefening annuleren we.' },
+      { el: () => $('#around .agrid'), t: 'Neem de foto’s rondom de wagen, ook als er geen schade is.' },
+      { el: () => $('#sig-driver'), t: 'De klant tekent in dit vak.' },
+      { el: () => $('[data-act="noSig"]'), mag: true, t: 'Kan de klant niet tekenen? Gebruik deze knop en geef de reden.' },
+      { el: () => $('#sig-staff'), t: 'Jij tekent hier.' },
+      { el: () => $('#m2gKlaar'), t: 'Alles klaar? Tik op “Auto afleveren”. Is er niet betaald of ontbreken geldige documenten, dan houdt het platform dat tegen.' },
+      { el: () => $('.topbar [data-act="mail"]'), mag: true, t: 'Met deze knop mail je het document naar de klant. Ernaast maak je een PDF.' },
+      { doe: naarStart, t: 'Dat was de aflevering. Het oefenformulier is niet bewaard.' }
+    ],
+    inn: () => [
+      { t: 'Zo neem je een wagen terug. Dit is een oefening: er wordt niets bewaard.' },
+      { doe: naarStart, el: () => $('#retourBlok h3') && $('#retourBlok'), mag: true, wacht: 1500, t: 'Wagens die de klant zelf inleverde, staan hier om te beoordelen.' },
+      { el: () => $('#q'), t: 'Zoek de wagen, open hem en kies “Innameformulier”.' },
+      { doe: () => openOefen('inname'), el: () => $('[data-act="copyAfl"]'), mag: true, t: 'Is het vak leeg? Neem de gegevens over van het afleverformulier.' },
+      { el: () => $('#kmIn'), typ: '14350', t: 'Vul de kilometerstand in. Eronder zie je de stand bij de aflevering.' },
+      { el: filiaalRij, mag: true, t: 'Duid aan in welk filiaal de wagen staat.' },
+      { el: () => $('#sheet .staat'), t: 'Duid de staat aan bij het terugkomen.' },
+      { el: () => $('#carwrap'), t: 'Schade van bij de aflevering staat er al op. Nieuwe schade tik je erbij op de tekening.' },
+      { el: () => $('#around .agrid'), t: 'Neem de foto’s rondom de wagen, vanuit dezelfde hoek als bij de aflevering.' },
+      { el: () => $('[data-apart]') && $('[data-apart]').closest('label'), mag: true, t: 'Mag de wagen niet meteen terug in voorraad? Vink “apart zetten” aan.' },
+      { el: () => $('#sig-driver'), t: 'De klant tekent hier.' },
+      { el: () => $('#sig-staff'), t: 'En jij hier.' },
+      { el: () => $('#m2gKlaar'), t: 'Tik op “Inname afronden”. Daarna beoordeel je de foto’s en geef je de wagen vrij.' },
+      { doe: naarStart, t: 'Dat was de inname. Het oefenformulier is niet bewaard.' }
+    ]
+  };
+
+  /* ---------- wat kan je doen ---------- */
+  const TAKEN = {
+    beheer: [
+      { t: 'Een klant, wagen of contract terugvinden', z: 'zoeken zoek vinden klant wagen auto nummerplaat plaat contract lead naam kwijt', waar: 'Zoekbalk bovenaan', s: ['Typ bovenaan in de zoekbalk een naam, nummerplaat, contract of lead.', 'Tik op het resultaat om het te openen.', 'Zoek je één klant met alles erbij, ook uit BBT? Ga naar Klanten › Klanten zoeken.'], demo: () => [{ el: () => $('#m2gTop .m2g-zoek'), t: 'Typ hier een naam, nummerplaat, contract of lead en tik op het resultaat.' }, ...menuStappen('klanten'), { t: 'Hier zoek je één klant, met zijn gegevens uit BBT, account, bedrijf en contracten samen.' }] },
+      { t: 'Een offerte maken', nk: 'offertes', knop: '+ Nieuwe offerte', z: 'offerte offertes prijs voorstel nieuwe klant huur leasing huurkoop simulatie aanbod', s: ['Ga naar Verhuur › Offertes.', 'Tik op “+ Nieuwe offerte”.', 'Kies de klant, de wagen en de formule, en kijk het voorstel na.'] },
+      { t: 'Een nieuwe aanvraag behandelen', nk: 'aanvragen', z: 'aanvraag aanvragen website nieuw beoordelen goedkeuren klantfiche risico reservatie', s: ['Ga naar Verhuur › Aanvragen en open de aanvraag.', 'Kijk de klantfiche, de kredietcheck (bij bedrijven) en het risico na.', 'Maak het contract klaar. De klant tekent in de klantzone.'] },
+      { t: 'Een contract ter ondertekening versturen', nk: 'offertes', z: 'contract tekenen handtekening ondertekenen ondertekening versturen sturen bestelbon tekenlink', s: ['Contracten in opmaak vind je bij Verhuur › Offertes.', 'Open het contract en kijk het na.', 'Tik op “Ter ondertekening versturen”.'] },
+      { t: 'Een contract wijzigen', nk: 'contracten', z: 'contract wijzigen aanpassen wagen km looptijd periode voorwaarden wisselen', s: ['Open het contract.', 'Tik op “Contract wijzigen”.', 'Kilometers, periode en voorwaarden kan je per wagen apart instellen.'] },
+      { t: 'Lopende contracten bekijken', nk: 'contracten', z: 'lopende contracten huurders verhuurd actief', s: ['Ga naar Verhuur › Lopende contracten.', 'Tik op een contract voor de details.'] },
+      { t: 'Een bedrijf aanmaken of goedkeuren', nk: 'bedrijven', knop: '+ Bedrijf aanmaken', z: 'bedrijf firma btw kbo werkgever wagenpark goedkeuren zaak vennootschap', s: ['Ga naar Klanten › Bedrijven.', 'Nieuwe aanvragen van bedrijven keur je daar goed.', 'Een nieuw bedrijf maak je met “+ Bedrijf aanmaken”.'] },
+      { t: 'Een bestuurder opzoeken', nk: 'bestuurders', z: 'bestuurder bestuurders chauffeur rijbewijs identiteitskaart medewerker', s: ['Ga naar Klanten › Bestuurders.', 'Je ziet de opgegeven bestuurders en hun documenten per contract.'] },
+      { t: 'Nagaan of een klant kan betalen (insolventiescan)', nk: 'scan', z: 'insolventie insolventiescan krediet kredietwaardig risico faillissement score btw solvabiliteit', s: ['Ga naar Klanten › Insolventiescan.', 'Zoek de klant of geef het btw-nummer in.', 'Je krijgt een score met een kleurenbalk. Het is een hulpmiddel; de beslissing blijft bij jullie.'] },
+      { t: 'Een vraag of ticket van een klant beantwoorden', nk: 'tickets', z: 'vraag vragen ticket tickets klacht chat bericht berichten antwoorden betwisting', s: ['Ga naar Klanten › Klantvragen.', 'Open het ticket en antwoord.', 'Chats van de website open je met de knop Berichten rechtsonder.'] },
+      { t: 'Een wagen afleveren', nk: 'aflever', film: 'afl', z: 'afleveren aflevering leveren overhandigen sleutel document formulier afleverdocument ophalen', s: ['Ga naar Vloot › Aflever en inname.', 'Zoek de wagen, of kies hem bij “Klaar om af te leveren”.', 'Vul het document in: staat, kilometers, schade, foto’s en handtekeningen.', 'Tik onderaan op “Auto afleveren”.'] },
+      { t: 'Een wagen terugnemen (inname)', nk: 'aflever', film: 'inn', z: 'inname innemen terug terugnemen terugbrengen binnen retour inleveren einde huur innamedocument', s: ['Ga naar Vloot › Aflever en inname.', 'Zoek de wagen en kies “Innameformulier”.', 'Vul de kilometers, staat, schade en foto’s in en laat tekenen.'] },
+      { t: 'Ingeleverde wagens beoordelen en vrijgeven', nk: 'ingeleverd', z: 'ingeleverd ingeleverde retour beoordelen vrijgeven controle fotos', s: ['Ga naar Vloot › Ingeleverde wagens.', 'De wagens staan in mapjes per status en filiaal.', 'Bekijk de foto’s voor je de wagen vrijgeeft.'] },
+      { t: 'Innames door de klant nakijken', nk: 'innames', z: 'inname klant zelf fotos kilometerstand controleren', s: ['Ga naar Vloot › Innames door de klant.', 'Kijk de foto’s en de kilometerstand na.', 'Daarna maak je de eindafrekening.'] },
+      { t: 'Een eindafrekening maken', nk: 'afrekening', z: 'eindafrekening afrekening extra km kilometers schade waarborg terugbetalen creditnota', s: ['Ga naar Geld › Eindafrekening en kies het contract.', 'Controleer de extra kilometers, de schade en de waarborg.', 'De klant krijgt eerst 24 uur om te reageren; daarna volgt het order in BBT.'] },
+      { t: 'Een boete registreren', nk: 'boetes', z: 'boete boetes bekeuring overtreding snelheid parkeren pv verbaal wie reed', s: ['Ga naar Geld › Boetes.', 'Zoek op nummerplaat en tijdstip: zo zie je wie de wagen had.', 'Heb je een stapel boetes, dan kan je ze inscannen.', 'De klant krijgt eerst een kennisgeving en 24 uur tijd; daarna volgt het order in BBT.'] },
+      { t: 'Het bankuittreksel inladen', nk: 'coda', z: 'bank coda uittreksel betaling ontvangen mededeling inladen', s: ['Ga naar Geld › Bankuittreksel inladen.', 'Laad het CODA-bestand op.', 'Klopt de gestructureerde mededeling van een startbetaling, dan wordt een getekend contract vanzelf goedgekeurd.'] },
+      { t: 'Betalingen en facturen opvolgen', nk: 'betalingen', z: 'betaling betalingen betalen factuur facturen facturatie domiciliering openstaand betaalverzoek twikey geld', s: ['Ga naar Geld › Betalingen en facturatie.', 'Je ziet de posten, domiciliëringen en betaalverzoeken.', 'Facturen maak je in BBT, en alleen op opdracht van Tim.'] },
+      { t: 'Online betalen met CCV bekijken en testen', nk: 'werk', waar: 'Werkoverzicht › Online betalen (CCV)', z: 'ccv online betalen betaallink qr kaart bancontact test waarborg startbetaling', s: ['Open het Werkoverzicht.', 'Tik op “Online betalen (CCV)”.', 'Daar staan de startbetalingen, de uitnodigingen en de instellingen, ook of CCV in test of live staat.'], demo: () => [...menuStappen('werk'), { el: () => knopMet('Online betalen (CCV)'), mag: true, klik: true, veilig: true, wacht: 6000, t: 'Tik op “Online betalen (CCV)”.' }, { t: 'Hier volg je de startbetalingen en zie je of CCV in test of live staat.' }] },
+      { t: 'Een wagen toevoegen', nk: 'nieuwwagen', klik: false, z: 'wagen auto toevoegen nieuwe nieuw dossier voorraad chassis aanmaken', s: ['Een nieuwe wagen uit de BBT-voorraad komt vanzelf op het platform.', 'Zelf toevoegen: Voorraad › Nieuw dossier of wagen.', 'Nog geen chassisnummer? Vloot › Wagen aanmaken zonder chassis.'] },
+      { t: 'Een wagen online zetten op de website', nk: 'voorraad', z: 'online publiceren publiceer website advertentie verhuur tonen offline zetten', s: ['Ga naar Voorraad › Alle wagens en open de wagen.', 'Kijk “Klaar om te publiceren?” na: prijzen uit de moeder-Excel, een formule en een foto.', 'Tik op “Publiceren op de website”. Offline halen kan altijd.'] },
+      { t: 'Foto’s van wagens beheren', nk: 'fotos', z: 'foto fotos afbeelding bibliotheek model standaardfoto', s: ['Ga naar Voorraad › Fotobibliotheek.', 'Daar beheer je de standaardfoto’s die je bij wagens gebruikt.'] },
+      { t: 'Verzekeringsdocumenten opladen', nk: 'verzdocs', z: 'verzekering verzekeringen verzekeringsdocument groene kaart polis pdf opladen', s: ['Ga naar Voorraad › Verzekeringsdocumenten opladen.', 'Laad het document per nummerplaat op.'] },
+      { t: 'Een werkorder maken', nk: 'werkorders', knop: 'Nieuw werkorder', z: 'werkorder werkorders werkplaats herstelling onderhoud banden technieker taak', s: ['Ga naar Werkplaats › Werkorders.', 'Tik op “Nieuw werkorder” en kies de wagen en het werk.'] },
+      { t: 'Keuringen opvolgen', nk: 'keuringen', z: 'keuring keuringen autokeuring schouwing uitnodigen afspraak', s: ['Ga naar Werkplaats › Keuringen.', 'Je ziet wie wanneer naar de keuring moet, met uitnodigingen, antwoorden en afspraken.'] },
+      { t: 'Een afspraak of levering plannen', nk: 'agenda', knop: '+ Nieuwe afspraak', z: 'agenda afspraak levering ophalen moment plannen uitnodiging kalender', s: ['Ga naar Overzicht › Agenda.', 'Tik op “+ Nieuwe afspraak”, of op “+ Leveringsuitnodiging” als de klant zelf een moment mag kiezen.'] },
+      { t: 'Een medewerker uitnodigen', nk: 'personeel', z: 'medewerker personeel collega gebruiker account uitnodigen rechten tabbladen toegang', s: ['Ga naar Instellingen › Personeel.', 'Nodig de medewerker uit en kies zijn groep, tabbladen en rechten.'] },
+      { t: 'Iets terughalen dat verwijderd is', nk: 'prullenbak', z: 'verwijderd weg prullenbak herstellen terughalen gewist', s: ['Ga naar Instellingen › Prullenbak.', 'Alles blijft daar 30 dagen herstelbaar.'] },
+      { t: 'Prijzen aanpassen', nk: 'moeder', klik: false, z: 'prijs prijzen moeder excel korting tarief aanpassen', s: ['Standaardprijzen komen uit de moeder-Excel (Instellingen › Moeder-Excel).', 'Een afgesproken prijs per offerte of contract kan je manueel ingeven.', 'Prijzen veranderen nooit zonder akkoord van Tim.'] },
+      { t: 'Zien wat een klant ziet', nk: 'alsklant', klik: false, z: 'klant meekijken klantzone klantportaal als klant', s: ['Tik onderaan het menu op “Kijk mee als klant”.', 'Kies de klant; je ziet precies zijn klantzone.'] },
+      { t: 'Een klant belt over een ongeval, pech, glas of banden', z: 'ongeval pech glasbreuk ruit band banden lek takel assistentie verzekering klant belt', waar: 'Wat je de klant zegt', s: ['Ongeval: eerst iedereen veilig. Gewonden of gevaar: 112.', 'Vierpinkers en fluohesje aan, foto’s nemen en samen het Europees aanrijdingsformulier invullen.', 'Glasbreuk: Autoglass Clinic 0800 23 332.', 'Versleten banden: een Eurotyre-center. Platte band: het assistentienummer op de verzekeringskaart.', 'Technische storing: diagnose bij een erkende merkdealer, herstellen alleen na akkoord.'] }
+    ],
+    klant: [
+      { t: 'Mijn wagen bekijken', kz: 'wagen', z: 'wagen auto nummerplaat gegevens kilometer', s: ['Tik op “Mijn wagen”.'] },
+      { t: 'Mijn documenten terugvinden', kz: 'documenten', z: 'document documenten papieren afleverdocument verzekering inschrijving', s: ['Tik op “Documenten”.', 'Tik op een document om het te openen.'] },
+      { t: 'Mijn contract bekijken', kz: ['eigen', 'wgc:'], z: 'contract contracten overeenkomst voorwaarden looptijd', s: ['Tik op “Contracten”.', 'Open het contract.'] },
+      { t: 'Een contract ondertekenen', kz: 'tekenen', z: 'tekenen handtekening ondertekenen contract', s: ['Tik op “Te tekenen”.', 'Lees het contract na en teken.'] },
+      { t: 'De wagen terugbrengen', kz: 'eigen', knop: 'Wagen terugbrengen', z: 'terugbrengen inleveren terug einde huur stoppen retour', s: ['Tik op “Contracten”.', 'Onder “Mijn huur” tik je op “Wagen terugbrengen”.', 'Laat het ons bij voorkeur 7 dagen op voorhand weten. Je krijgt meteen de checklist en het inname-document.'] },
+      { t: 'Schade melden', kz: 'schade', z: 'schade kras deuk melden foto botsing', s: ['Tik op “Schade melden”.', 'Kies wat er gebeurd is, voeg foto’s toe en verstuur.'] },
+      { t: 'Ongeval, pech, glasbreuk of banden', kz: 'hulp', z: 'ongeval pech band banden lek glas ruit assistentie takel 112 nood panne', s: ['Tik op “Hulp onderweg”.', 'Kies wat er gebeurd is en volg de stappen. Bij gewonden of gevaar: eerst 112.'] },
+      { t: 'Mijn betalingen, boetes en facturen', kz: ['boetes', 'betalingen', 'facturen'], z: 'betalen betaling betalingen factuur facturen boete boetes openstaand', s: ['Tik in het menu op je betalingen of facturen.', 'Je ziet wat betaald is en wat nog openstaat.'] },
+      { t: 'Mijn gegevens aanpassen', kz: 'gegevens', z: 'adres telefoon e-mail mail gegevens profiel nieuwsbrief wijzigen aanpassen', s: ['Tik op “Mijn gegevens”.', 'Pas aan wat veranderd is en bewaar.'] },
+      { t: 'Een attest voor de bewonerskaart', kz: ['eigen', 'wgc:'], z: 'attest bewonerskaart parkeren gemeente stad', s: ['Ga naar je contract.', 'Vraag het attest voor de bewonerskaart aan.', 'Na goedkeuring door Move2Green kan je het downloaden.'] },
+      { t: 'Medewerkers beheren', kz: 'wgm:', z: 'medewerker medewerkers collega uitnodigen bestuurder werknemer', s: ['Tik op “Medewerkers”.', 'Voeg een persoon toe of nodig hem uit.'] },
+      { t: 'Een vraag stellen aan Move2Green', kz: 'contact', z: 'vraag vragen contact ticket bericht probleem helpen', s: ['Tik op “Vragen en tickets”.', 'Typ je vraag. Het antwoord vind je daar ook terug.'] }
+    ],
+    aflever: [
+      { t: 'Een wagen afleveren', film: 'afl', z: 'afleveren aflevering leveren sleutel overdracht document', waar: 'Filmpje met oefenformulier', s: ['Zoek de wagen, of kies hem bij “Klaar om af te leveren”.', 'Vul het document in: staat, kilometers, schade, foto’s en handtekeningen.', 'Tik onderaan op “Auto afleveren”.'] },
+      { t: 'Een wagen terugnemen (inname)', film: 'inn', z: 'inname innemen terugnemen terug binnen retour einde huur', waar: 'Filmpje met oefenformulier', s: ['Zoek de wagen en kies “Innameformulier”.', 'Vul kilometers, staat, schade en foto’s in en laat tekenen.', 'Tik op “Inname afronden”.'] },
+      { t: 'Schade aanduiden', z: 'schade kras deuk foto video tekening zone', s: ['Tik op de tekening van de auto, op de plek van de schade.', 'Kies de soort en de ernst, voeg foto’s of een korte video toe en tik op Opslaan.'] },
+      { t: 'Laten tekenen, of de klant kan niet tekenen', z: 'handtekening tekenen afwezig niet aanwezig', s: ['De klant tekent in zijn vak, met de vinger of een Apple Pencil.', 'Jij tekent in het vak ernaast.', 'Kan de klant niet tekenen, gebruik dan de knop onder zijn vak en geef de reden.'] },
+      { t: 'Het document mailen of als PDF', z: 'mail mailen pdf versturen kopie afdrukken document', s: ['Open het formulier.', 'Tik bovenaan op het envelopje om te mailen, of op PDF.'] },
+      { t: 'Klantgegevens inlezen van een foto', z: 'foto inlezen scannen identiteitskaart gegevens automatisch', s: ['Open het formulier.', 'Tik op “Klantgegevens inlezen van foto” en neem de foto.'] },
+      { t: 'Ingeleverde wagens beoordelen', z: 'ingeleverd ingeleverde beoordelen vrijgeven retour', s: ['Tik op het startscherm bij “Ingeleverde wagens” op de juiste map.', 'Bekijk alle foto’s voor je de wagen vrijgeeft.'] },
+      { t: 'Een voertuig toevoegen', z: 'voertuig wagen auto toevoegen nieuw', s: ['Tik op het startscherm op “+ Voertuig” en vul de gegevens in.'] }
+    ]
+  };
+
+  /* welke taken gelden hier (rechten: wat niet in het menu staat, tonen we niet) */
+  function takenHier(om) {
+    return TAKEN[om].filter(x => om === 'beheer' ? !x.nk || menuItem(x.nk) : om === 'klant' ? !x.kz || kzItem(x.kz) : true)
+      .map((x, i) => Object.assign({ i }, x, { waar: x.waar || (om === 'beheer' ? waarBeheer(x.nk) : om === 'klant' ? 'Menu › ' + naamVan(kzItem(x.kz)) : '') }));
+  }
+  function demoVan(om, x) {
+    if (om === 'aflever') return x.film ? FILM[x.film] : null;
+    if (om === 'klant') return x.kz ? () => [
+      { el: () => kzItem(x.kz), klik: true, t: () => `Tik op “${naamVan(kzItem(x.kz))}”.` },
+      ...(x.knop ? [{ el: () => knopMet(x.knop), mag: true, wacht: 6000, t: `Tik op “${x.knop}”.` }] : []),
+      { t: 'Vanaf hier kan je zelf verder.' }] : null;
+    if (x.demo) return x.demo;
+    if (!x.nk) return null;
+    if (x.film) return () => [...menuStappen(x.nk).slice(0, 2), { el: () => menuItem(x.nk), t: () => `Dit doe je in “${naamVan(menuItem(x.nk))}”. Ik ga ernaartoe en toon het daar.` }, { doe: () => { try { sessionStorage.setItem('m2gwFilm', x.film); } catch (e) { } location.href = 'aflever.html'; }, na: 6000 }];
+    /* klik: false = het menu-item alleen aanwijzen (het opent een ander venster, een nieuw dossier of een andere pagina) */
+    const wijs = x.klik === false || /^(ingeleverd|aflever|bbt|bbtimp|nieuwwagen|alsklant)$/.test(x.nk);
+    const stappen = menuStappen(x.nk);
+    if (wijs) stappen[2] = { el: () => menuItem(x.nk), t: () => `Dit vind je onder “${naamVan(menuItem(x.nk))}”.` };
+    return () => [...stappen,
+      ...(x.knop && !wijs ? [{ el: () => knopMet(x.knop), mag: true, wacht: 6000, t: `Met “${x.knop}” begin je.` }] : []),
+      { t: x.s[x.s.length - 1] }, { t: 'Vanaf hier kan je zelf verder.' }];
+  }
+
+  /* ---------- zoeken in de taken ---------- */
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const STOP = new Set('ik wil een de het hoe waar moet moeten doen doe kan kunnen niet vind vinden is van aan in op met om te dat die er mijn me we je jij wat als naar voor en of dit hier daar nu graag'.split(' '));
+  const stam = w => { const x = w.replace(/(ingen|ing|en|es|s|je|tje|e)$/, ''); return x.length >= 3 ? x : w; };
+  const woorden = s => norm(s).split(' ').filter(Boolean);
+  function raak(lijst, w) {
+    let r = 0;
+    for (const x of lijst) {
+      if (x === w || stam(x) === stam(w)) return 2;
+      if ((w.length >= 3 && x.startsWith(w)) || (x.length >= 5 && w.startsWith(x))) r = 1;
+    }
+    return r;
+  }
+  function zoek(taken, vraag) {
+    const W = woorden(vraag).filter(w => !STOP.has(w));
+    if (!W.length) return taken;
+    return taken.map(x => {
+      const titel = woorden(x.t), sleutel = woorden(x.z), tekst = woorden((x.s || []).join(' '));
+      let p = 0, n = 0;
+      for (const w of W) { const b = Math.max(raak(titel, w) * 4, raak(sleutel, w) * 3, raak(tekst, w) === 2 ? 1 : 0); if (b) n++; p += b; }
+      return { x, p: n ? p + n * 10 : 0 };
+    }).filter(o => o.p).sort((a, b) => b.p - a.p || a.x.i - b.x.i).map(o => o.x);
+  }
+
+  /* ---------- demo en rondleiding ---------- */
+  let loopt = null;
+  function stop() { if (loopt) { loopt.stop = true; loopt.verder && loopt.verder(); } }
+  const VEILIG = '#m2gNav [data-groep], #m2gTop .m2g-burger, #kzNav button.kz-item:not(.kz-uit), #m2gNav [data-nk]:not([data-nk="alsklant"]):not([data-nk="bbt"]):not([data-nk="bbtimp"]):not([data-nk="nieuwwagen"])';
+  function klik(el, s) {
+    if (el.matches(VEILIG) || s.veilig) return el.click();
+    if (!oefen()) return;
+    if (el.matches('#modal [data-a="no"]')) return el.click();
+    if (el.matches('.car img')) {
+      const r = el.getBoundingClientRect(), p = s.punt || [.5, .5];
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * p[0], clientY: r.top + r.height * p[1] }));
+    }
+  }
+  async function zoekEl(fn, ms) {
+    const tot = Date.now() + ms;
+    for (;;) {
+      let el = null; try { el = fn(); } catch (e) { el = null; }
+      /* op een gsm schuift het menu van de klantzone opzij: eerst in beeld schuiven */
+      if (el && !zichtbaar(el) && el.closest('#kzNav') && el.getClientRects().length) el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+      if (el && zichtbaar(el)) return el;
+      if (Date.now() > tot || (loopt && loopt.stop)) return null;
+      await wacht(150);
+    }
+  }
+
+  async function speel(stappen, opt = {}) {
+    stop(); sluitPaneel();
+    const ik = loopt = { stop: false, pauze: false, verder: null };
+    const L = document.createElement('div'); L.className = 'm2gw-laag' + (opt.hand ? ' m2gw-hand' : '');
+    L.innerHTML = `<div class="m2gw-spot" hidden></div>${opt.hand ? '' : `<div class="m2gw-muis">${MUIS}</div>`}<div class="m2gw-bal" role="dialog" aria-live="polite" hidden></div>`;
+    document.body.appendChild(L);
+    const spot = $('.m2gw-spot', L), muis = $('.m2gw-muis', L), bal = $('.m2gw-bal', L);
+    if (muis) { muis.style.left = (innerWidth * .5) + 'px'; muis.style.top = (innerHeight * .72) + 'px'; }
+    ['pointerdown', 'mousedown', 'mouseup', 'touchstart'].forEach(t => L.addEventListener(t, e => e.stopPropagation()));
+    L.addEventListener('click', e => {
+      e.stopPropagation();
+      const b = e.target.closest('[data-w]'); if (!b) return;
+      if (b.dataset.w === 'stop') { ik.stop = true; ik.verder && ik.verder(); }
+      if (b.dataset.w === 'verder') { ik.verder && ik.verder(); }
+      if (b.dataset.w === 'pauze') { ik.pauze = !ik.pauze; b.textContent = ik.pauze ? 'Verder spelen' : 'Pauze'; }
+    });
+    const toets = e => { if (e.key === 'Escape') { e.stopPropagation(); ik.stop = true; ik.verder && ik.verder(); } };
+    document.addEventListener('keydown', toets, true);
+    const lees = ms => new Promise(klaar => {
+      let t = null, rest = ms, vorige = Date.now();
+      const af = () => { clearInterval(t); ik.verder = null; klaar(); };
+      ik.verder = af;
+      if (ik.stop) return af();
+      if (ms !== Infinity) t = setInterval(() => { const nu = Date.now(); if (!ik.pauze) rest -= nu - vorige; vorige = nu; if (rest <= 0) af(); }, 100);
+    });
+    let doel = null, punt = null;
+    const plaats = () => {
+      if (!doel || !doel.isConnected || !zichtbaar(doel)) { spot.hidden = true; return null; }
+      const r = doel.getBoundingClientRect();
+      const boven = Math.max(r.top - 6, 4), onder = Math.min(r.bottom + 6, innerHeight - 4);
+      spot.hidden = false;
+      Object.assign(spot.style, { left: (r.left - 6) + 'px', top: boven + 'px', width: (r.width + 12) + 'px', height: Math.max(onder - boven, 8) + 'px' });
+      if (muis) Object.assign(muis.style, { left: (r.left + r.width * (punt ? punt[0] : .55)) + 'px', top: (punt ? r.top + r.height * punt[1] : Math.min(r.top + r.height * .6, innerHeight - 40)) + 'px' });
+      return r;
+    };
+    /* de ballon onder of boven het aangeduide vak, en anders onderaan het scherm */
+    const zetBal = () => {
+      const r = spot.hidden ? null : spot.getBoundingClientRect(), w = bal.offsetWidth, h = bal.offsetHeight;
+      let x = (innerWidth - w) / 2, y = innerHeight - h - 24;
+      if (r) {
+        x = r.left + r.width / 2 - w / 2;
+        if (r.bottom + h + 30 <= innerHeight) y = r.bottom + (muis ? 26 : 10);
+        else if (r.top - h - 12 >= 0) y = r.top - h - 12;
+        else if (r.left - w - 12 >= 0) { x = r.left - w - 12; y = Math.max(r.top, 12); }
+        else if (r.right + w + 12 <= innerWidth) { x = r.right + 12; y = Math.max(r.top, 12); }
+        else y = r.top + r.height / 2 > innerHeight / 2 ? 12 : innerHeight - h - 12;
+      }
+      Object.assign(bal.style, { left: Math.max(10, Math.min(x, innerWidth - w - 10)) + 'px', top: Math.max(10, Math.min(y, innerHeight - h - 10)) + 'px' });
+    };
+    const meebewegen = () => { plaats(); if (!bal.hidden) zetBal(); };
+    addEventListener('resize', meebewegen); document.addEventListener('scroll', meebewegen, true);
+    const volg = setInterval(meebewegen, 250); /* ook als het scherm zelf verschuift */
+    const n = stappen.length;
+    try {
+      for (let i = 0; i < n && !ik.stop; i++) {
+        const s = stappen[i];
+        if (s.als && !s.als()) continue;
+        bal.hidden = true;
+        if (s.doe) { spot.hidden = true; doel = null; await s.doe(); await wacht(s.na || 400); if (ik.stop) break; if (!s.t && !s.el) continue; }
+        let el = null;
+        if (s.el) { el = await zoekEl(s.el, s.wacht || 2500); if (ik.stop) break; if (!el && s.mag) continue; }
+        doel = el; punt = s.punt || null;
+        if (el) {
+          const r = el.getBoundingClientRect();
+          el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+          await wacht(120); plaats(); await wacht(muis ? 850 : 200); plaats();
+        } else spot.hidden = true;
+        if (ik.stop) break;
+        const tekst = typeof s.t === 'function' ? s.t() : s.t;
+        if (tekst) {
+          const laatste = i === n - 1;
+          bal.innerHTML = `<p>${esc(tekst)}</p><div class="m2gw-balvoet"><span>${i + 1} van ${n}</span>${opt.hand
+            ? `${laatste ? '' : '<button type="button" class="m2gw-b2" data-w="stop">Overslaan</button>'}<button type="button" class="m2gw-b1" data-w="verder">${laatste ? 'Klaar' : 'Volgende'}</button>`
+            : `<button type="button" class="m2gw-b2" data-w="stop">Stoppen</button>${laatste ? '' : `<button type="button" class="m2gw-b2" data-w="pauze">${ik.pauze ? 'Verder spelen' : 'Pauze'}</button>`}<button type="button" class="m2gw-b1" data-w="verder">${laatste ? 'Klaar' : 'Volgende'}</button>`}</div>`;
+          bal.hidden = false; zetBal();
+        }
+        if (s.typ && el && oefen() && el.closest('.sheet')) { el.value = ''; for (const c of s.typ) { if (ik.stop) break; el.value += c; await wacht(110); } }
+        if (s.klik && el) {
+          await wacht(tekst ? 1300 : 200); if (ik.stop) break;
+          while (ik.pauze && !ik.stop) await wacht(150);
+          if (muis) { muis.classList.remove('m2gw-druk'); void muis.offsetWidth; muis.classList.add('m2gw-druk'); }
+          await wacht(220); if (ik.stop) break; klik(el, s); await wacht(s.na || 550); doel = null;
+        }
+        if (tekst) await lees(opt.hand ? Infinity : Math.max(2400, 900 + tekst.length * 42));
+      }
+    } catch (e) { console.warn('wegwijs', e); }
+    clearInterval(volg); removeEventListener('resize', meebewegen); document.removeEventListener('scroll', meebewegen, true);
+    document.removeEventListener('keydown', toets, true);
+    L.remove();
+    if (loopt === ik) { loopt = null; if (window.M2G_OEFEN) await naarStart(); }
+  }
+
+  /* een filmpje in Aflever & inname begint pas als een echte wijziging veilig bewaard is */
+  async function film(naam) {
+    try { if (pendingSave && cur && cur.form && !cur.form.oefen) await saveFormNow(); } catch (e) { }
+    return speel(FILM[naam]());
+  }
+
+  function rondleiding(om) {
+    const S = [];
+    if (om === 'beheer') S.push(
+      { el: () => $('#m2gTop .m2g-burger') && zichtbaar($('#m2gTop .m2g-burger')) ? $('#m2gTop .m2g-burger') : $('#m2gNav .m2g-ngroep-wrap'), t: 'Hier zit het menu, per onderwerp: klanten, verhuur, voorraad, vloot, werkplaats en geld.' },
+      { el: () => $('#m2gTop .m2g-zoek'), t: 'Zoek hier een klant, wagen, nummerplaat, contract of lead.' },
+      { el: () => $('#m2gTop [data-topwerk]'), mag: true, t: 'Het Werkoverzicht: wat op jou wacht.' },
+      { el: () => $('#m2gInboxBtn'), mag: true, wacht: 600, t: 'Berichten van klanten op de website. Je leest mee en kan zelf antwoorden.' },
+      { el: () => $('#m2gwZweef') || $('#m2gwKnop'), t: 'Weet je niet hoe iets moet? Tik op het vraagteken en typ wat je wil doen. Daar kan je het ook laten voordoen.' });
+    if (om === 'klant') S.push(
+      { el: () => $('#kzNav'), t: 'Hier vind je alles over je huur.' },
+      { el: () => kzItem('documenten'), mag: true, wacht: 400, t: 'Je documenten.' },
+      { el: () => kzItem('schade'), mag: true, wacht: 400, t: 'Schade meld je hier, met foto’s.' },
+      { el: () => kzItem('hulp'), mag: true, wacht: 400, t: 'Ongeval, pech, glas of banden: hier staat wat je moet doen.' },
+      { el: () => kzItem('contact'), mag: true, wacht: 400, t: 'Een vraag? Stel ze hier.' },
+      { el: () => $('#m2gwZweef'), t: 'Zoek je iets? Tik op het vraagteken en typ wat je wil doen.' });
+    if (om === 'aflever') S.push(
+      { doe: naarStart, el: () => $('#q'), t: 'Zoek hier de wagen op nummerplaat, merk, huurder of documentnummer.' },
+      { el: () => $('#plateIn') && $('#plateIn').closest('label'), mag: true, t: 'Of fotografeer de nummerplaat.' },
+      { el: () => $('#teLeveren h3') && $('#teLeveren'), mag: true, wacht: 900, t: 'Hier staan de boekingen die klaar zijn om af te leveren.' },
+      { el: () => $('#retourBlok h3') && $('#retourBlok'), mag: true, wacht: 900, t: 'Hier staan de ingeleverde wagens die nog beoordeeld moeten worden.' },
+      { el: () => $('#m2gwZweef') || $('#m2gwKnop'), t: 'Met het vraagteken zoek je hoe iets moet, en bekijk je de filmpjes over aflevering en inname.' });
+    return speel(S, { hand: true });
+  }
+
+  /* ---------- welkom bij de eerste keer ---------- */
+  const SLEUTEL = om => 'm2gWelkom:' + om;
+  const gezien = om => { try { return !!localStorage.getItem(SLEUTEL(om)); } catch (e) { return true; } };
+  const zetGezien = om => { try { localStorage.setItem(SLEUTEL(om), '1'); } catch (e) { } };
+  function welkom(om) {
+    zetGezien(om);
+    const L = document.createElement('div'); L.className = 'm2gw-laag m2gw-welkom';
+    const inhoud = om === 'aflever'
+      ? ['Welkom bij Aflever & inname', 'Kijk eerst even mee: in een kort filmpje doe ik een aflevering voor, met een oefenformulier. Er wordt niets bewaard.', 'Speel het filmpje', () => film('afl')]
+      : om === 'klant'
+        ? ['Welkom bij Move2Green', 'Dit is je klantzone. Zal ik even tonen waar alles staat?', 'Toon mij rond', () => rondleiding(om)]
+        : ['Welkom bij Move2Green', 'Dit is Beheer. Ik toon je in een paar stappen waar alles staat.', 'Start de rondleiding', () => rondleiding(om)];
+    L.innerHTML = `<div class="m2gw-kaart" role="dialog" aria-modal="true" aria-label="${esc(inhoud[0])}"><h2>${esc(inhoud[0])}</h2><p>${esc(inhoud[1])}</p><div class="m2gw-knoppen"><button type="button" class="m2gw-b1" data-w="ja">${esc(inhoud[2])}</button><button type="button" class="m2gw-b2" data-w="nee">Overslaan</button></div></div>`;
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(t => L.addEventListener(t, e => e.stopPropagation()));
+    L.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-w]'); if (!b) return; L.remove(); if (b.dataset.w === 'ja') inhoud[3](); });
+    document.body.appendChild(L);
+  }
+
+  /* ---------- het hulpvenster ---------- */
+  function sluitPaneel() { const p = $('.m2gw-paneel'); if (p) p.remove(); }
+  function open(vraag) {
+    const om = omgeving(); if (!om) return;
+    stop(); sluitPaneel();
+    const taken = takenHier(om), personeel = om === 'beheer';
+    const p = document.createElement('div'); p.className = 'm2gw-paneel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Hulp');
+    p.innerHTML = `<div class="m2gw-kop"><h2>Hulp</h2><button type="button" class="m2gw-x" data-w="dicht" aria-label="Sluiten">${IK_DICHT}</button></div>
+      <label class="m2gw-zoek">${IK_ZOEK}<input type="search" placeholder="Wat wil je doen?" aria-label="Wat wil je doen?" autocomplete="off" enterkeyhint="search"></label>
+      <div class="m2gw-lijst"></div>
+      <div class="m2gw-voet"><button type="button" class="m2gw-b2" data-w="rond">Rondleiding</button>${personeel && window.M2G_ASSISTENT_DLG && menuItem('assistent') ? '<button type="button" class="m2gw-b2" data-w="assistent">Vraag het de assistent</button>' : ''}${om === 'klant' && kzItem('contact') ? '<button type="button" class="m2gw-b2" data-w="vraag">Vraag het ons</button>' : ''}</div>`;
+    document.body.appendChild(p);
+    const inp = $('input', p), lijst = $('.m2gw-lijst', p);
+    let getoond = [];
+    const teken = () => {
+      getoond = zoek(taken, inp.value);
+      const gezocht = woorden(inp.value).some(w => !STOP.has(w));
+      lijst.innerHTML = getoond.length ? getoond.map((x, n) => {
+        const uit = gezocht && n === 0;
+        return `<div class="m2gw-taak"><button type="button" class="m2gw-tk" data-w="taak" data-n="${n}" aria-expanded="${uit}"><b>${esc(x.t)}</b><span>${esc(x.waar)}</span></button>
+          <div class="m2gw-uit"${uit ? '' : ' hidden'}><ol>${x.s.map(s => `<li>${esc(s)}</li>`).join('')}</ol>${demoVan(om, x) ? `<button type="button" class="m2gw-b1" data-w="toon" data-n="${n}">${IK_SPEEL} Toon het mij</button>` : ''}</div></div>`;
+      }).join('') : '<p class="m2gw-niets">Niets gevonden. Probeer één woord, zoals “boete”, “offerte” of “schade”.</p>';
+    };
+    inp.addEventListener('input', teken);
+    inp.value = vraag || ''; teken();
+    p.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); sluitPaneel(); } });
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(t => p.addEventListener(t, e => e.stopPropagation()));
+    p.addEventListener('click', e => {
+      e.stopPropagation();
+      const b = e.target.closest('[data-w]'); if (!b) return;
+      const w = b.dataset.w;
+      if (w === 'dicht') return sluitPaneel();
+      if (w === 'taak') { const u = b.nextElementSibling; u.hidden = !u.hidden; b.setAttribute('aria-expanded', String(!u.hidden)); return; }
+      if (w === 'toon') { const x = getoond[+b.dataset.n]; if (om === 'aflever') return film(x.film); return speel(demoVan(om, x)()); }
+      if (w === 'rond') { sluitPaneel(); return rondleiding(om); }
+      if (w === 'vraag') { sluitPaneel(); const i = kzItem('contact'); i && i.click(); return; }
+      if (w === 'assistent') {
+        const q = inp.value.trim(); sluitPaneel();
+        window.M2G_ASSISTENT_DLG();
+        if (q) setTimeout(() => { const I = $('#m2gAsI'); if (I && !I.value) { I.value = q; I.focus(); } }, 700);
+      }
+    });
+    if (matchMedia('(pointer:fine)').matches) inp.focus();
+  }
+
+  /* ---------- de knop plaatsen ---------- */
+  function knop(id, klas) {
+    const b = document.createElement('button'); b.type = 'button'; b.id = id; if (klas) b.className = klas;
+    b.title = 'Hulp'; b.setAttribute('aria-label', 'Hulp: wat wil je doen?');
+    b.innerHTML = IK_HULP(id === 'm2gwZweef' ? 26 : 20);
+    b.addEventListener('click', e => { e.stopPropagation(); if ($('.m2gw-paneel')) sluitPaneel(); else open(); });
+    return b;
+  }
+  let klaarSinds = 0, weg = 0;
+  /* boven de knoppen die al linksonder staan (Terug, aangemeld als) */
+  function zetZweef(z) {
+    let onder = 0;
+    for (const el of [$('#m2gTerug'), $('#o-tab'), ...$$('[id="m2gWie"]')]) {
+      if (!el || !zichtbaar(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.left < 80 && r.bottom > innerHeight - 90) onder = Math.max(onder, Math.round(innerHeight - r.top + 8));
+    }
+    z.style.bottom = onder ? onder + 'px' : '';
+  }
+  function plaatsKnop() {
+    const om = omgeving();
+    /* op een gsm is de bovenbalk te smal: daar zweeft het vraagteken linksonder, net als in de klantzone */
+    const smal = om === 'klant' || matchMedia('(max-width:520px)').matches;
+    let zweef = $('#m2gwZweef');
+    const inBalk = $('#m2gwKnop');
+    if ((!om || !smal) && zweef) { zweef.remove(); zweef = null; }
+    if (smal && inBalk) inBalk.remove();
+    if (om && smal) {
+      if (!zweef) document.body.appendChild(zweef = knop('m2gwZweef'));
+      if (!loopt) zetZweef(zweef);
+    } else if (om === 'beheer') {
+      const top = $('#m2gTop');
+      if (top && !inBalk) top.insertBefore(knop('m2gwKnop', 'm2g-tknop'), $('#m2gIk'));
+    } else if (om === 'aflever') {
+      const top = $('#app .topbar');
+      if (top && !inBalk) top.appendChild(knop('m2gwKnop', 'btn ghost'));
+    }
+    weg = om ? 0 : weg + 1;
+    if (!om) { sluitPaneel(); klaarSinds = 0; if (loopt && weg > 2) stop(); return; }
+    klaarSinds = klaarSinds || Date.now();
+    /* een filmpje dat in Beheer gestart werd, gaat in Aflever & inname verder */
+    if (om === 'aflever' && $('#q')) {
+      let n = null; try { n = sessionStorage.getItem('m2gwFilm'); if (n) sessionStorage.removeItem('m2gwFilm'); } catch (e) { }
+      if (n && FILM[n]) { zetGezien(om); return film(n); }
+    }
+    const bezig = $$('.m-dlg, .d2-dlg, #modal.open, #m2gKoek, .m2gw-laag, .m2gw-paneel, #m2gAs').some(zichtbaar);
+    if (!bezig && !loopt && !gezien(om) && Date.now() - klaarSinds > 1500 && (om !== 'aflever' || $('#q'))) welkom(om);
+  }
+
+  /* ---------- opmaak ---------- */
+  const css = document.createElement('style');
+  css.textContent = `
+#m2gwZweef{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:70;width:48px;height:48px;border-radius:50%;border:0;padding:0;background:#37B63F;color:#110F0D;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer}
+#app .topbar #m2gwKnop{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:6px 8px}
+.m2gw-paneel,.m2gw-laag{font:15px/1.45 Inter,system-ui,-apple-system,Arial,sans-serif;--wg:#37B63F;--wbg:var(--card,#fff);--wink:var(--ink,#110F0D);--wln:var(--line,#dfe2e6);--wmut:var(--mut,#5f6368);text-align:left}
+.m2gw-paneel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:2147482000;display:flex;flex-direction:column;background:var(--wbg);color:var(--wink);border-left:1px solid var(--wln);box-shadow:-14px 0 44px rgba(0,0,0,.28);padding-top:env(safe-area-inset-top)}
+.m2gw-kop{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 6px}
+.m2gw-paneel h2{margin:0;font-size:20px;line-height:1.2;color:var(--wink)}
+.m2gw-x{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--wln);border-radius:12px;background:transparent;color:var(--wink);cursor:pointer}
+.m2gw-zoek{display:flex;align-items:center;gap:8px;margin:6px 16px 10px;padding:0 12px;height:46px;border:1.5px solid var(--wln);border-radius:12px;color:var(--wmut)}
+.m2gw-zoek:focus-within{border-color:var(--wg)}
+.m2gw-zoek input{flex:1;min-width:0;border:0!important;outline:0;background:transparent!important;color:var(--wink);font:inherit;font-size:16px;padding:0;margin:0;box-shadow:none!important;height:auto;width:auto}
+.m2gw-zoek input:focus,.m2gw-zoek input:focus-visible{outline:0!important}
+.m2gw-lijst{flex:1;overflow-y:auto;padding:0 10px 10px;overscroll-behavior:contain}
+.m2gw-taak{border-bottom:1px solid var(--wln)}
+.m2gw-tk{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:8px;padding:10px 6px;color:var(--wink);font:inherit;cursor:pointer}
+.m2gw-tk b{display:block;font-weight:600}
+.m2gw-tk span{display:block;font-size:13px;color:var(--wmut)}
+.m2gw-tk:hover b{text-decoration:underline;text-decoration-color:var(--wg);text-underline-offset:3px}
+.m2gw-uit{padding:0 6px 12px}
+.m2gw-uit ol{margin:0 0 10px;padding-left:20px}
+.m2gw-uit li{margin:4px 0}
+.m2gw-niets{padding:8px 6px;color:var(--wmut)}
+.m2gw-voet{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--wln)}
+.m2gw-b1,.m2gw-b2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;font:600 14px Inter,system-ui,Arial,sans-serif;cursor:pointer;margin:0;width:auto}
+.m2gw-b1{border:1px solid #37B63F;background:#37B63F;color:#110F0D}
+.m2gw-b2{border:1px solid var(--wln);background:transparent;color:var(--wink)}
+.m2gw-laag{position:fixed;inset:0;z-index:2147483000;background:transparent;touch-action:none}
+.m2gw-spot{position:fixed;border:3px solid var(--wg);border-radius:12px;box-shadow:0 0 0 200vmax rgba(8,8,8,.46);pointer-events:none;transition:left .45s,top .45s,width .45s,height .45s}
+.m2gw-spot[hidden]{display:none}
+.m2gw-muis{position:fixed;z-index:3;margin:-3px 0 0 -6px;pointer-events:none;transition:left .8s cubic-bezier(.45,.05,.25,1),top .8s cubic-bezier(.45,.05,.25,1);filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
+.m2gw-muis::after{content:'';position:absolute;left:-13px;top:-15px;width:36px;height:36px;border-radius:50%;border:3px solid #37B63F;opacity:0}
+.m2gw-druk::after{animation:m2gwDruk .55s ease-out}
+@keyframes m2gwDruk{0%{transform:scale(.25);opacity:1}100%{transform:scale(1.35);opacity:0}}
+.m2gw-bal{position:fixed;z-index:2;width:min(340px,calc(100vw - 20px));box-sizing:border-box;background:#1C1A18;color:#F3F1EE;border:1.5px solid #37B63F;border-radius:14px;padding:12px 14px 10px;box-shadow:0 12px 34px rgba(0,0,0,.4)}
+.m2gw-bal[hidden]{display:none}
+.m2gw-bal p{margin:0 0 10px;font-size:15px;line-height:1.45;color:#F3F1EE}
+.m2gw-balvoet{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.m2gw-balvoet span{margin-right:auto;font-size:12px;color:#B3AEA8}
+.m2gw-balvoet button{min-height:34px;padding:4px 12px;font-size:13px}
+.m2gw-balvoet .m2gw-b2{border-color:#4a463f;color:#F3F1EE}
+.m2gw-welkom{display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(8,8,8,.5)}
+.m2gw-kaart{box-sizing:border-box;width:min(420px,100%);background:#1C1A18;color:#F3F1EE;border:1.5px solid #37B63F;border-radius:18px;padding:22px 20px 18px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.m2gw-kaart h2{margin:0 0 8px;font-size:21px;line-height:1.25;color:#F3F1EE}
+.m2gw-kaart p{margin:0 0 16px;color:#d9d5ce}
+.m2gw-knoppen{display:flex;gap:8px;flex-wrap:wrap}
+.m2gw-kaart .m2gw-b2{border-color:#4a463f;color:#F3F1EE}
+body:has(.m2gw-paneel) #m2gTerug,body:has(.m2gw-laag) #m2gTerug{opacity:0!important;pointer-events:none!important}
+@media print{.m2gw-paneel,.m2gw-laag,#m2gwZweef,#m2gwKnop{display:none!important}}
+@media (prefers-reduced-motion:reduce){.m2gw-spot,.m2gw-muis{transition:none}}
+`;
+  document.head.appendChild(css);
+  window.M2G_WEGWIJS = { open, film, rondleiding, zoek: (om, q) => zoek(takenHier(om), q).map(x => x.t), stop };
+  const kijk = () => { try { const r = plaatsKnop(); r && r.catch && r.catch(() => {}); } catch (e) { console.warn('wegwijs', e); } };
+  setInterval(kijk, 700);
+  addEventListener('hashchange', () => setTimeout(kijk, 60));
+})();
+</script>
+<!-- wegwijs:einde -->
 </body>
 </html>
