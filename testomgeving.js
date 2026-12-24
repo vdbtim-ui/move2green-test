@@ -260,6 +260,7 @@
   .tijd{color:#8d8d92;font-size:11px;white-space:nowrap}
   .lijn{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-bottom:1px solid #232325;font-size:12.5px;line-height:1.4}
   .lijn button{min-height:30px;padding:0 10px;font-size:12px;flex:none}
+  select{min-height:40px;border-radius:10px;border:1px solid #3a3a3d;background:#0d0d0e;color:#f2f2f2;padding:0 10px;font-size:14px;flex:1;min-width:190px}
   textarea{width:100%;min-height:74px;border-radius:10px;border:1px solid #3a3a3d;background:#0d0d0e;color:#f2f2f2;padding:9px 10px;font-size:14px;resize:vertical}
   details{margin:0}summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}
   ol{margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55;color:#d4d4d6}
@@ -272,6 +273,20 @@
   const open = (url, naam) => { const w = window.open(url, naam); if (!w) location.href = url; };
   const naarKlant = hash => open('index.html?testklant=1' + (hash || '#klantzone'), 'm2gklant');
   const naarBeheer = tab => open('index.html?testklant=0' + (tab ? '&testtab=' + tab : '') + '#beheer', 'm2gbeheer');
+
+  /* het testaccount een andere rol geven (enkel de beheerder) en het in die rol openen */
+  const ROLLEN = [['klant', 'Klant particulier'], ['bedrijf_beheerder', 'Bedrijf: beheerder'], ['bedrijf_wagenpark', 'Bedrijf: wagenparkbeheerder'],
+    ['bedrijf_facturatie', 'Bedrijf: facturatie'], ['bedrijf_bestuurder', 'Bedrijf: bestuurder'], ['administratie', 'Administratie'], ['sales', 'Verkoop'],
+    ['aftersales', 'Aftersales'], ['werkplaats', 'Werkplaats'], ['werkplaatsreceptie', 'Werkplaatsreceptie'], ['extern', 'Aflever en inname (hulp)']];
+  const rolDoel = r => r === 'extern' ? 'aflever.html?testklant=1&t=' + Date.now()
+    : 'index.html?testklant=1&t=' + Date.now() + (r === 'klant' || r.startsWith('bedrijf') ? '#klantzone' : '#beheer');
+  async function alsRol(r, status) {
+    const w = window.open('', 'm2gklant'); // meteen openen, anders blokkeert de browser het venster
+    try {
+      await rpc(beheer(), 'm2g_test_rol', { p_rol: r });
+      if (w) w.location.href = new URL(rolDoel(r), location.href).href; else location.href = rolDoel(r);
+    } catch (e) { if (w && w !== window) w.close(); meldIn(status, e.message || String(e), true); }
+  }
   const FORMULE = { kort: 'korte termijn', maand: 'per maand', rentright: 'RentRight', renting: 'renting', huurkoop: 'huurkoop', verkoop: 'verkoop' };
 
   function volgendeStap(a) {
@@ -321,10 +336,17 @@
     b.replaceChildren();
     const status = el('p', { class: 'status', role: 'status' });
     b.append(el('h4', { tekst: 'Kijken als' }), el('div', { class: 'rij' }, [
-      el('button', { class: klant ? 'aan' : '', tekst: 'Klant (testaccount)', on: { click: () => { if (!klant) naarKlant('#klantzone'); } } }),
+      el('button', { class: klant ? 'aan' : '', tekst: 'Testaccount Sara', on: { click: () => { if (!klant) naarKlant('#klantzone'); } } }),
       el('button', { class: klant ? '' : 'aan', tekst: 'Beheerder', on: { click: () => { if (klant) naarBeheer(); } } }),
       el('button', { tekst: 'Website', on: { click: () => { if (/(\/|index\.html)$/.test(location.pathname)) { location.hash = 'aanbod'; sluit(); } else location.href = 'index.html#aanbod'; } } })
     ]));
+    const keuze = el('select', { 'aria-label': 'Rol van het testaccount' }, ROLLEN.map(([k, n]) => el('option', { value: k, tekst: n })));
+    try { const v = sessionStorage.getItem('m2gTestRol'); if (v) keuze.value = v; } catch (e) { }
+    let nu = '';
+    if (klant) try { const ik = await rpc(testk(), 'm2g_ik'); nu = ik && ik.medewerker && ik.medewerker.status === 'actief' ? 'Sara is nu medewerker: ' + ik.medewerker.groepNaam + '.' : 'Sara is nu klant.'; } catch (e) { }
+    b.append(el('h4', { tekst: 'Sara in een andere rol' }), el('div', { class: 'rij' }, [keuze,
+      el('button', { class: 'p', tekst: 'Openen', on: { click: () => { try { sessionStorage.setItem('m2gTestRol', keuze.value); } catch (e) { } alsRol(keuze.value, status); } } })
+    ]), el('p', { class: 'stil', tekst: (nu ? nu + ' ' : '') + 'Een medewerkersrol toont echte gegevens en vervalt om middernacht. Identiteitskaarten blijven verborgen.' }));
     if (!I) {
       b.append(el('p', { class: 'vak', tekst: klant ? 'De testklant is nog niet aangemeld. Meld je op dit toestel eerst aan als beheerder en open de testklant opnieuw.' : 'Het testpaneel kan de gegevens niet lezen' + (fout ? ': ' + fout : '.') }));
     }
