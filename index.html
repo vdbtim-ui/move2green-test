@@ -8772,6 +8772,11 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '–';
   const km = n => n == null || isNaN(n) ? '–' : Math.round(n).toLocaleString('nl-BE') + ' km';
 
+  /* Schadevergoeding is geen prijs voor een levering of dienst: niet aan btw onderworpen (art. 2 en 26 Btw-Wetboek).
+     De vermelding staat achteraan op de lijn en blijft ook binnen de 200 tekens die de server bewaart. */
+  const GEEN_BTW = ' – schadevergoeding, niet aan btw onderworpen (art. 26 Btw-Wetboek)';
+  const zonderBtw = naam => String(naam).slice(0, 200 - GEEN_BTW.length) + GEEN_BTW;
+
   async function kiesContract() {
     let L = []; try { L = await W().rpc('m2g_bestuurders_overzicht'); } catch (e) { M2G_UI.melding('Contracten konden niet geladen worden.', { soort: 'fout' }); return; }
     if (!L.length) { M2G_UI.melding('Geen lopende contracten gevonden.'); return; }
@@ -8787,13 +8792,16 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     d.innerHTML = '<div class="card" style="max-width:680px;width:100%;max-height:92vh;overflow:auto"></div>'; document.body.appendChild(d);
     const C = d.firstElementChild;
     const S = { kmStart: V.kmStart, kmEinde: V.kmEinde, toegelaten: V.toegelaten, prijs: V.extraKmPrijs, waarborg: +(V.waarborgBetaald || V.waarborgContract || 0),
-      schade: (V.schade || []).map(x => ({ ...x, aan: true })), vrij: [], afsluiten: true, opm: '', overname: false, overBedrag: V.overname };
+      schade: (V.schade || []).map(x => ({ ...x, aan: true })), btwSchade: false, vrij: [], afsluiten: true, opm: '', overname: false, overBedrag: V.overname };
     const extra = () => (S.kmStart != null && S.kmEinde != null && S.toegelaten != null) ? Math.max(0, S.kmEinde - S.kmStart - S.toegelaten) : null;
     const lijnen = () => {
       const L = [], x = extra();
       if (x > 0 && S.prijs > 0) L.push({ name: `Extra kilometers: ${Math.round(x).toLocaleString('nl-BE')} km × € ${(S.prijs * 1.21).toFixed(4).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',')} incl. btw`, amount: Math.round(x), price: Math.round(S.prijs * 1.21 * 10000) / 10000, vat: 21 });
-      S.schade.filter(s => s.aan && s.bedrag > 0).forEach(s => L.push({ name: `Schade${s.zone ? ' zone ' + s.zone : ''}${s.soort ? ' (' + s.soort + ')' : ''}${s.note ? ': ' + s.note : ''}`, amount: 1, price: +s.bedrag, vat: 21 }));
-      S.vrij.filter(v => v.oms && v.bedrag).forEach(v => L.push({ name: v.oms, amount: 1, price: +v.bedrag, vat: 21 }));
+      S.schade.filter(s => s.aan && s.bedrag > 0).forEach(s => {
+        const naam = `Schade${s.zone ? ' zone ' + s.zone : ''}${s.soort ? ' (' + s.soort + ')' : ''}${s.note ? ': ' + s.note : ''}`;
+        L.push({ name: S.btwSchade ? naam : zonderBtw(naam), amount: 1, price: +s.bedrag, vat: S.btwSchade ? 21 : 0 });
+      });
+      S.vrij.filter(v => v.oms && v.bedrag).forEach(v => L.push({ name: v.nul ? zonderBtw(v.oms) : v.oms, amount: 1, price: +v.bedrag, vat: v.nul ? 0 : 21 }));
       if (S.waarborg > 0) L.push({ name: 'Terugbetaling waarborg', amount: 1, price: -S.waarborg, vat: 0 });
       return L;
     };
@@ -8810,9 +8818,9 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
           <div class="fld" style="margin:0"><label>Prijs per extra km, excl. btw (€)</label><input data-k="prijs" inputmode="decimal" value="${S.prijs ?? ''}"><span class="note" style="font-size:12px">${V.extraKmPrijs != null ? 'uit het contract' : 'niet in het contract: vul in'}</span></div></div>
         <p style="margin:8px 0 0">Periode ${dnl(V.start)} – ${dnl(V.einde)}${V.dagen ? ' (' + V.dagen + ' dagen)' : ''} · gereden ${km(S.kmStart != null && S.kmEinde != null ? S.kmEinde - S.kmStart : null)} · <b>${x == null ? 'extra km nog niet te berekenen' : x > 0 ? km(x) + ' te veel' : 'binnen de toegelaten km'}</b>${x > 0 && !(S.prijs > 0) ? ' <span style="color:#B3261E">· vul de prijs per km in</span>' : ''}</p>
         <h4 style="margin:16px 0 6px">2. Schade</h4>
-        ${S.schade.length ? S.schade.map((s, i) => `<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-s="${i}" ${s.aan ? 'checked' : ''}> <span style="flex:1">Zone ${esc(s.zone || '?')} ${esc(s.soort || '')}${s.note ? ': ' + esc(s.note) : ''}</span><b>${eur(s.bedrag)}</b></label>`).join('') + `<p class="note" style="margin:4px 0 0">Uit innamedocument ${esc(V.innameDocument || '')}${V.franchise ? ` · eigen risico volgens contract: ${eur(V.franchise)}` : ''}.</p>` : '<p class="note" style="margin:0">Geen begrote nieuwe schade in het innamedocument.</p>'}
+        ${S.schade.length ? S.schade.map((s, i) => `<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-s="${i}" ${s.aan ? 'checked' : ''}> <span style="flex:1">Zone ${esc(s.zone || '?')} ${esc(s.soort || '')}${s.note ? ': ' + esc(s.note) : ''}</span><b>${eur(s.bedrag)}</b></label>`).join('') + `<p class="note" style="margin:4px 0 0">Uit innamedocument ${esc(V.innameDocument || '')}${V.franchise ? ` · eigen risico volgens contract: ${eur(V.franchise)}` : ''}.</p><p class="note" style="margin:4px 0 0">${S.btwSchade ? 'Aangerekend met 21% btw, als doorgerekende dienst.' : 'Schadevergoeding: zonder btw (art. 26 Btw-Wetboek). De vermelding komt op de factuurlijn.'}</p><label style="display:flex;gap:8px;align-items:center;margin:6px 0 0;font-size:14px"><input type="checkbox" data-k="btwSchade" ${S.btwSchade ? 'checked' : ''}> Toch 21% btw aanrekenen (enkel als je boekhouder dit een dienst noemt)</label>` : '<p class="note" style="margin:0">Geen begrote nieuwe schade in het innamedocument.</p>'}
         <h4 style="margin:16px 0 6px">3. Andere kosten (optioneel)</h4>
-        ${S.vrij.map((v, i) => `<div style="display:grid;grid-template-columns:1fr 130px 40px;gap:6px;margin-bottom:6px"><input data-v="${i}" data-f="oms" placeholder="Omschrijving, bv. laadkost (batterij onder 60%)" value="${esc(v.oms)}"><input data-v="${i}" data-f="bedrag" inputmode="decimal" placeholder="€ incl. btw" value="${v.bedrag ?? ''}"><button class="btn q sm" type="button" data-wv="${i}" aria-label="Lijn verwijderen">×</button></div>`).join('')}
+        ${S.vrij.map((v, i) => `<div style="display:grid;grid-template-columns:1fr 130px 40px;gap:6px;margin-bottom:10px"><input data-v="${i}" data-f="oms" placeholder="Omschrijving, bv. laadkost (batterij onder 60%)" value="${esc(v.oms)}"><input data-v="${i}" data-f="bedrag" inputmode="decimal" placeholder="${v.nul ? '€ zonder btw' : '€ incl. btw'}" value="${v.bedrag ?? ''}"><button class="btn q sm" type="button" data-wv="${i}" aria-label="Lijn verwijderen">×</button><label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" data-v="${i}" data-f="nul" ${v.nul ? 'checked' : ''}> Schadevergoeding, zonder btw</label></div>`).join('')}
         <button class="btn q sm" type="button" data-plus="1">+ Lijn toevoegen</button>
         ${V.koop ? `<h4 style="margin:16px 0 6px">Overname (${V.formule === 'huurkoop' ? 'huurkoop' : 'RentRight met koopoptie'})</h4>
         <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-k="overname" ${S.overname ? 'checked' : ''}> De klant neemt de wagen over</label>
@@ -8834,9 +8842,10 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       if (t.dataset.k === 'afsluiten') S.afsluiten = t.checked;
       else if (t.dataset.k === 'overname') S.overname = t.checked;
       else if (t.dataset.k === 'opm') S.opm = t.value;
+      else if (t.dataset.k === 'btwSchade') S.btwSchade = t.checked;
       else if (t.dataset.k) { const n = getal(t.value); S[t.dataset.k] = isNaN(n) ? null : n; }
       else if (t.dataset.s != null) S.schade[+t.dataset.s].aan = t.checked;
-      else if (t.dataset.v != null) { const v = S.vrij[+t.dataset.v]; if (t.dataset.f === 'bedrag') { const n = getal(t.value); v.bedrag = isNaN(n) ? null : n; } else v.oms = t.value; }
+      else if (t.dataset.v != null) { const v = S.vrij[+t.dataset.v]; if (t.dataset.f === 'nul') v.nul = t.checked; else if (t.dataset.f === 'bedrag') { const n = getal(t.value); v.bedrag = isNaN(n) ? null : n; } else v.oms = t.value; }
       teken();
     });
     C.addEventListener('click', async e => {
@@ -22755,7 +22764,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="dd58dcdb75cd";
+<script>window.M2G_VERSIE="79bf0ebf787e";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
