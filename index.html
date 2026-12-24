@@ -556,10 +556,11 @@ window.M2G_WEB = (() => {
       <div class="fld"><label for="m2gLe">E-mail</label><input id="m2gLe" type="email" autocomplete="email" required></div>
       ${modus !== 'vergeten' ? `<div class="fld"><label for="m2gLp">Wachtwoord</label><input id="m2gLp" type="password" autocomplete="${modus === 'nieuw' ? 'new-password' : 'current-password'}" minlength="8" required></div>` : ''}
       <p id="m2gLm" role="alert" style="min-height:1.2em;margin:6px 0;color:${melding && melding.ok ? '#2e7d32' : '#c62828'}">${esc(melding ? melding.t : '')}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="submit">${modus === 'nieuw' ? 'Account aanmaken' : modus === 'vergeten' ? 'Stuur de link' : 'Aanmelden'}</button><button class="btn q" type="button" data-lx="1">Sluiten</button></div></form>
-      <p class="note" style="margin:12px 0 0">${modus === 'aan' ? '<a href="#" data-lm="nieuw">Nog geen account? Maak er een aan</a> · <a href="#" data-lm="vergeten">Wachtwoord vergeten?</a>' : '<a href="#" data-lm="aan">Ik heb al een account</a>'}</p></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="submit">${modus === 'nieuw' ? 'Account aanmaken' : modus === 'vergeten' ? 'Stuur de link' : 'Aanmelden'}</button><button class="btn q" type="button" data-lx="1">Sluiten</button></div>
+      ${modus === 'aan' ? '<button class="btn q" type="button" data-lm="vergeten" style="width:100%;margin-top:10px">Wachtwoord vergeten?</button>' : ''}</form>
+      <p class="note" style="margin:12px 0 0">${modus === 'aan' ? '<a href="#" data-lm="nieuw">Nog geen account? Maak er een aan</a>' : '<a href="#" data-lm="aan">Ik heb al een account</a>'}</p></div>`;
     document.body.appendChild(d);
-    d.addEventListener('click', e => { const m = e.target.closest('[data-lm]'); if (m) { e.preventDefault(); dlg(m.dataset.lm); } if (e.target.closest('[data-lx]') || e.target === d) d.remove(); });
+    d.addEventListener('click', e => { const m = e.target.closest('[data-lm]'); if (m) { e.preventDefault(); const em = (d.querySelector('#m2gLe') || {}).value || ''; dlg(m.dataset.lm); const i = document.getElementById('m2gLe'); if (i && em) i.value = em; } if (e.target.closest('[data-lx]') || e.target === d) d.remove(); });
     d.querySelector('#m2gLf').addEventListener('submit', async e => {
       e.preventDefault(); const em = d.querySelector('#m2gLe').value.trim(), pw = (d.querySelector('#m2gLp') || {}).value || '', msg = d.querySelector('#m2gLm');
       const zeg = (t, ok) => { msg.textContent = t; msg.style.color = ok ? '#2e7d32' : '#c62828'; };
@@ -585,7 +586,7 @@ window.M2G_WEB = (() => {
         }
       } catch (err) {
         const t = String(err && err.message || err);
-        zeg(/Invalid login/i.test(t) ? 'E-mailadres of wachtwoord klopt niet.' : /not confirmed/i.test(t) ? 'Bevestig eerst je e-mailadres via de link in je mail.' : /already registered/i.test(t) ? 'Er bestaat al een account met dit e-mailadres. Meld je aan.' : /rate limit/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t);
+        zeg(/Invalid login/i.test(t) ? 'E-mailadres of wachtwoord klopt niet.' : /not confirmed/i.test(t) ? 'Bevestig eerst je e-mailadres via de link in je mail.' : /already registered/i.test(t) ? 'Er bestaat al een account met dit e-mailadres. Meld je aan.' : /rate limit|security purposes/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t);
       }
     });
     setTimeout(() => d.querySelector('input')?.focus(), 30);
@@ -6286,11 +6287,11 @@ render();
         <p class="note" style="margin:0 0 12px">Met je account vraag je wagens aan, kies je je leveringsmoment, onderteken je je documenten en vind je alles terug in je klantzone. Je gegevens gebruiken we voor je contract en je facturen.</p>
         <form id="pfF" novalidate>${formHTML(p, true)}<p id="pfM" role="alert" style="min-height:1.2em;margin:8px 0;color:#c62828"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="submit">Account aanmaken</button><button class="btn q" type="button" data-lx="1">Sluiten</button></div></form>
-        <p class="note" style="margin:12px 0 0"><a href="#" data-lm="aan">Ik heb al een account</a></p></div>`;
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn q sm" type="button" data-lm="aan">Ik heb al een account</button><button class="btn q sm" type="button" data-lm="vergeten">Wachtwoord vergeten?</button></div></div>`;
       const box = d.querySelector('#pfF');
       d.querySelectorAll('[data-pft]').forEach(b => b.onclick = () => { lees(box, p); p.type = b.dataset.pft; teken(); });
       const z = d.querySelector('[data-pfzoek]'); if (z) z.onclick = async () => { const pw = box.querySelector('#pf_pw').value; if (await zoekBtw(box, p) === 'ok') { teken(); d.querySelector('#pf_pw').value = pw; d.querySelector('#pfZm').textContent = '✓ Gegevens ingevuld uit de EU-btw-databank. Kijk ze even na.'; d.querySelector('#pfZm').style.color = '#23862B'; } };
-      d.querySelector('[data-lm]').onclick = e => { e.preventDefault(); d.remove(); W().login('aan', terug); };
+      d.querySelectorAll('[data-lm]').forEach(b => b.onclick = e => { e.preventDefault(); const em = (box.querySelector('#pf_email') || {}).value || ''; d.remove(); W().login(b.dataset.lm, terug); const i = document.getElementById('m2gLe'); if (i && em) i.value = em; });
       d.querySelector('[data-lx]').onclick = () => d.remove();
       box.onsubmit = async e => {
         e.preventDefault(); lees(box, p); const pw = box.querySelector('#pf_pw').value, M = d.querySelector('#pfM');
@@ -18186,6 +18187,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
 
 
+
 /* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
    Kiezen (gsm: camera of galerij), foto's verkleinen, opladen naar privé-opslag 'm2g-schade' in de eigen map van de gebruiker,
    en tonen met tijdelijke links (1 uur). Enkel de eigenaar en Move2Green (beheer of administratie) kunnen ze openen. */
@@ -24711,7 +24713,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="ab93b7bf0baf";
+<script>window.M2G_VERSIE="7f7b48b7f32e";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

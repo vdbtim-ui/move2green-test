@@ -486,10 +486,11 @@ window.M2G_WEB = (() => {
       <div class="fld"><label for="m2gLe">E-mail</label><input id="m2gLe" type="email" autocomplete="email" required></div>
       ${modus !== 'vergeten' ? `<div class="fld"><label for="m2gLp">Wachtwoord</label><input id="m2gLp" type="password" autocomplete="${modus === 'nieuw' ? 'new-password' : 'current-password'}" minlength="8" required></div>` : ''}
       <p id="m2gLm" role="alert" style="min-height:1.2em;margin:6px 0;color:${melding && melding.ok ? '#2e7d32' : '#c62828'}">${esc(melding ? melding.t : '')}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="submit">${modus === 'nieuw' ? 'Account aanmaken' : modus === 'vergeten' ? 'Stuur de link' : 'Aanmelden'}</button><button class="btn q" type="button" data-lx="1">Sluiten</button></div></form>
-      <p class="note" style="margin:12px 0 0">${modus === 'aan' ? '<a href="#" data-lm="nieuw">Nog geen account? Maak er een aan</a> · <a href="#" data-lm="vergeten">Wachtwoord vergeten?</a>' : '<a href="#" data-lm="aan">Ik heb al een account</a>'}</p></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="submit">${modus === 'nieuw' ? 'Account aanmaken' : modus === 'vergeten' ? 'Stuur de link' : 'Aanmelden'}</button><button class="btn q" type="button" data-lx="1">Sluiten</button></div>
+      ${modus === 'aan' ? '<button class="btn q" type="button" data-lm="vergeten" style="width:100%;margin-top:10px">Wachtwoord vergeten?</button>' : ''}</form>
+      <p class="note" style="margin:12px 0 0">${modus === 'aan' ? '<a href="#" data-lm="nieuw">Nog geen account? Maak er een aan</a>' : '<a href="#" data-lm="aan">Ik heb al een account</a>'}</p></div>`;
     document.body.appendChild(d);
-    d.addEventListener('click', e => { const m = e.target.closest('[data-lm]'); if (m) { e.preventDefault(); dlg(m.dataset.lm); } if (e.target.closest('[data-lx]') || e.target === d) d.remove(); });
+    d.addEventListener('click', e => { const m = e.target.closest('[data-lm]'); if (m) { e.preventDefault(); const em = (d.querySelector('#m2gLe') || {}).value || ''; dlg(m.dataset.lm); const i = document.getElementById('m2gLe'); if (i && em) i.value = em; } if (e.target.closest('[data-lx]') || e.target === d) d.remove(); });
     d.querySelector('#m2gLf').addEventListener('submit', async e => {
       e.preventDefault(); const em = d.querySelector('#m2gLe').value.trim(), pw = (d.querySelector('#m2gLp') || {}).value || '', msg = d.querySelector('#m2gLm');
       const zeg = (t, ok) => { msg.textContent = t; msg.style.color = ok ? '#2e7d32' : '#c62828'; };
@@ -515,7 +516,7 @@ window.M2G_WEB = (() => {
         }
       } catch (err) {
         const t = String(err && err.message || err);
-        zeg(/Invalid login/i.test(t) ? 'E-mailadres of wachtwoord klopt niet.' : /not confirmed/i.test(t) ? 'Bevestig eerst je e-mailadres via de link in je mail.' : /already registered/i.test(t) ? 'Er bestaat al een account met dit e-mailadres. Meld je aan.' : /rate limit/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t);
+        zeg(/Invalid login/i.test(t) ? 'E-mailadres of wachtwoord klopt niet.' : /not confirmed/i.test(t) ? 'Bevestig eerst je e-mailadres via de link in je mail.' : /already registered/i.test(t) ? 'Er bestaat al een account met dit e-mailadres. Meld je aan.' : /rate limit|security purposes/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t);
       }
     });
     setTimeout(() => d.querySelector('input')?.focus(), 30);
@@ -607,16 +608,19 @@ async function uitnodigingKaart(code) {
   const wat = u.rol === 'extern' ? 'het aflever- en innamedocument: een wagen ontvangen of afgeven en de klant laten aftekenen' : u.rol === 'werkplaats' ? 'aflever &amp; inname, de innames en de voorraad' : 'de administratie in Beheer';
   m2gKaart(`<p><b>Je bent uitgenodigd door Move2Green</b>${u.filiaal ? ' (' + esc(u.filiaal) + ')' : ''}.</p><p>Je krijgt toegang tot ${wat}.</p>
     <p class="muted">${u.email ? 'De uitnodiging is voor <b>' + esc(u.email) + '</b>. ' : ''}${u.bestaat ? 'Je hebt al een account: meld je aan met dat adres.' : 'Maak je account met dat e-mailadres en kies zelf een wachtwoord.'}</p>
-    <button class="btn primary" type="button" id="m2gUReg" style="width:100%;margin-bottom:8px">Account maken</button><button class="btn" type="button" id="m2gUAan" style="width:100%">Ik heb al een account: aanmelden</button>`);
-  const rb = $('#m2gUReg'); if (u.bestaat) { rb.remove(); } else rb.onclick = () => registreer('', code, u.email);
-  $('#m2gUAan').onclick = () => aanmelden({ naam: '', hint: '' });
+    <button class="btn primary" type="button" id="m2gUReg" style="width:100%;margin-bottom:8px">Account maken</button><button class="btn" type="button" id="m2gUAan" style="width:100%">Ik heb al een account: aanmelden</button>
+    <button class="btn" type="button" id="m2gUWw" style="width:100%;margin-top:8px">Wachtwoord vergeten?</button><p class="muted" id="m2gUWwM" style="min-height:1.2em;margin:8px 0 0"></p>`);
+  const rb = $('#m2gUReg'), ww = $('#m2gUWw');
+  if (u.bestaat) { rb.remove(); $('#m2gUAan').className = 'btn primary'; if (u.email) ww.onclick = () => wwMail(u.email, $('#m2gUWwM')); else ww.onclick = () => aanmelden({ naam: '', hint: '' }); }
+  else { ww.remove(); rb.onclick = () => registreer('', code, u.email); }
+  $('#m2gUAan').onclick = () => aanmelden({ naam: '', hint: '', mail: u.email });
 }
 function m2gKaart(inhoud) { $('#app').innerHTML = `<div class="wrap"><div class="card" style="max-width:560px;margin:30px auto"><img src="${LOGO}" alt="Move2Green" style="height:40px"><h2 style="margin:10px 0 6px">Aflever &amp; inname</h2>${inhoud}</div></div>`; }
 async function wieBenJij(st) {
   const mw = st.mw;
   if (st.user && mw && mw.status === 'wacht') { m2gKaart(`<p>Dag ${esc(mw.naam)}, je registratie is goed ontvangen. Ze <b>wacht op goedkeuring</b> door Move2Green. Zodra ze goedgekeurd is, kun je hier wagens binnen en buiten melden.</p><button class="btn" type="button" id="m2gUit">Uitloggen</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
   if (st.user && mw && mw.status === 'geweigerd') { m2gKaart(`<p>Je registratie werd niet goedgekeurd. Neem contact op met Move2Green.</p><button class="btn" type="button" id="m2gUit">Uitloggen</button>`); $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; return; }
-  if (st.user) { m2gKaart(`<p>Je bent aangemeld als <b>${esc(st.user.email || '')}</b>. Dat is geen medewerkersaccount, daarom zie je de aflever- en innamedocumenten niet.</p><p><button class="btn primary" type="button" id="m2gWissel" style="width:100%">Wissel van account</button></p>`); { const w = document.getElementById('m2gWissel'); if (w) w.onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.replace(location.pathname); }; } $('#m2gUit').onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.reload(); }; $('#m2gReg').onclick = () => registreer(st.user.email); return; }
+  if (st.user) { m2gKaart(`<p>Je bent aangemeld als <b>${esc(st.user.email || '')}</b>. Dat is geen medewerkersaccount, daarom zie je de aflever- en innamedocumenten niet.</p><p><button class="btn primary" type="button" id="m2gWissel" style="width:100%">Wissel van account</button></p>`); { const w = document.getElementById('m2gWissel'); if (w) w.onclick = async () => { await M2G_WEB.sb.auth.signOut(); location.replace(location.pathname); }; } return; }
   let team = []; try { team = await M2G_WEB.rpc('m2g_team') || []; } catch (e) {}
   m2gKaart(`<p style="margin:0 0 10px"><b>Wie ben jij?</b> Kies je naam. Zo weten we altijd wie een wagen ontving of meegaf.</p>
     <div class="list" style="margin:0 0 12px">${team.map((t, i) => `<button class="litem" type="button" data-wie="${i}"><div class="grow"><b>${esc(t.naam)}</b> <span class="muted">${esc(t.hint || '')}</span></div>›</button>`).join('') || '<div class="muted">Nog geen medewerkers.</div>'}</div>
@@ -625,14 +629,26 @@ async function wieBenJij(st) {
   $('#m2gAl').onclick = () => aanmelden({ naam: '', hint: '' });
   document.querySelectorAll('[data-wie]').forEach(b => b.onclick = () => aanmelden(team[+b.dataset.wie]));
 }
+/* stuurt een mail om een (nieuw) wachtwoord te kiezen; zegt nooit of het account bestaat */
+async function wwMail(mail, M) {
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { M.textContent = 'Vul eerst je e-mailadres in.'; return; }
+  M.textContent = 'Even geduld…';
+  try {
+    const { error } = await M2G_WEB.sb.auth.resetPasswordForEmail(mail, { redirectTo: location.origin + location.pathname });
+    if (error) throw error;
+    M.textContent = 'Als er een account met dit adres bestaat, kreeg je nu een mail om een wachtwoord te kiezen.';
+  } catch (x) { M.textContent = /rate limit|security purposes/i.test(x.message || '') ? 'Te veel pogingen. Probeer het over enkele minuten opnieuw.' : 'De mail versturen lukte niet: ' + (x.message || x); }
+}
 function aanmelden(t) {
-  let em = ''; try { em = localStorage.getItem('m2g:mail:' + t.naam) || ''; } catch (e) {}
+  let em = t.mail || ''; try { em = em || localStorage.getItem('m2g:mail:' + t.naam) || ''; } catch (e) {}
   const b = openModal(`<h3>${t.naam ? 'Aanmelden als ' + esc(t.naam) : 'Aanmelden'}</h3>
     <div class="field"><label>E-mail</label><input id="aE" type="email" autocomplete="email" placeholder="${esc(t.hint || '')}" value="${esc(em)}"></div>
     <div class="field"><label>Wachtwoord</label><input id="aP" type="password" autocomplete="current-password"></div>
     <p id="aM" class="muted" style="min-height:1.2em"></p>
+    <button class="btn" type="button" data-a="ww" style="width:100%;margin-bottom:8px">Wachtwoord vergeten?</button>
     <div class="mfoot"><button class="btn" type="button" data-a="no">Annuleren</button><button class="btn primary" type="button" data-a="ok">Aanmelden</button></div>`);
   b.onclick = async e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; if (a === 'no') return closeModal();
+    if (a === 'ww') return wwMail($('#aE').value.trim(), $('#aM'));
     const mail = $('#aE').value.trim(), pw = $('#aP').value; if (!mail || !pw) { $('#aM').textContent = 'Vul je e-mail en wachtwoord in.'; return; }
     $('#aM').textContent = 'Even geduld…';
     const { error } = await M2G_WEB.sb.auth.signInWithPassword({ email: mail, password: pw });
