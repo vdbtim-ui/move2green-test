@@ -408,10 +408,21 @@ window.M2G_WEB = (() => {
   const qSnap = rows => { const docs = rows.map(r => docSnap(r.path, r)); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false } }; };
   const luisteraars = new Set();
   const opnieuw = () => { for (const l of luisteraars) l(); };
-  /* verversen: elke 30 s (gespreid), nooit twee keer tegelijk, en niet zolang het tabblad verborgen is */
-  if (!window.__m2gZicht) { window.__m2gZicht = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) opnieuw(); }); }
-  function poll(fire) { let stop = false, laatst = '', bezig = false; const run = async (geforceerd) => { if (stop || bezig) return; if (document.hidden && geforceerd !== true) return; bezig = true; try { await fire(h => { if (h === laatst) return false; laatst = h; return true; }); } finally { bezig = false; } };
-    run(true); let iv = null; const t0 = setTimeout(() => { run(); iv = setInterval(run, 30000); }, 5000 + Math.random() * 25000);
+  /* verversen: elke 30 s (gespreid), nooit twee keer tegelijk, en niet zolang het tabblad verborgen is.
+     Een scherm dat 5 minuten niet aangeraakt is, haalt nog maar om de 5 minuten op; bij de eerste beweging meteen. */
+  const RUST = window.M2G_RUST_MS || 5 * 60 * 1000;
+  let actie = Date.now();
+  const stil = () => Date.now() - actie > RUST;
+  const wakker = () => { opnieuw(); dispatchEvent(new Event('m2gwakker')); };
+  /* voor de tellers elders: true = nu niet ophalen (verborgen, of stil en korter dan `elke` geleden gedaan) */
+  window.M2G_RUSTIG = (vorige, elke) => (document.hidden || stil()) && Date.now() - vorige < (elke || RUST);
+  if (!window.__m2gZicht) {
+    window.__m2gZicht = true;
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { actie = Date.now(); wakker(); } });
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(t => addEventListener(t, () => { const was = stil(); actie = Date.now(); if (was) wakker(); }, { capture: true, passive: true }));
+  }
+  function poll(fire) { let stop = false, laatst = '', bezig = false, toen = 0; const run = async (geforceerd) => { if (stop || bezig) return; if (document.hidden && geforceerd !== true) return; bezig = true; toen = Date.now(); try { await fire(h => { if (h === laatst) return false; laatst = h; return true; }); } finally { bezig = false; } };
+    run(true); let iv = null; const tik = () => { if (!(stil() && Date.now() - toen < RUST)) run(); }; const t0 = setTimeout(() => { tik(); iv = setInterval(tik, 30000); }, 5000 + Math.random() * 25000);
     luisteraars.add(run); return () => { stop = true; clearTimeout(t0); clearInterval(iv); luisteraars.delete(run); }; }
   const nieuwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   function docRef(path) {
@@ -5345,7 +5356,8 @@ render();
     const b = document.createElement('button'); b.id = 'm2gInboxBtn'; b.type = 'button'; b.textContent = 'Berichten';
     b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:70;border:0;border-radius:999px;background:#37B63F;color:#110F0D;padding:10px 14px;font:700 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer';
     b.onclick = () => inboxDlg();
-    document.body.appendChild(b); inboxLaad(); setInterval(inboxLaad, 20000);
+    document.body.appendChild(b); inboxLaad(); let gekeken = Date.now();
+    setInterval(() => { if (window.M2G_RUSTIG && window.M2G_RUSTIG(gekeken, 120000)) return; gekeken = Date.now(); inboxLaad(); }, 20000); /* stil of verborgen: om de 2 minuten */
   }
   async function inboxDlg(openId) {
     await inboxLaad();
@@ -13422,7 +13434,8 @@ button[data-ic][hidden]{display:none!important}`;
   window.M2G_CAT_DLG = dlg;
   window.M2G_CAT_SLEUTEL = sleutel;
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#catOv')) { e.preventDefault(); e.stopPropagation(); dlg(); } }, true);
-  setInterval(() => { if (window.M2G_WEB && window.M2G_WEB.st && window.M2G_WEB.st.admin) bbtBezet(); }, 60000);
+  let bezetOp = Date.now();
+  setInterval(() => { if (window.M2G_RUSTIG && window.M2G_RUSTIG(bezetOp)) return; if (window.M2G_WEB && window.M2G_WEB.st && window.M2G_WEB.st.admin) { bezetOp = Date.now(); bbtBezet(); } }, 60000);
 
   const css = document.createElement('style');
   css.textContent = `.cat-k{border:1px solid rgba(127,127,127,.28);border-radius:16px;margin-top:10px;overflow:hidden}.cat-k.open{border-color:#37B63F}
@@ -15416,7 +15429,10 @@ button[data-ic][hidden]{display:none!important}`;
     const app = document.getElementById('m2gApp');
     if (app) new MutationObserver(() => { if (document.body.classList.contains('m2g-shell')) actief(); }).observe(app, { childList: true });
     setInterval(() => { if (document.body.classList.contains('m2g-shell')) actief(); }, 4000);
-    setInterval(() => { if (document.body.classList.contains('m2g-shell')) { innTel(); window.M2G_KEUR_BADGE && window.M2G_KEUR_BADGE(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); } }, 90000);
+    let geteld = Date.now();
+    const tellers = () => { if (document.hidden || !document.body.classList.contains('m2g-shell')) return; geteld = Date.now(); innTel(); window.M2G_KEUR_BADGE && window.M2G_KEUR_BADGE(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); };
+    setInterval(() => { if (!(window.M2G_RUSTIG && window.M2G_RUSTIG(geteld))) tellers(); }, 90000);
+    addEventListener('m2gwakker', () => { if (Date.now() - geteld > 60000) tellers(); });
   })();
   window.M2G_MENU_ZET = () => zet();
 })();
@@ -22739,7 +22755,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_METING = { lead, stand };
 })();
 </script>
-<script>window.M2G_VERSIE="2937873af900";
+<script>window.M2G_VERSIE="dd58dcdb75cd";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
