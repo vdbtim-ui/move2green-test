@@ -175,10 +175,10 @@
       if (bs) for (const [sleutel, titel] of [['idvoor', 'identiteitskaart voorkant'], ['idachter', 'identiteitskaart achterkant'], ['rbvoor', 'rijbewijs voorkant'], ['rbachter', 'rijbewijs achterkant']]) {
         if (k[sleutel]) continue;
         meld('Testfoto opladen: ' + titel + '…');
-        const id = 'test-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('');
-        const { error } = await beheer().storage.from('m2g-fotos').upload(id, await testFoto(titel), { contentType: 'image/jpeg', upsert: false });
+        const pad = 'klantdocs/aanvraag/test/' + sleutel + '-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('') + '.jpg';
+        const { error } = await beheer().storage.from('m2g-intern').upload(pad, await testFoto(titel), { contentType: 'image/jpeg', upsert: false });
         if (error) { noteer('testfoto: ' + error.message); break; }
-        k[sleutel] = id; n++;
+        k[sleutel] = 'intern:' + pad; n++;
       }
     }
     window.M2G_RENDER && window.M2G_RENDER();
