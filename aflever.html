@@ -182,7 +182,7 @@ h3.sec{margin:22px 0 4px;font-size:17px}
 }
 </style>
 <style id="m2g-vinkjes">input[type=checkbox],input[type=radio]{flex-shrink:0}</style></head>
-<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script><script src="testomgeving.js?v=244a3124a8"></script>
+<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script><script src="testomgeving.js?v=244a3124a8"></script><script src="scan.js?v=2"></script>
 <script>
 /* Move2Green – vaste vensters voor het hele platform (in plaats van de browser-pop-ups).
    M2G_UI.melding(tekst, {titel, soort})            → Promise<void>
@@ -2396,12 +2396,18 @@ async function idFlow(slot,file){
   await saveFormNow();const y=window.scrollY;await render();window.scrollTo(0,y);
   const w=idWarnings(f.driverId);if(w.length)toast('⚠︎ '+w.join(' · '),6000);else if(r)toast('Gegevens overgenomen',2500);
 }
+/* ID en rijbewijs: de scanner neemt zelf de foto zodra de kaart scherp in het kader staat (scan.js). Lukt de camera niet, dan neem of kies je de foto zoals vroeger. */
+async function idScan(slot){
+  const titel=slot==='idv'?'Identiteitsbewijs voorkant':IDSLOTS.find(s=>s[0]===slot)[1];
+  const fl=await M2GScan.scan({titel,naam:slot,paspoort:slot==='idv'});if(fl&&cur&&cur.form)await idFlow(slot,fl);
+}
+document.addEventListener('click',e=>{const i=e.target.closest&&e.target.closest('input[data-idin]');if(!i||!window.M2GScan||!cur||!cur.form)return;e.preventDefault();idScan(i.dataset.idin)},true);
 async function idModal(slot){
   const f=cur.form,L=f.status==='afgerond';const p=(f.idDocs||{})[slot];if(!p)return;
   const b=openModal(`<h3>${esc(IDSLOTS.find(s=>s[0]===slot)[1])}</h3><img class="zoomimg" id="idz"><div class="muted" style="font-size:12px;margin-top:4px">${fmtDT(p.at)}</div>
    <div class="mfoot">${L?'':`<button class="btn danger left" data-a="del">Verwijderen</button><label class="btn filebtn">Opnieuw<input type="file" accept="image/*" id="idrep"></label>`}<button class="btn primary" data-a="no">Sluiten</button></div>`);
   $('#idz').src=await photoSrc(p);
-  const rep=$('#idrep');if(rep)rep.onchange=()=>{const fl=rep.files[0];closeModal();if(fl)idFlow(slot,fl)};
+  const rep=$('#idrep');if(rep){rep.onchange=()=>{const fl=rep.files[0];closeModal();if(fl)idFlow(slot,fl)};rep.onclick=ev=>{if(!window.M2GScan)return;ev.preventDefault();closeModal();idScan(slot)}}
   b.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;closeModal();
     if(a==='del'&&await ask('Deze foto verwijderen?','Verwijderen',true)){delete f.idDocs[slot];await saveFormNow();refreshId()}};
 }

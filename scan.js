@@ -34,8 +34,15 @@
     }
     return { s: kw / n - (som / n) ** 2, wit: wit / n, licht: licht / n };
   }
+  /* klein grijs schetsje van een gebied, om te zien of het beeld stil is */
+  function schets(bron, r) {
+    const c = doek(40, 26), x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(bron, r.x, r.y, r.w, r.h, 0, 0, 40, 26);
+    return grijs(x, 40, 26);
+  }
+  const verschil = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
   /* de vier randen van de kaart zoeken in de buurt van het kader */
-  function zoekKader(bron, R) {
+  function zoekKader(bron, R, verh, inKader) {
     const m = maat(bron);
     const x0 = Math.max(0, R.x - R.w * .22), y0 = Math.max(0, R.y - R.h * .22), x1 = Math.min(m.w, R.x + R.w * 1.22), y1 = Math.min(m.h, R.y + R.h * 1.22);
     const s = Math.min(1, 380 / (x1 - x0)), w = Math.max(40, Math.round((x1 - x0) * s)), h = Math.max(40, Math.round((y1 - y0) * s));
@@ -57,12 +64,12 @@
     const L = (R.x - x0) * s, T = (R.y - y0) * s, W = R.w * s, H = R.h * s;
     let toeval = 7;
     const rnd = () => (toeval = (toeval * 16807) % 2147483647) / 2147483647;
-    function kant(hor, pos, van, tot, band) {
+    function kant(hor, pos, van, tot, band, schuin) {
       const lim = (hor ? h : w) - 2, kol = [], sterkte = (u, t) => Math.abs(hor ? gy[u * w + t] : gx[t * w + u]);
       for (let t = Math.max(1, Math.round(van)); t < Math.min((hor ? w : h) - 1, tot); t++) {
         /* per kolom de sterkste randjes rond het kader (tekst en stroken op de kaart zijn ook randen) */
-        const c = [];
-        for (let u = Math.max(2, Math.round(pos - band)); u <= Math.min(lim - 1, pos + band); u++) {
+        const c = [], mid = pos + (schuin || 0) * (t - (van + tot) / 2);
+        for (let u = Math.max(2, Math.round(mid - band)); u <= Math.min(lim - 1, mid + band); u++) {
           const v = sterkte(u, t);
           if (v > 30 && v >= sterkte(u - 1, t) && v > sterkte(u + 1, t)) c.push([u, v]);
         }
@@ -81,26 +88,51 @@
         for (const [t, c] of kol) { const z = dicht(c, a * t + b); if (z) { n++; som += Math.min(z[1], 200); } }
         if (n < lengte * .45) continue;
         /* lange, rechte rand dicht bij het kader wint */
-        const score = (n / lengte) ** 2 * Math.sqrt(som / n) * (1 - .35 * Math.min(1, Math.abs(a * (van + tot) / 2 + b - pos) / (band + 1)));
+        const score = (n / lengte) ** 4 * Math.sqrt(som / n) * (1 - .35 * Math.min(1, Math.abs(a * (van + tot) / 2 + b - pos) / (band + 1)));
         if (!top || score > top.score) top = { a, b, score };
       }
       if (!top) return null;
       let n = 0, st = 0, su = 0, stt = 0, stu = 0;
       for (const [t, c] of kol) { const z = dicht(c, top.a * t + top.b); if (z) { const u = z[0]; n++; st += t; su += u; stt += t * t; stu += t * u; } }
       const d = n * stt - st * st; if (!d) return null;
-      const a = (n * stu - st * su) / d; return { a, b: (su - a * st) / n };
+      const a = (n * stu - st * su) / d; return { a, b: (su - a * st) / n, dek: n / lengte };
     }
-    const bx = W * .2, by = H * .2;
+    const bx = W * .2, by = H * .2, dek = [];
     let bov = kant(true, T, L + W * .1, L + W * .9, by), ond = kant(true, T + H, L + W * .1, L + W * .9, by);
     let lin = kant(false, L, T + H * .12, T + H * .88, bx), rec = kant(false, L + W, T + H * .12, T + H * .88, bx);
-    const gevonden = [bov, ond, lin, rec].filter(Boolean).length, beide = !!((bov || ond) && (lin || rec));
+    const gevonden = [bov, ond, lin, rec].filter(Boolean).length, beide = !!((bov || ond) && (lin || rec)), paar = !!((bov && ond) || (lin && rec));
+    for (const z of [bov, ond, lin, rec]) dek.push(z ? z.dek : 0);
     bov = bov || { a: 0, b: T }; ond = ond || { a: 0, b: T + H }; lin = lin || { a: 0, b: L }; rec = rec || { a: 0, b: L + W };
+    /* de verhouding van een kaart ligt vast: is het gevonden vlak te plat of te smal, dan koos een rand een regel tekst
+       of een lijn op de kaart. Zoek die kant opnieuw op de juiste plaats (even schuin als de overkant), anders ruimer
+       nemen: nooit iets afsnijden. Enkel als de twee randen in de andere richting echt gezien zijn. */
+    if (verh) {
+      const yy = l => l.a * (L + W / 2) + l.b, xx = l => l.a * (T + H / 2) + l.b;
+      const breedte = xx(rec) - xx(lin), hoogte = yy(ond) - yy(bov);
+      const past = (z, over) => z && Math.abs(z.a - over.a) < .05 ? z : null;
+      if (gevonden === 4 && breedte / hoogte > verh * 1.035) {
+        const nodig = breedte / verh;
+        const p = past(kant(true, yy(ond) - nodig, L + W * .1, L + W * .9, H * .03, ond.a), ond), q = past(kant(true, yy(bov) + nodig, L + W * .1, L + W * .9, H * .03, bov.a), bov);
+        if (p && (!q || p.dek >= q.dek)) bov = p; else if (q) ond = q; else { const d = (nodig - hoogte) / 2; bov = { a: bov.a, b: bov.b - d }; ond = { a: ond.a, b: ond.b + d }; }
+      } else if (gevonden === 4 && breedte / hoogte < verh / 1.035) {
+        const nodig = hoogte * verh;
+        const p = past(kant(false, xx(rec) - nodig, T + H * .12, T + H * .88, W * .03, rec.a), rec), q = past(kant(false, xx(lin) + nodig, T + H * .12, T + H * .88, W * .03, lin.a), lin);
+        if (p && (!q || p.dek >= q.dek)) lin = p; else if (q) rec = q; else { const d = (nodig - breedte) / 2; lin = { a: lin.a, b: lin.b - d }; rec = { a: rec.a, b: rec.b + d }; }
+      }
+    }
+    /* een rand die niet of maar half gezien is (duimen op de kaart): daar minstens tot aan het kader, zo valt er niets weg.
+       Zijn niet alle vier de randen gezien, dan geldt dat voor alle kanten. */
+    if (verh && inKader) {
+      const zwak = i => gevonden < 4 || dek[i] < .7;
+      if (zwak(0) && bov.a * (L + W / 2) + bov.b > T) bov = { a: 0, b: T }; if (zwak(1) && ond.a * (L + W / 2) + ond.b < T + H) ond = { a: 0, b: T + H };
+      if (zwak(2) && lin.a * (T + H / 2) + lin.b > L) lin = { a: 0, b: L }; if (zwak(3) && rec.a * (T + H / 2) + rec.b < L + W) rec = { a: 0, b: L + W };
+    }
     const snij = (hz, vt) => { const x = (vt.a * hz.b + vt.b) / (1 - vt.a * hz.a); return { x: x0 + x / s, y: y0 + (hz.a * x + hz.b) / s }; };
     const q = [snij(bov, lin), snij(bov, rec), snij(ond, rec), snij(ond, lin)];
     const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     const breed = (d(q[0], q[1]) + d(q[3], q[2])) / 2, hoog = (d(q[0], q[3]) + d(q[1], q[2])) / 2;
     if (breed < R.w * .55 || breed > R.w * 1.45 || hoog < R.h * .55 || hoog > R.h * 1.45) return { quad: hoeken(R), zijden: 0 };
-    return { quad: q, zijden: gevonden, beide };
+    return { quad: q, zijden: gevonden, beide, paar, dek };
   }
   const hoeken = R => [{ x: R.x, y: R.y }, { x: R.x + R.w, y: R.y }, { x: R.x + R.w, y: R.y + R.h }, { x: R.x, y: R.y + R.h }];
 
@@ -172,11 +204,12 @@
 .m2gs-kader i[data-h=lb]{left:-6px;top:-6px;border-right:0;border-bottom:0}.m2gs-kader i[data-h=rb]{right:-6px;top:-6px;border-left:0;border-bottom:0}
 .m2gs-kader i[data-h=lo]{left:-6px;bottom:-6px;border-right:0;border-top:0}.m2gs-kader i[data-h=ro]{right:-6px;bottom:-6px;border-left:0;border-top:0}
 .m2gs-status{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);margin:0;background:rgba(0,0,0,.7);border-radius:999px;padding:8px 14px;font-size:14px;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+.m2gs-soort{display:flex;justify-content:center;gap:8px;padding:0 14px 10px}.m2gs-soort button{min-height:40px;padding:0 16px;margin:0;width:auto;border-radius:999px;border:1px solid #5a554d;background:transparent;color:#F3F1EE;font:600 14px Inter,system-ui,Arial,sans-serif;cursor:pointer}.m2gs-soort button[aria-pressed=true]{background:#F3F1EE;border-color:#F3F1EE;color:#0E0D0C}
 .m2gs-uit{padding:8px 14px 0;font-size:13px;color:#B3AEA8;text-align:center}
 .m2gs-voet{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;padding:12px 14px 16px}
 .m2gs-b1,.m2gs-b2{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:999px;font:700 15px Inter,system-ui,Arial,sans-serif;cursor:pointer;margin:0;width:auto}
 .m2gs-b1{background:#37B63F;border:1px solid #37B63F;color:#0E0D0C}.m2gs-b2{background:transparent;border:1px solid #5a554d;color:#F3F1EE}
-.m2gs-b2 input{display:none}
+.m2gs-b1 input,.m2gs-b2 input{display:none}
 .m2gs-foto{position:absolute;inset:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:10px}
 .m2gs-foto img{max-width:100%;max-height:100%;border-radius:10px;cursor:zoom-in}
 .m2gs-foto.zoom{display:block}.m2gs-foto.zoom img{max-width:none;max-height:none;width:240%;cursor:zoom-out}
@@ -189,13 +222,17 @@
   function scan(o) {
     o = o || {};
     stijl();
-    const verh = o.verhouding === undefined ? KAART : o.verhouding;
+    let verh = o.verhouding === undefined ? KAART : o.verhouding;
+    const wat = () => verh === PASPOORT ? 'je paspoort' : 'de kaart';
+    const uitleg = () => verh ? 'Leg ' + wat() + ' plat in het kader: <b>de foto wordt vanzelf genomen</b>. Je kan een hoek van het kader verslepen.' : 'Zet het hele document in het kader en tik op ‘Foto nemen’.';
+    /* bij een identiteitsbewijs kies je kaart of paspoort: een paspoort is hoger, anders valt onderaan een stuk weg */
+    const soortKeuze = () => !o.paspoort || !verh ? '' : `<div class="m2gs-soort" role="group" aria-label="Soort document">${[['kaart', 'Identiteitskaart', KAART], ['paspoort', 'Paspoort', PASPOORT]].map(([s, t, v]) => `<button type="button" data-s="${s}" aria-pressed="${verh === v}">${t}</button>`).join('')}</div>`;
     return new Promise(klaar => {
       const D = document.createElement('div');
       D.className = 'm2gs'; D.setAttribute('role', 'dialog'); D.setAttribute('aria-modal', 'true'); D.setAttribute('aria-label', 'Document scannen');
       document.body.appendChild(D);
       const vorigeOverflow = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden';
-      let stream = null, tik = null, foto = null, quad = null, resultaat = null, gedaan = false;
+      let stream = null, tik = null, foto = null, quad = null, resultaat = null, gedaan = false, herkansing = 0, kader0 = null, uitCamera = false;
       const stopCamera = () => { clearInterval(tik); tik = null; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } };
       const einde = uit => { if (gedaan) return; gedaan = true; stopCamera(); document.removeEventListener('keydown', toets, true); D.remove(); document.documentElement.style.overflow = vorigeOverflow; klaar(uit); };
       const toets = e => { if (e.key === 'Escape') { e.stopPropagation(); einde(null); } };
@@ -213,7 +250,8 @@
         /* het uitgangskader: zo groot mogelijk in het midden van de foto */
         let bw = m.w * .9, bh = bw / v; if (bh > m.h * .9) { bh = m.h * .9; bw = bh * v; }
         const R = { x: (m.w - bw) / 2, y: (m.h - bh) / 2, w: bw, h: bh };
-        const z = verh ? zoekKader(foto, R) : { zijden: 0 };
+        kader0 = R; uitCamera = false;
+        const z = verh ? zoekKader(foto, R, v) : { zijden: 0 };
         quad = z.zijden >= 3 ? z.quad : hoeken({ x: m.w * .02, y: m.h * .02, w: m.w * .96, h: m.h * .96 });
         if (z.zijden >= 3) nakijken(); else aanpassen(true);
       }
@@ -225,9 +263,9 @@
 
       async function camera() {
         stopCamera();
-        D.innerHTML = kop() + `<div class="m2gs-beeld"><video autoplay playsinline muted></video><div class="m2gs-kader" hidden><i data-h="lb"></i><i data-h="rb"></i><i data-h="lo"></i><i data-h="ro"></i></div><p class="m2gs-status">Camera starten…</p></div>
-<div class="m2gs-uit">Leg de kaart plat en vlak, zonder schittering. Sleep een hoek om het kader passend te maken.</div>
-<div class="m2gs-voet">${kies('Foto kiezen')}<button type="button" class="m2gs-b1" data-s="klik">Foto nemen</button></div>`;
+        D.innerHTML = kop() + soortKeuze() + `<div class="m2gs-beeld"><video autoplay playsinline muted></video><div class="m2gs-kader" hidden><i data-h="lb"></i><i data-h="rb"></i><i data-h="lo"></i><i data-h="ro"></i></div><p class="m2gs-status">Camera starten…</p></div>
+<div class="m2gs-uit">${uitleg()}</div>
+<div class="m2gs-voet">${kies('Foto kiezen')}<button type="button" class="${verh ? 'm2gs-b2' : 'm2gs-b1'}" data-s="klik">${verh ? 'Zelf foto nemen' : 'Foto nemen'}</button></div>`;
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fout(o.hulp ? o.hulp('geen') : '<p>Op dit toestel kunnen we de camera niet rechtstreeks openen.</p>');
         const t0 = Date.now();
         try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
@@ -238,8 +276,10 @@
         if (gedaan) return stopCamera();
         const vid = D.querySelector('video'); if (!vid) return stopCamera();
         vid.srcObject = stream; vid.play && vid.play().catch(() => { });
+        /* doorlopend scherpstellen (Android); op een iPhone doet de camera dat zelf */
+        try { const tr = stream.getVideoTracks()[0], kan = tr.getCapabilities ? tr.getCapabilities() : {}; if ((kan.focusMode || []).includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => { }); } catch (e) { }
         const vak = D.querySelector('.m2gs-beeld'), kader = D.querySelector('.m2gs-kader'), status = D.querySelector('.m2gs-status');
-        let K = null, vorig = null, goed = 0;
+        let K = null, vorig = null;
         const zet = () => { kader.style.left = K.x + 'px'; kader.style.top = K.y + 'px'; kader.style.width = K.w + 'px'; kader.style.height = K.h + 'px'; kader.hidden = false; };
         const begin = () => {
           const W = vak.clientWidth, H = vak.clientHeight; if (!W || !H) return;
@@ -251,7 +291,7 @@
           const W = vid.videoWidth, H = vid.videoHeight, bw = vak.clientWidth, bh = vak.clientHeight, sc = Math.max(bw / W, bh / H), ox = (bw - W * sc) / 2, oy = (bh - H * sc) / 2;
           return { x: (K.x - ox) / sc, y: (K.y - oy) / sc, w: K.w / sc, h: K.h / sc };
         };
-        vid.addEventListener('loadedmetadata', () => { begin(); status.textContent = 'Leg de kaart in het kader'; }, { once: true });
+        vid.addEventListener('loadedmetadata', () => { begin(); status.textContent = verh ? 'Leg ' + wat() + ' in het kader' : 'Zet het document in het kader'; }, { once: true });
         if (vid.videoWidth) begin();
         /* hoek slepen: het kader verandert rond zijn midden */
         let sleep = null;
@@ -259,34 +299,80 @@
         kader.addEventListener('pointermove', e => {
           if (!sleep) return; const r = vak.getBoundingClientRect(), W = vak.clientWidth, H = vak.clientHeight;
           const w = Math.min(W - 8, Math.max(120, Math.abs(e.clientX - r.left - sleep.cx) * 2)), h = Math.min(H - 8, Math.max(80, Math.abs(e.clientY - r.top - sleep.cy) * 2));
-          K = { x: sleep.cx - w / 2, y: sleep.cy - h / 2, w, h }; zet(); goed = 0;
+          K = { x: sleep.cx - w / 2, y: sleep.cy - h / 2, w, h }; zet(); vorig = null;
         });
         kader.addEventListener('pointerup', () => sleep = null); kader.addEventListener('pointercancel', () => sleep = null);
 
-        const neem = () => {
-          if (!vid.videoWidth || !K) return;
-          const R = inVideo(), z = verh ? zoekKader(vid, R) : { zijden: 0 };
-          foto = doek(vid.videoWidth, vid.videoHeight); foto.getContext('2d').drawImage(vid, 0, 0);
-          quad = z.zijden >= 3 ? z.quad : hoeken({ x: Math.max(0, R.x), y: Math.max(0, R.y), w: Math.min(foto.width - Math.max(0, R.x), R.w), h: Math.min(foto.height - Math.max(0, R.y), R.h) });
+        let bezig = false;
+        const gebiedVan = R => ({ x: Math.max(0, R.x), y: Math.max(0, R.y), w: Math.min(vid.videoWidth - Math.max(0, R.x), R.w), h: Math.min(vid.videoHeight - Math.max(0, R.y), R.h) });
+        const neem = async () => {
+          if (bezig || !vid.videoWidth || !K) return;
+          bezig = true; status.textContent = 'Foto nemen…';
+          const R = inVideo(), G = gebiedVan(R);
+          let beste = null, top = -1;
+          for (let i = 0; i < 3; i++) {
+            if (gedaan || !stream) return;
+            const f = doek(vid.videoWidth, vid.videoHeight); f.getContext('2d').drawImage(vid, 0, 0);
+            const sc = scherpte(f, G).s; if (sc > top) { top = sc; beste = f; }
+            if (i < 2) await new Promise(r => setTimeout(r, 90));
+          }
+          if (gedaan || !stream) return;
+          foto = beste;
+          kader0 = R; uitCamera = true;
+          const z = verh ? zoekKader(foto, R, verh, true) : { zijden: 0 };
+          quad = z.zijden >= 3 || z.paar ? z.quad : hoeken(G);
           stopCamera(); if (navigator.vibrate) navigator.vibrate(30); nakijken();
         };
         D._neem = neem;
-        /* de kaart herkennen: vier randen, scherp en stil, dan automatisch een foto */
-        tik = setInterval(() => {
-          if (!vid.videoWidth || !K || sleep) return;
-          const R = inVideo(), z = verh ? zoekKader(vid, R) : { zijden: 0, quad: hoeken(R) };
-          const q = scherpte(vid, { x: Math.max(0, R.x), y: Math.max(0, R.y), w: Math.min(vid.videoWidth, R.w), h: Math.min(vid.videoHeight, R.h) });
-          let tekst = 'Leg de kaart in het kader';
-          const stil = vorig && z.quad && vorig.every((p, i) => Math.hypot(p.x - z.quad[i].x, p.y - z.quad[i].y) < R.w * .025);
-          if (q.licht < 55) { tekst = 'Meer licht nodig'; goed = 0; }
-          else if (verh && z.zijden < 4) { tekst = z.beide && z.zijden >= 3 ? 'Bijna: hele kaart in het kader' : 'Leg de kaart in het kader'; goed = 0; }
-          else if (q.wit > .06) { tekst = 'Schittering: kantel de kaart wat'; goed = 0; }
-          else if (q.s < 45) { tekst = 'Even stilhouden om scherp te stellen'; goed = 0; }
-          else if (!stil) { tekst = 'Kaart herkend, hou stil'; goed = verh ? 1 : 0; }
-          else { goed++; tekst = 'Kaart herkend…'; }
-          vorig = z.quad; kader.classList.toggle('goed', goed > 0); status.textContent = tekst;
-          if (verh && goed >= 4) neem();
-        }, 350);
+        /* vanzelf een foto zodra het document scherp en stil in het kader staat:
+           alle vier de randen gezien: na een halve seconde. Niet alle vier (duimen op de kaart, weinig contrast): na 2 s.
+           Blijft er schittering: toch na 4,5 s, je ziet daarna zelf of het leesbaar is. Een kort schokje zet de teller niet op nul. */
+        let punten = 0, vorigSchets = null;
+        D._soort = () => { punten = 0; vorig = null; begin(); };
+        /* een gewoon document (geen vaste maat) neemt de klant zelf */
+        if (verh) tik = setInterval(() => {
+          if (!vid.videoWidth || !K || sleep || bezig) return;
+          const R = inVideo(), G = gebiedVan(R), z = zoekKader(vid, R, verh, true);
+          const q = scherpte(vid, G), nu = schets(vid, G);
+          const beweging = vorigSchets ? verschil(nu, vorigSchets) : 99; vorigSchets = nu;
+          const volledig = z.zijden === 4;
+          const aanwezig = volledig || (z.zijden === 3 && z.paar) || (!!z.dek && z.dek[0] >= .75 && z.dek[1] >= .75);
+          const stil = beweging < 22 && (!volledig || (!!vorig && vorig.every((p, i) => Math.hypot(p.x - z.quad[i].x, p.y - z.quad[i].y) < R.w * .05)));
+          vorig = z.quad;
+          let tekst, klaar = false;
+          if (q.licht < 45) tekst = 'Meer licht nodig';
+          else if (!aanwezig) tekst = z.zijden >= 3 ? 'Bijna: ' + wat() + ' helemaal in het kader' : 'Leg ' + wat() + ' in het kader';
+          else if (q.s < (volledig ? 45 : 80)) tekst = 'Scherpstellen…';
+          else if (!stil) tekst = 'Gezien, hou even stil';
+          else klaar = true;
+          punten = klaar ? punten + 1 : Math.max(0, punten - (aanwezig ? 1 : 3));
+          if (klaar) {
+            const nodig = q.wit > .06 ? 15 : volledig ? 2 : 6 * (1 + herkansing);
+            tekst = q.wit > .06 ? 'Schittering: kantel ' + wat() + ' wat' : 'Hou stil, ik neem de foto…';
+            if (punten >= nodig) neem();
+          }
+          kader.classList.toggle('goed', klaar); status.textContent = bezig ? 'Foto nemen…' : tekst;
+        }, 300);
+      }
+
+      /* na de foto toch kaart of paspoort kiezen: dezelfde foto opnieuw uitsnijden, met een kader van die vorm */
+      function herknip(v) {
+        if (!foto || !kader0 || v === verh) return;
+        const h = kader0.w / v, R = { x: kader0.x, y: kader0.y + kader0.h / 2 - h / 2, w: kader0.w, h };
+        verh = v; kader0 = R;
+        const z = zoekKader(foto, R, v, uitCamera), m = maat(foto);
+        const x = Math.max(0, R.x), y = Math.max(0, R.y);
+        quad = z.zijden >= 3 || (uitCamera && z.paar) ? z.quad : hoeken({ x, y, w: Math.min(m.w - x, R.w), h: Math.min(m.h - y, R.h) });
+        nakijken();
+      }
+
+      /* keuze identiteitskaart of paspoort, ook al terwijl de camera nog start */
+      function kiesSoort(v) {
+        if (D.querySelector('.m2gs-foto')) return herknip(v);
+        verh = v;
+        D.querySelectorAll('.m2gs-soort button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.s === 'paspoort') === (v === PASPOORT))));
+        const u = D.querySelector('.m2gs-uit'); if (u) u.innerHTML = uitleg();
+        D._soort && D._soort();
       }
 
       /* na de foto: rechtgetrokken tonen en laten beoordelen */
@@ -295,7 +381,7 @@
         setTimeout(() => {
           resultaat = rechttrek(foto, quad, verh);
           const fouten = beoordeel(resultaat);
-          D.innerHTML = kop('Is alles goed te lezen?') + `<div class="m2gs-beeld"><div class="m2gs-foto"><img alt="Genomen foto" src="${resultaat.toDataURL('image/jpeg', .9)}"></div></div>
+          D.innerHTML = kop('Is alles goed te lezen?') + soortKeuze() + `<div class="m2gs-beeld"><div class="m2gs-foto"><img alt="Genomen foto" src="${resultaat.toDataURL('image/jpeg', .9)}"></div></div>
 <p class="m2gs-vraag">Tik op de foto om in te zoomen.</p>${fouten.length ? `<p class="m2gs-let">${fouten.map(esc).join(' ')} Liever opnieuw.</p>` : ''}
 <div class="m2gs-voet"><button type="button" class="m2gs-b2" data-s="opnieuw">Opnieuw</button><button type="button" class="m2gs-b2" data-s="kader">Kader aanpassen</button><button type="button" class="m2gs-b1" data-s="ok">Gelukt ✓</button></div>`;
         }, 30);
@@ -339,10 +425,11 @@
         const s = b.dataset.s;
         if (s === 'dicht') einde(null);
         else if (s === 'klik') D._neem && D._neem();
-        else if (s === 'opnieuw') camera();
+        else if (s === 'kaart' || s === 'paspoort') kiesSoort(s === 'paspoort' ? PASPOORT : KAART);
+        else if (s === 'opnieuw') { herkansing++; camera(); }
         else if (s === 'kader') aanpassen(false);
         else if (s === 'snij') nakijken();
-        else if (s === 'ok') { b.disabled = true; einde(await naarBestand(resultaat, o.naam)); }
+        else if (s === 'ok') { b.disabled = true; const f = await naarBestand(resultaat, o.naam); if (o.paspoort) f.soort = verh === PASPOORT ? 'paspoort' : 'kaart'; einde(f); }
       });
       if (o.bron instanceof Blob) uitBestand(o.bron); else camera();
     });
