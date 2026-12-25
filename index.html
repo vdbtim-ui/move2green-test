@@ -24011,7 +24011,8 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const wacht = ms => new Promise(r => setTimeout(r, ms));
+  let SNEL = false; // bij 'Vorige' in een filmpje: eerdere stappen stil en snel naspelen
+  const wacht = ms => new Promise(r => setTimeout(r, SNEL ? Math.min(ms, 40) : ms));
   /* De oefenwagen in de filmpjes, met eigen foto's (nummerplaat vervangen, zonder locatiegegevens) en specimenkaarten.
      window.M2G_OEFENWAGEN = null zet ze uit (enkel de tekening). */
   const OEFENWAGEN = window.M2G_OEFENWAGEN !== undefined ? window.M2G_OEFENWAGEN : {
@@ -24309,7 +24310,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
 
   async function speel(stappen, opt = {}) {
     stop(); sluitPaneel();
-    const ik = loopt = { stop: false, pauze: false, verder: null };
+    const ik = loopt = { stop: false, pauze: false, verder: null, terug: false };
     const L = document.createElement('div'); L.className = 'm2gw-laag' + (opt.hand ? ' m2gw-hand' : '');
     L.innerHTML = `<div class="m2gw-spot" hidden></div>${opt.hand ? '' : `<div class="m2gw-muis">${MUIS}</div>`}<div class="m2gw-bal" role="dialog" aria-live="polite" hidden></div>`;
     document.body.appendChild(L);
@@ -24321,6 +24322,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       const b = e.target.closest('[data-w]'); if (!b) return;
       if (b.dataset.w === 'stop') { ik.stop = true; ik.verder && ik.verder(); }
       if (b.dataset.w === 'verder') { ik.verder && ik.verder(); }
+      if (b.dataset.w === 'terug') { ik.terug = true; ik.verder && ik.verder(); }
       if (b.dataset.w === 'pauze') { ik.pauze = !ik.pauze; b.textContent = ik.pauze ? 'Verder spelen' : 'Pauze'; }
     });
     const toets = e => { if (e.key === 'Escape') { e.stopPropagation(); ik.stop = true; ik.verder && ik.verder(); } };
@@ -24329,7 +24331,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       let t = null, rest = ms, vorige = Date.now();
       const af = () => { clearInterval(t); ik.verder = null; klaar(); };
       ik.verder = af;
-      if (ik.stop) return af();
+      if (ik.stop || ik.terug) return af();
       if (ms !== Infinity) t = setInterval(() => { const nu = Date.now(); if (!ik.pauze) rest -= nu - vorige; vorige = nu; if (rest <= 0) af(); }, 100);
     });
     let doel = null, punt = null, zoekDoel = null;
@@ -24361,40 +24363,79 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     addEventListener('resize', meebewegen); document.addEventListener('scroll', meebewegen, true);
     const volg = setInterval(meebewegen, 250); /* ook als het scherm zelf verschuift */
     const n = stappen.length;
+    /* voor 'Vorige': welke stappen al getoond zijn, met hun tekst */
+    let getoond = [], stilTot = -1;
+    const teksten = {};
+    const toon = i => {
+      const laatste = i === n - 1;
+      const terug = getoond.indexOf(i) > 0 ? '<button type="button" class="m2gw-b2" data-w="terug">Vorige</button>' : '';
+      bal.innerHTML = `<p>${esc(teksten[i])}</p><div class="m2gw-balvoet"><span>${i + 1} van ${n}</span>${opt.hand
+        ? `${laatste ? '' : '<button type="button" class="m2gw-b2" data-w="stop">Overslaan</button>'}${terug}<button type="button" class="m2gw-b1" data-w="verder">${laatste ? 'Klaar' : 'Volgende'}</button>`
+        : `<button type="button" class="m2gw-b2" data-w="stop">Stoppen</button>${laatste ? '' : `<button type="button" class="m2gw-b2" data-w="pauze">${ik.pauze ? 'Verder spelen' : 'Pauze'}</button>`}${terug}<button type="button" class="m2gw-b1" data-w="verder">${laatste ? 'Klaar' : 'Volgende'}</button>`}</div>`;
+      bal.hidden = false; zetBal();
+    };
+    /* terugkijken zonder iets opnieuw te doen (rondleiding en menu-voorbeelden) */
+    const terugKijken = async huidig => {
+      const h = getoond.indexOf(huidig);
+      let k = h - 1;
+      while (!ik.stop && k <= h) {
+        const i = getoond[k], s = stappen[i];
+        bal.hidden = true;
+        let el = null; if (s.el) el = await zoekEl(s.el, 600);
+        if (ik.stop) break;
+        doel = el; punt = s.punt || null; zoekDoel = s.el || null;
+        if (el) {
+          el.scrollIntoView({ block: el.getBoundingClientRect().height > innerHeight * .6 ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+          await wacht(120); plaats();
+        } else spot.hidden = true;
+        toon(i);
+        await lees(Infinity);
+        if (ik.terug) { ik.terug = false; k = Math.max(k - 1, 0); } else k++;
+      }
+    };
     try {
       for (let i = 0; i < n && !ik.stop; i++) {
-        const s = stappen[i];
+        const s = stappen[i], snel = i < stilTot;
+        SNEL = snel;
         if (s.als && !s.als()) continue;
-        bal.hidden = true;
+        if (snel) { spot.hidden = true; doel = null; bal.innerHTML = '<p>Even terug…</p><div class="m2gw-balvoet"><button type="button" class="m2gw-b2" data-w="stop">Stoppen</button></div>'; bal.hidden = false; zetBal(); }
+        else bal.hidden = true;
         if (s.doe) { spot.hidden = true; doel = null; await s.doe(); await wacht(s.na || 400); if (ik.stop) break; if (!s.t && !s.el) continue; }
         let el = null;
         if (s.el) { el = await zoekEl(s.el, s.wacht || 2500); if (ik.stop) break; if (!el && s.mag) continue; }
-        doel = el; punt = s.punt || null; zoekDoel = s.el || null;
+        doel = snel ? null : el; punt = s.punt || null; zoekDoel = snel ? null : s.el || null;
         if (el) {
           const r = el.getBoundingClientRect();
           el.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
-          await wacht(120); plaats(); await wacht(muis ? 1150 : 200); plaats();
+          if (!snel) { await wacht(120); plaats(); await wacht(muis ? 1150 : 200); plaats(); }
         } else spot.hidden = true;
         if (ik.stop) break;
-        const tekst = typeof s.t === 'function' ? s.t() : s.t;
-        if (tekst) {
-          const laatste = i === n - 1;
-          bal.innerHTML = `<p>${esc(tekst)}</p><div class="m2gw-balvoet"><span>${i + 1} van ${n}</span>${opt.hand
-            ? `${laatste ? '' : '<button type="button" class="m2gw-b2" data-w="stop">Overslaan</button>'}<button type="button" class="m2gw-b1" data-w="verder">${laatste ? 'Klaar' : 'Volgende'}</button>`
-            : `<button type="button" class="m2gw-b2" data-w="stop">Stoppen</button>${laatste ? '' : `<button type="button" class="m2gw-b2" data-w="pauze">${ik.pauze ? 'Verder spelen' : 'Pauze'}</button>`}<button type="button" class="m2gw-b1" data-w="verder">${laatste ? 'Klaar' : 'Volgende'}</button>`}</div>`;
-          bal.hidden = false; zetBal();
-        }
+        const tekst = snel ? '' : typeof s.t === 'function' ? s.t() : s.t;
+        if (tekst) { teksten[i] = tekst; if (!getoond.includes(i)) getoond.push(i); toon(i); }
         if (s.dan && !ik.stop) await s.dan();
-        if (s.typ && el && oefen() && el.closest('.sheet, #modal')) { el.value = ''; for (const c of s.typ) { if (ik.stop) break; el.value += c; await wacht(150); } if (oefen()) el.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (s.typ && el && oefen() && el.closest('.sheet, #modal')) { el.value = ''; if (snel) el.value = s.typ; else for (const c of s.typ) { if (ik.stop || ik.terug) break; el.value += c; await wacht(150); } if (oefen()) el.dispatchEvent(new Event('input', { bubbles: true })); }
         if (s.klik && el) {
-          await wacht(tekst ? 1800 : 300); if (ik.stop) break;
-          while (ik.pauze && !ik.stop) await wacht(150);
-          if (muis) { muis.classList.remove('m2gw-druk'); void muis.offsetWidth; muis.classList.add('m2gw-druk'); }
-          await wacht(300); if (ik.stop) break; klik(el, s); await wacht(s.na || 750); doel = null;
+          const tot = Date.now() + (snel ? 40 : tekst ? 1800 : 300);
+          while (!ik.stop && !ik.terug && (Date.now() < tot || ik.pauze)) await wacht(100);
+          if (ik.stop) break;
+          if (!ik.terug) {
+            if (muis && !snel) { muis.classList.remove('m2gw-druk'); void muis.offsetWidth; muis.classList.add('m2gw-druk'); }
+            await wacht(300); if (ik.stop) break; klik(el, s); await wacht(s.na || 750); doel = null;
+          }
         }
-        if (tekst) await lees(opt.hand ? Infinity : Math.max(3400, 1400 + tekst.length * 58));
+        if (tekst && !ik.terug) await lees(opt.hand || i === stilTot ? Infinity : Math.max(3400, 1400 + tekst.length * 58));
+        if (ik.terug && !ik.stop) {
+          ik.terug = false;
+          const h = getoond.indexOf(i);
+          if (h > 0) {
+            /* een filmpje met oefenformulier: van voren af stil naspelen tot de vorige stap, zodat het scherm weer klopt */
+            if (opt.herspeel) { stilTot = getoond[h - 1]; getoond = getoond.slice(0, h - 1); i = -1; continue; }
+            await terugKijken(i);
+          }
+        }
       }
     } catch (e) { console.warn('wegwijs', e); }
+    SNEL = false;
     clearInterval(volg); removeEventListener('resize', meebewegen); document.removeEventListener('scroll', meebewegen, true);
     document.removeEventListener('keydown', toets, true);
     L.remove();
@@ -24404,7 +24445,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
   /* een filmpje in Aflever & inname begint pas als een echte wijziging veilig bewaard is */
   async function film(naam) {
     try { if (pendingSave && cur && cur.form && !cur.form.oefen) await saveFormNow(); } catch (e) { }
-    return speel(FILM[naam]());
+    return speel(FILM[naam](), { herspeel: true });
   }
 
   function rondleiding(om) {
@@ -24598,6 +24639,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
 .m2gw-balvoet{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .m2gw-balvoet span{margin-right:auto;font-size:12px;color:#B3AEA8}
 .m2gw-balvoet button{min-height:34px;padding:4px 12px;font-size:13px}
+@media (max-width:420px){.m2gw-balvoet{gap:4px}.m2gw-balvoet button{padding:4px 9px}.m2gw-balvoet span{font-size:11px}}
 .m2gw-balvoet .m2gw-b2{border-color:#4a463f;color:#F3F1EE}
 .m2gw-welkom{display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(8,8,8,.5)}
 .m2gw-kaart{box-sizing:border-box;width:min(420px,100%);background:#1C1A18;color:#F3F1EE;border:1.5px solid #37B63F;border-radius:18px;padding:22px 20px 18px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
