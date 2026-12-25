@@ -16513,7 +16513,8 @@ button[data-ic][hidden]{display:none!important}`;
     website: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     klantzone: '<path d="M4 20v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1"/><circle cx="12" cy="8" r="4"/>',
     oog: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
-    werkplaats: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2l-6 6a1.6 1.6 0 0 0 2.3 2.3l6-6a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.3-.4-.4-2.3z"/>'
+    werkplaats: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2l-6 6a1.6 1.6 0 0 0 2.3 2.3l6-6a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.3-.4-.4-2.3z"/>',
+    uit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'
   };
   const ic = k => svg(IC[k] || IC.werk);
 
@@ -16634,7 +16635,8 @@ button[data-ic][hidden]{display:none!important}`;
       <div class="m2g-nvoet">
         ${ST && ST.admin ? `<button type="button" class="m2g-nitem" data-ic="1" data-nk="alsklant">${ic('oog')}<span>Kijk mee als klant</span></button>` : ''}
         <a class="m2g-nitem" href="#aanbod">${ic('website')}<span>Website</span></a>
-        <a class="m2g-nitem" href="#klantzone">${ic('klantzone')}<span>Klantzone</span></a></div>`;
+        <a class="m2g-nitem" href="#klantzone">${ic('klantzone')}<span>Klantzone</span></a>
+        <button type="button" class="m2g-nitem" data-ic="1" data-nk="uit">${ic('uit')}<span>Afmelden</span></button></div>`;
     nav.onclick = e => {
       const g = e.target.closest('[data-groep]');
       if (g) { const L = openL(), n = g.dataset.groep, i = L.indexOf(n); if (i >= 0) L.splice(i, 1); else L.push(n); zetOpen(L); g.parentElement.classList.toggle('open', i < 0); if (e.detail) try { g.blur(); } catch (x) { } g.setAttribute('aria-expanded', String(i < 0)); catTel(); return; }
@@ -16642,6 +16644,7 @@ button[data-ic][hidden]{display:none!important}`;
       document.body.classList.remove('m2g-nav-open');
       if (e.detail) try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch (x) { }
       if (b.dataset.nk === 'alsklant') { fn('M2G_PORTAAL_KIES')(); return; }
+      if (b.dataset.nk === 'uit') { uitloggen(); return; }
       for (const [k, , f] of ALLE()) if (k === b.dataset.nk) { f(); setTimeout(actief, 60); return; }
     };
     window.M2G_WERK_BADGE && setTimeout(() => window.M2G_WERK_BADGE(), 200);
@@ -16656,7 +16659,7 @@ button[data-ic][hidden]{display:none!important}`;
     top.innerHTML = `<button type="button" class="m2g-tknop m2g-burger" data-ic="1" aria-label="Menu openen">${ic('menu')}</button>
       <div class="m2g-zoek">${ic('zoek')}<input type="search" id="m2gZoek" autocomplete="off" placeholder="Zoek een klant, wagen, nummerplaat, contract of lead" aria-label="Zoeken in het platform"><kbd>/</kbd><div class="m2g-zr" id="m2gZr" hidden></div></div>
       <button type="button" class="m2g-tknop" data-ic="1" data-xwerk="1" data-topwerk title="Werkoverzicht" aria-label="Werkoverzicht">${ic('melden')}<span class="m2g-tb" data-n style="display:none"></span></button>
-      <div class="m2g-ik" id="m2gIk"></div>`;
+      <button type="button" class="m2g-ik" id="m2gIk" data-ic="1" aria-haspopup="true" aria-expanded="false" title="Je account"></button>`;
     main.insertBefore(top, main.firstChild);
     top.querySelector('.m2g-burger').onclick = () => document.body.classList.toggle('m2g-nav-open');
     top.querySelector('[data-topwerk]').onclick = fn('M2G_WERK_DLG');
@@ -16670,6 +16673,39 @@ button[data-ic][hidden]{display:none!important}`;
     const ini = String(naam).split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?';
     return { naam, rol, ini, als: !!als };
   }
+  /* klik op je naam: wie ben je en afmelden */
+  async function uitloggen() {
+    sluitAccount();
+    try { await W().sb.auth.signOut(); } catch (e) { }
+    location.hash = 'aanbod'; location.reload();
+  }
+  let AM = null;
+  function sluitAccount() { if (!AM) return; const k = AM.anker; AM.el.remove(); AM = null; if (k && k.setAttribute) k.setAttribute('aria-expanded', 'false'); }
+  function accountMenu(anker) {
+    if (AM) { const zelfde = AM.anker === anker; sluitAccount(); if (zelfde) return; }
+    const t = ikTekst(), mail = (ST && ST.user && ST.user.email) || '', beheer = !!(ST && (ST.admin || ST.mw));
+    const inBeheer = document.body.classList.contains('m2g-shell');
+    const el = document.createElement('div'); el.id = 'm2gAccount'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Je account');
+    el.innerHTML = `<div class="m2g-am-kop"><b>${esc(t.naam)}</b><small>${esc(t.rol)}</small>${mail && mail !== t.naam ? `<small>${esc(mail)}</small>` : ''}</div>` +
+      (inBeheer ? `<a href="#aanbod">${ic('website')}<span>Website</span></a>` : beheer ? `<a href="#beheer">${ic('oog')}<span>Beheer</span></a>` : '') +
+      `<a href="#klantzone">${ic('klantzone')}<span>Klantzone</span></a>` +
+      `<button type="button" data-ic="1" data-uit>${ic('uit')}<span>Afmelden</span></button>`;
+    document.body.appendChild(el);
+    const r = anker.getBoundingClientRect();
+    if (r.top > innerHeight / 2) el.style.bottom = Math.round(innerHeight - r.top + 8) + 'px'; else el.style.top = Math.round(r.bottom + 8) + 'px';
+    if (r.left + r.width / 2 > innerWidth / 2) el.style.right = Math.max(8, Math.round(document.documentElement.clientWidth - r.right)) + 'px'; else el.style.left = Math.max(8, Math.round(r.left)) + 'px';
+    el.querySelector('[data-uit]').onclick = uitloggen;
+    el.addEventListener('click', e => { if (e.target.closest('a')) sluitAccount(); });
+    AM = { el, anker }; anker.setAttribute('aria-expanded', 'true');
+  }
+  document.addEventListener('click', e => {
+    const k = e.target.closest && e.target.closest('#m2gIk, [id="m2gWie"]');
+    if (k) { if (!(ST && ST.user)) return; e.preventDefault(); accountMenu(k); return; }
+    if (AM && !e.target.closest('#m2gAccount')) sluitAccount();
+  });
+  addEventListener('keydown', e => { if (e.key === 'Escape') sluitAccount(); });
+  addEventListener('hashchange', sluitAccount);
+
   function vulIk() {
     const t = ikTekst(), el = document.getElementById('m2gIk');
     if (el) el.innerHTML = `<span class="m2g-av${t.als ? ' als' : ''}">${esc(t.ini)}</span><span class="m2g-nm"><b>${esc(t.naam)}</b><small>${esc(t.rol)}</small></span>`;
@@ -16871,7 +16907,17 @@ button[data-ic][hidden]{display:none!important}`;
     body.m2g-shell #m2gTop{padding:8px 12px}
   }
   body.m2g-shell #m2gWie,html.m2g-shell #m2gWie{display:none!important}
-  @media (max-width:700px){#m2gWie span:last-child{display:none}}`;
+  @media (max-width:700px){#m2gWie span:last-child{display:none}}
+  button.m2g-ik{background:none;border:0;border-radius:12px;padding:3px 8px 3px 3px;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+  button.m2g-ik:hover{background:var(--soft)}
+  [id="m2gWie"]{cursor:pointer}
+  #m2gAccount{position:fixed;z-index:80;min-width:210px;max-width:min(300px,calc(100vw - 16px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.28);padding:6px;display:flex;flex-direction:column;gap:2px;font:500 14px Inter,sans-serif}
+  #m2gAccount .m2g-am-kop{display:flex;flex-direction:column;gap:2px;padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+  #m2gAccount .m2g-am-kop b{font-weight:600;overflow-wrap:anywhere}#m2gAccount .m2g-am-kop small{color:var(--mut);font-size:12px;overflow-wrap:anywhere}
+  #m2gAccount a,#m2gAccount button{display:flex;align-items:center;gap:11px;width:100%;min-height:40px;padding:8px 10px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left;text-decoration:none;cursor:pointer}
+  #m2gAccount a:hover,#m2gAccount button:hover{background:var(--soft)}
+  #m2gAccount svg{flex:none;opacity:.8}
+  #m2gAccount a:focus-visible,#m2gAccount button:focus-visible,button.m2g-ik:focus-visible{outline:2px solid var(--g);outline-offset:1px}`;
   document.head.appendChild(css);
 
   (async () => {
