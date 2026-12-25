@@ -12620,8 +12620,9 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
   }
   const ontbreekt = k => (CX().docMissing ? CX().docMissing(k) : []).length;
   // een wagen die al geleverd is zonder handtekening staat wel op "lopend", maar is niet ondertekend
-  // online geboekt en nog niet geleverd: betaald en bevestigd, maar er is nog niets getekend
-  const nogTeTekenen = a => !a.handtekening && a.status === 'goedgekeurd' && !!(a.boeking && a.boeking.online);
+  // online geboekt en nog niet geleverd: er is nog niets getekend (dat gebeurt bij het ophalen of leveren)
+  const online = a => !!(a.boeking && a.boeking.online);
+  const nogTeTekenen = a => online(a) && !a.handtekening && ['aangevraagd', 'in_beoordeling', 'goedgekeurd'].includes(a.status);
   const getekend = a => !!a.handtekening || (['getekend', 'goedgekeurd', 'actief', 'afgesloten'].includes(a.status) && !a.zonderHandtekening && !nogTeTekenen(a));
 
   function stand(a) {
@@ -12630,7 +12631,7 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
     const ok = ctl.filter(x => chk[x]).length, nd = a.formule === 'verkoop' ? 0 : ontbreekt(k);
     return {
       bp, moet, ctl, ok, nd,
-      contract: ['aangevraagd', 'in_beoordeling'].includes(a.status) ? ['d2-n', 'Nog niet verstuurd'] : a.status === 'voorstel' ? ['d2-w', 'Wacht op handtekening'] : getekend(a) ? ['d2-ok', 'Ondertekend'] : nogTeTekenen(a) ? ['d2-w', 'Nog te tekenen'] : ['actief', 'afgesloten', 'goedgekeurd'].includes(a.status) ? ['d2-w', 'Handtekening ontbreekt'] : ['d2-x', 'Niet weerhouden'],
+      contract: nogTeTekenen(a) ? ['d2-w', 'Nog te tekenen'] : ['aangevraagd', 'in_beoordeling'].includes(a.status) ? ['d2-n', 'Nog niet verstuurd'] : a.status === 'voorstel' ? ['d2-w', 'Wacht op handtekening'] : getekend(a) ? ['d2-ok', 'Ondertekend'] : ['actief', 'afgesloten', 'goedgekeurd'].includes(a.status) ? ['d2-w', 'Handtekening ontbreekt'] : ['d2-x', 'Niet weerhouden'],
       goed: ['goedgekeurd', 'actief', 'afgesloten'].includes(a.status) ? ['d2-ok', 'Goedgekeurd'] : ['geweigerd', 'geannuleerd'].includes(a.status) ? ['d2-x', a.status === 'geannuleerd' ? 'Geannuleerd' : 'Niet weerhouden'] : ok < ctl.length ? ['d2-w', `Controles ${ok} van ${ctl.length}`] : ['d2-w', a.status === 'getekend' && moet && !a.betaald ? 'Wacht op betaling' : 'In behandeling'],
       docs: nd ? ['d2-x', nd === 1 ? '1 ontbrekend gegeven' : nd + ' ontbrekende gegevens'] : ['d2-ok', 'Volledig'],
       bet: !moet ? ['d2-n', 'Niets vooraf te betalen'] : a.betaald ? ['d2-ok', 'Ontvangen' + (a.betaaldOp ? ' op ' + d(a.betaaldOp) : '')] : ['d2-w', 'Nog niet ontvangen']
@@ -12644,13 +12645,13 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
     if ((a.klant || {}).btw && !af && !(a.krediet && (a.krediet.score != null || a.krediet.faillissement || a.krediet.reorganisatie))) L.push('kredietcheck uitvoeren');
     if (a.krediet && a.krediet.advies && ['rood', 'oranje'].includes(a.krediet.advies.niveau) && !af) L.push('kredietadvies opvolgen: ' + a.krediet.advies.tekst.replace(/\.$/, '').toLowerCase());
     const bd = bedrijfsDossier(a);
-    if (['aangevraagd', 'in_beoordeling'].includes(a.status)) L.push(bd ? 'contract ter ondertekening naar het bedrijf sturen' : 'contract naar de klant sturen');
+    if (['aangevraagd', 'in_beoordeling'].includes(a.status)) L.push(online(a) ? (a.betaald ? 'startmoment bevestigen (online betaald)' : 'wachten op de online betaling') : bd ? 'contract ter ondertekening naar het bedrijf sturen' : 'contract naar de klant sturen');
     if (a.status === 'voorstel') L.push(bd ? 'handtekening van het bedrijf opvolgen' : 'wachten op de handtekening van de klant');
     if (a.zonderHandtekening && !a.handtekening && !['geweigerd', 'geannuleerd'].includes(a.status)) L.push('handtekening van de klant nog vragen (wagen is al geleverd)');
     if (a.bedrijf && !bd && !af && (a.werkgeverTeken || {}).status !== 'getekend') L.push((a.werkgeverTeken || {}).status === 'verstuurd' ? 'handtekening van de werkgever opvolgen' : 'contract ter ondertekening naar de werkgever sturen');
     if (s.moet && !a.betaald && ['voorstel', 'getekend', 'goedgekeurd'].includes(a.status)) L.push('betaling van ' + eu(s.bp.totaal) + ' opvolgen');
     if (a.status === 'goedgekeurd') L.push(a.levering ? 'aflevering voorbereiden op ' + d(a.levering.d) + (a.levering.t ? ' om ' + a.levering.t : '') : 'aflevering inplannen (de klant kiest zijn tijdslot)');
-    if (nogTeTekenen(a)) L.push('contract laten tekenen bij het ophalen of leveren');
+    if (nogTeTekenen(a) && a.status === 'goedgekeurd') L.push('contract laten tekenen bij het ophalen of leveren');
     if (a.wijziging && !a.wijziging.bevestigd) L.push('wijziging laten bevestigen door de klant');
     const lv = window.M2G_LEVERING && M2G_LEVERING.info(a);
     if (lv && !lv.gefactureerd && !['geweigerd', 'geannuleerd'].includes(a.status)) {
@@ -12684,14 +12685,15 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">In bezit sinds ${e(d(k.rbsinds
 
   function tijdlijn(a, s) {
     const wie = ['geweigerd', 'geannuleerd'].includes(a.status);
+    const teken = ['Contract ondertekend', getekend(a)], ok = ['goedgekeurd', 'actief', 'afgesloten'].includes(a.status);
+    const werkgever = a.bedrijf ? [['Ondertekend door de werkgever', (a.werkgeverTeken || {}).status === 'getekend']] : [];
+    // online boeking: eerst betalen en bevestigen, tekenen pas bij het ophalen of leveren
     const st = [
       ['Aanvraag ontvangen', true],
       ['Klantgegevens aangevuld', !s.nd],
-      ['Contract ondertekend', getekend(a)],
-      ...(a.bedrijf ? [['Ondertekend door de werkgever', (a.werkgeverTeken || {}).status === 'getekend']] : []),
-      ['Interne goedkeuring', ['goedgekeurd', 'actief', 'afgesloten'].includes(a.status)],
-      ['Betaling bevestigd', !s.moet || !!a.betaald],
+      ...(online(a) ? [...werkgever, ['Online betaald', !!a.betaald], ['Startmoment bevestigd', ok]] : [teken, ...werkgever, ['Interne goedkeuring', ok], ['Betaling bevestigd', !s.moet || !!a.betaald]]),
       ['Aflevering ingepland', !!a.levering || !!a.geleverdOp],
+      ...(online(a) ? [teken] : []),
       ['Voertuig afgeleverd', !!a.geleverdOp || ['actief', 'afgesloten'].includes(a.status)],
       ['Huurcontract actief', ['actief', 'afgesloten'].includes(a.status)]
     ];
@@ -18455,6 +18457,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
   window.M2G_VERZ_BEHEER = dlg;
 })();
+
 
 
 
@@ -25634,7 +25637,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="82d13998d73b";
+<script>window.M2G_VERSIE="38b432461dc7";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
