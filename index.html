@@ -2697,7 +2697,7 @@ function vAanvraag(){
  else if(d.step===1)body=`${boekTesla(d)?'<p class="m-tag warn" style="display:block;border-radius:10px;padding:10px">Voor een Tesla zijn je identiteitskaart en rijbewijs verplicht, voor- en achterkant: ophalen en terugbrengen gaat op afstand.</p>':''}<p class="muted">We gebruiken deze gegevens voor je contract en zetten ze klaar in onze schade-app, zodat je bij een schadegeval niets opnieuw moet invullen.</p>
  <h3>Identiteitskaart of paspoort</h3><div class="m-g2"><div class="fld"><label for="k_idsoort">Soort document</label><select id="k_idsoort" data-k="idsoort"><option ${k.idsoort==='Identiteitskaart'?'selected':''}>Identiteitskaart</option><option ${k.idsoort==='Paspoort'?'selected':''}>Paspoort</option><option ${k.idsoort==='Verblijfskaart'?'selected':''}>Verblijfskaart</option></select></div>${inp('idnr','Documentnummer')}${inp('idland','Uitgegeven in (land)')}${inp('idgeldig','Geldig tot','date')}</div>
  ${upl('idvoor','Voorkant')}${upl('idachter','Achterkant')}
- <h3 style="margin-top:20px">Rijbewijs</h3><div class="m-g2">${inp('rbnr','Rijbewijsnummer')}${inp('rbcat','Categorie','text','placeholder="B"')}${inp('rbland','Uitgegeven in (land)')}${inp('rbsinds','Rijbewijs sinds','date')}${inp('rbgeldig','Geldig tot','date')}</div>
+ <h3 style="margin-top:20px">Rijbewijs</h3>${d.formule!=='verkoop'?'<p class="note" style="margin:0 0 8px">Bestuurders zijn minstens 21 jaar en hebben minstens 2 jaar hun rijbewijs.</p>':''}<div class="m-g2">${inp('rbnr','Rijbewijsnummer')}${inp('rbcat','Categorie','text','placeholder="B"')}${inp('rbland','Uitgegeven in (land)')}${inp('rbsinds','Rijbewijs sinds','date')}${inp('rbgeldig','Geldig tot','date')}</div>
  ${upl('rbvoor','Voorkant')}${upl('rbachter','Achterkant')}`;
  else if(d.step===2){const w=wbAd(c,d.formule,d.periode,d.pakket);body=`<p>Standaard vragen we voor deze formule een waarborg van <strong>${eur(w,0)}</strong>.${d.pakket&&window.M2G_PK?' Eigen risico: <b>'+window.M2G_PK.geld(d.pakket.er)+'</b> per schadegeval ('+esc(d.pakket.naam)+'). <a href="#wagen-'+esc(d.carId)+'">Andere keuze</a>':''}${d.formule==='verkoop'?` Bij aankoop betaal je een voorschot van ${S.set.voorschotVerkoop}%.`:''}</p>
  ${d.formule==='huurkoop'||d.formule==='renting'||d.formule==='rentright'?`<div class="fld"><label for="k_voorschot">Vrijwillig extra voorschot (€)</label><input id="k_voorschot" data-k="voorschot" data-keep="1" type="number" min="0" step="500" value="${esc(k.voorschot||0)}"><div class="hint">${d.formule==='huurkoop'?'Bij huurkoop verlaagt een hoger voorschot je maandprijs. We berekenen dat opnieuw bij het voorstel.':d.formule==='rentright'?'Bij RentRight verlaagt een hoger voorschot je startprijs (vanaf '+rkSet().middel+'%: '+VKEUZE.middel.toLowerCase()+', vanaf '+rkSet().laag+'%: '+VKEUZE.laag.toLowerCase()+') en spreidt het je prijs beter over de jaren. We berekenen alles opnieuw bij het voorstel.':'Een voorschot kan je kans op goedkeuring verhogen.'}</div></div>`:''}
@@ -2718,7 +2718,7 @@ const KT=f=>f==='kort'||f==='maand',nMaand=a=>a.formule==='maand'?(parseInt(a.pe
 function betaalPlan(a){const wb=(a.waarborg||0)+(a.extraWaarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);if(!KT(a.formule)){const lang=['rentright','renting','huurkoop'].includes(a.formule),hu=lang?Math.round((+a.prijs||0)*121)/100:0;return {wb,vs,huur:hu,totaal:Math.round((wb+vs+hu)*100)/100,tekst:hu?'de eerste maand huur':''}}
  const n=nMaand(a),ineens=a.formule==='kort'||n<=3||a.betaalwijze==='ineens',korting=a.formule==='maand'&&n>=3&&ineens?0.05:0,huurEx=a.formule==='kort'?+a.prijs||0:ineens?(+a.prijs||0)*n*(1-korting):+a.prijs||0,huur=Math.round(huurEx*1.21*100)/100;
  return {wb,vs,huur,ineens,korting,n,totaal:Math.round((wb+vs+huur)*100)/100,tekst:a.formule==='kort'?'de volledige huur':ineens?(n>1?'de huur voor '+n+' maanden in één keer'+(korting?' (5% korting)':''):'de huur voor 1 maand'):'de eerste maand huur, daarna maandelijks'}}
-const DOC_REQ=['idnr','idgeldig','rbnr','rbgeldig','idvoor','rbvoor'],REQ_K=['voornaam','naam','email','tel','geboorte','straat','postcode','gemeente','idnr','idgeldig','rbnr','rbgeldig'];
+const DOC_REQ=['idnr','idgeldig','rbnr','rbsinds','rbgeldig','idvoor','rbvoor'],REQ_K=['voornaam','naam','email','tel','geboorte','straat','postcode','gemeente','idnr','idgeldig','rbnr','rbgeldig'];
 function upl(key,lab){const d=S.draft,v=d.klant[key];return `<div class="fld${d.tried&&!v&&DOC_REQ.includes(key)?' m-bad':''}"><label for="u_${key}">${lab}</label>${v?`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><img data-docsrc="${esc(v)}" alt="${lab}" style="height:70px;min-width:100px;border-radius:8px"><button class="btn sm q" data-unup="${key}">Vervangen</button></div>`:`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sm p" data-camgo="${key}">📷 Scannen met camera</button><label class="btn sm q" style="cursor:pointer">Foto of bestand kiezen<input id="u_${key}" type="file" accept="image/*,application/pdf" data-up="${key}" hidden></label></div>`}</div>`}
 /* ---------- document scannen: camera met sjabloon, uitlezen, invullen ---------- */
 let camStream=null;
@@ -2814,17 +2814,25 @@ document.addEventListener('click',async e=>{const t=e.target&&e.target.closest?e
   if(!await M2G_UI.bevestig('De klant krijgt bericht dat het startmoment vastligt.',{titel:'Boeking '+(a.nummer||'')+' bevestigen?',ok:'Bevestigen',annuleer:'Nog niet'}))return;
   try{await window.M2G_WEB.rpc('m2g_boeking_bevestig',{p_aanvraag:'dossiers/'+u+'/aanvragen/'+id});a.status='goedgekeurd';a.boeking={...a.boeking,bevestigNodig:false,bevestigdOp:new Date().toISOString()};toast('Boeking bevestigd. De klant krijgt bericht.');render()}
   catch(err){toast(err&&err.message||'Bevestigen mislukt.','w')}}});
+/* bestuurders: minstens 21 jaar en 2 jaar rijbewijs (op de startdatum) */
+const voleJaren=(van,op)=>{const a=String(van||'').slice(0,10).split('-').map(Number),b=String(op||'').slice(0,10).split('-').map(Number);if(!a[0]||!b[0])return null;return b[0]-a[0]-((b[1]<a[1]||(b[1]===a[1]&&b[2]<a[2]))?1:0)};
+function bestuurderEisen(d,m){const k=d.klant||{};if(d.formule==='verkoop')return;
+ const op=k.start&&k.start>today()?k.start:today(),ruim=k.start?op:addDays(today(),365);
+ if(d.step===0&&k.geboorte&&voleJaren(k.geboorte,ruim)<21)m.push('een bestuurder van minstens 21 jaar (jonger aanvaarden we niet)');
+ if(d.step===1&&k.rbsinds&&voleJaren(k.rbsinds,ruim)<2)m.push('een rijbewijs dat minstens 2 jaar oud is');
+ if(d.step>=2){if(k.geboorte&&voleJaren(k.geboorte,op)<21)m.push('een bestuurder van minstens 21 jaar op de startdatum');if(k.rbsinds&&voleJaren(k.rbsinds,op)<2)m.push('minstens 2 jaar rijbewijs op de startdatum')}}
 function missing(d){
  const k=d.klant,m=[];
  if(d.step===0&&k.btw&&!btwCheck(k.btw).ok)m.push('een geldig btw-nummer');
  if(d.step===0){for(const [f,l] of [['voornaam','voornaam'],['naam','naam'],['email','e-mailadres'],['tel','telefoon'],['geboorte','geboortedatum'],['straat','adres'],['postcode','postcode'],['gemeente','gemeente']])if(!k[f])m.push(l);if(k.type==='bedrijf'&&!k.bedrijf)m.push('bedrijfsnaam')}
- if(d.step===1){for(const [f,l] of [['idnr','documentnummer'],['idgeldig','geldigheid document'],['rbnr','rijbewijsnummer'],['rbgeldig','geldigheid rijbewijs']])if(!k[f])m.push(l);if(k.rbgeldig&&k.rbgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een rijbewijs dat geldig is bij de start van de huur');if(k.idgeldig&&k.idgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een identiteitsdocument dat geldig is bij de start van de huur');if(assets||S.me){for(const [f,l] of [['idvoor','foto document voorkant'],['rbvoor','foto rijbewijs voorkant']])if(!k[f])m.push(l)}}
+ if(d.step===1){for(const [f,l] of [['idnr','documentnummer'],['idgeldig','geldigheid document'],['rbnr','rijbewijsnummer'],['rbsinds','datum van je rijbewijs (sinds)'],['rbgeldig','geldigheid rijbewijs']])if(!k[f]&&!(f==='rbsinds'&&d.formule==='verkoop'))m.push(l);if(k.rbgeldig&&k.rbgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een rijbewijs dat geldig is bij de start van de huur');if(k.idgeldig&&k.idgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een identiteitsdocument dat geldig is bij de start van de huur');if(assets||S.me){for(const [f,l] of [['idvoor','foto document voorkant'],['rbvoor','foto rijbewijs voorkant']])if(!k[f])m.push(l)}}
  if(d.step===2&&!k.start)m.push('startdatum');
  if(d.step===2&&d.aanHuis&&String(d.aanHuis.adres||'').trim().length<6)m.push('het volledige leveradres');
  if(d.step===2&&k.start&&(d.formule==='kort'||d.formule==='maand')&&!k.uur)m.push('uur van ophaling');
  if(d.step===2&&k.start&&(d.formule==='kort'||d.formule==='maand')){const R=startRegel(d.periode);if(!wdOk(R,k.start))m.push(/^Weekend/.test(d.periode||'')?'een vrijdag of zaterdag als start van het weekend':'een maandag als start van de week');if(/^Weekend/.test(d.periode||'')&&wdOf(k.start)===5&&k.uur&&k.uur<'17:00')m.push('17:00 als uur van ophaling op vrijdag')}
  if(d.step===2&&k.start&&d.formule!=='verkoop'){const v=vrijCheck(carById(d.carId),k.start,periodeEinde(k.start,d.formule,d.periode,d.looptijd));if(v)m.push('een andere startdatum: de wagen is dan al geboekt (eerstvolgende vrije startdatum '+dnl(v.volgende)+')')}
  boekEisen(d,m);
+ bestuurderEisen(d,m);
  if(d.step===3&&!d.av)m.push('akkoord met de voorwaarden');
  return m;
 }
@@ -2840,7 +2848,7 @@ async function sendAanvraag(){
  const id=uid();let c=carById(d.carId);
  if(c&&c._cat){const st=d.klant&&d.klant.start,ei=st?periodeEinde(st,d.formule,d.periode,d.looptijd):st,m=st&&window.M2G_CAT_KIES(c,st,ei);if(!m){toast('In deze periode is er geen wagen meer vrij in deze categorie. Kies een andere datum.');d.sending=false;render();return}
   d._cat={id:c._cat.id,naam:label(c)};d.carId=m.id}
- const doc={herkomst:window.M2G_HERKOMST||null,categorie:d._cat||null,webOfferte:d.webOfferte||null,eind:d.klant&&d.klant.start?periodeEinde(d.klant.start,d.formule,d.periode,d.looptijd):null,carId:d.carId,wagen:label(c),plaat:c.plaat||'',formule:d.formule,looptijd:d.looptijd||null,km:d.km||null,periode:d.periode||null,kmMaand:d.kmMaand||null,betaalwijze:d.betaalwijze||null,docOnvolledig:d.docOnvolledig&&d.docOnvolledig.length?d.docOnvolledig:null,prijs:d.prijs,eenheid:d.eenheid,prijsIncl:d.prijsIncl||null,inbreng:d.inbreng||0,jaren:d.jaren||null,risico:d.risico||null,rrBasis:d.rrBasis||null,rrTot:d.rrTot||null,
+ const doc={herkomst:window.M2G_HERKOMST||null,categorie:d._cat||null,webOfferte:d.webOfferte||null,eind:d.klant&&d.klant.start?periodeEinde(d.klant.start,d.formule,d.periode,d.looptijd):null,carId:d.carId,wagen:label(c),plaat:c.plaat||'',formule:d.formule,looptijd:d.looptijd||null,km:d.km||null,periode:d.periode||null,kmMaand:d.kmMaand||null,betaalwijze:d.betaalwijze||null,docOnvolledig:d.docOnvolledig&&d.docOnvolledig.length?d.docOnvolledig:null,prijs:d.prijs,eenheid:d.eenheid,prijsIncl:d.prijsIncl||null,inbreng:d.inbreng||0,jaren:d.jaren||null,taksen:d.taksen||null,risico:d.risico||null,rrBasis:d.rrBasis||null,rrTot:d.rrTot||null,
   aanHuis:d.aanHuis?{adres:String(d.aanHuis.adres||'').replace(/\s+/g,' ').trim(),door:'klant',op:new Date().toISOString()}:null,klant:{...d.klant},av:{akkoord:true,op:new Date().toISOString(),url:d.formule==='verkoop'?S.set.avVerkoop:S.set.av},status:'aangevraagd',...(d.pakket?{pakket:d.pakket,franchise:d.pakket.er}:{}),waarborg:d.formule==='rentright'&&d.risico==='hoog'?Math.max(wbAd(c,'rentright',null,d.pakket),rkSet().minWaarborgHoog):wbAd(c,d.formule,d.periode,d.pakket),nummer:'M2G-'+new Date().getFullYear()+'-'+id.slice(-5).toUpperCase(),
   aangemaakt:new Date().toISOString(),log:[{t:new Date().toISOString(),x:'Aanvraag ingediend door klant'}]};
  const boek=KT(doc.formule);if(boek)doc.boeking={online:true};
@@ -2885,6 +2893,7 @@ function contractText(a){
  const per=a.formule==='kort'||a.formule==='maand'?a.periode:a.looptijd+' maanden';
  const einde=a.start?(a.formule==='kort'?(a.eind&&a.eind>=a.start?a.eind:a.start):addDays(addMonths(a.start,a.formule==='maand'?parseInt(a.periode)||1:a.looptijd||12),-1)):null;
  const prijs=a.formule==='verkoop'?`${eur(a.prijsIncl,2)} incl. btw`:window.M2G_PK&&a.pakket&&+a.pakket.meer?window.M2G_PK.prijsArtikel(a,eur,inc):`${eur(a.prijs)} excl. btw per ${a.eenheid} (${eur(inc(a.prijs))} incl. 21% btw)`;
+ const tk=(a.formule==='huurkoop'||(a.formule==='rentright'&&a.rrBasis==='huurkoop'))&&+a.taksen>0&&+a.taksen<+a.prijs?'\nHiervan BIV en verkeersbelasting: '+eur(+a.taksen)+' excl. btw per maand, apart op de factuur.':'';
  const jrPk=a.jaren&&a.jaren.length&&a.pakket&&+a.pakket.meer?'\nIn elke jaarprijs zit '+eur(+a.pakket.meer)+' per maand voor het verlaagde eigen risico ('+a.pakket.naam+').':'';
  const jr=a.formule==='rentright'&&a.jaren&&a.jaren.length?'\n\n'+rrContractBlok(a):a.jaren&&a.jaren.length?'\nJaarprijzen (excl. btw per maand):\n'+a.jaren.map(y=>`  Jaar ${y.jaar}: ${eur(y.prijs)}`).join('\n'):'';
  return `${a.docSoort==='bestelbon'?'BESTELBON · ':a.docSoort==='offerte'?'OFFERTE · ':''}${a.formule==='verkoop'?'KOOPOVEREENKOMST':'HUUROVEREENKOMST'} ${a.nummer}
@@ -2902,7 +2911,7 @@ ${a.wagen}${c.plaat?', nummerplaat '+c.plaat:''}${c.vin?', chassisnummer '+c.vin
 ${a.formule==='verkoop'?'Eigendomsoverdracht bij volledige betaling.':`Start: ${dnl(a.start)}. Looptijd: ${per}. Voorziene einddatum: ${dnl(einde)}.${a.formule==='maand'?' Maandelijks opzegbaar met een opzegtermijn van één maand.':''}`}
 
 3. PRIJS
-${prijs}.${a.formule!=='verkoop'&&a.formule!=='kort'?' Facturatie maandelijks vooraf, per domiciliëring of overschrijving.':''}${jr}${jrPk}
+${prijs}.${a.formule!=='verkoop'&&a.formule!=='kort'?' Facturatie maandelijks vooraf, per domiciliëring of overschrijving.':''}${tk}${jr}${jrPk}
 ${a.km?`Inbegrepen: ${fmt(a.km,0)} km per jaar. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:a.kmMaand?`Inbegrepen: ${fmt(a.kmMaand,0)} km per maand. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:''}${a.banden?`
 Banden: ${String(a.banden).toLowerCase()}, inbegrepen in de prijs.`:''}
 ${a.formule==='huurkoop'?'Op het einde van de looptijd neemt de klant de wagen over tegen de afgesproken restwaarde.':''}${window.M2G_LEVERING&&M2G_LEVERING.contractRegel(a)?'\n'+M2G_LEVERING.contractRegel(a):''}
@@ -3543,7 +3552,7 @@ function dossierView(a,admin){
  <p><button class="btn p" id="sigSend">Ondertekenen</button></p></div>`:'';
  return `<div class="m-g" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start;margin-top:10px">
  <div class="card"><h3>${esc(ontdubbel(a.wagen))}</h3><p class="muted" style="margin-top:-4px">${esc(a.nummer||'')} · ${F[a.formule]?.n||''}</p>${tl}</div>
- <div class="card"><h3>Afspraken</h3><dl class="kv"><dt>Prijs</dt><dd>${a.formule==='verkoop'?eur(a.prijsIncl,0)+' incl. btw':eur(a.prijs)+' per '+esc(a.eenheid)+' excl. btw'}</dd>
+ <div class="card"><h3>Afspraken</h3><dl class="kv"><dt>Prijs</dt><dd>${a.formule==='verkoop'?eur(a.prijsIncl,0)+' incl. btw':eur(a.prijs)+' per '+esc(a.eenheid)+' excl. btw'}</dd>${+a.taksen>0&&(a.formule==='huurkoop'||(a.formule==='rentright'&&a.rrBasis==='huurkoop'))?`<dt>Waarvan taksen</dt><dd>${eur(+a.taksen)} per maand excl. btw, apart op de factuur</dd>`:''}
  ${a.formule==='verkoop'?'':`<dt>Looptijd</dt><dd>${esc(a.periode||(a.looptijd+' maanden'))}</dd>`}<dt>Start</dt><dd>${dnl(a.start||a.klant?.start)}</dd>${a.pakket&&window.M2G_PK?'<dt>Eigen risico</dt><dd>'+esc(window.M2G_PK.kort(a))+'</dd>':''}<dt>Waarborg</dt><dd>${eur(wb,0)}</dd>${vs?`<dt>Voorschot</dt><dd>${eur(vs,0)}</dd>`:''}
  ${(()=>{const bp=betaalPlan(a),open=['getekend','goedgekeurd','actief'].includes(a.status);if(!(bp.totaal>0))return '';if(a.boeking&&a.boeking.online&&!admin)return `<dt>Betalen</dt><dd>${a.betaald?'<span class="m-tag ok">Betaald</span> '+eur(bp.totaal):'Online, nog te betalen: '+eur(bp.totaal)+' incl. btw'}</dd>`;if(!open&&!admin)return `<dt>Betalen</dt><dd class="note">${a.status==='voorstel'?'Na het tekenen van je contract betaal je '+eur(bp.totaal)+' incl. btw. Daarna kies je je '+(window.M2G_LEVERING&&M2G_LEVERING.info(a)?'levermoment':'ophaalmoment')+'.':'Je krijgt de betaalgegevens zodra je contract klaarstaat.'}</dd>`;return `${bp.huur?`<dt>Te betalen vóór de start</dt><dd><b>${eur(bp.totaal)}</b> incl. btw<br><span class="note">Waarborg ${eur(bp.wb,0)} + ${esc(bp.tekst)} ${eur(bp.huur)}${bp.vs?' + voorschot '+eur(bp.vs,0):''}</span></dd>`:''}<dt>Betalen met</dt><dd>${S.set.iban?esc(S.set.iban)+'<br>':''}mededeling<br><span class="ogm">${payRef(a)}</span>${a.betaald?' · <span class="m-tag ok">ontvangen</span>':''}</dd>`})()}</dl>
  ${a.boodschap?`<p style="background:var(--soft);padding:12px;border-radius:10px;margin-bottom:0"><strong>Bericht van Move2Green:</strong> ${esc(a.boodschap)}</p>`:''}</div></div>
@@ -5172,7 +5181,7 @@ app.addEventListener('click',async e=>{
  if(d.clt||d.ck||d.cm){const g=cfgFor(carById(route().slice(6)));if(d.clt)g.lt=+d.clt;if(d.ck){g.kort=d.ck;if(g.f==='maand')g.f='kort'}if(d.cm){g.maandLt=d.cm;if(g.f==='kort')g.f='maand'}render();return}
  if(t.id==='goWebOff'){if(!window.html2pdf)loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js').catch(()=>{});const g=cfgFor(carById(route().slice(6)));const cw=carById(route().slice(6));S.webOffDlg={...(S.webOffDlg||{}),rr:g.f==='rentright',tco:(()=>{const qq=g.f==='renting'&&quote(cw,g);return !!(qq&&qq.r&&qq.r.tco&&/^ja/i.test(String(qq.r.tco.toon||'')))})()};render();setTimeout(()=>{const i=$('#wo_v');if(i)i.focus()},40);return}
  if(t.id==='goAanvraag'){if(window.M2G_WEB&&!window.M2G_WEB.st.user){window.M2G_WEB.login('nieuw',location.href);return}const c=carById(route().slice(6)),g=cfgFor(c),q=quote(c,g);if(!q)return;
-  S.draft={webOfferte:S.webOff&&S.webOff.carId===c.id?S.webOff.nr:null,rrBasis:g.f==='rentright'?(g.rrBasis||'renting'):null,rrTot:q.rrTot||null,carId:c.id,formule:g.f,looptijd:g.f==='kort'||g.f==='maand'||g.f==='verkoop'?null:g.lt,km:g.f==='kort'||g.f==='maand'||g.f==='verkoop'?null:g.km,periode:q.periode||null,kmMaand:g.f==='maand'?boekKm(c,g):null,betaalwijze:g.f==='maand'&&(parseInt(g.maandLt)||1)>3?(g.bw==='ineens'?'ineens':'maand'):KT(g.f)?'ineens':null,inbreng:g.f==='huurkoop'||g.f==='rentright'?+g.inbreng||0:0,risico:q.risico||null,pakket:window.M2G_PK?window.M2G_PK.snap(g.pk,g.f,q.periode||(g.f==='kort'?g.kort:g.maandLt)):null,prijs:q.prijs,eenheid:q.eenheid,prijsIncl:g.f==='verkoop'?+c.verkoopprijsIncl:null,jaren:q.years||null,step:0,klant:{type:'particulier',land:'België',...(window.M2G_KLANT_VOORINVUL?window.M2G_KLANT_VOORINVUL():{}),voorschot:g.f==='huurkoop'||g.f==='rentright'?+g.inbreng||0:0},av:false};location.hash='#aanvragen';return}
+  S.draft={webOfferte:S.webOff&&S.webOff.carId===c.id?S.webOff.nr:null,rrBasis:g.f==='rentright'?(g.rrBasis||'renting'):null,rrTot:q.rrTot||null,carId:c.id,formule:g.f,looptijd:g.f==='kort'||g.f==='maand'||g.f==='verkoop'?null:g.lt,km:g.f==='kort'||g.f==='maand'||g.f==='verkoop'?null:g.km,periode:q.periode||null,kmMaand:g.f==='maand'?boekKm(c,g):null,betaalwijze:g.f==='maand'&&(parseInt(g.maandLt)||1)>3?(g.bw==='ineens'?'ineens':'maand'):KT(g.f)?'ineens':null,inbreng:g.f==='huurkoop'||g.f==='rentright'?+g.inbreng||0:0,risico:q.risico||null,pakket:window.M2G_PK?window.M2G_PK.snap(g.pk,g.f,q.periode||(g.f==='kort'?g.kort:g.maandLt)):null,prijs:q.prijs,eenheid:q.eenheid,prijsIncl:g.f==='verkoop'?+c.verkoopprijsIncl:null,taksen:(g.f==='huurkoop'||(g.f==='rentright'&&g.rrBasis==='huurkoop'))&&q.r&&q.r.huurkoop&&q.r.huurkoop.taksen>0?Math.round(q.r.huurkoop.taksen*100)/100:null,jaren:q.years||null,step:0,klant:{type:'particulier',land:'België',...(window.M2G_KLANT_VOORINVUL?window.M2G_KLANT_VOORINVUL():{}),voorschot:g.f==='huurkoop'||g.f==='rentright'?+g.inbreng||0:0},av:false};location.hash='#aanvragen';return}
  if(d.kt){S.draft.klant.type=d.kt;render();return}
  if(t.id==='dNext'){S.draft.tried=true;const mm=missing(S.draft);if(mm.length&&S.draft.step===1&&!boekTesla(S.draft)){S.docWarn=mm;render();return}if(mm.length){render();return}if(S.draft.step===1)S.draft.docOnvolledig=null;S.draft.tried=false;S.draft.step++;render();window.scrollTo(0,0);return}
  if(t.id==='dPrev'){S.draft.step--;render();return}
@@ -6094,7 +6103,7 @@ render();
   const HULP = [
     ['Ongeval of schade', `<ol><li>Zorg eerst voor ieders veiligheid. Bel bij gewonden <b>112</b>.</li><li>Vul samen met de andere partij het <b>aanrijdingsformulier</b> in.</li><li>Heb je hulp of een takeldienst nodig? Bel het <b>assistentienummer op de verzekeringskaart</b> in het handschoenkastje. Laat <b>geen sleepdienst of herstelling</b> uitvoeren zonder akkoord van Move2Green, behalve in een dringend geval om personen of de wagen te beschermen.</li><li>Meld het ongeval <b>binnen 24 uur</b> aan Move2Green en bezorg binnen 24 uur het ingevulde aanrijdingsformulier (een foto volstaat). Kwam de politie tussen, bezorg dan ook het PV of het PV-nummer.</li></ol><p class="note">Huurvoorwaarden artikel 10.1 tot 10.3 en 11.7.</p>`],
     ['Glasbreuk of een sterretje in de ruit', `<ol><li>Meld het <b>binnen 24 uur</b> aan Move2Green.</li><li>De herstelling gebeurt via <b>Autoglass Clinic</b>: <a href="tel:080023332">0800 23 332</a>.</li><li>Rijd niet verder als het zicht belemmerd is of de ruit verder kan barsten.</li></ol><p class="note">Huurvoorwaarden artikel 8.1 en 11.7.</p>`],
-    ['Pech of een platte band', `<ol><li>Zet de wagen veilig aan de kant, zet de vierpinkers aan en trek je fluohesje aan.</li><li>Bel het <b>assistentienummer op de verzekeringskaart</b> in het handschoenkastje. De 24/7 pechhulp is inbegrepen.</li><li>Meld de pech <b>binnen 24 uur</b> aan Move2Green.</li><li>Laat zelf geen sleepdienst of herstelling uitvoeren zonder akkoord, behalve in een dringend geval.</li></ol><p class="note">Schade aan banden en velgen die niet door normale slijtage komt (bv. een lekke band door een spijker of een stoeprand) is niet inbegrepen (artikel 8.3 en 10).</p>`],
+    ['Pech of een platte band', `<ol><li>Zet de wagen veilig aan de kant, zet de vierpinkers aan en trek je fluohesje aan.</li><li>Bel het <b>assistentienummer op de verzekeringskaart</b> in het handschoenkastje. De 24/7 pechhulp is inbegrepen.</li><li>Meld de pech <b>binnen 24 uur</b> aan Move2Green.</li><li>Laat zelf geen sleepdienst of herstelling uitvoeren zonder akkoord, behalve in een dringend geval.</li></ol><p class="note">Schade aan banden en velgen die niet door normale slijtage komt (bv. een lekke band door een spijker of een stoeprand) is niet inbegrepen (artikel 8.5 en 10).</p>`],
     ['Nieuwe banden (normale slijtage)', `<ol><li>Zijn de banden versleten door normaal gebruik? Ga dan naar een <b>Eurotyre-center</b> (<a href="https://www.eurotyre.be" target="_blank" rel="noopener">eurotyre.be</a>). Daar worden ze vervangen <b>zonder voorafgaand akkoord</b> van Move2Green.</li><li>Laat Move2Green even weten dat de banden vervangen zijn.</li></ol><p class="note">Winterbanden zijn niet inbegrepen, behalve als ze als optie bovenaan je contract staan (artikel 8.1 en 8.2).</p>`],
     ['Technische storing (waarschuwing op het dashboard)', `<ol><li>Stop als de wagen niet meer veilig rijdt en bel het <b>assistentienummer op de verzekeringskaart</b>.</li><li>De diagnose gebeurt bij een <b>erkende merkdealer</b>. Een herstelling gebeurt <b>enkel na akkoord</b> van Move2Green.</li><li>Meld het <b>binnen 24 uur</b> aan Move2Green.</li></ol><p class="note">Artikel 10.3 en 11.7.</p>`],
     ['Diefstal of brand', `<ol><li>Doe meteen <b>aangifte bij de politie</b>.</li><li>Meld het <b>binnen 24 uur</b> aan Move2Green en bezorg het bewijs van aangifte.</li></ol><p class="note">Huurvoorwaarden artikel 10.</p>`],
@@ -7765,6 +7774,7 @@ render();
     // Inbegrepen: banden, zelfde keuze als in de moeder-Excel (Hoofdblad I7). De standaardprijs rekent ermee.
     const BANDEN = ['Zomerbanden', 'Zomer + winterbanden', 'All-season banden'], MND = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24], MNDV = MND;
     const heeftData = c => !!(c && (+c.onzePrijs || (c.prijzen && c.prijzen.dag)));
+    const taksVan = c => { try { const PR = window.M2G_PRIJS; if (!c || st.f !== 'huurkoop' || !PR || !PR.klaar || !PR.klaar()) return ''; const e = eff(c.id); const q = PR.quote({ ...c, excel: { ...(c.excel || {}), 'Hoofdblad!I7': e.banden } }, { f: 'huurkoop', lt: e.lt, km: e.km, inbreng: 0 }); const t = q && q.r && q.r.huurkoop && +q.r.huurkoop.taksen; return t > 0 ? String(Math.round(t * 100) / 100) : ''; } catch (_) { return ''; } };
     const stdVan = c => {
       if (!heeftData(c)) return null;
       const PR = window.M2G_PRIJS, e = eff(c.id);
@@ -7921,7 +7931,7 @@ render();
       const pb = e.target.closest('[data-bcpk]'); if (pb) { lees(); kiesPak(pb.dataset.bcpk); teken(); return; }
       const m = e.target.closest('[data-maak]'); if (!m) return;
       lees();
-      const wagens = Object.entries(st.gekozen).map(([carId, g]) => ({ carId, prijs: String(g.prijs || ''), waarborg: String(g.waarborg ?? ''), standaard: g.std != null ? String(g.std) : '', hand: !!g.hand }));
+      const wagens = Object.entries(st.gekozen).map(([carId, g]) => ({ carId, prijs: String(g.prijs || ''), waarborg: String(g.waarborg ?? ''), standaard: g.std != null ? String(g.std) : '', hand: !!g.hand, taksen: taksVan(cars.find(x => x.id === carId)) }));
       if (KORTF(st.f)) { const nh = Object.keys(st.gekozen).map(idc => cars.find(x => x.id === idc)).filter(c => !isHuur(c)); if (nh.length) { M2G_UI.melding('Kort huren en maandhuur kan enkel met een huurwagen uit BBT (categorie Verhuur). Haal ' + nh.map(naam).join(', ') + ' weg, of kies RentRight, Renting of Huurkoop (vanaf 12 maanden).'); return; } }
       if (FINF(st.f)) { const oud = Object.keys(st.gekozen).map(idc => cars.find(x => x.id === idc)).filter(c => c && teOud(c)); if (oud.length) { M2G_UI.melding('Geen RentRight, renting of huurkoop voor wagens van vóór ' + finJr() + ': ' + oud.map(naam).join(', ') + '.'); return; } }
       const sf = Object.keys(st.gekozen).map(idc => startFout(eff(idc))).find(Boolean); if (sf) { M2G_UI.melding(sf); return; }
@@ -9568,6 +9578,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(x.klant)}</b><span class="note">${esc(x.nummer || '')} · ${esc(x.wagen || '')}${x.plaat ? ' · ' + esc(x.plaat) : ''}</span></div>
         <p style="margin:6px 0">Vanaf <b>${esc(dnl(x.vanaf))}</b> (huurjaar ${x.jaar}, beloning ${x.beloning}%${x.extraKorting ? ', extra korting ' + eur(x.extraKorting) : ''}):</p>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px"><span style="font:700 22px 'Space Grotesk',Inter,sans-serif;color:#3fae4a">${eur(x.incl)}</span><span class="note">incl. btw · ${eur(x.excl)} excl. btw</span><button class="btn sm q" type="button" data-kop="${x.incl}">Bedrag kopiëren</button></div>
+        ${x.taksen ? `<p class="note" style="margin:0 0 8px">Waarvan BIV en verkeersbelasting <b>${eur(x.taksen)}</b> excl. btw: die aparte lijn blijft gelijk, de rest is de huurlijn.</p>` : ''}
         ${x.contract ? `<p class="note" style="margin:0 0 8px">BBT-contract <b>${esc(x.contract.nummer)}</b>${x.contract.plaat ? ' (' + esc(x.contract.plaat) + ')' : ''} staat nu op <b>${eur(x.contract.bedrag)}</b> incl. btw.</p>`
           : `<div class="fld" style="margin:0 0 8px"><label>Welk BBT-contract hoort bij dit RentRight-contract? <span class="note">(één keer kiezen, daarna gaat het vanzelf)</span></label><select data-kand="${i}"><option value="">Kies het contract</option>${(x.kandidaten || []).map(k => `<option value="${k.id}">${esc(k.nummer)}${k.plaat ? ' · ' + esc(k.plaat) : ''} · ${eur(k.bedrag)}${k.omschrijving ? ' · ' + esc(k.omschrijving) : ''}</option>`).join('')}</select>${(x.kandidaten || []).length ? '' : '<span class="note">Geen actief BBT-contract op naam van deze klant gevonden.</span>'}</div>`}
         <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${x.contract ? '' : `<button class="btn sm q" type="button" data-koppel="${i}">Koppelen</button>`}<button class="btn sm p" type="button" data-ok="${i}">Aangepast in BBT</button></div></div>`).join('')
@@ -12345,7 +12356,9 @@ var qrcode = function() {
 .m2g-pay-l .m2g-pay-v{border-top-color:#e5e5e8}
 @media(max-width:560px){.m2g-pay-in{grid-template-columns:1fr;justify-items:center;text-align:center}.m2g-pay ol{justify-content:center}}`;
   document.head.appendChild(st);
+  window.M2G_QR_MAX = 1500;   /* grotere bedragen: geen QR, wel kaart (CCV) of overschrijving */
   window.M2G_BETAAL_QR_BLOK = function (o, licht) {
+    if (!((+o.bedrag || 0) <= window.M2G_QR_MAX)) return '';
     const qr = window.M2G_EPC_QR(o); if (!qr) return '';
     return `<div class="m2g-pay${licht ? ' m2g-pay-l' : ''}"><div class="m2g-pay-in"><div class="m2g-pay-qr">${qr}</div>
 <div><div class="m2g-pay-k">Betaal meteen</div><h4>Scan, bevestig, klaar</h4><div class="m2g-pay-b">${e(eur(o.bedrag))}</div><div class="m2g-pay-m">${e(o.mededeling || '')}</div>
@@ -12894,7 +12907,7 @@ ${o.wijz || ''}
 <h3>Financieel overzicht</h3>
 ${s.moet ? `<span class="d2-cap">${o.kt || bp.huur ? 'Waarborg + ' + e(bp.tekst || 'huur') + (!o.kt && vs ? ' + voorschot' : '') : 'Waarborg en voorschot'}</span><div class="d2-money">${e(eu(bp.totaal))}</div><div class="d2-div"></div>
 <div class="d2-row btw"><span>Waarborg</span><span>${e(eu(wb))}</span></div>${bp.huur ? `<div class="d2-row btw"><span>${e(bp.tekst ? bp.tekst.charAt(0).toUpperCase() + bp.tekst.slice(1) : 'Huur')}</span><span>${e(eu(bp.huur))}</span></div>` : ''}${vs ? `<div class="d2-row btw"><span>Voorschot</span><span>${e(eu(vs))}</span></div>` : ''}<div class="d2-div"></div>
-<span class="d2-cap">Gestructureerde mededeling</span><div class="d2-row btw"><strong>${e(o.payRef || '')}</strong><button type="button" class="d2-ghost" data-d2copy="${e(o.payRef || '')}" aria-label="Mededeling kopiëren">${ico('copy')}</button></div>${!a.betaald && window.M2G_BETAAL_QR_BLOK ? (M2G_BETAAL_QR_BLOK({ iban: (C.S && C.S.set || {}).iban, bic: (C.S && C.S.set || {}).bic, naam: (C.S && C.S.set || {}).rekeningNaam || 'T-electro BV', bedrag: bp.totaal, mededeling: o.payRef }) || `<span class="d2-cap">Betaal-QR: vul eerst het IBAN van Move2Green in bij Beheer › Instellingen.</span>`) : ''}
+<span class="d2-cap">Gestructureerde mededeling</span><div class="d2-row btw"><strong>${e(o.payRef || '')}</strong><button type="button" class="d2-ghost" data-d2copy="${e(o.payRef || '')}" aria-label="Mededeling kopiëren">${ico('copy')}</button></div>${!a.betaald && window.M2G_BETAAL_QR_BLOK ? (M2G_BETAAL_QR_BLOK({ iban: (C.S && C.S.set || {}).iban, bic: (C.S && C.S.set || {}).bic, naam: (C.S && C.S.set || {}).rekeningNaam || 'T-electro BV', bedrag: bp.totaal, mededeling: o.payRef }) || `<span class="d2-cap">${bp.totaal > (window.M2G_QR_MAX || 1500) ? 'Boven € 1.500 geen betaal-QR: de klant betaalt met zijn kaart (online) of via overschrijving.' : 'Betaal-QR: vul eerst het IBAN van Move2Green in bij Beheer › Instellingen.'}</span>`) : ''}
 <div class="d2-note">${badge(s.bet[0], a.betaald ? 'Betaling ontvangen' + (a.betaaldOp ? ' op ' + d(a.betaaldOp) : '') : 'Betaling nog niet ontvangen')}
 <label class="d2-chk"><input type="checkbox" data-a="betaald" ${a.betaald ? 'checked' : ''}>${e(o.betaalTekst || 'Betaling ontvangen')}</label>
 <span class="d2-cap">${a.status === 'getekend' ? 'Vink pas aan als het bedrag op de rekening staat. Daarna wordt de aanvraag goedgekeurd en de wagen gereserveerd.' : 'Vink pas aan als het bedrag op de rekening staat.'} De maandelijkse posten volg je op in Werkoverzicht › Betalingen &amp; facturatie.</span></div>`
@@ -13300,7 +13313,7 @@ ${window.M2G_LEVERING ? M2G_LEVERING.dossierBlok(a) : ''}
     el.dataset.geladen = '1';
     try {
       const r = await W().rpc('m2g_mijn_betaling', { p_aanvraag: el.dataset.mijnbetaal });
-      if (r && r.ok) el.innerHTML = `<a class="btn p" style="display:flex;justify-content:center;margin:0 0 8px" href="${esc(r.link)}">Betaal ${esc(eur(r.bedrag))} online</a><p class="note" style="margin:0 0 10px">Met Bancontact of een andere online betaalwijze. Liever overschrijven? Gebruik de gegevens hieronder.</p>`;
+      if (r && r.ok) el.innerHTML = `<a class="btn p" style="display:flex;justify-content:center;margin:0 0 8px" href="${esc(r.link)}">Betaal ${esc(eur(r.bedrag))} online</a><p class="note" style="margin:0 0 10px">Met je bankkaart (kaartnummer invullen en bevestigen bij je eigen bank) of met de Bancontact-app. Liever overschrijven? Gebruik de gegevens hieronder.</p>`;
     } catch { /* geen knop: de overschrijvingsgegevens blijven staan */ }
   }
   const zoek = () => {
@@ -22981,7 +22994,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
   const av24 = () => { try { const m = /(\d{4}-\d{2}-\d{2})/.exec(String((window.M2G_S && window.M2G_S.set && window.M2G_S.set.av) || '')); return !!m && m[1] >= '2026-12-24'; } catch (e) { return false; } };
   const INCL_OUD = ['Omnium, BA en rechtsbijstand', '24/7 pechhulp', 'Onderhoud volgens de fabrikant', 'Nieuwe banden bij normale slijtage', 'Herstelling van glasschade (met eigen risico)', 'Verkeersbelasting, BIV en inschrijving', 'Laadpas op aanvraag'];
   const NIET_OUD = 'laden en energie, winterbanden (tenzij als optie), wassen, parkeren, tol, LEZ en boetes';
-  const KOOPTEKST = 'BIV, verkeersbelasting en technische keuring betaal je zelf.';
+  const KOOPTEKST = 'BIV en verkeersbelasting zitten in de prijs en staan apart op je factuur; de technische keuring betaal je zelf.';
   /* wat er in de huur zit, volgens artikel 8 van de huurvoorwaarden (tabel 24/12/2026):
      [tekst, enkel huur, huur met aankoopoptie] */
   const INCL = [
@@ -22992,13 +23005,14 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     ['Europese pechbijstand, 24/7', 1, 1],
     ['Vervangwagen als je wagen langer dan 24 uur niet rijklaar is', 1, 1],
     ['All-seasonbanden, en nieuwe bij normale slijtage', 1, 1],
-    ['BIV, jaarlijkse verkeersbelasting en technische keuring', 1, 0],
+    ['BIV en jaarlijkse verkeersbelasting', 1, 1],
+    ['Technische keuring', 1, 0],
     ['Inschrijving', 1, 0],
     ['Laadpas op aanvraag', 1, 1],
     ['Aankoopoptie op het einde van de huur', 0, 1],
   ];
   const NIET = 'laden en energie, aparte winterbanden (tenzij als optie), wassen, parkeren, tol, LEZ en boetes';
-  const NIET_KOOP = 'BIV, verkeersbelasting, technische keuring, ' + NIET;
+  const NIET_KOOP = 'technische keuring, ' + NIET;
 
   const weg = v => v === 'geen' || v === 'standaard';
   const keuze = (k, v) => { const r = LIJST.find(x => x[0] === k); return r && r[2].find(y => y[0] === v); };
@@ -23028,12 +23042,12 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       + (formule === 'verkoop' ? '' : `<h3>Dit zit inbegrepen</h3><ul class="m-inc">${lijstje.map(t => `<li>${vink || ''}<span>${esc(t)}</span></li>`).join('')}</ul><p class="kn-niet">Niet inbegrepen: ${esc(niet)}.</p>`);
   }
 
-  /* uitleg bij een formule: met aankoopoptie zitten de taksen niet in de huur (art. 8) */
+  /* uitleg bij een formule: met aankoopoptie staan de taksen apart op de factuur, de keuring betaal je zelf (art. 8) */
   function formuleTekst(u, formule, rrBasis) {
     if (!av24()) return u;
-    if (formule === 'huurkoop') return 'Je huurt met verzekering, onderhoud en banden en kan de wagen op het einde overnemen tegen een vooraf vastgelegde aankoopoptie. ' + KOOPTEKST + ' Een hoger eigen voorschot verlaagt je maandprijs.';
-    if (formule === 'rentright') return (rrBasis === 'huurkoop' ? 'Huren met verzekering, onderhoud en banden, en op het einde kan je de wagen overnemen. ' + KOOPTEKST
-      : rrBasis === 'renting' ? 'All-in huren met verzekering, onderhoud, banden en taksen.' : 'Huren met verzekering, onderhoud en banden; zonder koopoptie zijn ook de taksen inbegrepen.')
+    if (formule === 'huurkoop') return 'Je huurt met verzekering, onderhoud, banden en taksen en kan de wagen op het einde overnemen tegen een vooraf vastgelegde aankoopoptie. ' + KOOPTEKST + ' Een hoger eigen voorschot verlaagt je maandprijs.';
+    if (formule === 'rentright') return (rrBasis === 'huurkoop' ? 'Huren met verzekering, onderhoud, banden en taksen, en op het einde kan je de wagen overnemen. ' + KOOPTEKST
+      : rrBasis === 'renting' ? 'All-in huren met verzekering, onderhoud, banden en taksen.' : 'Huren met verzekering, onderhoud, banden en taksen.')
       + ' Minimum 12 maanden, daarna maandelijks opzegbaar. Je huurprijs zakt elk contractjaar, en rijd je zorgvuldig, dan krijg je de RentRight-beloning bovenop de standaardkorting.';
     return u;
   }
@@ -25579,8 +25593,9 @@ html:not(.m2g-shell) .slot{min-height:44px}
   /* prijsregels van een aanvraag of contract: huur, verlaagd eigen risico, totaal (excl. btw) */
   function rijen(b, eenheid, eur) {
     const p = b && b.pakket, m = p ? +p.meer || 0 : 0, e = eur || geld;
-    if (!m) return [['Prijs per ' + eenheid + ' excl. btw', e(b.prijs)]];
-    return [['Huur per ' + eenheid + ' excl. btw', e(rond(b.prijs - m))], ['Verlaagd eigen risico (' + p.naam + ')', e(m)], ['Totaal per ' + eenheid + ' excl. btw', e(b.prijs)]];
+    const t = b && (b.formule === 'huurkoop' || (b.formule === 'rentright' && b.rrBasis === 'huurkoop')) && +b.taksen > 0 && +b.taksen < +b.prijs - m ? +b.taksen : 0, tk = t ? [['Waarvan BIV en verkeersbelasting (apart op de factuur)', e(t)]] : [];
+    if (!m) return [['Prijs per ' + eenheid + ' excl. btw', e(b.prijs)], ...tk];
+    return [['Huur per ' + eenheid + ' excl. btw', e(rond(b.prijs - m))], ['Verlaagd eigen risico (' + p.naam + ')', e(m)], ['Totaal per ' + eenheid + ' excl. btw', e(b.prijs)], ...tk];
   }
   /* contracttekst: artikel Prijs, als het eigen risico apart aangerekend wordt */
   function prijsArtikel(a, eur, inc) {
