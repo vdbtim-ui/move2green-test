@@ -2792,6 +2792,8 @@ async function aroundModal(kind,key){
     if(a==='cmp')return runDetect(key,false);
     if(a==='del'&&await ask('Deze foto verwijderen?','Verwijderen',true)){if(isEx)f.aroundExtra.splice(+key,1);else delete f.around[key];touchForm();refreshAround()}};
 }
+/* rijdt iemand anders dan de huurder, dan staan naam, e-mail en gsm van de bestuurder in klant.bestuurder (de documenten in klant zijn de zijne) */
+const bstVan=k=>k&&k.zelf==='nee'&&k.bestuurder?{naam:[k.bestuurder.voornaam,k.bestuurder.naam].filter(Boolean).join(' '),adres:'',postcode:'',contact:'',tel:k.bestuurder.gsm||'',email:k.bestuurder.email||''}:null;
 /* klantgegevens uit het gekoppelde contract in lege vakken zetten, ook als het document automatisch gekoppeld is */
 const klantNagekeken=new Set();
 async function vulKlant(f){
@@ -2804,7 +2806,7 @@ async function vulKlant(f){
     let gevuld=false;
     if(k.bedrijf&&leeg(f.werkgever)){f.werkgever={bedrijf:k.bedrijf,adres,postcode:pc,contact:naam,tel:k.tel||''};gevuld=true}
     if(!(a.bedrijf||k.bedrijf)&&naam&&leeg(f.bestuurder)){
-      f.bestuurder={naam,adres,postcode:pc,contact:'',tel:k.tel||'',email:k.email||''};gevuld=true;
+      f.bestuurder=bstVan(k)||{naam,adres,postcode:pc,contact:'',tel:k.tel||'',email:k.email||''};gevuld=true;
       if(leeg(f.driverId)){f.klantDocs={idnr:k.idnr||'',idgeldig:k.idgeldig||'',rbnr:k.rbnr||'',rbgeldig:k.rbgeldig||'',idvoor:!!k.idvoor,idachter:!!k.idachter,rbvoor:!!k.rbvoor,rbachter:!!k.rbachter};
         f.driverId={idNr:k.idnr||'',idGeldig:k.idgeldig||'',rbNr:k.rbnr||'',rbGeldig:k.rbgeldig||'',geboortedatum:k.geboorte||'',nationaliteit:k.nationaliteit||''}}}
     klantNagekeken.add(sleutel);
@@ -3487,13 +3489,13 @@ async function startVanAanvraag(uidK,aid){
       cur={vehicle:lv};const f=clone(los);f.aanvraag=ref;f.contract=a.nummer||'';leverVanContract(f,a);
       const nm=[k.voornaam,k.naam].filter(Boolean).join(' '),ad=k.straat||'',po=[k.postcode,k.gemeente].filter(Boolean).join(' '),leeg=o=>!o||!Object.values(o).some(Boolean);
       if(k.bedrijf&&leeg(f.werkgever))f.werkgever={bedrijf:k.bedrijf,adres:ad,postcode:po,contact:nm,tel:k.tel||''};
-      if(!bedrijfsContract&&leeg(f.bestuurder))f.bestuurder={naam:nm,adres:ad,postcode:po,tel:k.tel||'',email:k.email||'',contact:''};
+      if(!bedrijfsContract&&leeg(f.bestuurder))f.bestuurder=bstVan(k)||{naam:nm,adres:ad,postcode:po,tel:k.tel||'',email:k.email||'',contact:''};
       logEntry(f,'gekoppeld aan contract '+(a.nummer||''));stamp(f);await saveDoc('forms/'+f.id,f);toast('Document gekoppeld aan '+(a.nummer||'het contract'),3500);return go('form',f.id)}}
   let v=vehiclesCache.find(x=>normPlate(x.kenteken)===normPlate(ken))||await vehFromStock(ken);
   if(!v){v={id:'v'+uid(),kenteken:ken,merk:'',type:a.wagen||'',km:'',damages:[],status:'beschikbaar',updatedAt:Date.now()};await saveDoc('vehicles/'+v.id,v);vehiclesCache.push(v)}
   cur={vehicle:v};const f=blankForm('aflever',v);
   const naam=[k.voornaam,k.naam].filter(Boolean).join(' ').replace(/^(\S+)\s+\1\b/i,'$1'),adres=k.straat||'',pc=[k.postcode,k.gemeente].filter(Boolean).join(' ');
-  if(!bedrijfsContract)Object.assign(f.bestuurder,{naam,adres,postcode:pc,tel:k.tel||'',email:k.email||''});
+  if(!bedrijfsContract)Object.assign(f.bestuurder,bstVan(k)||{naam,adres,postcode:pc,tel:k.tel||'',email:k.email||''});
   if(k.bedrijf)Object.assign(f.werkgever,{bedrijf:k.bedrijf,adres,postcode:pc,contact:naam,tel:k.tel||''});
   f.aanvraag=ref;f.contract=a.nummer||'';f.datum=todayISO();leverVanContract(f,a);if(isTest(a)){f.demo=true;f.testaccount=!!a.testaccount}
   f.klantDocs={idnr:k.idnr||'',idgeldig:k.idgeldig||'',rbnr:k.rbnr||'',rbgeldig:k.rbgeldig||'',idvoor:!!k.idvoor,idachter:!!k.idachter,rbvoor:!!k.rbvoor,rbachter:!!k.rbachter};

@@ -2731,15 +2731,17 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)boekBewaar(
 function vAanvraag(){
  const d=S.draft||boekHerstel();if(d)boekBewaar();if(!d)return `<div class="wrap" style="padding:40px 20px"><p>Kies eerst een wagen.</p><a class="btn q" href="#aanbod">Naar het aanbod</a></div>`;
  const c=carById(d.carId),k=d.klant;
+ if(!d.accKlaar)boekVulAccount(d);else if(d.accKaart===undefined)d.accKaart=accCompleet(k);if(d.accKaart&&!accCompleet(k))d.accKaart=false;
  const inp=(id,lab,type='text',extra='')=>`<div class="fld${d.tried&&!k[id]&&(DOC_REQ.includes(id)||(d.step===0&&REQ_K.includes(id)))?' m-bad':''}${(k._ai||[]).includes(id)?' m-ai':''}"><label for="k_${id}">${lab}${REQ_K.includes(id)?' *':''}${(k._ai||[]).includes(id)?' <span class="note">· uitgelezen, kijk na</span>':''}</label><input id="k_${id}" data-k="${id}" data-keep="1" type="${type}" value="${esc(k[id]||'')}" ${extra}></div>`;
  let body='';
- if(d.step===0)body=`<div class="card" ${S.owner?'':'hidden'} style="background:var(--soft);margin-bottom:14px"><h3 style="margin:0 0 4px">Sneller invullen met je identiteitskaart of paspoort</h3><p class="note" style="margin:0 0 10px">Scan de voorkant: we vullen je voornaam, naam en geboortedatum automatisch in, en ook de gegevens van je document voor de volgende stap. Lukt dat niet, vul ze dan zelf in. Je adres vul je zelf in.</p>
+ if(d.step===0&&d.accKaart)body=accKaartHTML(k);
+  else if(d.step===0)body=`<div class="card" ${S.owner?'':'hidden'} style="background:var(--soft);margin-bottom:14px"><h3 style="margin:0 0 4px">Sneller invullen met je identiteitskaart of paspoort</h3><p class="note" style="margin:0 0 10px">Scan de voorkant: we vullen je voornaam, naam en geboortedatum automatisch in, en ook de gegevens van je document voor de volgende stap. Lukt dat niet, vul ze dan zelf in. Je adres vul je zelf in.</p>
  <div class="fld" style="margin:0 0 8px;max-width:260px"><label for="k_idsoort0">Soort document</label><select id="k_idsoort0" data-k="idsoort"><option ${k.idsoort!=='Paspoort'&&k.idsoort!=='Verblijfskaart'?'selected':''}>Identiteitskaart</option><option ${k.idsoort==='Paspoort'?'selected':''}>Paspoort</option><option ${k.idsoort==='Verblijfskaart'?'selected':''}>Verblijfskaart</option></select></div>
  ${k.idvoor?`<p style="margin:0;color:#23862B"><b>✓ Document gescand.</b> Kijk de groen gemarkeerde velden hieronder na.</p>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" data-camgo="idvoor">📷 Scannen met camera</button><label class="btn q" style="cursor:pointer">Foto of bestand kiezen<input type="file" accept="image/*,application/pdf" data-up="idvoor" hidden></label></div>`}</div>
- <div class="m-chips"><button class="m-chip ${k.type!=='bedrijf'?'on':''}" data-kt="particulier">Particulier</button><button class="m-chip ${k.type==='bedrijf'?'on':''}" data-kt="bedrijf">Bedrijf of zelfstandige</button></div>
- <div class="m-g2">${inp('voornaam','Voornaam')}${inp('naam','Naam')}${k.type==='bedrijf'?inp('bedrijf','Bedrijfsnaam')+inp('btw','Btw-nummer','text','placeholder="BE 0123.456.789"')+(k.btw?(b=>b.ok?`<p class="hint" style="margin:-6px 0 10px;color:#23862B">✓ Geldig${b.be?' Belgisch':''} btw-nummer${b.fmt?': '+esc(b.fmt):''}</p>`:'<p class="m-errtxt" style="margin:-6px 0 10px">Dit btw-nummer klopt niet. Kijk de cijfers even na.</p>')(btwCheck(k.btw)):''):''}${inp('email','E-mailadres','email')}${inp('tel','Telefoon','tel')}${inp('geboorte','Geboortedatum','date')}${inp('nationaliteit','Nationaliteit')}${inp('straat','Straat en nummer')}${inp('postcode','Postcode','text','inputmode="numeric" maxlength="4" autocomplete="postal-code"')}${(()=>{laadPC();const G=gemeentenVoor(k.postcode);return `<div class="fld"><label for="k_gemeente">Gemeente</label>${G.length>1&&!G.includes(k.gemeente)?`<select id="k_gemeente_s" data-kgem="1"><option value="">Kies de gemeente…</option>${G.map(g=>`<option>${esc(g)}</option>`).join('')}<option value="__ander">Andere…</option></select>`:''}<input id="k_gemeente" data-k="gemeente" data-keep="1" list="dlGem" value="${esc(k.gemeente||'')}" autocomplete="address-level2" ${G.length>1&&!G.includes(k.gemeente)?'style="margin-top:6px" placeholder="of typ zelf"':''}><datalist id="dlGem">${G.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div>`})()}${inp('land','Land')}</div>`;
+ ${boekChips(k)}
+ <div class="m-g2">${inp('voornaam','Voornaam')}${inp('naam','Naam')}${k.type==='bedrijf'?inp('bedrijf','Bedrijfsnaam')+inp('btw','Btw-nummer','text','placeholder="BE 0123.456.789"')+(k.btw?(b=>b.ok?`<p class="hint" style="margin:-6px 0 10px;color:#23862B">✓ Geldig${b.be?' Belgisch':''} btw-nummer${b.fmt?': '+esc(b.fmt):''}</p>`:'<p class="m-errtxt" style="margin:-6px 0 10px">Dit btw-nummer klopt niet. Kijk de cijfers even na.</p>')(btwCheck(k.btw)):''):''}${inp('email','E-mailadres','email')}${inp('tel','Telefoon','tel')}${inp('straat','Straat en nummer')}${inp('postcode','Postcode','text','inputmode="numeric" maxlength="4" autocomplete="postal-code"')}${(()=>{laadPC();const G=gemeentenVoor(k.postcode);return `<div class="fld"><label for="k_gemeente">Gemeente</label>${G.length>1&&!G.includes(k.gemeente)?`<select id="k_gemeente_s" data-kgem="1"><option value="">Kies de gemeente…</option>${G.map(g=>`<option>${esc(g)}</option>`).join('')}<option value="__ander">Andere…</option></select>`:''}<input id="k_gemeente" data-k="gemeente" data-keep="1" list="dlGem" value="${esc(k.gemeente||'')}" autocomplete="address-level2" ${G.length>1&&!G.includes(k.gemeente)?'style="margin-top:6px" placeholder="of typ zelf"':''}><datalist id="dlGem">${G.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div>`})()}${inp('land','Land')}</div>`;
  else if(d.step===1)body=`${boekTesla(d)?'<p class="m-tag warn" style="display:block;border-radius:10px;padding:10px">Voor een Tesla zijn je identiteitskaart en rijbewijs verplicht, voor- en achterkant: ophalen en terugbrengen gaat op afstand.</p>':''}<p class="muted">We gebruiken deze gegevens voor je contract en zetten ze klaar in onze schade-app, zodat je bij een schadegeval niets opnieuw moet invullen.</p>
- <h3>Identiteitskaart of paspoort</h3><div class="m-g2"><div class="fld"><label for="k_idsoort">Soort document</label><select id="k_idsoort" data-k="idsoort"><option ${k.idsoort==='Identiteitskaart'?'selected':''}>Identiteitskaart</option><option ${k.idsoort==='Paspoort'?'selected':''}>Paspoort</option><option ${k.idsoort==='Verblijfskaart'?'selected':''}>Verblijfskaart</option></select></div>${inp('idnr','Documentnummer')}${inp('idland','Uitgegeven in (land)')}${inp('idgeldig','Geldig tot','date')}</div>
+ ${bstBlok(d,inp)}<h3 style="margin-top:20px">Identiteitskaart of paspoort</h3><div class="m-g2"><div class="fld"><label for="k_idsoort">Soort document</label><select id="k_idsoort" data-k="idsoort"><option ${k.idsoort==='Identiteitskaart'?'selected':''}>Identiteitskaart</option><option ${k.idsoort==='Paspoort'?'selected':''}>Paspoort</option><option ${k.idsoort==='Verblijfskaart'?'selected':''}>Verblijfskaart</option></select></div>${inp('idnr','Documentnummer')}${inp('idland','Uitgegeven in (land)')}${inp('idgeldig','Geldig tot','date')}</div>
  ${upl('idvoor','Voorkant')}${upl('idachter','Achterkant')}
  <h3 style="margin-top:20px">Rijbewijs</h3>${d.formule!=='verkoop'?'<p class="note" style="margin:0 0 8px">Bestuurders zijn minstens 21 jaar en hebben minstens 2 jaar hun rijbewijs.</p>':''}<div class="m-g2">${inp('rbnr','Rijbewijsnummer')}${inp('rbcat','Categorie','text','placeholder="B"')}${inp('rbland','Uitgegeven in (land)')}${inp('rbsinds','Rijbewijs sinds','date')}${inp('rbgeldig','Geldig tot','date')}</div>
  ${upl('rbvoor','Voorkant')}${upl('rbachter','Achterkant')}<div data-identplek>${identBlok(d)}</div>`;
@@ -2747,22 +2749,64 @@ function vAanvraag(){
  ${d.formule==='huurkoop'||d.formule==='renting'||d.formule==='rentright'?`<div class="fld"><label for="k_voorschot">Vrijwillig extra voorschot (€)</label><input id="k_voorschot" data-k="voorschot" data-keep="1" type="number" min="0" step="500" value="${esc(k.voorschot||0)}"><div class="hint">${d.formule==='huurkoop'?'Bij huurkoop verlaagt een hoger voorschot je maandprijs. We berekenen dat opnieuw bij het voorstel.':d.formule==='rentright'?'Bij RentRight verlaagt een hoger voorschot je startprijs (vanaf '+rkSet().middel+'%: '+VKEUZE.middel.toLowerCase()+', vanaf '+rkSet().laag+'%: '+VKEUZE.laag.toLowerCase()+') en spreidt het je prijs beter over de jaren. We berekenen alles opnieuw bij het voorstel.':'Een voorschot kan je kans op goedkeuring verhogen.'}</div></div>`:''}
  ${d.formule==='kort'||d.formule==='maand'?kalStart(d,c)+uurKeuze(d)+boekNoot(d):`<div class="fld"><label for="k_start">Gewenste startdatum</label><input id="k_start" data-k="start" data-keep="1" type="date" min="${today()}" value="${esc(k.start||'')}"></div>`}
  ${window.M2G_LEVERING?M2G_LEVERING.wizardBlok(d):''}<div class="fld"><label for="k_opm">Opmerking (optioneel)</label><textarea id="k_opm" data-k="opm" data-keep="1" rows="3">${esc(k.opm||'')}</textarea></div>`}
- else body=`<dl class="kv"><dt>Wagen</dt><dd>${esc(label(c))}</dd><dt>Formule</dt><dd>${F[d.formule].n}${d.periode?' · '+esc(d.periode):d.looptijd&&d.formule!=='verkoop'?' · '+d.looptijd+' maanden'+(+d.km?' · '+fmt(+d.km,0)+' km/jaar':''):''}</dd><dt>Prijs</dt><dd>${d.formule==='verkoop'?eur(d.prijsIncl,0)+' incl. btw':eur(d.prijs)+' per '+esc(d.eenheid)+' excl. btw ('+eur(inc(d.prijs))+' incl.)'}</dd>${d.pakket&&window.M2G_PK?'<dt>Eigen risico</dt><dd>'+window.M2G_PK.geld(d.pakket.er)+' per schadegeval ('+esc(d.pakket.naam)+')</dd>'+(+d.pakket.meer?'<dt>Toeslag</dt><dd>'+eur(+d.pakket.meer)+' excl. btw voor dit verlaagde eigen risico (in de prijs)</dd>':''):''}<dt>Naam</dt><dd>${esc([k.voornaam,k.naam].join(' '))}${k.bedrijf?' · '+esc(k.bedrijf):''}</dd>${d.aanHuis?'<dt>Levering</dt><dd>Aan huis: '+esc(d.aanHuis.adres)+' · Move2Green bevestigt de kost</dd>':''}<dt>Documenten</dt><dd>${['idvoor','idachter','rbvoor','rbachter'].filter(x=>k[x]).length} van 4 opgeladen</dd></dl>
+ else body=`<dl class="kv"><dt>Wagen</dt><dd>${esc(label(c))}</dd><dt>Formule</dt><dd>${F[d.formule].n}${d.periode?' · '+esc(d.periode):d.looptijd&&d.formule!=='verkoop'?' · '+d.looptijd+' maanden'+(+d.km?' · '+fmt(+d.km,0)+' km/jaar':''):''}</dd><dt>Prijs</dt><dd>${d.formule==='verkoop'?eur(d.prijsIncl,0)+' incl. btw':eur(d.prijs)+' per '+esc(d.eenheid)+' excl. btw ('+eur(inc(d.prijs))+' incl.)'}</dd>${d.pakket&&window.M2G_PK?'<dt>Eigen risico</dt><dd>'+window.M2G_PK.geld(d.pakket.er)+' per schadegeval ('+esc(d.pakket.naam)+')</dd>'+(+d.pakket.meer?'<dt>Toeslag</dt><dd>'+eur(+d.pakket.meer)+' excl. btw voor dit verlaagde eigen risico (in de prijs)</dd>':''):''}<dt>Naam</dt><dd>${esc([k.voornaam,k.naam].join(' '))}${k.bedrijf?' · '+esc(k.bedrijf):''}</dd>${d.formule!=='verkoop'?'<dt>Bestuurder</dt><dd>'+(bstAnder(k)?esc([(k.bestuurder||{}).voornaam,(k.bestuurder||{}).naam].filter(Boolean).join(' '))+' · '+esc((k.bestuurder||{}).email||''):'Je rijdt zelf')+'</dd>':''}${d.aanHuis?'<dt>Levering</dt><dd>Aan huis: '+esc(d.aanHuis.adres)+' · Move2Green bevestigt de kost</dd>':''}<dt>Documenten</dt><dd>${['idvoor','idachter','rbvoor','rbachter'].filter(x=>k[x]).length} van 4 opgeladen</dd></dl>
  ${boekBlok(d,c)}<label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:18px 0"><input type="checkbox" id="avOk" style="width:22px;min-height:22px;margin-top:2px" ${d.av?'checked':''}><span>Ik heb de <a href="${esc(d.formule==='verkoop'?S.set.avVerkoop:S.set.av)}" target="_blank" rel="noopener">algemene voorwaarden${d.formule==='verkoop'?' verkoop':' verhuur'}</a>${['rentright','huurkoop'].includes(d.formule)?` en de <a href="${esc(S.set.avRentRight||'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/b70e9c74cc1a66d9ca6c40095ef9001f')}" target="_blank" rel="noopener">RentRight huurformule</a>`:''} gelezen en ga ermee akkoord. Ik geef toestemming om mijn gegevens en documenten te gebruiken voor deze aanvraag, het contract en de schadeafhandeling, zoals beschreven in het <a href="https://move2green.be/privacy-policy-2/" target="_blank" rel="noopener">privacybeleid</a>.</span></label>`;
  const miss=missing(d);
  if(S.cam&&d.step>1)S.cam=null;
  return `${S.cam?camDlg():''}${S.docWarn?docWarnDlg():''}<section class="wrap" style="padding-top:28px;max-width:860px"><p><a href="#wagen-${esc(d.carId)}">← ${esc(label(c))}</a></p><h1>Aanvraag: ${F[d.formule].n}</h1>
- <div class="steps">${DSTEPS.map((s,i)=>`<span class="${i===d.step?'on':i<d.step?'done':''}">${i+1}. ${s}</span>`).join('')}</div>
+ <div class="steps">${DSTEPS.map((s,i)=>`<span class="${i===d.step?'on':i<d.step?'done':''}">${i+1}. ${i===1&&d.formule!=='verkoop'?'Bestuurder':s}</span>`).join('')}</div>
  <div class="card">${body}${miss.length&&d.tried?`<p class="m-tag bad" style="display:block;border-radius:10px;padding:10px">Nog in te vullen: ${miss.map(esc).join(', ')}</p>`:''}
  <div style="display:flex;justify-content:space-between;gap:10px;margin-top:10px">${d.step>0?'<button class="btn q" id="dPrev">Vorige</button>':'<span></span>'}${d.step<3?'<button class="btn p" id="dNext">Volgende</button>':`<button class="btn p" id="dSend" ${d.sending?'disabled':''}>${d.sending?'Bezig met versturen…':KT(d.formule)?'Boeken en betalen':'Aanvraag versturen'}</button>`}</div></div></section>`;
 }
 const DOC_ALL=[['idnr','documentnummer'],['idgeldig','geldigheid document'],['idvoor','foto document voorkant'],['idachter','foto document achterkant'],['rbnr','rijbewijsnummer'],['rbgeldig','geldigheid rijbewijs'],['rbvoor','foto rijbewijs voorkant'],['rbachter','foto rijbewijs achterkant']];
 const docMissing=k=>DOC_ALL.filter(([f])=>!(k||{})[f]).map(x=>x[1]),docOpen=a=>!!a&&a.formule!=='verkoop'&&docMissing(a.klant).length>0;
+/* bestuurder: meestal de klant zelf. Documenten, geboortedatum en nationaliteit in klant zijn altijd die van de bestuurder.
+   Rijdt iemand anders, dan staan zijn naam, e-mail en gsm in klant.bestuurder en is klant.zelf 'nee'. */
+const bstAnder=k=>!!k&&k.zelf==='nee',bstMail=s=>String(s||'').trim().toLowerCase();
+const bstNaamIn=k=>bstAnder(k)?{...k,voornaam:(k.bestuurder||{}).voornaam,naam:(k.bestuurder||{}).naam}:k;
+function bstMailOk(e,k){const m=bstMail(e),u=window.M2G_WEB&&window.M2G_WEB.st&&window.M2G_WEB.st.user;return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)&&m!==bstMail(k&&k.email)&&m!==bstMail(u&&u.email)}
+const ACC_VELDEN=['voornaam','naam','email','tel','straat','postcode','gemeente'];
+const accCompleet=k=>!!k&&ACC_VELDEN.every(f=>k[f])&&(k.type!=='bedrijf'||(!!k.bedrijf&&(!k.btw||btwCheck(k.btw).ok)));
+/* wat het account al weet, komt in de boeking: nooit twee keer vragen */
+let accBezig=null;
+function boekVulAccount(d){if(accBezig===d||!S.me||!window.M2G_WEB)return;accBezig=d;(async()=>{try{
+  if(window.M2G_PROFIEL_LAAD&&!(window.M2G_PROFIEL_GET&&window.M2G_PROFIEL_GET()))await metTijd(window.M2G_PROFIEL_LAAD(),6000);
+  const p={...((window.M2G_KLANT_VOORINVUL&&window.M2G_KLANT_VOORINVUL())||{})},u=(window.M2G_WEB.st||{}).user||{},m=u.user_metadata||{},k=d.klant;
+  if(!p.email)p.email=u.email;
+  if(!p.voornaam&&!p.naam&&m.naam){const w=String(m.naam).trim().split(/\s+/);p.voornaam=m.voornaam||w[0];p.naam=w.slice(1).join(' ')}
+  for(const f of [...ACC_VELDEN,'bedrijf','btw','land'])if(!k[f]&&p[f])k[f]=p[f];
+  if(p.type==='bedrijf'&&p.bedrijf)k.type='bedrijf';
+ }catch(e){console.warn('accountgegevens',e)}d.accKlaar=true;accBezig=null;if(S.draft===d)render()})()}
+function boekChips(k){return `<div class="m-chips"><button class="m-chip ${k.type!=='bedrijf'?'on':''}" data-kt="particulier">Particulier</button><button class="m-chip ${k.type==='bedrijf'?'on':''}" data-kt="bedrijf">Bedrijf of zelfstandige</button></div>`}
+function accKaartHTML(k){const r=[[k.voornaam,k.naam].filter(Boolean).join(' '),k.type==='bedrijf'?[k.bedrijf,k.btw].filter(Boolean).join(' · '):'',[k.straat,[k.postcode,k.gemeente].filter(Boolean).join(' '),k.land&&k.land!=='België'?k.land:''].filter(Boolean).join(', '),[k.email,k.tel].filter(Boolean).join(' · ')].filter(Boolean);
+ return `${boekChips(k)}<div class="card" style="background:var(--soft)" data-acckaart><p class="note" style="margin:0 0 4px">Uit je account, dit hoef je niet opnieuw in te vullen.</p><p style="margin:0;overflow-wrap:anywhere"><b>${esc(r[0])}</b>${r.slice(1).map(x=>'<br>'+esc(x)).join('')}</p><button type="button" class="btn sm q" data-accedit="1" style="margin-top:10px">Aanpassen</button></div>`}
+/* stap 2: wie rijdt, en van wie zijn de documenten */
+function bstBlok(d,inp){const k=d.klant,huur=d.formule!=='verkoop',ander=huur&&bstAnder(k),b=k.bestuurder||{};
+ const bin=(id,lab,type,plicht)=>{const fout=d.tried&&plicht&&(id==='email'?!bstMailOk(b.email,k):!b[id]);return `<div class="fld${fout?' m-bad':''}"><label for="k_bst_${id}">${lab}${plicht?' *':''}</label><input id="k_bst_${id}" data-kb="${id}" data-keep="1" type="${type}" value="${esc(b[id]||'')}" autocomplete="off"></div>`};
+ let h='';
+ if(huur){h+=`<h3 style="margin:0 0 6px">Wie rijdt met de wagen?</h3><div class="m-chips"><button type="button" class="m-chip ${ander?'':'on'}" data-bstwie="ja">Ik rijd zelf</button><button type="button" class="m-chip ${ander?'on':''}" data-bstwie="nee">Iemand anders</button></div>`;
+  if(ander)h+=`${d.bstMis?`<p class="m-tag warn" style="display:block;border-radius:10px;padding:10px;white-space:normal">De naam op het document (${esc(d.bstMis)}) is niet die van je account. Vul hieronder de gegevens van de bestuurder in, met zijn e-mailadres.</p>`:''}<div class="m-g2" data-bstvelden>${bin('voornaam','Voornaam bestuurder','text',true)}${bin('naam','Naam bestuurder','text',true)}${bin('email','E-mailadres bestuurder','email',true)}${bin('gsm','Gsm bestuurder','tel',false)}</div><p class="note" style="margin:0 0 10px">Een eigen adres van de bestuurder, niet dat van je account.</p>`;
+  else h+=`<div class="card" style="background:var(--soft);margin:0 0 12px" data-bstzelf><p style="margin:0;overflow-wrap:anywhere"><b>✓ Zelfde gegevens als je account</b><br>${esc([[k.voornaam,k.naam].filter(Boolean).join(' '),k.email,k.tel].filter(Boolean).join(' · '))}</p></div>`}
+ h+=`<p style="margin:8px 0">De identiteitskaart en het rijbewijs hieronder zijn die van <b>${ander?'de bestuurder':huur?'jou, als bestuurder':'jou'}</b>.</p><div class="m-g2">${inp('geboorte','Geboortedatum','date')}${inp('nationaliteit','Nationaliteit')}</div>`;
+ return h}
+/* staat er een andere naam op het uitgelezen document dan op het account, dan rijdt iemand anders */
+function bstNaamCheck(d,soort){const k=d.klant;if(!k||d.formule==='verkoop')return;const L=((k.lees||{})[soort])||{};if(!L.naam)return;
+ const n=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z]/g,''),eerste=String(L.voornaam||'').trim().split(/[\s,]+/)[0]||'';
+ if(bstAnder(k)){const b=k.bestuurder||(k.bestuurder={});if(!b.naam){b.naam=L.naam;if(!b.voornaam)b.voornaam=eerste}return}
+ if(d.bstKeuze||!k.naam)return;
+ const voor=n(String(k.voornaam||'').trim().split(/[\s,-]+/)[0]),namen=String(L.voornaam||'').split(/[\s,-]+/).map(n).filter(Boolean);
+ if(n(L.naam)===n(k.naam)&&(!voor||!namen.length||namen.includes(voor)))return;
+ k.zelf='nee';k.bestuurder={voornaam:eerste,naam:L.naam,email:'',gsm:''};d.bstMis=[L.voornaam,L.naam].filter(Boolean).join(' ')}
+/* wat er met de aanvraag meegaat */
+function boekKlant(d){const k={...d.klant};if(d.formule==='verkoop'){delete k.zelf;delete k.bestuurder;return k}
+ if(bstAnder(k)){const b=k.bestuurder||{};k.bestuurder={voornaam:String(b.voornaam||'').trim(),naam:String(b.naam||'').trim(),email:bstMail(b.email),gsm:String(b.gsm||'').trim()}}else{k.zelf='ja';delete k.bestuurder}return k}
+/* de bestuurder onder Bestuurders zetten (en hem zijn toegang sturen); de aanvraag is dan al bewaard */
+async function bstRegistreer(pad){try{const r=await metTijd(window.M2G_WEB.rpc('m2g_boeking_bestuurder',{p_aanvraag:pad}),8000);if(r&&r.gemaild)toast('De bestuurder krijgt een mail met zijn toegang.')}catch(e){console.warn('bestuurder registreren',e&&e.message||e)}}
 const KT=f=>f==='kort'||f==='maand',nMaand=a=>a.formule==='maand'?(parseInt(a.periode)||1):0;
 function betaalPlan(a){const wb=(a.waarborg||0)+(a.extraWaarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);if(!KT(a.formule)){const lang=['rentright','renting','huurkoop'].includes(a.formule),hu=lang?Math.round((+a.prijs||0)*121)/100:0;return {wb,vs,huur:hu,totaal:Math.round((wb+vs+hu)*100)/100,tekst:hu?'de eerste maand huur':''}}
  const n=nMaand(a),ineens=a.formule==='kort'||n<=3||a.betaalwijze==='ineens',korting=a.formule==='maand'&&n>=3&&ineens?0.05:0,huurEx=a.formule==='kort'?+a.prijs||0:ineens?(+a.prijs||0)*n*(1-korting):+a.prijs||0,huur=Math.round(huurEx*1.21*100)/100;
  return {wb,vs,huur,ineens,korting,n,totaal:Math.round((wb+vs+huur)*100)/100,tekst:a.formule==='kort'?'de volledige huur':ineens?(n>1?'de huur voor '+n+' maanden in één keer'+(korting?' (5% korting)':''):'de huur voor 1 maand'):'de eerste maand huur, daarna maandelijks'}}
-const DOC_REQ=['idnr','idgeldig','rbnr','rbsinds','rbgeldig','idvoor','rbvoor'],REQ_K=['voornaam','naam','email','tel','geboorte','straat','postcode','gemeente','idnr','idgeldig','rbnr','rbgeldig'];
+const DOC_REQ=['geboorte','idnr','idgeldig','rbnr','rbsinds','rbgeldig','idvoor','rbvoor'],REQ_K=['voornaam','naam','email','tel','geboorte','straat','postcode','gemeente','idnr','idgeldig','rbnr','rbgeldig'];
 function upl(key,lab){const d=S.draft,v=d.klant[key];return `<div class="fld${d.tried&&!v&&DOC_REQ.includes(key)?' m-bad':''}"><label for="u_${key}">${lab}</label>${v?`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><img data-docsrc="${esc(v)}" alt="${lab}" style="height:70px;min-width:100px;border-radius:8px"><button class="btn sm q" data-unup="${key}">Vervangen</button></div>`:`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sm p" data-camgo="${key}">📷 Scannen met camera</button><label class="btn sm q" style="cursor:pointer">Foto of bestand kiezen<input id="u_${key}" type="file" accept="image/*,application/pdf" data-up="${key}" hidden></label></div>`}</div>`}
 /* ---------- document scannen: camera met sjabloon, uitlezen, invullen ---------- */
 let camStream=null;
@@ -2797,6 +2841,7 @@ async function docVerwerk(key,file){const I=CAM_INFO[key]||{},k=S.draft.klant;
  try{k[key]=await window.M2G_WEB.docBewaar(key,file);window.M2G_WEB.docLokaal&&window.M2G_WEB.docLokaal(k[key],file)}catch(err){console.warn('document opladen',err);toast(S.owner&&err&&err.message?err.message:'Opladen lukte niet. Probeer opnieuw of mail je document naar info@move2green.be.','w');S.cam=null;render();return}
  const got=/^image\//.test(file.type||'image/jpeg')?await leesDoc(file,I.soort,I.zijde,()=>{S.cam={key,fase:'bezig',tekst:'Gegevens uitlezen…'};render()}):null;
  if(got===null)toast('Document opgeladen.');else toast(got.length?got.length+' veld'+(got.length===1?'':'en')+' ingevuld uit je document. Kijk ze na.':'Document opgeladen. Vul de gegevens zelf in of kijk ze na.',got.length?'':'w');
+ if(got&&S.draft&&I.soort)bstNaamCheck(S.draft,I.soort);
  S.cam=null;render();
  if(I.volg&&!S.draft.klant[I.volg]&&!(I.soort==='id'&&k.idsoort==='Paspoort'))setTimeout(()=>docScan(I.volg),350)}
 /* uitlezen: medewerkers via m2g-ai; klanten via de afgeschermde functie m2g-doclees (zodra die aanstaat) */
@@ -2821,9 +2866,9 @@ async function leesDoc(file,soort,zijde,bezig){const sm=await sampleKlaar();if(!
    k._ai=[...new Set([...(k._ai||[]),...got])]}}catch(e){}
  return got}
 function identBlok(d){const k=d.klant;if(!window.M2GScan)return '';const huur=d.formule!=='verkoop';
- const L=M2GScan.controle({id:(k.lees||{}).id,rb:(k.lees||{}).rb,klant:k,start:k.start,leeftijd:huur?21:0,jaren:huur?2:0});if(!L.length)return '';
+ const L=M2GScan.controle({id:(k.lees||{}).id,rb:(k.lees||{}).rb,klant:bstNaamIn(k),start:k.start,leeftijd:huur?21:0,jaren:huur?2:0});if(!L.length)return '';
  return `<div class="card" style="background:var(--soft);margin-top:14px" data-identcontrole><h3 style="margin:0 0 6px">Controle van je documenten</h3>${L.map(x=>`<p style="margin:3px 0;color:${x.ok?'light-dark(#23862B,#6BD172)':'light-dark(#c62828,#ff8a80)'}">${x.ok?'✓':'⚠'} ${esc(x.t)}</p>`).join('')}</div>`}
-function docWarnDlg(){const L=S.docWarn||[],H=S.docHard||[];if(H.length)return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Eerst invullen"><div class="card" style="max-width:520px"><h3 style="margin:0 0 8px">Eerst dit in orde brengen</h3><ul style="margin:0 0 10px;padding-left:18px;color:#c62828">${H.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin:0 0 12px">We verhuren alleen aan bestuurders van minstens 21 jaar met een geldig rijbewijs van minstens 2 jaar. Klopt er iets niet? Bel ons op 0498 54 65 06.</p><div class="m-sb"><span></span><button class="btn p" data-docw="nee">Ik vul aan</button></div></div></div>`;return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Onvolledig"><div class="card" style="max-width:520px"><h3 style="margin:0 0 8px">Niet alles is ingevuld</h3><p style="margin:0 0 8px">Deze gegevens zijn leeg of niet goed ingevuld:</p><ul style="margin:0 0 10px;padding-left:18px;color:#c62828">${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin:0 0 12px">Ben je zeker dat je wilt verdergaan? Dan vragen we de ontbrekende documenten op bij de levering van de wagen.</p><div class="m-sb"><button class="btn q" data-docw="nee">Nee, ik vul aan</button><button class="btn p" data-docw="ja">Ja, verdergaan</button></div></div></div>`}
+function docWarnDlg(){const L=S.docWarn||[],H=S.docHard||[];if(H.length)return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Eerst invullen"><div class="card" style="max-width:520px"><h3 style="margin:0 0 8px">Eerst dit in orde brengen</h3><ul style="margin:0 0 10px;padding-left:18px;color:#c62828">${H.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin:0 0 12px">${(S.draft||{}).formule==='verkoop'?'Dit hebben we nodig voor je contract.':'Bestuurders zijn minstens 21 jaar en hebben minstens 2 jaar een geldig rijbewijs.'} Lukt het niet? Bel ons op 0498 54 65 06.</p><div class="m-sb"><span></span><button class="btn p" data-docw="nee">Ik vul aan</button></div></div></div>`;return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Onvolledig"><div class="card" style="max-width:520px"><h3 style="margin:0 0 8px">Niet alles is ingevuld</h3><p style="margin:0 0 8px">Deze gegevens zijn leeg of niet goed ingevuld:</p><ul style="margin:0 0 10px;padding-left:18px;color:#c62828">${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin:0 0 12px">Ben je zeker dat je wilt verdergaan? Dan vragen we de ontbrekende documenten op bij de levering van de wagen.</p><div class="m-sb"><button class="btn q" data-docw="nee">Nee, ik vul aan</button><button class="btn p" data-docw="ja">Ja, verdergaan</button></div></div></div>`}
 function boekKm(c,g){return +g.kmM||+((c.excel||{})['Korte termijn!B18'])||4000}
 function boekFeestdag(iso){if(!iso)return false;if(['01-01','05-01','07-21','08-15','11-01','11-11','12-25'].includes(iso.slice(5)))return true;
  const y=+iso.slice(0,4),a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mm=Math.floor((h+l-7*m+114)/31),dag=(h+l-7*m+114)%31+1;
@@ -2876,7 +2921,10 @@ function bestuurderEisen(d,m){const k=d.klant||{};if(d.formule==='verkoop')retur
  if(d.step===1&&k.rbsinds&&voleJaren(k.rbsinds,ruim)<2)m.push('een rijbewijs dat minstens 2 jaar oud is');
  if(d.step>=2){if(k.geboorte&&voleJaren(k.geboorte,op)<21)m.push('een bestuurder van minstens 21 jaar op de startdatum');if(k.rbsinds&&voleJaren(k.rbsinds,op)<2)m.push('minstens 2 jaar rijbewijs op de startdatum')}}
 /* eisen die je niet kan overslaan (rijbewijs); de rest mag bij de levering */
-function hardeEisen(d){const h=[];if(d.formule==='verkoop'||d.step!==1)return h;const k=d.klant||{},op=k.start&&k.start>today()?k.start:today();
+function hardeEisen(d){const h=[];if(d.step!==1)return h;const k=d.klant||{},op=k.start&&k.start>today()?k.start:today();
+  if(!k.geboorte)h.push(d.formule==='verkoop'?'je geboortedatum':'geboortedatum van de bestuurder');
+  if(d.formule==='verkoop')return h;
+  if(bstAnder(k)){const b=k.bestuurder||{};if(!String(b.voornaam||'').trim()||!String(b.naam||'').trim())h.push('voornaam en naam van de bestuurder');if(!bstMailOk(b.email,k))h.push('een eigen e-mailadres van de bestuurder (niet dat van je account)')}
  if(!k.rbsinds)h.push('datum van je rijbewijs (sinds)');
  bestuurderEisen(d,h);
  if(k.rbgeldig&&k.rbgeldig<op)h.push('een rijbewijs dat geldig is bij de start van de huur');
@@ -2884,9 +2932,10 @@ function hardeEisen(d){const h=[];if(d.formule==='verkoop'||d.step!==1)return h;
 function missing(d){
  const k=d.klant,m=[];
  if(d.step===0&&k.btw&&!btwCheck(k.btw).ok)m.push('een geldig btw-nummer');
- if(d.step===0){for(const [f,l] of [['voornaam','voornaam'],['naam','naam'],['email','e-mailadres'],['tel','telefoon'],['geboorte','geboortedatum'],['straat','adres'],['postcode','postcode'],['gemeente','gemeente']])if(!k[f])m.push(l);if(k.type==='bedrijf'&&!k.bedrijf)m.push('bedrijfsnaam')}
- if(d.step===1){for(const [f,l] of [['idnr','documentnummer'],['idgeldig','geldigheid document'],['rbnr','rijbewijsnummer'],['rbsinds','datum van je rijbewijs (sinds)'],['rbgeldig','geldigheid rijbewijs']])if(!k[f]&&!(f==='rbsinds'&&d.formule==='verkoop'))m.push(l);if(k.rbgeldig&&k.rbgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een rijbewijs dat geldig is bij de start van de huur');if(k.idgeldig&&k.idgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een identiteitsdocument dat geldig is bij de start van de huur');if(assets||S.me){for(const [f,l] of [['idvoor','foto document voorkant'],['rbvoor','foto rijbewijs voorkant']])if(!k[f])m.push(l)}}
- if(d.step===2&&!k.start)m.push('startdatum');
+ if(d.step===0){for(const [f,l] of [['voornaam','voornaam'],['naam','naam'],['email','e-mailadres'],['tel','telefoon'],['straat','adres'],['postcode','postcode'],['gemeente','gemeente']])if(!k[f])m.push(l);if(k.type==='bedrijf'&&!k.bedrijf)m.push('bedrijfsnaam')}
+ if(d.step===1){if(!k.geboorte)m.push('geboortedatum');for(const [f,l] of [['idnr','documentnummer'],['idgeldig','geldigheid document'],['rbnr','rijbewijsnummer'],['rbsinds','datum van je rijbewijs (sinds)'],['rbgeldig','geldigheid rijbewijs']])if(!k[f]&&!(f==='rbsinds'&&d.formule==='verkoop'))m.push(l);if(k.rbgeldig&&k.rbgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een rijbewijs dat geldig is bij de start van de huur');if(k.idgeldig&&k.idgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een identiteitsdocument dat geldig is bij de start van de huur');if(assets||S.me){for(const [f,l] of [['idvoor','foto document voorkant'],['rbvoor','foto rijbewijs voorkant']])if(!k[f])m.push(l)}}
+ if(d.step>=2&&d.formule!=='verkoop'&&bstAnder(k)&&!bstMailOk((k.bestuurder||{}).email,k))m.push('e-mailadres van de bestuurder, bij stap 2');
+  if(d.step===2&&!k.start)m.push('startdatum');
  if(d.step>=2&&d.formule!=='verkoop'){if(!k.rbsinds)m.push('datum van je rijbewijs (sinds), bij stap 2');if(k.rbgeldig&&k.rbgeldig<(k.start&&k.start>today()?k.start:today()))m.push('een rijbewijs dat geldig is bij de start van de huur')}
  if(d.step===2&&d.aanHuis&&String(d.aanHuis.adres||'').trim().length<6)m.push('het volledige leveradres');
  if(d.step===2&&k.start&&(d.formule==='kort'||d.formule==='maand')&&!k.uur)m.push('uur van ophaling');
@@ -2910,7 +2959,7 @@ async function sendAanvraag(){
  if(c&&c._cat){const st=d.klant&&d.klant.start,ei=st?periodeEinde(st,d.formule,d.periode,d.looptijd):st,m=st&&window.M2G_CAT_KIES(c,st,ei);if(!m){toast('In deze periode is er geen wagen meer vrij in deze categorie. Kies een andere datum.');d.sending=false;render();return}
   d._cat={id:c._cat.id,naam:label(c)};d.carId=m.id}
  const doc={herkomst:window.M2G_HERKOMST||null,categorie:d._cat||null,webOfferte:d.webOfferte||null,eind:d.klant&&d.klant.start?periodeEinde(d.klant.start,d.formule,d.periode,d.looptijd):null,carId:d.carId,wagen:label(c),plaat:c.plaat||'',formule:d.formule,looptijd:d.looptijd||null,km:d.km||null,periode:d.periode||null,kmMaand:d.kmMaand||null,betaalwijze:d.betaalwijze||null,docOnvolledig:d.docOnvolledig&&d.docOnvolledig.length?d.docOnvolledig:null,prijs:d.prijs,eenheid:d.eenheid,prijsIncl:d.prijsIncl||null,inbreng:d.inbreng||0,jaren:d.jaren||null,taksen:d.taksen||null,risico:d.risico||null,rrBasis:d.rrBasis||null,rrTot:d.rrTot||null,
-  aanHuis:d.aanHuis?{adres:String(d.aanHuis.adres||'').replace(/\s+/g,' ').trim(),door:'klant',op:new Date().toISOString()}:null,klant:{...d.klant},av:{akkoord:true,op:new Date().toISOString(),url:d.formule==='verkoop'?S.set.avVerkoop:S.set.av},status:'aangevraagd',...(d.pakket?{pakket:d.pakket,franchise:d.pakket.er}:{}),waarborg:d.formule==='rentright'&&d.risico==='hoog'?Math.max(wbAd(c,'rentright',null,d.pakket),rkSet().minWaarborgHoog):wbAd(c,d.formule,d.periode,d.pakket),nummer:'M2G-'+new Date().getFullYear()+'-'+id.slice(-5).toUpperCase(),
+  aanHuis:d.aanHuis?{adres:String(d.aanHuis.adres||'').replace(/\s+/g,' ').trim(),door:'klant',op:new Date().toISOString()}:null,klant:boekKlant(d),av:{akkoord:true,op:new Date().toISOString(),url:d.formule==='verkoop'?S.set.avVerkoop:S.set.av},status:'aangevraagd',...(d.pakket?{pakket:d.pakket,franchise:d.pakket.er}:{}),waarborg:d.formule==='rentright'&&d.risico==='hoog'?Math.max(wbAd(c,'rentright',null,d.pakket),rkSet().minWaarborgHoog):wbAd(c,d.formule,d.periode,d.pakket),nummer:'M2G-'+new Date().getFullYear()+'-'+id.slice(-5).toUpperCase(),
   aangemaakt:new Date().toISOString(),log:[{t:new Date().toISOString(),x:'Aanvraag ingediend door klant'}]};
  const boek=KT(doc.formule);if(boek)doc.boeking={online:true};
  doc.mails=boek?[]:[mailFor(doc,'ontvangen')];
@@ -2918,6 +2967,8 @@ async function sendAanvraag(){
   if(!boek)doc.mails.push(mailFor(doc,'nieuw'));
   await metTijd(db.doc('dossiers/'+S.me).set(schoon({laatste:doc.aangemaakt,naam:[d.klant.voornaam,d.klant.naam].join(' ')})),20000);
   await metTijd(db.doc('dossiers/'+S.me+'/aanvragen/'+id).set(schoon(doc)),20000);
+   if(doc.formule!=='verkoop')await bstRegistreer('dossiers/'+S.me+'/aanvragen/'+id);
+   window.M2G_PROFIEL_AANVULLEN&&window.M2G_PROFIEL_AANVULLEN(doc.klant);
   if(boek){S.mine=[{...doc,id,uid:S.me},...(S.mine||[]).filter(x=>x.id!==id)];S.draft=null;boekWis();S.sel=id;window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);await boekBetalen(id);return}
   S.draft=null;boekWis();S.sel=id;S.bevestigd=id;toast('Aanvraag verstuurd.');window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);
  }catch(e){console.error('aanvraag versturen',e);d.sending=false;toast(e&&e.code==='invalid_argument'?'Je hebt geen schrijfrechten in deze omgeving.':e&&e.code==='timeout'?'De verbinding reageert niet. Controleer je internet en probeer opnieuw; je gegevens blijven staan.':'Versturen mislukt ('+(e&&(e.message||e.code)||'onbekende fout')+'). Probeer opnieuw; je gegevens blijven staan.','w');render()}
@@ -2963,7 +3014,7 @@ ${F[a.formule].n}
 TUSSEN
 ${s.naam}, ${s.adres}${s.btw&&s.btw!=='BE'?', btw '+s.btw:''}, hierna "Move2Green",
 EN
-${[k.voornaam,k.naam].join(' ')}${k.bedrijf?', voor '+k.bedrijf+(k.btw?' (btw '+k.btw+')':''):''}, ${[k.straat,[k.postcode,k.gemeente].join(' '),k.land].filter(Boolean).join(', ')}${k.geboorte?', geboren op '+dnl(k.geboorte):''}, hierna "de klant".
+${[k.voornaam,k.naam].join(' ')}${k.bedrijf?', voor '+k.bedrijf+(k.btw?' (btw '+k.btw+')':''):''}, ${[k.straat,[k.postcode,k.gemeente].join(' '),k.land].filter(Boolean).join(', ')}${k.geboorte&&k.zelf!=='nee'?', geboren op '+dnl(k.geboorte):''}, hierna "de klant".
 
 1. VOERTUIG
 ${a.wagen}${c.plaat?', nummerplaat '+c.plaat:''}${c.vin?', chassisnummer '+c.vin:''}.
@@ -4949,6 +5000,7 @@ function admDlg(){
 async function schadeData(a){const k=a.klant||{},c=carById(a.carId)||{};let bst=null;
  if(a.bedrijf||k.bedrijf){let h=null;try{const L=await window.M2G_WEB.rpc('m2g_bestuurders',{p_aanvraag:'dossiers/'+a.uid+'/aanvragen/'+a.id}),ok=(L||[]).filter(x=>/goedgekeurd/.test(x.status));h=ok.find(x=>x.rol==='hoofd')||ok[0]||null}catch(e){}
   const d=(h&&h.docs)||{};bst=h?{naam:[h.voornaam,h.naam].filter(Boolean).join(' '),bedrijf:k.bedrijf||'',geboortedatum:d.geboorte,telefoon:d.gsm,email:h.email,identiteitsdocument:{soort:d.id_soort,nummer:d.id_nr,geldigTot:d.id_geldig},rijbewijs:{nummer:d.rb_nr,categorie:d.rb_cat,sinds:d.rb_sinds,geldigTot:d.rb_geldig}}:{naam:'',bedrijf:k.bedrijf||'',opmerking:'nog geen bestuurder opgegeven'}}
+ else if(k.zelf==='nee'&&k.bestuurder){const b=k.bestuurder;bst={naam:[b.voornaam,b.naam].filter(Boolean).join(' '),bedrijf:'',geboortedatum:k.geboorte,nationaliteit:k.nationaliteit,telefoon:b.gsm,email:b.email,identiteitsdocument:{soort:k.idsoort,nummer:k.idnr,geldigTot:k.idgeldig},rijbewijs:{nummer:k.rbnr,categorie:k.rbcat,land:k.rbland,sinds:k.rbsinds,geldigTot:k.rbgeldig}}}
  const uit={contract:a.nummer,formule:F[a.formule]?.n,start:a.start||null,bestuurder:{naam:[k.voornaam,k.naam].join(' '),bedrijf:k.bedrijf||'',geboortedatum:k.geboorte,nationaliteit:k.nationaliteit,adres:[k.straat,k.postcode,k.gemeente,k.land].filter(Boolean).join(', '),telefoon:k.tel,email:k.email,identiteitsdocument:{soort:k.idsoort,nummer:k.idnr,geldigTot:k.idgeldig},rijbewijs:{nummer:k.rbnr,categorie:k.rbcat,land:k.rbland,sinds:k.rbsinds,geldigTot:k.rbgeldig}},voertuig:{merk:c.merk,model:c.model,uitvoering:c.uitvoering||'',nummerplaat:c.plaat||'',chassisnummer:c.vin||'',kmBijLevering:a.kmLevering??null},verzekering:{eigenRisico:a.franchise||S.set.franchise}};if(bst)uit.bestuurder=bst;return uit}
 function bbtLine(a){const k=a.klant||{},c=carById(a.carId)||{},s=schedule(a),h=['contract','klant','bedrijf','btw','adres','email','wagen','nummerplaat','formule','start','einde','aantal_facturen','bedrag_excl_btw','btw_pct','ritme','waarborg','voorschot','mededeling'].concat(a.pakket&&+a.pakket.meer?['huur_excl_btw','verlaagd_eigen_risico_excl_btw','eigen_risico']:[]);
  const v=[a.nummer,[k.voornaam,k.naam].join(' '),k.bedrijf||'',k.btw||'',[k.straat,k.postcode,k.gemeente].join(' '),k.email,a.wagen,c.plaat||'',F[a.formule]?.n,a.start||'',s.length?s[s.length-1].d:'',s.length,a.formule==='verkoop'?(a.prijsIncl/1.21).toFixed(2):(+a.prijs).toFixed(2),21,a.formule==='kort'?'eenmalig':a.formule==='verkoop'?'eenmalig':'maandelijks',(a.waarborg||0)+(a.extraWaarborg||0),(a.inbreng||0)+(a.extraVoorschot||0),payRef(a)].concat(a.pakket&&+a.pakket.meer?[(+a.prijs-a.pakket.meer).toFixed(2),(+a.pakket.meer).toFixed(2),a.pakket.er]:[]);
@@ -5311,6 +5363,8 @@ app.addEventListener('click',async e=>{
   try{const w={...a.wijziging,bevestigd:new Date().toISOString()};await saveAanvraag(a,{wijziging:w},'Wijziging gelezen en bevestigd door de klant');a.wijziging=w;toast('Bedankt, je bevestiging is doorgegeven.');render()}catch(e){toast('Opslaan mislukt.')}return}
  if(d.docok&&S.adm){const [u,id2]=S.adm;const a=(S.all[u]||[]).find(x=>x.id===id2);if(a){try{await saveAanvraag(a,{docAangevuld:new Date().toISOString()},'Documenten aangevuld door Move2Green');a.docAangevuld=1;render()}catch(e){toast('Opslaan mislukt.')}}return}
  if(d.camgo){docScan(d.camgo);return}
+  if(d.bstwie&&S.draft){const k=S.draft.klant;S.draft.bstKeuze=true;S.draft.bstMis=null;k.zelf=d.bstwie==='nee'?'nee':'ja';if(k.zelf==='nee')k.bestuurder=k.bestuurder||{};render();return}
+  if(d.accedit&&S.draft){S.draft.accKaart=false;render();return}
  if(d.docw){const L=S.docWarn||[],H=S.docHard||[];S.docWarn=null;S.docHard=null;if(d.docw==='ja'&&S.draft&&!H.length){S.draft.docOnvolledig=L;S.draft.tried=false;S.draft.step++;window.scrollTo(0,0)}render();return}
  if(d.sel){S.sel=d.sel;render();return}
  if(d.m2gclr){const c=$('#m2gSigC');if(c){c.getContext('2d').clearRect(0,0,c.width,c.height);delete c.dataset.drawn}return}
@@ -5393,6 +5447,7 @@ app.addEventListener('input',e=>{
  if(d.hkv&&S.hkV&&t.type!=='checkbox'&&t.tagName!=='SELECT'){S.hkV[d.hkv]=t.value;return}
  if(d.wo&&S.webOffDlg){S.webOffDlg[d.wo]=t.value;return}
  if(d.ag&&S.agDlg){S.agDlg[d.ag]=t.value;return}
+ if(d.kb&&S.draft){const k=S.draft.klant;(k.bestuurder||(k.bestuurder={}))[d.kb]=t.value;if(d.kb==='voornaam'||d.kb==='naam'){const p=app.querySelector('[data-identplek]');if(p)p.innerHTML=identBlok(S.draft)}return}
  if(d.k&&S.draft){S.draft.klant[d.k]=t.value;if(d.k==='postcode'&&/^\d{4}$/.test(t.value.trim())){const G=gemeentenVoor(t.value);if(G.length===1)S.draft.klant.gemeente=G[0];if(G.length){t.blur();render();setTimeout(()=>{const n=$(G.length===1?'#k_land':'#k_gemeente_s');if(n)n.focus()},30)}}return}
  if(d.m&&S.mv){S.mv[d.m]=t.value;return}
  if(d.gf){const [i,f]=d.gf.split('|');gEdit()[+i][f]=t.value;return}
@@ -6739,6 +6794,18 @@ render();
     addEventListener('hashchange', () => kz()); kz();
   }
   window.M2G_PROFIEL_WIJZIG = wijzig;
+  window.M2G_PROFIEL_LAAD = laad;
+  /* wat in een boeking is ingevuld en nog niet in het account stond, onthouden we */
+  window.M2G_PROFIEL_AANVULLEN = async k => {
+    try {
+      const st = W().st; if (!st.user || (st.admin && window.M2G_ALS_KLANT) || !k || k.type === 'bedrijf') return;
+      const p = PROFIEL || {}; if (p.type === 'bedrijf') return;
+      const nieuw = {}; for (const [van, naar] of [['voornaam', 'voornaam'], ['naam', 'achternaam'], ['straat', 'straat'], ['postcode', 'postcode'], ['gemeente', 'stad'], ['land', 'land'], ['tel', 'gsm']]) if (!p[naar] && !(naar === 'gsm' && p.tel) && k[van]) nieuw[naar] = k[van];
+      if (!Object.keys(nieuw).length) return;
+      if (!p.email) nieuw.email = st.user.email;
+      await bewaar(nieuw, st.user.id);
+    } catch (e) { console.warn('account aanvullen', e); }
+  };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
 
@@ -9253,7 +9320,7 @@ render();
           ${beheer && !['goedgekeurd', 'goedgekeurd_manueel'].includes(b.status) ? `<button class="btn q sm" type="button" data-keur="1" data-p="${esc(c.path)}" data-b="${b.id}">Toch toelaten</button>` : ''}
           ${beheer && b.status !== 'afgekeurd' ? `<button class="btn q sm" type="button" data-keur="0" data-p="${esc(c.path)}" data-b="${b.id}">Niet toelaten</button>` : ''}
           <button class="btn q sm" type="button" data-weg="${b.id}" data-p="${esc(c.path)}">Verwijderen</button></div></div>`; }).join('')}
-      ${B.length < 2 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line,#EAE7E4)">${!B.length && !beheer ? `<button class="btn p sm" type="button" data-zelf="${esc(c.path)}">Ik rijd zelf</button>` : ''}<button class="btn ${B.length ? 'q' : beheer ? 'p' : 'q'} sm" type="button" data-nieuw="${esc(c.path)}">+ ${B.length ? 'Tweede bestuurder' : 'Bestuurder'} opgeven</button></div>` : '<p class="note" style="margin:8px 0 0">Maximum 2 bestuurders bereikt.</p>'}`;
+      ${B.length < 2 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line,#EAE7E4)">${!B.length && !beheer && c.zelf !== 'nee' ? `<button class="btn p sm" type="button" data-zelf="${esc(c.path)}">Ik rijd zelf</button>` : ''}<button class="btn ${B.length ? 'q' : beheer ? 'p' : 'q'} sm" type="button" data-nieuw="${esc(c.path)}">+ ${B.length ? 'Tweede bestuurder' : 'Bestuurder'} opgeven</button></div>` : '<p class="note" style="margin:8px 0 0">Maximum 2 bestuurders bereikt.</p>'}`;
   }
   function nieuwDlg(pad, klaar) {
     document.getElementById('m2gBst')?.remove();
@@ -10065,8 +10132,8 @@ ${rij('Type', k.type === 'bedrijf' ? 'Bedrijf' : 'Particulier')}
 ${k.type === 'bedrijf' || k.bedrijf ? rij('Bedrijfsnaam', k.bedrijf, true) : ''}
 ${k.type === 'bedrijf' || k.btw ? rij('Btw-nummer', k.btw, k.type === 'bedrijf', k.btw ? e(k.btw) + (btwOk && !btwOk.ok ? ' <span class="kf-mis">· klopt niet</span>' : '') : null) : ''}
 ${rij('Voornaam en naam', naam, true)}
-${rij('Geboortedatum', d(k.geboorte))}
-${rij('Nationaliteit', k.nationaliteit)}
+${k.zelf === 'nee' ? '' : rij('Geboortedatum', d(k.geboorte))}
+${k.zelf === 'nee' ? '' : rij('Nationaliteit', k.nationaliteit)}
 ${rij('Straat en nummer', k.straat, true)}
 ${rij('Postcode', k.postcode, true)}
 ${rij('Gemeente', k.gemeente, true)}
@@ -10074,7 +10141,7 @@ ${rij('Land', k.land || 'België')}
 <h4>Contactgegevens</h4>
 ${rij('E-mail', k.email, true, k.email ? `<a href="mailto:${e(k.email)}">${e(k.email)}</a>` : null)}
 ${rij('Gsm', k.tel || k.gsm, true, (k.tel || k.gsm) ? `<a href="tel:${e(String(k.tel || k.gsm).replace(/\s/g, ''))}">${e(k.tel || k.gsm)}</a>` : null)}
-`}${deel==='klant'?'':`<h4>Identiteitskaart <span class="kf-st ${sid[0]}">${sid[1]}</span></h4>
+`}${deel==='klant'?'':`${k.zelf === 'nee' && k.bestuurder ? `<h4>Bestuurder (niet de huurder)</h4>${rij('Naam', [k.bestuurder.voornaam, k.bestuurder.naam].filter(Boolean).join(' '))}${rij('E-mail', k.bestuurder.email)}${rij('Gsm', k.bestuurder.gsm)}${rij('Geboortedatum', d(k.geboorte))}${rij('Nationaliteit', k.nationaliteit)}<div style="margin:6px 0">De documenten hieronder zijn van de bestuurder.</div>` : ''}<h4>Identiteitskaart <span class="kf-st ${sid[0]}">${sid[1]}</span></h4>
 ${rij('Soort document', k.idsoort || 'Identiteitskaart')}
 ${rij('Documentnummer', k.idnr, ver)}
 ${rij('Geldig tot', '', false, geldig(k.idgeldig, ver))}
@@ -10085,7 +10152,7 @@ ${rij('Categorieën', k.rbcat)}
 ${rij('In bezit sinds', d(k.rbsinds) + (window.M2GScan && k.rbsinds && M2GScan.duur(k.rbsinds) ? ' · ' + M2GScan.duur(k.rbsinds).tekst : ''))}
 ${rij('Geldig tot', '', false, geldig(k.rbgeldig, ver))}
 <div class="kf-docs">${foto(k.rbvoor, 'Voorkant')}${foto(k.rbachter, 'Achterkant')}</div>
-${window.M2GScan ? (L => L.length ? `<h4>Controle van de documenten</h4>${L.map(x => `<div style="margin:3px 0;color:${x.ok ? 'light-dark(#23862B,#6BD172)' : 'light-dark(#c62828,#ff8a80)'}">${x.ok ? '✓' : '⚠'} ${e(x.t)}</div>`).join('')}` : '')(M2GScan.controle({ id: (k.lees || {}).id, rb: (k.lees || {}).rb, klant: k, start: k.start, leeftijd: a.formule === 'verkoop' ? 0 : 21, jaren: a.formule === 'verkoop' ? 0 : 2 })) : ''}
+${window.M2GScan ? (L => L.length ? `<h4>Controle van de documenten</h4>${L.map(x => `<div style="margin:3px 0;color:${x.ok ? 'light-dark(#23862B,#6BD172)' : 'light-dark(#c62828,#ff8a80)'}">${x.ok ? '✓' : '⚠'} ${e(x.t)}</div>`).join('')}` : '')(M2GScan.controle({ id: (k.lees || {}).id, rb: (k.lees || {}).rb, klant: k.zelf === 'nee' && k.bestuurder ? { ...k, voornaam: k.bestuurder.voornaam, naam: k.bestuurder.naam } : k, start: k.start, leeftijd: a.formule === 'verkoop' ? 0 : 21, jaren: a.formule === 'verkoop' ? 0 : 2 })) : ''}
 `}${deel!=='alles'?'':`<h4>Aanvraag</h4>
 ${rij('Nummer', a.nummer)}
 ${rij('Formule', (CX().F && CX().F[a.formule] && CX().F[a.formule].n) || a.formule)}
@@ -12944,8 +13011,8 @@ ${rij('Klanttype', bedrijf ? 'Bedrijf' : 'Particulier')}
 ${bedrijf ? rij('Bedrijf', k.bedrijf ? e(k.bedrijf) : leeg) + rij('Btw-nummer', k.btw ? e(k.btw) + (C.btwCheck && !C.btwCheck(k.btw).ok ? ' ' + badge('d2-x', 'klopt niet') : '') : leeg) : ''}
 ${rij('E-mailadres', k.email ? `<a href="mailto:${e(k.email)}">${e(k.email)}</a>` : leeg)}
 ${rij('Telefoon', (k.tel || k.gsm) ? `<a href="tel:${e(String(k.tel || k.gsm).replace(/\s/g, ''))}">${e(k.tel || k.gsm)}</a>` : leeg)}
-${rij('Geboortedatum', k.geboorte ? e(d(k.geboorte)) : leeg)}
-${k.nationaliteit ? rij('Nationaliteit', e(k.nationaliteit)) : ''}
+${k.zelf === 'nee' && k.bestuurder ? rij('Bestuurder (niet de huurder)', e([k.bestuurder.voornaam, k.bestuurder.naam].filter(Boolean).join(' ')) + (k.bestuurder.email ? ' · <a href="mailto:' + e(k.bestuurder.email) + '">' + e(k.bestuurder.email) + '</a>' : '') + (k.bestuurder.gsm ? ' · ' + e(k.bestuurder.gsm) : '')) + rij('Geboortedatum bestuurder', k.geboorte ? e(d(k.geboorte)) : leeg) : rij('Geboortedatum', k.geboorte ? e(d(k.geboorte)) : leeg)}
+${k.nationaliteit ? rij(k.zelf === 'nee' ? 'Nationaliteit bestuurder' : 'Nationaliteit', e(k.nationaliteit)) : ''}
 ${rij('Adres', [k.straat, [k.postcode, k.gemeente].filter(Boolean).join(' '), k.land].filter(Boolean).length ? e([k.straat, [k.postcode, k.gemeente].filter(Boolean).join(' '), k.land].filter(Boolean).join(', ')) : leeg)}
 ${rij('Klantnummer BBT', a.bbt && a.bbt.klantnr ? e(a.bbt.klantnr) : leeg)}
 ${a.herkomst && typeof a.herkomst === 'object' ? rij('Herkomst', e(herkomstTekst(a.herkomst))) : ''}
@@ -12958,6 +13025,7 @@ ${a.bedrijf ? `<table><tbody>${rij('Bedrijf', e(a.bedrijfNaam || k.bedrijf || a.
 </section>
 
 <section ${P('docs')}>
+${k.zelf === 'nee' && k.bestuurder ? `<span class="d2-cap">Documenten van de bestuurder: ${e([k.bestuurder.voornaam, k.bestuurder.naam].filter(Boolean).join(' '))} (niet de huurder).</span>` : ''}
 ${docBlok(a, k, 'id')}
 <div class="d2-div"></div>
 ${docBlok(a, k, 'rb')}
@@ -26613,7 +26681,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="1db9cfa407a6";
+<script>window.M2G_VERSIE="768510196a04";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
