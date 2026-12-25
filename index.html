@@ -223,6 +223,21 @@ button,input,select,textarea{font:inherit;color:inherit}
       start: (d, z) => d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => z(opties[+b.dataset.i].v))
     });
   }
+  /* Gekozen bestand niet verliezen: vernieuwt een scherm zich terwijl de kiezer of camera openstaat, dan staat het veld niet
+     meer in de pagina en zou de keuze ongemerkt verdwijnen. Het oude stukje scherm gaat dan even onzichtbaar terug, zodat
+     de gewone verwerking loopt. */
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (!t || t.tagName !== 'INPUT' || t.type !== 'file' || t.__m2gKiezer || !t.isConnected) return;
+    t.__m2gKiezer = true;
+    const boven = []; for (let n = t.parentElement; n && n !== document.body; n = n.parentElement) boven.push(n);
+    t.addEventListener('change', () => {
+      if (t.isConnected || !t.files || !t.files.length) return;
+      const houder = boven.find(n => n.isConnected); if (!houder) return;
+      let tak = t; while (tak.parentElement) tak = tak.parentElement;
+      tak.style.display = 'none'; houder.appendChild(tak); t.dispatchEvent(new Event('change', { bubbles: true })); tak.remove();
+    });
+  }, true);
   window.M2G_UI = { melding, bevestig, invoer, vraag, kies, getal };
 })();
 
@@ -480,6 +495,24 @@ window.M2G_WEB = (() => {
     if (error) throw new Error(error.message);
     return 'intern:' + pad;
   };
+  /* interne documenten (contracten, verkoopdocumenten, documenten van verkopers) horen niet in de openbare fotomap */
+  const docPrive = async (map, f) => {
+    const soort = (f && f.type) || 'application/pdf', ext = soort === 'application/pdf' ? 'pdf' : soort === 'image/png' ? 'png' : soort === 'image/webp' ? 'webp' : 'jpg';
+    const pad = 'klantdocs/' + map + '-' + hex(16) + '.' + ext;
+    const { error } = await sb.storage.from('m2g-intern').upload(pad, f, { contentType: soort, upsert: false });
+    if (error) throw new Error(error.message);
+    return 'intern:' + pad;
+  };
+  // <a data-doclink="intern:..."> opent het document met een tijdelijke link, enkel voor wie het mag zien
+  document.addEventListener('click', async e => {
+    const t = e.target.closest && e.target.closest('[data-doclink]'); if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    const w = window.open('', '_blank'), u = await docUrl(t.dataset.doclink);
+    if (u && w) { w.opener = null; w.location.replace(u); return; }
+    if (w) w.close();
+    const m = u ? 'Sta pop-ups toe om het document te openen.' : 'Dit document kon niet geopend worden.';
+    if (window.M2G_UI) window.M2G_UI.melding(m);
+  }, true);
   const docCache = new Map();
   // eigen foto net opgeladen: voorbeeld uit het toestel zelf (een klant mag niet terug lezen uit de privémap)
   const docEigen = new Map();
@@ -637,7 +670,7 @@ window.M2G_WEB = (() => {
   /* #login=aan|nieuw&terug=<adres>: vanuit levering.html of aflever.html eerst aanmelden */
   (async () => { const m = location.hash.match(/^#login=(aan|nieuw)(?:&terug=(.+))?$/); if (!m) return; await ready; const tg = m[2] ? decodeURIComponent(m[2]) : null; const veilig = tg && tg.startsWith(location.origin + '/') ? tg : null; if (st.user && veilig) { location.href = veilig; return; } location.hash = 'aanbod'; const go = () => dlg(m[1], veilig); if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(go, 300)); else setTimeout(go, 300); })();
 
-  return { sb, SB, KEY, isMw, docBewaar, docLokaal, docUrl, rpc, engine, ready, st, ververs: () => opnieuw(), login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
+  return { sb, SB, KEY, isMw, docBewaar, docPrive, docLokaal, docUrl, rpc, engine, ready, st, ververs: () => opnieuw(), login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
 })();
 
 </script>
@@ -3180,7 +3213,7 @@ function rrKlantBlok(a){const k=a.klant||{},c=carById(a.carId)||{},F=a.fleet||{}
  <div class="m-g2" style="margin-top:10px"><div class="fld"><label for="rk_pl">Nummerplaat (nodig om boetes te koppelen)</label><input id="rk_pl" data-rrplaat="1" value="${esc(a.plaat||'')}" placeholder="${esc(plaatVan(a)||'bv. 2-ABC-123')}"></div><div class="fld"><label for="rk_v">Welke voorwaarden gelden</label><select id="rk_v" data-rrversie="1">${Object.entries(RR_VERSIES).map(([k,v])=>`<option value="${k}" ${(a.rrVersie||'jan2027')===k?'selected':''}>${esc(v.naam)}</option>`).join('')}</select></div></div>
  <div class="m-g2" style="margin-top:10px">${[['km','Km per jaar','1000'],['franchise','Eigen risico (€)','50'],['waarborg','Waarborg (€)','50'],['extraKmPrijs','Prijs per extra km (€)','0.01']].map(([k,l,s])=>`<div class="fld"><label for="rk_${k}">${l}</label><input id="rk_${k}" type="text" inputmode="${k==='extraKmPrijs'?'decimal':'numeric'}" autocomplete="off" data-rrveld="${k}" value="${esc(a[k]===undefined||a[k]===null?'':typeof a[k]==='number'?a[k]:String(a[k]).replace(/\./g,'').replace(',','.'))}" placeholder="nog in te vullen"></div>`).join('')}</div>${a.rrOnvolledig&&!(+a.km&&a.franchise)?'<p class="note" style="margin:6px 0 0">Zolang km per jaar en eigen risico leeg zijn, beslist de app niet automatisch op de verjaardag.</p>':''}
  <div class="m-g2" style="margin-top:10px"><div class="fld"><label for="fl_n">Fleetverantwoordelijke (krijgt een kopie van elke melding)</label><input id="fl_n" data-fleet="naam" value="${esc(F.naam||'')}" placeholder="Naam"></div><div class="fld"><label for="fl_e">E-mail fleetverantwoordelijke</label><input id="fl_e" type="email" data-fleet="email" value="${esc(F.email||'')}"></div></div>
- ${(a.contractBestanden||[]).length?`<p style="margin:8px 0 0">Origineel contract: ${a.contractBestanden.map((b,i)=>`<a href="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(b)}" target="_blank" rel="noopener">bestand ${i+1}</a>`).join(' · ')}</p>`:''}${a.contract?`<details style="margin-top:8px"><summary style="cursor:pointer">Huurovereenkomst lezen</summary><div class="contract" style="max-height:380px;overflow:auto;white-space:pre-wrap;font-size:13px;margin-top:6px">${esc(a.contract)}</div></details>`:'<p class="note">Er staat nog geen overeenkomst in de app voor dit contract.</p>'}
+ ${(a.contractBestanden||[]).length?`<p style="margin:8px 0 0">Origineel contract: ${a.contractBestanden.map((b,i)=>docLink(b,'bestand '+(i+1))).join(' · ')}</p>`:''}${a.contract?`<details style="margin-top:8px"><summary style="cursor:pointer">Huurovereenkomst lezen</summary><div class="contract" style="max-height:380px;overflow:auto;white-space:pre-wrap;font-size:13px;margin-top:6px">${esc(a.contract)}</div></details>`:'<p class="note">Er staat nog geen overeenkomst in de app voor dit contract.</p>'}
  <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn q" data-rradm="${esc(a.uid)}|${esc(a.id)}">Volledige aanvraag, documenten en handtekeningen openen</button></div></details>`}
 function rrPlanHTML(a){const P=schedule(a),nu=today();if(!P.length)return '';return `<details class="card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">Betaalplan per maand (${P.length} maanden)</summary><div class="scroll" style="margin-top:8px;max-height:420px"><table class="stack"><thead><tr><th>Maand</th><th>Datum</th><th>Huurjaar</th><th>Beloning</th><th class="num">Bedrag excl. btw</th><th class="num">Incl. btw</th><th>Opmerking</th></tr></thead><tbody>${P.map((p,i)=>{const jr=Math.floor(i/12)+1;return `<tr${p.d<=nu&&(!P[i+1]||P[i+1].d>nu)?' style="background:#EAF6EB;font-weight:600"':''}><td>${i+1}</td><td>${dnl(p.d)}</td><td>${jr}</td><td>${jokerIn(a,jr)}%${(a.rr||{})[jr-1]||jr===1?'':' <span class="note">(nog niet beslist)</span>'}</td><td class="num">${eur(p.b)}</td><td class="num">${eur(p.b*1.21)}</td><td>${esc(p.x)}</td></tr>`}).join('')}</tbody></table></div></details>`}
 function bRR(){
@@ -4539,7 +4572,7 @@ function hkEind(d){const E=d.einde||{},id=esc(d.id),e=hkEindDatum(d),docs=E.docs
   if(!E.docsGemaild){const up=(k,l)=>`<label class="btn sm q" style="cursor:pointer">${docs[k]?'✓ ':''}${l}<input type="file" accept="application/pdf,image/*" data-hkeup="${id}|${k}" hidden></label>`;b2.push(up('documenten','Documenten wagen'));b2.push(up('f705','Formulier 705'));b2.push(up('inschrijving','Aanvraag inschrijving'));if(docs.documenten||docs.inschrijving)b2.push(b('docsMail','Mail naar koper','p'))}
   else if(!E.plaat)b2.push(b('plaat','Nummerplaat ontvangen'));else if(!E.klaar)b2.push(b('klaar','Leverklaar: nodig de koper uit','p'));else if(!E.leverdatum)b2.push(b('leverdatum','Datum zelf invullen'))}
  const info=[e?'einde huur '+dnl(e)+(dagenTot(e)>=0?' (nog '+dagenTot(e)+' dagen)':''):'',E.keuze?(E.keuze.soort==='ophaal'?'ophaling':'zelf binnenbrengen')+' op '+dnl(E.keuze.datum)+(E.keuze.uur?' om '+E.keuze.uur:'')+(E.keuze.doorHuurder?' (gekozen door de huurder)':''):'',E.ingeleverd?'ingeleverd '+dnl(String(E.ingeleverd.op).slice(0,10))+(E.ingeleverd.km?' · '+fmt(E.ingeleverd.km,0)+' km':''):'',E.schade?(E.schade.bedrag?'schade '+eur(+E.schade.bedrag,0):'geen schade'):'',E.plaat?'plaat '+E.plaat:'',E.leverdatum?'levering koper '+dnl(E.leverdatum):''].filter(Boolean).join(' · ');
- return `<div class="hk-eind"><b>Einde huur en verkoop</b>${procBar(st.map(([n,done])=>({n,done})),'')}<p class="note" style="margin:4px 0">${esc(info)}</p>${Object.keys(docs).length?`<p class="note" style="margin:0 0 6px">${Object.entries(docs).map(([k,x])=>`<a href="${esc(blU(x.id))}" target="_blank" rel="noopener">${esc(x.naam||k)}</a>`).join(' · ')}</p>`:''}<div class="hk-acts">${b2.join('')}</div>${hkfUitnBlok(d)}${M.map(m=>`<div class="msg w" style="margin-top:6px">Mail klaar: <b>${esc(m.onderwerp)}</b> → ${esc(m.aan||'geen adres')}${m.fout?' · niet verstuurd: '+esc(m.fout):''} <button class="btn sm p" data-hkmsend="${id}|${esc(m.id)}">Versturen via Outlook</button><button class="btn sm q" data-hkmcopy="${id}|${esc(m.id)}">Tekst kopiëren</button></div>`).join('')}</div>`}
+ return `<div class="hk-eind"><b>Einde huur en verkoop</b>${procBar(st.map(([n,done])=>({n,done})),'')}<p class="note" style="margin:4px 0">${esc(info)}</p>${Object.keys(docs).length?`<p class="note" style="margin:0 0 6px">${Object.entries(docs).map(([k,x])=>docLink(x.id,x.naam||k)).join(' · ')}</p>`:''}<div class="hk-acts">${b2.join('')}</div>${hkfUitnBlok(d)}${M.map(m=>`<div class="msg w" style="margin-top:6px">Mail klaar: <b>${esc(m.onderwerp)}</b> → ${esc(m.aan||'geen adres')}${m.fout?' · niet verstuurd: '+esc(m.fout):''} <button class="btn sm p" data-hkmsend="${id}|${esc(m.id)}">Versturen via Outlook</button><button class="btn sm q" data-hkmcopy="${id}|${esc(m.id)}">Tekst kopiëren</button></div>`).join('')}</div>`}
 function vInleveren(arg){const P_=String(arg).split('-'),ymd=P_.pop(),code=P_.pop(),dealId=P_.join('-'),verval=ymd&&ymd.length===8?ymd.slice(0,4)+'-'+ymd.slice(4,6)+'-'+ymd.slice(6):'';
  if(db&&!S.slotsGeladen){S.slotsGeladen=true;db.collection('leverSlots').onSnapshot(q=>{S.slotsBezet={};for(const d of q.docs)S.slotsBezet[d.id]=1;render()},()=>{})}
  const hero=`<section class="m-hero"><span class="m-pill">Inlevering</span><h1>Plan de inlevering <span>van uw huurwagen.</span></h1><p>${verval?'Uw huur loopt af op <b>'+esc(dnl(verval))+'</b>. Kies zelf hoe en wanneer u de wagen inlevert.':'Deze link is niet volledig. Gebruik de link uit uw mail.'}</p></section>`;
@@ -4560,6 +4593,8 @@ function vInleveren(arg){const P_=String(arg).split('-'),ymd=P_.pop(),code=P_.po
 /* ---------- Dealerzone (huurkorting): eigen pagina per dealer ---------- */
 const DLR_ST=[['in','Aangeboden'],['online','Goedgekeurd en online'],['koper','Koper gevonden'],['huurder','Huurder gevonden'],['groen','Groen licht: voorschotten betaald'],['docs','Factuur en aanvraag inschrijving opgeladen'],['koerier','Koerier haalt de originele documenten op'],['plaat','Documenten en nummerplaat geregeld'],['klaar','Klaar voor levering'],['geleverd','Geleverd aan de huurder']];
 const blU=x=>!x?'':/^(\/|https?:|data:)/.test(x)?x:'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/'+x;
+// privébestanden openen met een tijdelijke link, oudere openbare bestanden zoals voorheen
+const docLink=(v,t)=>String(v||'').startsWith('intern:')?'<a href="#" data-doclink="'+esc(v)+'">'+esc(t)+'</a>':'<a href="'+esc(blU(v))+'" target="_blank" rel="noopener">'+esc(t)+'</a>';
 function dlrView(d,w){const st=hkSt(d),o=['aanbod','koper','tehuur','match','lopend','afgerond'].indexOf(st),X=d.dealer||{},docs=(w&&w.docs)||{},weg=['afgewezen','gestopt'].includes(st);
  const done={in:true,online:o>=0,koper:o>=1,huurder:o>=3,groen:!!X.groen,docs:!!(docs.factuur&&docs.inschrijving),koerier:!!X.koerier,plaat:!!X.plaat,klaar:!!(w&&w.klaarLevering),geleverd:o>=4||!!(w&&w.geleverdOp)};const H=d.huurder||{};
  return {dealId:d.id,naam:hkNaam(d),foto:hkFoto(d)||'',prijs:+d.dealerPrijsIncl||0,online:o>=0&&d.online!==false,afgewezen:weg,match:o>=3&&!weg,groen:!!X.groen,koerier:X.koerier||'',plaat:X.plaat||'',bericht:X.bericht||'',huurder:X.plaat?{naam:H.naam||'',tel:H.tel||'',email:H.email||''}:null,stappen:DLR_ST.map(([k,n])=>({k,n,done:!!done[k]}))}}
@@ -4584,7 +4619,7 @@ function dlrBeheer(){const L=(S.deals||[]).filter(d=>d.dealerUid);if(!L.length)r
   if(X.groen&&!X.koerier)b.push(`<button class="btn sm q" data-dlrkoer="${id}">Koerier ingepland</button>`);
   if(X.koerier&&!X.plaat)b.push(`<button class="btn sm q" data-dlrplaat="${id}">Documenten en nummerplaat geregeld</button>`);
   b.push(`<button class="btn sm q" data-dlrmsg="${id}">Bericht aan dealer</button>`);
-  const dl=(k,n)=>docs[k]?`<a href="${esc(blU(docs[k].id))}" target="_blank" rel="noopener">${n}</a>`:`<span>${n}: nog niet opgeladen</span>`;
+  const dl=(k,n)=>docs[k]?docLink(docs[k].id,n):`<span>${n}: nog niet opgeladen</span>`;
   return `<div class="dlr-row"><div><b>${esc(v.naam)}</b> <span class="note">· ${esc(d.verkBedrijf||'')} · ${esc(HK_ST[hkSt(d)]||hkSt(d))}</span></div>${procBar(v.stappen,v.afgewezen?'Niet weerhouden':'')}<p class="note" style="margin:6px 0">${dl('factuur','Factuur')} · ${dl('inschrijving','Aanvraag inschrijving')}${X.koerier?' · koerier '+esc(dnl(X.koerier)):''}${X.plaat?' · plaat '+esc(X.plaat):''}${w.klaarLevering?' · <b>dealer is klaar voor levering</b>':''}${w.afspraak?' · leverafspraak '+esc(dnl(w.afspraak.datum))+' om '+esc(w.afspraak.uur):(w.beschikbaar||[]).length?' · '+w.beschikbaar.length+' moment(en) beschikbaar':''}${w.geleverdOp?' · <b>geleverd '+esc(dnl(String(w.geleverdOp).slice(0,10)))+'</b>':''}</p><div style="display:flex;gap:6px;flex-wrap:wrap">${b.join('')}</div></div>`}).join('')}</div>`}
 function vraagTekst(title,label,val,type){return new Promise(res=>{const b=$('#dlgB');b.innerHTML=`<h2 style="font-size:22px">${esc(title)}</h2><div class="fld"><label for="vtIn">${esc(label)}</label><input id="vtIn" type="${type||'text'}" value="${esc(val||'')}"></div><div class="row" style="justify-content:flex-end"><button class="btn q" data-a="0" type="button">Annuleren</button><button class="btn p" data-a="1" type="button">Bewaren</button></div>`;
  $('#ovDlg').classList.add('on');setTimeout(()=>{const i=$('#vtIn');i&&i.focus()},50);b.querySelectorAll('button').forEach(x=>x.onclick=()=>{const v=$('#vtIn').value;$('#ovDlg').classList.remove('on');res(x.dataset.a==='1'?v:null)})})}
@@ -4606,7 +4641,7 @@ function vDealer(){dlrLaad();
  const W=S.dlrW||{},ST=S.dlrS||{},ids=Object.keys(W).sort((a,b)=>String(W[b].ingediend||'').localeCompare(String(W[a].ingediend||'')));
  const kaart=wid=>{const w=W[wid],v=ST[wid],docs=w.docs||{},f=(v&&v.foto)||(w.fotos||[])[0],naam=(v&&v.naam)||[w.merk,w.model,w.uitvoering].filter(Boolean).join(' ')||(w.uitnodiging?'Wagen via uitnodiging van Move2Green':'Wagen');
   const st=v?v.stappen:DLR_ST.map(([k,n],i)=>({k,n,done:i===0}));
-  const up=(k,n)=>`<div class="dlr-up"><b>${n}</b>${docs[k]?`<a href="${esc(blU(docs[k].id))}" target="_blank" rel="noopener">${esc(docs[k].naam||'Bekijken')}</a> <span class="note">· ${esc(dnl(String(docs[k].op||'').slice(0,10)))}</span>`:'<span class="note">Nog niet opgeladen</span>'}<label class="btn sm q">${docs[k]?'Vervangen':'Opladen'}<input type="file" accept="application/pdf,image/*" data-dlrup="${esc(wid)}|${k}" hidden></label></div>`;
+  const up=(k,n)=>`<div class="dlr-up"><b>${n}</b>${docs[k]?`${docLink(docs[k].id,docs[k].naam||'Bekijken')} <span class="note">· ${esc(dnl(String(docs[k].op||'').slice(0,10)))}</span>`:'<span class="note">Nog niet opgeladen</span>'}<label class="btn sm q">${docs[k]?'Vervangen':'Opladen'}<input type="file" accept="application/pdf,image/*" data-dlrup="${esc(wid)}|${k}" hidden></label></div>`;
   return `<div class="card dlr-car"><div class="dlr-top">${f?`<img src="${esc(blU(f))}" alt="${esc(naam)}">`:''}<div><h3 style="margin:0">${esc(naam)}</h3><p class="note" style="margin:2px 0 0">${w.dealerPrijsIncl?'Uw prijs '+eur(+w.dealerPrijsIncl,0)+' incl. btw · ':''}ingediend ${esc(dnl(String(w.ingediend||'').slice(0,10)))}${v&&v.online?` · <a href="#hk-${esc(v.dealId)}">Bekijk de advertentie</a>`:''}</p></div></div>
    ${procBar(st,v&&v.afgewezen?'Niet weerhouden':'')}
    ${!v?'<p class="note">Wij kijken uw wagen na en laten binnen 2 werkdagen weten of hij online kan.</p>':''}
@@ -5243,7 +5278,7 @@ app.addEventListener('change',async e=>{
  if(e.target.dataset&&e.target.dataset.dlre&&S.dlrE){S.dlrE[e.target.dataset.dlre]=e.target.value;return}
  if(e.target.dataset&&e.target.dataset.rrj&&S.rrSel){const [j,k]=e.target.dataset.rrj.split('|'),a=(S.all[S.rrSel[0]]||[]).find(x=>x.id===S.rrSel[1]);if(!a)return;const J={...(a.rrJaar||{})};J[j]={...(J[j]||{}),[k]:e.target.value===''?'':+e.target.value};if(k==='kmEind'&&J[+j+1]==null)J[+j+1]={kmBegin:+e.target.value};
   try{await saveAanvraag(a,{rrJaar:J});if(S.rrDraft[a.id])delete S.rrDraft[a.id][j];toast('Opgeslagen.')}catch(err){toast('Bewaren mislukt.','w')}render();return}
- if(e.target.dataset&&e.target.dataset.impfile){const F=[...(e.target.files||[])];e.target.value='';if(!F.length)return;const P={files:F.map(x=>({naam:x.name,grootte:x.size})),stap:2,t0:Date.now()};S.rrImp={P};render();const ids=[];for(const fl of F){try{if(assets){const r=await assets.upload(fl);ids.push(r.id)}}catch(err){}}
+ if(e.target.dataset&&e.target.dataset.impfile){const F=[...(e.target.files||[])];e.target.value='';if(!F.length)return;const P={files:F.map(x=>({naam:x.name,grootte:x.size})),stap:2,t0:Date.now()};S.rrImp={P};render();const ids=[];for(const fl of F){try{ids.push(await window.M2G_WEB.docPrive('contract/'+today().slice(0,7),fl))}catch(err){console.warn('contract bewaren',err)}}
   P.opgeslagen=ids.length;P.stap=3;P.t0=Date.now();P.lezen='Contract lezen met de AI';render();let j=null,tekst='',fout='';try{const r=await leesContractBestanden(F,n=>{P.paginas=n;render()});j=r.j;tekst=r.tekst;if(!j||typeof j!=='object')fout='De AI gaf geen bruikbaar antwoord.'}catch(err){fout='Lezen lukte niet: '+((err&&err.message)||err);console.error('contract inlezen',err)}P.stap=5;
   S.rrImp={f:impVanJson(j,tekst,ids),P,fout:fout?fout+' Vul de gegevens zelf in, of plak de tekst hieronder.':''};render();return}
  if(e.target.dataset&&e.target.dataset.imptxt){S.rrImpTxt=e.target.value;return}
@@ -5273,10 +5308,10 @@ app.addEventListener('change',async e=>{
   if(t.dataset.simc){const AIK={km:'km',eersteInschrijving:'eerste inschrijving',vermogen:'vermogen',range:'actieradius',batterij:'batterij',catalogusprijs:'catalogusprijs',verkoopprijsIncl:'vraagprijs'};if(S.sim.ai&&AIK[t.dataset.simc])delete S.sim.ai[AIK[t.dataset.simc]];S.sim.car[t.dataset.simc]=t.type==='number'?(t.value===''?'':+t.value):t.value;if(e.type==='change'||t.tagName==='SELECT')render();return}
   S.sim[t.dataset.simn]=+t.value;if(t.type==='range'||t.tagName==='SELECT'||e.type==='change')render();return}
  if(e.target.dataset&&e.target.dataset.inlv&&S.inl){S.inl[e.target.dataset.inlv]=e.target.value;return}
- if(e.target.dataset&&e.target.dataset.hkeup){const [id,key]=e.target.dataset.hkeup.split('|'),f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;if(!assets||!db){toast('Opladen kan in deze weergave niet.','w');return}
-  try{toast('Bestand wordt opgeladen…');const r=await assets.upload(f),x=(S.deals||[]).find(y=>y.id===id),E=(x&&x.einde)||{};await db.doc('deals/'+id).update({einde:{...E,docs:{...(E.docs||{}),[key]:{id:r.id,naam:f.name,op:new Date().toISOString()}}},gewijzigd:new Date().toISOString()});toast('Opgeladen.')}catch(err){toast(err&&err.message||'Opladen mislukt.','w')}return}
- if(e.target.dataset&&e.target.dataset.dlrup){const [wid,key]=e.target.dataset.dlrup.split('|'),f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;if(!assets||!db||!S.me){toast('Opladen kan in deze weergave niet.','w');return}
-  try{toast('Bestand wordt opgeladen…');const r=await assets.upload(f),w=(S.dlrW||{})[wid]||{};await db.doc('dealers/'+S.me+'/wagens/'+wid).update({docs:{...(w.docs||{}),[key]:{id:r.id,naam:f.name,op:new Date().toISOString()}}});toast('Opgeladen. Move2Green ziet het meteen.')}catch(err){toast(err&&err.message||'Opladen mislukt.','w')}return}
+ if(e.target.dataset&&e.target.dataset.hkeup){const [id,key]=e.target.dataset.hkeup.split('|'),f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;if(!db){toast('Opladen kan in deze weergave niet.','w');return}
+  try{toast('Bestand wordt opgeladen…');const rid=await window.M2G_WEB.docPrive('verkoop/'+String(id).replace(/[^A-Za-z0-9_-]/g,'')+'/'+key,f),x=(S.deals||[]).find(y=>y.id===id),E=(x&&x.einde)||{};await db.doc('deals/'+id).update({einde:{...E,docs:{...(E.docs||{}),[key]:{id:rid,naam:f.name,op:new Date().toISOString()}}},gewijzigd:new Date().toISOString()});toast('Opgeladen.')}catch(err){toast(err&&err.message||'Opladen mislukt.','w')}return}
+ if(e.target.dataset&&e.target.dataset.dlrup){const [wid,key]=e.target.dataset.dlrup.split('|'),f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;if(!db||!S.me){toast('Meld je eerst aan om te kunnen opladen.','w');return}
+  try{toast('Bestand wordt opgeladen…');const r={id:await window.M2G_WEB.docPrive('dealer/'+S.me+'/'+wid+'/'+key,f)},w=(S.dlrW||{})[wid]||{};await db.doc('dealers/'+S.me+'/wagens/'+wid).update({docs:{...(w.docs||{}),[key]:{id:r.id,naam:f.name,op:new Date().toISOString()}}});toast('Opgeladen. Move2Green ziet het meteen.')}catch(err){console.warn('document van verkoper',err);toast('Opladen lukte niet. Mail het document naar info@move2green.be.','w')}return}
  if(e.target.dataset&&e.target.dataset.hkv&&S.hkV){const t=e.target;S.hkV[t.dataset.hkv]=t.type==='checkbox'?t.checked:t.value;render();return}
  if(e.target.id==='hkVFoto'&&S.hkV){if(!assets){toast("Foto's opladen kan in deze weergave niet. Stuur ze mee in de mail na het indienen.",'w');e.target.value='';return}for(const f of e.target.files){try{toast('Foto wordt opgeladen…');const r=await assets.upload(f);S.hkV.fotos=[...(S.hkV.fotos||[]),r.id]}catch(err){toast("Foto's opladen kan in deze weergave niet. Stuur ze mee in de mail na het indienen.",'w');break}}e.target.value='';render();return}
  if(e.target.id==='hkFotoIn'&&S.hkEd){if(!assets){toast("Foto's opladen is hier niet beschikbaar.",'w');return}for(const f of e.target.files){try{toast('Foto wordt opgeladen…');const r=await assets.upload(f);S.hkEd.fotos=[...(S.hkEd.fotos||[]),r.id]}catch(err){toast(err&&err.message||'Opladen mislukt.','w')}}e.target.value='';render();return}
@@ -18428,6 +18463,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
 
 
+
 /* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
    Kiezen (gsm: camera of galerij), foto's verkleinen, opladen naar privé-opslag 'm2g-schade' in de eigen map van de gebruiker,
    en tonen met tijdelijke links (1 uur). Enkel de eigenaar en Move2Green (beheer of administratie) kunnen ze openen. */
@@ -25582,7 +25618,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="e10699885b2d";
+<script>window.M2G_VERSIE="5dc0d5201b9e";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
