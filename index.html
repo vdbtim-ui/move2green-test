@@ -12620,7 +12620,9 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
   }
   const ontbreekt = k => (CX().docMissing ? CX().docMissing(k) : []).length;
   // een wagen die al geleverd is zonder handtekening staat wel op "lopend", maar is niet ondertekend
-  const getekend = a => !!a.handtekening || (['getekend', 'goedgekeurd', 'actief', 'afgesloten'].includes(a.status) && !a.zonderHandtekening);
+  // online geboekt en nog niet geleverd: betaald en bevestigd, maar er is nog niets getekend
+  const nogTeTekenen = a => !a.handtekening && a.status === 'goedgekeurd' && !!(a.boeking && a.boeking.online);
+  const getekend = a => !!a.handtekening || (['getekend', 'goedgekeurd', 'actief', 'afgesloten'].includes(a.status) && !a.zonderHandtekening && !nogTeTekenen(a));
 
   function stand(a) {
     const k = a.klant || {}, bp = plan(a), moet = bp.totaal > 0, chk = a.check || {};
@@ -12628,7 +12630,7 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
     const ok = ctl.filter(x => chk[x]).length, nd = a.formule === 'verkoop' ? 0 : ontbreekt(k);
     return {
       bp, moet, ctl, ok, nd,
-      contract: ['aangevraagd', 'in_beoordeling'].includes(a.status) ? ['d2-n', 'Nog niet verstuurd'] : a.status === 'voorstel' ? ['d2-w', 'Wacht op handtekening'] : getekend(a) ? ['d2-ok', 'Ondertekend'] : ['actief', 'afgesloten', 'goedgekeurd'].includes(a.status) ? ['d2-w', 'Handtekening ontbreekt'] : ['d2-x', 'Niet weerhouden'],
+      contract: ['aangevraagd', 'in_beoordeling'].includes(a.status) ? ['d2-n', 'Nog niet verstuurd'] : a.status === 'voorstel' ? ['d2-w', 'Wacht op handtekening'] : getekend(a) ? ['d2-ok', 'Ondertekend'] : nogTeTekenen(a) ? ['d2-w', 'Nog te tekenen'] : ['actief', 'afgesloten', 'goedgekeurd'].includes(a.status) ? ['d2-w', 'Handtekening ontbreekt'] : ['d2-x', 'Niet weerhouden'],
       goed: ['goedgekeurd', 'actief', 'afgesloten'].includes(a.status) ? ['d2-ok', 'Goedgekeurd'] : ['geweigerd', 'geannuleerd'].includes(a.status) ? ['d2-x', a.status === 'geannuleerd' ? 'Geannuleerd' : 'Niet weerhouden'] : ok < ctl.length ? ['d2-w', `Controles ${ok} van ${ctl.length}`] : ['d2-w', a.status === 'getekend' && moet && !a.betaald ? 'Wacht op betaling' : 'In behandeling'],
       docs: nd ? ['d2-x', nd === 1 ? '1 ontbrekend gegeven' : nd + ' ontbrekende gegevens'] : ['d2-ok', 'Volledig'],
       bet: !moet ? ['d2-n', 'Niets vooraf te betalen'] : a.betaald ? ['d2-ok', 'Ontvangen' + (a.betaaldOp ? ' op ' + d(a.betaaldOp) : '')] : ['d2-w', 'Nog niet ontvangen']
@@ -12648,6 +12650,7 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
     if (a.bedrijf && !bd && !af && (a.werkgeverTeken || {}).status !== 'getekend') L.push((a.werkgeverTeken || {}).status === 'verstuurd' ? 'handtekening van de werkgever opvolgen' : 'contract ter ondertekening naar de werkgever sturen');
     if (s.moet && !a.betaald && ['voorstel', 'getekend', 'goedgekeurd'].includes(a.status)) L.push('betaling van ' + eu(s.bp.totaal) + ' opvolgen');
     if (a.status === 'goedgekeurd') L.push(a.levering ? 'aflevering voorbereiden op ' + d(a.levering.d) + (a.levering.t ? ' om ' + a.levering.t : '') : 'aflevering inplannen (de klant kiest zijn tijdslot)');
+    if (nogTeTekenen(a)) L.push('contract laten tekenen bij het ophalen of leveren');
     if (a.wijziging && !a.wijziging.bevestigd) L.push('wijziging laten bevestigen door de klant');
     const lv = window.M2G_LEVERING && M2G_LEVERING.info(a);
     if (lv && !lv.gefactureerd && !['geweigerd', 'geannuleerd'].includes(a.status)) {
@@ -12703,6 +12706,7 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">In bezit sinds ${e(d(k.rbsinds
   function blBadge(a) {
     const t = a.tekenLink || {};
     if (getekend(a)) return badge('d2-ok', 'Ondertekend');
+    if (nogTeTekenen(a)) return badge('d2-w', 'Nog te tekenen');
     if (a.zonderHandtekening) return badge('d2-w', 'Handtekening ontbreekt');
     if (a.status === 'voorstel' && t.verloopt && t.verloopt < new Date().toISOString()) return badge('d2-x', 'Link verlopen');
     if (a.status === 'voorstel' && t.op) return badge('d2-w', 'Wacht op handtekening');
@@ -15500,7 +15504,8 @@ button[data-ic][hidden]{display:none!important}`;
     BEV = m; bevFout = false; return BEV;
   }
   const straksBev = () => { if (!bevBezig && !bevFout) bevBezig = laadBev().then(() => { bevBezig = null; window.M2G_RENDER && window.M2G_RENDER(); }, () => { bevBezig = null; bevFout = true; }); };
-  const bevestigbaar = a => !!a && !a.handtekening && ['getekend', 'goedgekeurd', 'actief', 'lopend', 'afgesloten'].includes(a.status);
+  // een online boeking is al bevestigd door de betaling en de boekingsbevestiging: die vraagt geen tweede 'contract bevestigen'
+  const bevestigbaar = a => !!a && !a.handtekening && !(a.boeking && a.boeking.online) && ['getekend', 'goedgekeurd', 'actief', 'lopend', 'afgesloten'].includes(a.status);
   const docId = ref => 'bev-' + String(ref).replace(/[^A-Za-z0-9-]/g, '-');
 
   const wie = () => { const x = String(S().myName || ''); return x && !x.includes('@') ? x : 'beheerder'; }; // nooit een e-mailadres in de historiek
@@ -15606,7 +15611,7 @@ button[data-ic][hidden]{display:none!important}`;
       const enkelBbt = K.filter(c => ['active', 'paused'].includes(c.status) && !C.some(a => String(a.bbtContractNr || '') === String(c.nummer || '') || (plaatN(c.plaat) && plaatN(plaatVan(a)) === plaatN(c.plaat) && nu.includes(a))));
       const open = a => `<button type="button" class="btn q sm" data-kd-open="${esc(refVan(a))}" style="margin:0">Openen</button>`;
       const terug = a => a.teruggebrachtOp ? d8(a.teruggebrachtOp) : a.status === 'afgesloten' ? 'afgesloten' : a.formule === 'verkoop' ? 'verkoop' : 'nee';
-      const bevCel = a => !bevestigbaar(a) ? (a.handtekening ? '<span class="note">getekend</span>' : '<span class="note">nvt</span>')
+      const bevCel = a => !bevestigbaar(a) ? (a.handtekening ? '<span class="note">getekend</span>' : a.boeking && a.boeking.online ? '<span class="note">online geboekt</span>' : '<span class="note">nvt</span>')
         : BEV && BEV.get(refVan(a)) ? `<span class="m-tag ok" title="${esc(BEV.get(refVan(a)).door || '')} · ${esc(d8(BEV.get(refVan(a)).op))}">Bevestigd</span>`
           : admin() ? `<button type="button" class="btn p sm" data-bev="${esc(refVan(a))}" style="margin:0">Bevestigen</button>` : '<span class="note">nee</span>';
       const teBev = admin() ? C.filter(a => bevestigbaar(a) && !(BEV && BEV.get(refVan(a)))) : [];
@@ -15857,7 +15862,7 @@ button[data-ic][hidden]{display:none!important}`;
       else if (x.status === 'aangemeld' && x.datum && ymd(x.datum) <= t) P.push({ ...basis, ernst: 'oranje', titel: `Inname aangemeld voor ${d8(x.datum)}, nog niet ingevuld`, kort: 'Inname niet ingevuld' });
     }
     // contracten die nog niet bevestigd zijn
-    const nb = L.filter(a => !a.handtekening && ACTIEF.includes(a.status) && !D.bev.has(refVan(a))).length;
+    const nb = L.filter(a => !a.handtekening && !(a.boeking && a.boeking.online) && ACTIEF.includes(a.status) && !D.bev.has(refVan(a))).length;
     if (nb) P.push({ k: 'bevestigen', ernst: 'grijs', cat: 'Bevestigen', titel: `${nb} ${nb === 1 ? 'contract' : 'contracten'} nog te bevestigen`, kort: 'Te bevestigen', bevestigen: true, plaat: '', wagen: '', klant: '' });
     const rang = { rood: 0, oranje: 1, grijs: 2 };
     P.sort((x, y) => rang[x.ernst] - rang[y.ernst] || String(x.wanneer || '9').localeCompare(String(y.wanneer || '9')) || String(x.plaat).localeCompare(String(y.plaat)));
@@ -18450,6 +18455,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
   window.M2G_VERZ_BEHEER = dlg;
 })();
+
 
 
 
@@ -25628,7 +25634,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="6384363c7eea";
+<script>window.M2G_VERSIE="82d13998d73b";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
