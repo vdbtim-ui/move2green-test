@@ -2800,8 +2800,8 @@ function bstNaamCheck(d,soort){const k=d.klant;if(!k||d.formule==='verkoop')retu
 /* wat er met de aanvraag meegaat */
 function boekKlant(d){const k={...d.klant};if(d.formule==='verkoop'){delete k.zelf;delete k.bestuurder;return k}
  if(bstAnder(k)){const b=k.bestuurder||{};k.bestuurder={voornaam:String(b.voornaam||'').trim(),naam:String(b.naam||'').trim(),email:bstMail(b.email),gsm:String(b.gsm||'').trim()}}else{k.zelf='ja';delete k.bestuurder}return k}
-/* de bestuurder onder Bestuurders zetten (en hem zijn toegang sturen); de aanvraag is dan al bewaard */
-async function bstRegistreer(pad){try{const r=await metTijd(window.M2G_WEB.rpc('m2g_boeking_bestuurder',{p_aanvraag:pad}),8000);if(r&&r.gemaild)toast('De bestuurder krijgt een mail met zijn toegang.')}catch(e){console.warn('bestuurder registreren',e&&e.message||e)}}
+/* de bestuurder onder Bestuurders zetten; de aanvraag is dan al bewaard. Zijn link volgt zodra de wagen gekoppeld is. */
+async function bstRegistreer(pad){try{const r=await metTijd(window.M2G_WEB.rpc('m2g_boeking_bestuurder',{p_aanvraag:pad}),8000);return r&&r.ander&&r.geregistreerd?' Je bestuurder krijgt zijn link zodra wij de wagen koppelen.':''}catch(e){console.warn('bestuurder registreren',e&&e.message||e)}return ''}
 const KT=f=>f==='kort'||f==='maand',nMaand=a=>a.formule==='maand'?(parseInt(a.periode)||1):0;
 function betaalPlan(a){const wb=(a.waarborg||0)+(a.extraWaarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);if(!KT(a.formule)){const lang=['rentright','renting','huurkoop'].includes(a.formule),hu=lang?Math.round((+a.prijs||0)*121)/100:0;return {wb,vs,huur:hu,totaal:Math.round((wb+vs+hu)*100)/100,tekst:hu?'de eerste maand huur':''}}
  const n=nMaand(a),ineens=a.formule==='kort'||n<=3||a.betaalwijze==='ineens',korting=a.formule==='maand'&&n>=3&&ineens?0.05:0,huurEx=a.formule==='kort'?+a.prijs||0:ineens?(+a.prijs||0)*n*(1-korting):+a.prijs||0,huur=Math.round(huurEx*1.21*100)/100;
@@ -2967,10 +2967,10 @@ async function sendAanvraag(){
   if(!boek)doc.mails.push(mailFor(doc,'nieuw'));
   await metTijd(db.doc('dossiers/'+S.me).set(schoon({laatste:doc.aangemaakt,naam:[d.klant.voornaam,d.klant.naam].join(' ')})),20000);
   await metTijd(db.doc('dossiers/'+S.me+'/aanvragen/'+id).set(schoon(doc)),20000);
-   if(doc.formule!=='verkoop')await bstRegistreer('dossiers/'+S.me+'/aanvragen/'+id);
+   const bstZin=doc.formule!=='verkoop'?await bstRegistreer('dossiers/'+S.me+'/aanvragen/'+id):'';
    window.M2G_PROFIEL_AANVULLEN&&window.M2G_PROFIEL_AANVULLEN(doc.klant);
-  if(boek){S.mine=[{...doc,id,uid:S.me},...(S.mine||[]).filter(x=>x.id!==id)];S.draft=null;boekWis();S.sel=id;window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);await boekBetalen(id);return}
-  S.draft=null;boekWis();S.sel=id;S.bevestigd=id;toast('Aanvraag verstuurd.');window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);
+  if(boek){S.mine=[{...doc,id,uid:S.me},...(S.mine||[]).filter(x=>x.id!==id)];S.draft=null;boekWis();S.sel=id;window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);if(bstZin)toast(bstZin.trim());await boekBetalen(id);return}
+  S.draft=null;boekWis();S.sel=id;S.bevestigd=id;toast('Aanvraag verstuurd.'+bstZin);window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);
  }catch(e){console.error('aanvraag versturen',e);d.sending=false;toast(e&&e.code==='invalid_argument'?'Je hebt geen schrijfrechten in deze omgeving.':e&&e.code==='timeout'?'De verbinding reageert niet. Controleer je internet en probeer opnieuw; je gegevens blijven staan.':'Versturen mislukt ('+(e&&(e.message||e.code)||'onbekende fout')+'). Probeer opnieuw; je gegevens blijven staan.','w');render()}
  }catch(e){console.error('aanvraag versturen',e);d.sending=false;toast('Versturen mislukt ('+(e&&e.message||'onbekende fout')+'). Je gegevens blijven staan.','w');render()}
 }
@@ -9371,8 +9371,24 @@ render();
     el.innerHTML = `<h2>Bestuurders</h2><p class="note" style="margin:-6px 0 10px">${REGEL}</p>${L.map(c => `<div class="card" style="margin-bottom:10px"><b>${esc(c.wagen || 'Wagen')}</b>${c.plaat ? ' · ' + esc(c.plaat) : ''} <span class="note">${esc(c.nummer || '')}</span>${rijen(c, false)}</div>`).join('')}`;
     el.onclick = e => acties(e, () => vul(true));
   }
-  const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true }); vul(); };
-  addEventListener('hashchange', () => vul());
+  /* de bestuurder zelf (subaccount): de ritten waarvoor een huurder hem opgaf */
+  const RITST = { aangevraagd: 'wordt nog bevestigd', in_beoordeling: 'wordt nog bevestigd', voorstel: 'wordt voorbereid', goedgekeurd: 'bevestigd', getekend: 'bevestigd', actief: 'loopt', lopend: 'loopt' };
+  let ritBezig = false;
+  async function vulRitten() {
+    if (location.hash !== '#klantzone') return;
+    const st = await W().ready; if (!st.user || (st.admin && !window.M2G_ALS_KLANT) || st.personeel) return;
+    const app = document.getElementById('m2gApp'); if (!app || ritBezig || app.querySelector('#m2gRitten')) return;
+    let L = []; ritBezig = true; try { L = await W().rpc('m2g_mijn_ritten'); } catch { return; } finally { ritBezig = false; }
+    if (!Array.isArray(L) || !L.length || location.hash !== '#klantzone' || app.querySelector('#m2gRitten')) return;
+    const el = document.createElement('section'); el.id = 'm2gRitten'; el.className = 'wrap'; el.style.cssText = 'padding-top:6px';
+    const ref = app.querySelector('#m2gBstK') || app.querySelector('#m2gTwkK') || app.querySelector('#m2gHuur') || app.querySelector('#m2gDocs') || app.querySelector('.m-foot');
+    if (ref) app.insertBefore(el, ref); else app.appendChild(el);
+    el.innerHTML = `<h2>Jij rijdt als bestuurder</h2>${L.map(r => `<div class="card" style="margin-bottom:10px"><b>${esc(r.wagen || 'Wagen')}</b>${r.plaat ? ' · ' + esc(r.plaat) : ''} <span class="note">${esc(r.nummer || '')}</span>
+      <p class="note" style="margin:4px 0">${[r.geboektDoor ? 'Geboekt door ' + esc(r.geboektDoor) : '', r.start ? 'start ' + dnl(r.start) + (r.uur ? ' om ' + esc(r.uur) : '') : '', RITST[r.status] || ''].filter(Boolean).join(' · ')}</p>
+      ${r.plaat ? '' : '<p class="note" style="margin:4px 0">Zodra wij de wagen koppelen, zie je hier de nummerplaat.</p>'}${r.link ? `<a class="btn p sm" href="${esc(r.link)}">Mijn documenten bezorgen</a>` : ''}</div>`).join('')}`;
+  }
+  const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => { vul(); vulRitten(); }).observe(app, { childList: true }); vul(); vulRitten(); };
+  addEventListener('hashchange', () => { vul(); vulRitten(); });
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 
   /* beheer */
@@ -26681,7 +26697,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="bbee1f03a64f";
+<script>window.M2G_VERSIE="c9b665c21e3d";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
