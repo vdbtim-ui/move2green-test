@@ -1383,10 +1383,10 @@ function renderList(){const q=($('#q').value||'').toLowerCase(),qs=$('#qs').valu
 $('#q').oninput=renderList;$('#qs').onchange=renderList;
 
 function renderKlanten(){const kq=(window.__kq||'').toLowerCase().trim(),kn=k=>(k.bedrijf||[k.voornaam,k.naam].filter(Boolean).join(' ')||'').trim();
- const alle=[...S.klanten].sort((a,b)=>kn(a).localeCompare(kn(b),'nl',{sensitivity:'base'})),gevonden=kq?alle.filter(k=>{const t=[kn(k),k.naam,k.email,k.btw,k.gemeente,k.postcode,k.tel,k.bbt&&('bbt '+k.bbt.nummer)].filter(Boolean).join(' ').toLowerCase();return kq.split(/\s+/).every(w=>t.includes(w))}):alle,ks=gevonden.slice(0,window.__kmax||100);
+ const alle=[...S.klanten].sort((a,b)=>kn(a).localeCompare(kn(b),'nl',{sensitivity:'base'})),gevonden=kq?(()=>{if(!window.M2G_ZOEK)return alle.filter(k=>[kn(k),k.email,k.btw].join(' ').toLowerCase().includes(kq));const u=window.M2G_ZOEK(alle,k=>[kn(k),k.voornaam,k.naam,k.email,k.btw,k.gemeente,k.postcode,k.tel,k.telVast,k.bbt&&('bbt '+k.bbt.nummer)])(kq);return u.lijst.length?u.lijst:u.bijna})():alle,ks=gevonden.slice(0,window.__kmax||100);
  const kz=`<div class="row" style="gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap"><input id="kZoek" type="search" placeholder="Zoek op naam, e-mail, btw, gemeente of BBT-nummer" value="${esc(window.__kq||'')}" style="flex:1;min-width:220px"><span class="note">${gevonden.length} van ${alle.length} klanten</span></div>`;
  $('#klist').innerHTML=kz+(ks.length?`<table class="l"><thead><tr><th>Klant</th><th>Contact</th><th style="text-align:right">Offertes</th></tr></thead><tbody>${ks.map(k=>`<tr class="cl" data-id="${esc(k.id)}" tabindex="0"><td><b>${esc(kn(k))}</b>${k.bbt?` <span class="note">BBT ${esc(k.bbt.nummer)}${k.bbt.contracten?' · '+k.bbt.contracten+' contract'+(k.bbt.contracten>1?'en':''):''}</span>`:''}<div class="note">${esc([k.postcode,k.gemeente].filter(Boolean).join(' '))}</div></td><td>${esc([k.voornaam,k.naam].filter(Boolean).join(' '))}<div class="note">${esc(k.email)}</div></td><td class="n">${(n=>n?`<span class="kof-n">${n}</span>`:'<span class="note">0</span>')(S.offertes.filter(o=>o.klantId===k.id).length)}</td></tr>`).join('')}</tbody></table>${gevonden.length>ks.length?`<div style="text-align:center;margin-top:10px"><button class="btn q sm" type="button" id="kMeer">Toon meer (${gevonden.length-ks.length} verborgen)</button></div>`:''}`:(kq?'<div class="empty">Geen klant gevonden.</div>':'<div class="empty">Nog geen klanten.</div>'));
- {const z=$('#kZoek');if(z){z.oninput=()=>{window.__kq=z.value;window.__kmax=100;const p=z.selectionStart;renderKlanten();const z2=$('#kZoek');z2.focus();try{z2.setSelectionRange(p,p)}catch(e){}}}const m=$('#kMeer');if(m)m.onclick=()=>{window.__kmax=(window.__kmax||100)+200;renderKlanten()}}
+ {const z=$('#klist #kZoek');if(z){z.oninput=()=>{window.__kq=z.value;window.__kmax=100;const p=z.selectionStart;renderKlanten();const z2=$('#klist #kZoek');z2.focus();try{z2.setSelectionRange(p,p)}catch(e){}}}const m=$('#kMeer');if(m)m.onclick=()=>{window.__kmax=(window.__kmax||100)+200;renderKlanten()}}
  $$('#klist tr.cl').forEach(r=>{r.onclick=()=>openK(r.dataset.id);r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
  if(KE){$('#kEd').style.display='';$('#kEdT').textContent=KE.bedrijf||'Nieuwe klant';
   const ko=S.offertes.filter(o=>o.klantId===KE.id).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
@@ -14151,7 +14151,8 @@ ${B} .btn{border-radius:10px}
   /* Nieuwe offerte (stap Klant): zoeken in alle klanten, ook die uit BBT */
   document.addEventListener('input', e => {
     if (e.target.id !== 'kZoek') return;
-    const sel = document.getElementById('kSel'); if (!sel) return;
+    // enkel het zoekvak bij de klantkeuze van een nieuwe offerte (het tabblad Klanten heeft een eigen zoekvak)
+    const sel = e.target.parentElement && e.target.parentElement.querySelector('#kSel'); if (!sel) return;
     const z = e.target.value.toLowerCase().trim(), K = ((window.M2G_OFF_CTX || {}).S || {}).klanten || [];
     const nm = k => k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' ') || '(zonder naam)';
     const u = zoekKlant(z), L = (z ? (u.lijst.length ? u.lijst : u.bijna) : K.slice().sort((a, b) => nm(a).localeCompare(nm(b)))).slice(0, 80);
@@ -15365,6 +15366,63 @@ button[data-ic][hidden]{display:none!important}`;
     teken();
   }
 
+  /* ---------------- wie nog niet in BBT staat (enkel platform, offerte of aanvraag): ook op naam te vinden ---------------- */
+  const pcij = s => String(s || '').replace(/[^0-9]/g, ''), pmail = s => String(s || '').toLowerCase().trim();
+  const pnorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(bvba|bv|nv|srl|sa|vzw|sprl|commv|comm\.?\s?v)\b/g, '').replace(/[^a-z0-9]/g, '');
+  const pwoorden = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 1);
+  const kantoor = () => !!(((W() && W().st) || {}).admin) || window.M2G_ROL === 'administratie';
+  let PRO = null, PROT = 0, PROB = null;
+  async function bouwProspecten() {
+    const S = window.M2G_S || {}, O = window.M2G_OFF_CTX || {};
+    const docs = (O.S && O.S.klanten) || S.klanten || [], offs = (window.M2G_offertes && window.M2G_offertes()) || [], aanv = (window.M2G_ALLE && window.M2G_ALLE()) || [];
+    const F = (await W().rpc('m2g_klanten', { p_tab: 'alle' })).lijst || [];
+    // wie al een klantfiche heeft, staat in de gewone lijst: btw, dan bedrijfsnaam, een particulier op e-mail en naam
+    const inFiches = g => {
+      const btw = pcij(g.btw), bn = pnorm(g.bedrijf), em = pmail(g.email), nm = pwoorden(g.naam);
+      if (g.nummer && F.some(k => (k.nummers || []).map(String).includes(String(g.nummer)))) return true;
+      if (btw.length >= 8 && F.some(k => pcij(k.btw) === btw)) return true;
+      if (bn.length >= 3) return F.some(k => k.soort === 'bedrijf' && pnorm(k.naam) === bn);
+      return !!em && F.some(k => k.soort !== 'bedrijf' && pmail(k.email) === em && (!nm.length || pwoorden(k.naam).some(w => nm.includes(w))));
+    };
+    const P = [];
+    const voeg = (k, x) => {
+      const persoon = [k.voornaam, k.naam].filter(Boolean).join(' ');
+      const g = { naam: k.bedrijf || persoon, persoon, bedrijf: k.bedrijf || '', btw: k.btw || '', email: k.email || '', tel: k.tel || k.gsm || '', gemeente: k.gemeente || '', nummer: x.nummer || '' };
+      if ((!g.naam && !g.email) || inFiches(g)) return;
+      const s = [pcij(g.btw).length >= 8 && 'b' + pcij(g.btw), pnorm(g.bedrijf).length >= 3 && 'n' + pnorm(g.bedrijf), pmail(g.email) && 'm' + pmail(g.email)].filter(Boolean);
+      if (!s.length) s.push('p' + pnorm(g.naam));
+      let p = P.find(q => s.some(z => q.s.has(z)));
+      if (!p) P.push(p = { g: { ...g }, s: new Set(), namen: new Set(), docs: [], off: [], aanv: [] });
+      s.forEach(z => p.s.add(z));
+      for (const [f, v] of Object.entries(g)) if (v && !p.g[f]) p.g[f] = v;
+      if (persoon) p.namen.add(persoon);
+      if (x.doc) p.docs.push(x.doc); if (x.off) p.off.push(x.off); if (x.aanv) p.aanv.push(x.aanv);
+    };
+    docs.filter(d => !(d.bbt && d.bbt.id) && !d.demo && !d.test).forEach(d => voeg(d, { doc: d.id, nummer: (d.bbt || {}).nummer }));
+    offs.forEach(o => { const d = o.klantId ? docs.find(y => y.id === o.klantId) : null; if (!(d && d.bbt && d.bbt.id)) voeg(o.klant || {}, { off: o }); });
+    aanv.filter(a => !a.demo && !a.test && !a.bbtClient && !a.bedrijf && a.bron !== 'bbt').forEach(a => voeg({ ...(a.klant || {}), bedrijf: (a.klant || {}).bedrijf || a.bedrijfNaam }, { aanv: a, nummer: (a.bbt || {}).klantnr }));
+    return P.sort((a, b) => String(a.g.naam).localeCompare(String(b.g.naam), 'nl'));
+  }
+  function prospectLijst() {
+    if (PRO && Date.now() - PROT < 60000) return Promise.resolve(PRO);
+    if (!PROB) PROB = bouwProspecten().then(x => { PRO = x; PROT = Date.now(); return x; }).finally(() => { PROB = null; });
+    return PROB;
+  }
+  const zoekProspect = (P, q) => window.M2G_ZOEK(P, p => [p.g.naam, p.g.bedrijf, ...p.namen, p.g.email, p.g.tel, p.g.btw, p.g.gemeente])(q);
+  const prospectSub = p => [[...p.namen].find(n => n !== p.g.naam), p.g.email, p.g.gemeente, p.off.length ? p.off.length + (p.off.length === 1 ? ' offerte' : ' offertes') : '',
+    p.aanv.length ? p.aanv.length + (p.aanv.length === 1 ? ' aanvraag of contract' : ' aanvragen of contracten') : ''].filter(Boolean).join(' · ');
+  function prospectDlg(p) {
+    const g = p.g, [, C] = venster('m2gProspect', 1000), A = (window.M2G_ALLE && window.M2G_ALLE()) || [];
+    // eigen platformaccount telt enkel mee als alles daaronder van deze klant is
+    const uids = [...new Set(p.aanv.map(a => String(a.uid || '')))].filter(u => /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(u) && A.filter(a => String(a.uid) === u).every(a => p.aanv.includes(a)));
+    const r = { klant: { id: null, naam: g.naam || g.email, soort: g.bedrijf ? 'bedrijf' : 'particulier', btw: g.btw, email: g.email, tel: g.tel, gemeente: g.gemeente },
+      ids: [...p.docs.map(id => ({ systeem: 'klanten_doc', id, data: { naam: g.naam, email: g.email, btw: g.btw } })), ...uids.map(id => ({ systeem: 'platform', id, data: { email: g.email } }))], contracten: [] };
+    C.innerHTML = kop(esc(g.naam || g.email || 'Klant'), esc(['Nog geen klant in BBT', [...p.namen].find(n => n !== g.naam), g.btw && 'btw ' + g.btw, g.email, g.tel, g.gemeente].filter(Boolean).join(' · ')), '') + lijf('<div data-dossier></div>');
+    if (window.M2G_KLANTDOSSIER) window.M2G_KLANTDOSSIER(C.querySelector('[data-dossier]'), r);
+  }
+  window.M2G_PROSPECT_ZOEK = async q => (kantoor() && window.M2G_ZOEK ? zoekProspect(await prospectLijst(), q).lijst.map(p => ({ p, naam: p.g.naam || p.g.email, sub: prospectSub(p) })) : []);
+  window.M2G_PROSPECT_OPEN = p => prospectDlg(p);
+
   /* ---------------- klanten ---------------- */
   const KSOORT = { bedrijf: ['Bedrijf', 'blauw'], particulier: ['Particulier', 'grijs'], onbekend: ['Onbekend', 'grijs'] };
   const KSYS = { bbt_klant: 'BBT-klant', klanten_doc: 'Klant op het platform', platform: 'Platformaccount', bedrijf: 'Bedrijfsaccount', twikey: 'Twikey' };
@@ -15373,7 +15431,7 @@ button[data-ic][hidden]{display:none!important}`;
     let tab = o.tab || 'actief', zoek = '', data = {}, tellers = null;
     const laad = async () => { if (data[tab]) return; const r = await W().rpc('m2g_klanten', { p_tab: tab }); data[tab] = r.lijst || []; tellers = r.tellers; };
     // zoeken gaat altijd door alle klanten (ook zonder lopend contract), ook op contactpersoon
-    let extra = null, zoekers = new Map(), bijna = false;
+    let extra = null, zoekers = new Map(), bijna = false, getoond = [];
     const laadExtra = async () => {
       if (extra) return; extra = {};
       try { ((await W().rpc('m2g_list', { p_col: 'klanten', p_where: [], p_order: null, p_desc: false, p_limit: null })) || []).forEach(x => { const k = x.data || {}, n = k.bbt && k.bbt.nummer; if (n == null) return; const e = extra[String(n)] || (extra[String(n)] = { tekst: '', persoon: '' }); const p = [k.voornaam, k.naam].filter(Boolean).join(' '); e.tekst += ' ' + [p, k.bedrijf, k.email, k.tel, k.telVast, k.straat].filter(Boolean).join(' '); if (k.bedrijf && p) e.persoon = p; }); } catch (e) { }
@@ -15390,11 +15448,15 @@ button[data-ic][hidden]{display:none!important}`;
     const persoon = k => { if (!zoek || !extra) return ''; const p = (k.nummers || []).map(n => extra[String(n)] && extra[String(n)].persoon).find(Boolean); return p && p !== k.naam ? p : ''; };
     const teken = () => {
       const T = tellers || {}, R = rijen(), MAX = 400;
+      // bij het zoeken ook wie nog niet in BBT staat (klant_centraal toont dat zelf, als die er is)
+      getoond = [];
+      if (zoek && PRO && window.M2G_ZOEK && !window.M2G_KLANT_CENTRAAL) { const u = zoekProspect(PRO, zoek); getoond = (u.lijst.length ? u.lijst : bijna || !R.length ? u.bijna : []).slice(0, 20); }
+      const pros = getoond.length ? `<div style="margin:14px 0 8px"><b>Nog geen klant in BBT (${getoond.length})</b></div><div style="display:grid;gap:8px">${getoond.map((p, i) => `<div data-pro="${i}" style="cursor:pointer;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px"><b>${esc(p.g.naam || p.g.email)}</b><div class="note">${esc(prospectSub(p))}</div></div>`).join('')}</div>` : '';
       C.innerHTML = kop('Klanten', 'Eén fiche per klant: bedrijven per btw-nummer, particulieren per BBT-klant. Een platformaccount, bedrijfsaccount of Twikey-mandaat hangt aan dezelfde fiche. Klanten worden nooit automatisch samengevoegd op e-mail.', '<button class="btn q sm" type="button" data-scan>Insolventiescan</button><button class="btn q sm" type="button" data-xls>Excel</button>')
         + tabs([['actief', `Actief (${T.actief ?? '…'})`], ['dubbel', `Dubbel in BBT (${T.dubbel ?? '…'})`], ['email', `Zelfde e-mail (${T.email ?? '…'})`], ['alle', `Alle (${T.alle ?? '…'})`]], tab)
         + `<div style="display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap"><input data-zoek placeholder="Zoek op naam, contactpersoon, btw, e-mail, gsm…" value="${esc(zoek)}" style="max-width:360px;flex:1 1 240px">
-            <span class="note">${zoek ? (!data.alle ? 'Alle klanten laden…' : bijna ? '<b>Niets exact gevonden. Bedoelde je:</b>' : R.length + (R.length === 1 ? ' klant' : ' klanten') + ' gevonden in alle klanten') : tab === 'actief' ? 'Met een lopend BBT-contract of een account op het platform.' : tab === 'dubbel' ? 'Hetzelfde btw-nummer staat in BBT bij meer dan één klant. Voeg ze in BBT samen of archiveer de oude.' : tab === 'email' ? 'Verschillende klanten met hetzelfde e-mailadres, bv. een zaakvoerder en zijn bedrijf. Dat kan kloppen; kijk na of het dezelfde klant is.' : ''}</span></div>`
-        + lijf(!data[tab] ? '<p class="note">Laden…</p>' : !R.length ? '<p class="note">Niets gevonden.</p>' : smal()
+            <span class="note">${zoek ? (!data.alle ? 'Alle klanten laden…' : bijna ? '<b>Niets exact gevonden. Bedoelde je:</b>' : !R.length && getoond.length ? 'Nog geen klantfiche, wel hieronder' : R.length + (R.length === 1 ? ' klant' : ' klanten') + ' gevonden in alle klanten') : tab === 'actief' ? 'Met een lopend BBT-contract of een account op het platform.' : tab === 'dubbel' ? 'Hetzelfde btw-nummer staat in BBT bij meer dan één klant. Voeg ze in BBT samen of archiveer de oude.' : tab === 'email' ? 'Verschillende klanten met hetzelfde e-mailadres, bv. een zaakvoerder en zijn bedrijf. Dat kan kloppen; kijk na of het dezelfde klant is.' : ''}</span></div>`
+        + lijf((!data[tab] ? '<p class="note">Laden…</p>' : !R.length ? (pros ? '' : '<p class="note">Niets gevonden.</p>') : smal()
           ? `<div style="display:grid;gap:8px">${R.slice(0, MAX).map(k => `<div data-k="${esc(k.id)}" style="cursor:pointer;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px">
               <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(k.naam || 'Zonder naam')}</b><span style="flex:0 0 auto">${pil(...(KSOORT[k.soort] || KSOORT.onbekend))}</span></div>
               <div class="note" style="margin:2px 0 6px">${esc([persoon(k), k.btw, k.gemeente].filter(Boolean).join(' · '))}</div>
@@ -15403,14 +15465,16 @@ button[data-ic][hidden]{display:none!important}`;
           : `<div class="ka-wrap"><table class="ka-t"><thead><tr><th>Klant</th><th>Btw-nummer</th><th>Contact</th><th>Gemeente</th><th style="text-align:right">Lopend</th><th>BBT-klantnr.</th><th></th></tr></thead><tbody>
             ${R.slice(0, MAX).map(k => `<tr data-k="${esc(k.id)}" style="cursor:pointer"><td><b>${esc(k.naam || 'Zonder naam')}</b>${persoon(k) ? `<br><span class="note">${esc(persoon(k))}</span>` : ''}<br>${pil(...(KSOORT[k.soort] || KSOORT.onbekend))}</td><td style="white-space:nowrap">${esc(k.btw || '')}</td>
               <td>${esc(k.email || '')}${k.tel ? `<br><span class="note">${esc(k.tel)}</span>` : ''}</td><td>${esc(k.gemeente || '')}</td><td style="text-align:right">${k.lopend || ''}</td>
-              <td>${esc((k.nummers || []).filter(Boolean).join(', '))}</td><td>${k.platform ? pil('platform', 'blauw') : ''}${k.taken ? ' ' + pil(String(k.taken), 'oranje') : ''}</td></tr>`).join('')}</tbody></table></div>`)
+              <td>${esc((k.nummers || []).filter(Boolean).join(', '))}</td><td>${k.platform ? pil('platform', 'blauw') : ''}${k.taken ? ' ' + pil(String(k.taken), 'oranje') : ''}</td></tr>`).join('')}</tbody></table></div>`) + pros)
         + (R.length > MAX ? `<p class="note">${R.length - MAX} klanten niet getoond: verfijn met zoeken, of gebruik Excel.</p>` : '');
       const z = C.querySelector('[data-zoek]'); z.oninput = () => { zoek = z.value.trimStart(); const pos = z.selectionStart; const her = () => { teken(); const n2 = C.querySelector('[data-zoek]'); n2.focus(); try { n2.setSelectionRange(pos, pos); } catch (e) { } }; her();
+        if (zoek && !window.M2G_KLANT_CENTRAAL) { const voor = PRO; prospectLijst().then(x => { const n2 = x !== voor && C.querySelector('[data-zoek]'); if (!n2) return; const p = n2.selectionStart; teken(); const n3 = C.querySelector('[data-zoek]'); n3.focus(); try { n3.setSelectionRange(p, p); } catch (e) { } }).catch(e => console.warn('prospecten', e)); }
         if (zoek && (!data.alle || !extra)) Promise.all([data.alle ? null : W().rpc('m2g_klanten', { p_tab: 'alle' }).then(r => { data.alle = r.lijst || []; tellers = r.tellers; }), laadExtra()]).then(() => { const n2 = C.querySelector('[data-zoek]'); if (!n2) return; const p = n2.selectionStart; teken(); const n3 = C.querySelector('[data-zoek]'); n3.focus(); try { n3.setSelectionRange(p, p); } catch (e) { } }).catch(() => { }); };
     };
     C.addEventListener('click', async e => {
       const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; zoek = ''; teken(); try { await laad(); } catch (er) { melding('Laden lukte niet: ' + (er.message || er), { soort: 'fout' }); } teken(); return; }
       if (e.target.closest('[data-scan]')) { window.M2G_INSOLVENTIE && window.M2G_INSOLVENTIE(); return; }
+      const pr = e.target.closest('[data-pro]'); if (pr) { prospectDlg(getoond[+pr.dataset.pro]); return; }
       const r = e.target.closest('[data-k]'); if (r) { klantDlg({ id: r.dataset.k }); return; }
       if (e.target.closest('[data-xls]') && window.M2G_EXCEL) {
         window.M2G_EXCEL('Klanten ' + tab, [{ t: 'Klant', k: 'naam' }, { t: 'Soort', x: k => (KSOORT[k.soort] || KSOORT.onbekend)[0] }, { t: 'Btw-nummer', k: 'btw' }, { t: 'E-mail', k: 'email' }, { t: 'Telefoon', k: 'tel' },
@@ -16549,7 +16613,7 @@ button[data-ic][hidden]{display:none!important}`;
   /* ---------- zoeken in alles ---------- */
   function zoekKoppel(inp, box) {
     let tm = null, laatste = '', R = null, sel = -1;
-    const GR = [['klanten', 'Klanten'], ['wagens', 'Wagens'], ['contracten', 'Contracten op het platform'], ['bbt', 'Contracten in BBT'], ['leads', 'Leads']];
+    const GR = [['klanten', 'Klanten'], ['prospecten', 'Klanten nog niet in BBT'], ['wagens', 'Wagens'], ['contracten', 'Contracten op het platform'], ['bbt', 'Contracten in BBT'], ['leads', 'Leads']];
     const items = () => [...box.querySelectorAll('[data-zr]')];
     const teken = () => {
       if (!R) { box.hidden = true; return; }
@@ -16561,6 +16625,7 @@ button[data-ic][hidden]{display:none!important}`;
       const x = (R[k] || [])[i]; if (!x) return;
       box.hidden = true; inp.blur(); document.body.classList.remove('m2g-nav-open');
       if (k === 'klanten') fn('M2G_KLANT_DLG', { id: x.id })();
+      else if (k === 'prospecten') fn('M2G_PROSPECT_OPEN', x.p)();
       else if (k === 'wagens') fn('M2G_VOERTUIG_DLG', { id: x.id })();
       else if (k === 'contracten') { const s = S(); s.adm = [x.uid, x.id]; naarBeheer(); }
       else if (k === 'bbt') { if (x.klant) fn('M2G_KLANT_DLG', { id: x.klant })(); else M2G_UI.melding('Dit BBT-contract hangt nog niet aan een klantfiche.'); }
@@ -16569,7 +16634,12 @@ button[data-ic][hidden]{display:none!important}`;
     inp.addEventListener('input', () => {
       clearTimeout(tm); const q = inp.value.trim();
       if (q.length < 2) { R = null; teken(); return; }
-      tm = setTimeout(async () => { laatste = q; let r; try { r = await W().rpc('m2g_zoek', { p_q: q }); } catch (e) { r = null; } if (laatste !== q) return; R = r || {}; teken(); }, 220);
+      tm = setTimeout(async () => { laatste = q; let r; try { r = await W().rpc('m2g_zoek', { p_q: q }); } catch (e) { r = null; } if (laatste !== q) return; R = r || {}; teken();
+        // wie enkel op het platform, in een offerte of in een aanvraag staat, komt er nadien bij
+        if (window.M2G_PROSPECT_ZOEK) window.M2G_PROSPECT_ZOEK(q).then(P => { if (laatste !== q || inp.value.trim() !== q || !R || !P.length) return; const open = !box.hidden;
+          R.prospecten = P.slice(0, 6);
+          teken(); if (!open) box.hidden = true; }).catch(e => console.warn('prospecten', e));
+      }, 220);
     });
     inp.addEventListener('keydown', e => {
       const L = items();
@@ -18480,6 +18550,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
   window.M2G_VERZ_BEHEER = dlg;
 })();
+
 
 
 
@@ -25663,7 +25734,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="9adca5f7e65b";
+<script>window.M2G_VERSIE="17e3ec7f15c8";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
