@@ -2275,7 +2275,7 @@ function lowest(c){
 }
 function avail(c){
  if(c&&c._leden)return window.M2G_CAT_AVAIL(c);
- const nv=volgendeVrij(c);if(fictief(c))return 'Op bestelling';
+ const nv=volgendeVrij(c);if(fictief(c)||(c.zonderChassis&&c.status==='inkoop'))return 'Op bestelling';
 if(nv)return 'Vrij vanaf '+dnl(nv);
  const nb=(c.bezet||[]).find(x=>x.soort!=='optie'&&x.van>today());if(c.status==='voorraad'&&nb)return 'Beschikbaar tot '+dnl(addDays(nb.van,-1));
  if(c.status==='verhuurd'||c.status==='gereserveerd')return c.bezetTot?'Vrij vanaf '+dnl(addDays(c.bezetTot,1)):'Verhuurd';
@@ -13800,7 +13800,7 @@ ${B} .btn{border-radius:10px}
           <div class="fld"><label>Voornaam</label><input id="obV" value="${esc(B.klant.voornaam || '')}"></div>
           <div class="fld"><label>Naam</label><input id="obN" value="${esc(B.klant.naam || '')}"></div>
           <div class="fld"><label>E-mail</label><input id="obE" type="email" value="${esc(B.klant.email || '')}"></div>
-          <div class="fld"><label>Btw-nummer</label><div style="display:flex;gap:6px"><input id="obBtw" value="${esc(B.klant.btw || '')}" style="flex:1;min-width:0"><button type="button" class="btn q sm" id="obBtwZoek" style="white-space:nowrap">Gegevens ophalen</button><button type="button" class="btn q sm" id="obScan" style="white-space:nowrap">Insolventiescan</button></div></div>
+          <div class="fld"><label>Btw-nummer</label><div style="display:flex;gap:6px;flex-wrap:wrap"><input id="obBtw" value="${esc(B.klant.btw || '')}" style="flex:1 1 190px;min-width:0"><button type="button" class="btn q sm" id="obBtwZoek" style="white-space:nowrap">Gegevens ophalen</button><button type="button" class="btn q sm" id="obScan" style="white-space:nowrap">Insolventiescan</button></div></div>
           <p class="ob-n" id="obBtwM" role="status" style="grid-column:1/-1;margin:0">${esc(B.btwInfo || '')}</p>
         </div></div>
       <div class="ob-blok"><h3>2. Categorie</h3>
@@ -13865,7 +13865,7 @@ ${B} .btn{border-radius:10px}
     w.innerHTML = `<div class="card" style="max-width:720px;width:100%;max-height:88vh;overflow:auto"><div class="ob-kop"><h2 style="margin:0">Wagen uit de voorraad · ${esc(CAT[B.cat])}</h2><button class="btn q sm" type="button" data-x>Sluiten</button></div>
       ${B.cat === 'kort' ? '<p class="ob-n" style="margin:0 0 8px">Enkel huurwagens uit BBT (categorie Verhuur). Voorraadwagens verhuur je vanaf 12 maanden met RentRight, Renting of Huurkoop.</p>' : ''}
       ${B.cat === 'huurkorting' ? '<p class="ob-n" style="margin:0 0 8px">Wagens die in BBT te koop staan (beschikbaar), wagens die je bij Online zetten voor huurkorting aanvinkte, en wagens zonder chassis. Staat de wagen er nog niet, maak hem dan aan.' + ((n => n ? ' ' + n + (n === 1 ? ' wagen heeft' : ' wagens hebben') + ' al een koper bij Huurkorting en ' + (n === 1 ? 'staat' : 'staan') + ' er niet bij.' : '')(P().cars().filter(c => verkoopVoorraad(c) && hkBezet(c)).length)) + '</p><button type="button" class="btn p" data-nieuwewagen style="margin:0 0 10px">Nieuwe wagen aanmaken (zonder chassis)</button>' : ''}
-      ${['rentright', 'renting', 'huurkoop'].includes(B.cat) ? '<p class="ob-n" style="margin:0 0 8px">Ook voor een wagen die we nog niet gekocht hebben. Staat hij er niet bij, maak hem dan aan: merk en model uit de lijst of zelf ingetypt.</p><button type="button" class="btn p" data-nieuwewagen style="margin:0 0 10px">Nieuwe wagen aanmaken (nog niet gekocht)</button>' : ''}
+      ${['rentright', 'renting', 'huurkoop'].includes(B.cat) ? '<p class="ob-n" style="margin:0 0 8px">Ook voor een wagen die we nog niet gekocht hebben. Staat hij er niet bij, maak hem dan aan: merk en model uit de lijst of zelf ingetypt.</p><button type="button" class="btn p" data-nieuwewagen style="margin:0 0 10px;white-space:normal;max-width:100%">Nieuwe wagen aanmaken (nog niet gekocht)</button>' : ''}
       <div class="fld"><input id="obZ" placeholder="Zoek op merk, model of nummerplaat"></div><div id="obZL"></div></div>`;
     document.body.appendChild(w);
     const lijst = z => { z = (z || '').toLowerCase(); w.querySelector('#obZL').innerHTML = obGroepen(L.filter(c => !z || (P().label(c) + ' ' + (c.plaat || '')).toLowerCase().includes(z)).slice(0, 60), c => { const lo = P().lowest(c), f = foto(c);
@@ -14114,7 +14114,7 @@ ${B} .btn{border-radius:10px}
     .ob-hkt td{padding:5px 6px;border-bottom:1px solid rgba(127,127,127,.15);vertical-align:top}.ob-hkt .ob-int{color:#D08A1E}.ob-hkt tr.ob-uit td{opacity:.45}
     .ob-inb{border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:6px 10px 8px;margin:10px 0 0}.ob-inb legend{font-size:13px;font-weight:700;padding:0 4px}
     .ob-bd{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}.ob-bd label{display:flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer}.ob-bd input{accent-color:#37B63F;width:16px;height:16px;margin:0}
-    .ob-hp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ob-hp input{width:150px;font:inherit;padding:6px 8px;border-radius:8px}
+    .ob-hp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ob-hp input{width:220px;max-width:100%;font:inherit;padding:6px 8px;border-radius:8px}
     .ob-hand{display:inline-block;background:rgba(208,138,30,.14);border:1px solid rgba(208,138,30,.45);border-radius:999px;padding:1px 8px;margin-bottom:2px}
     .ob-prijs{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px}.ob-big{font:700 24px "Space Grotesk",Inter,sans-serif;color:#37B63F}.ob-tot{font-weight:700;margin-top:4px}
     .ob-som{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-radius:14px;padding:12px 16px;margin-top:10px;background:rgba(55,182,63,.12);border:1px solid rgba(55,182,63,.4)}.ob-som b{font-size:20px;color:#37B63F}
@@ -18457,6 +18457,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
   window.M2G_VERZ_BEHEER = dlg;
 })();
+
 
 
 
@@ -25638,7 +25639,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="339361e03720";
+<script>window.M2G_VERSIE="84b1c4f03efa";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
