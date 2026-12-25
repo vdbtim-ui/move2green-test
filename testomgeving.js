@@ -305,7 +305,7 @@
     'Aanvraag (klant): aanbod, wagen, formule, gegevens en documenten.',
     'Goedkeuren (beheer, Aanvragen): de klant krijgt een mail.',
     'Ondertekenen (klant): knop in de mail.',
-    'Betalen (klant): betaallink, CCV in testmodus. Opvolgen in Beheer bij Betalingen.',
+    'Betalen (klant): betaallink, CCV of PayPal in testmodus. Opvolgen in Beheer bij Betalingen.',
     'Afleveren (beheer, Aflever & inname): de klant bevestigt binnen 3 of 12 uur.',
     'Korte of maandhuur: 7 dagen voor het einde mail “verlengen of inleveren” (hier: Verlengmail nu).',
     'Inname (klant) met foto’s, daarna controle en vrijgave (beheer).'
@@ -387,7 +387,7 @@
       }
       b.append(el('div', { class: 'rij', style: 'margin-top:8px' }, el('button', { tekst: 'Vernieuwen', on: { click: teken } })));
     }
-    b.append(el('h4', { tekst: 'Betalen in testmodus' }), el('p', { class: 'stil', tekst: 'Testbetalingen gaan via CCV-test, nooit echt geld. Testkaart Bancontact 6703 2222 2222 2222 7 of Visa 4242 4242 4242 4242, vervaldatum in de toekomst, eender welke CVV.' }));
+    b.append(el('h4', { tekst: 'Betalen in testmodus' }), el('p', { class: 'stil', tekst: 'Testbetalingen gaan via CCV-test of PayPal-sandbox, nooit echt geld. CCV-testkaart: Bancontact 6703 2222 2222 2222 7 of Visa 4242 4242 4242 4242, vervaldatum in de toekomst, eender welke CVV. PayPal: meld je aan met je sandbox Personal-account.' }));
     b.append(el('details', {}, [el('summary', { tekst: 'Alle stappen: wat gebeurt waar' }), el('ol', {}, PROCES.map(t => el('li', { tekst: t })))]));
     // hulp en problemen melden
     const vraag = el('textarea', { placeholder: 'Waar loop je vast? Bv. “ik kan niet ondertekenen”' });
