@@ -44,7 +44,8 @@ input:disabled,textarea:disabled,select:disabled{opacity:.6}
 .veilig{margin:10px 0;padding:0;list-style:none;counter-reset:v}.veilig li{counter-increment:v;display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line)}
 .veilig li::before{content:counter(v);flex:none;width:28px;height:28px;border-radius:50%;background:var(--y);color:var(--k);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
 .nood{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;padding:10px 16px;margin:8px 0;font-weight:700}
-.nood small{font-weight:500;color:var(--mut);display:block}.nood.rood{background:var(--rood);border-color:var(--rood);color:#fff}.nood.rood small{color:#ffe1de}
+.nood small{font-weight:500;color:var(--mut);display:block}.nood.pech{background:var(--y);border-color:var(--y);color:var(--k)}.nood.pech small{color:var(--k)}
+.sleep summary{cursor:pointer;font-weight:700;min-height:32px}.sleep ul{margin:8px 0 0;padding-left:18px}.sleep li{margin:10px 0}.sleep a{font-weight:700;white-space:nowrap;color:var(--ink)}.nood>span:last-child{white-space:nowrap}.nood.rood{background:var(--rood);border-color:var(--rood);color:#fff}.nood.rood small{color:#ffe1de}
 .wagen{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:12px 14px;margin:8px 0;cursor:pointer;font:16px Inter,sans-serif}
 .wagen[aria-pressed=true]{border-color:var(--g);background:var(--ok)}.plaat{font:700 17px "Space Grotesk",monospace;letter-spacing:.04em;border:2px solid #9b1b2f;color:#9b1b2f;background:#fff;border-radius:6px;padding:1px 8px}
 .omst{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}.omst span{flex:1;font-size:14px}.omst b{flex:none;width:24px;color:var(--mut)}
@@ -89,6 +90,7 @@ footer .in{max-width:720px;margin:0 auto;display:flex;align-items:center;justify
 const SB = 'https://yxqpvbtqcjikaqytugty.supabase.co', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj';
 const sb = window.supabase.createClient(SB, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const CDN = { pdflib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', pdfjs: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js' };
+const PECH = '+32 2 406 30 00', WA_M2G = 'https://wa.me/32498546506'; /* onze pechhulp 24/24 en WhatsApp overdag */
 const M2G_TEL = '0498 54 65 06', VERZEKERAAR = 'schade@all-in.eu', ONS = 'schade@move2green.be';
 /* wordt true zodra de serverfunctie m2g-ongeval (automatische mails met bijlagen) live staat */
 const AUTOMAIL = false;
@@ -195,7 +197,7 @@ function pasKaart(R, w, g) {
   if (g.later && !g.laterGedaan) { g.laterGedaan = 1; g.later.then(() => { g.laterGedaan = 0; delete g.later; if (g.mij) pasKaart(R, w, g); }); }
   bewaarLokaal(); if (['start', 'wagen', 'verzekering'].includes(S.stap) && !document.activeElement.closest('#app input, #app textarea')) render(true);
 }
-const vast = R => !!(R.A.handtekening && (R.tegenpartij === false || R.B.handtekening));
+const vast = R => !!(R.A.handtekening && (R.tegenpartij === false || R.tegenpartij === 'nee' || R.B.handtekening));
 
 /* ---------- bewaren: op het toestel bij elke letter, in het dossier bij elke stap ---------- */
 function bewaarLokaal() { if (!S.R) return; try { localStorage.setItem('m2g_ongeval_' + (S.uid || 'x'), JSON.stringify(S.R)); } catch (e) { } }
@@ -317,15 +319,31 @@ const veld = (pad, label, type, extra) => `<label class="v"><span>${label}</span
 const tekstvak = (pad, label, rijen, extra) => `<label class="v">${label ? '<span>' + label + '</span>' : ''}<textarea data-f="${pad}" rows="${rijen || 3}"${dis()} ${extra || ''}>${esc(get(S.R, pad) || '')}</textarea></label>`;
 const janee = (pad, vraag, uitleg, opties) => { const v = get(S.R, pad), o = opties || [['ja', 'Ja'], ['nee', 'Nee']]; return `<div class="vraag"><b>${vraag}</b>${uitleg ? '<span class="mut">' + uitleg + '</span>' : ''}<div class="janee" role="group" aria-label="${esc(vraag)}">${o.map(([k, t]) => `<button type="button" data-jn="${pad}" data-v="${k}" aria-pressed="${v === k || (v === true && k === 'ja') || (v === false && k === 'nee')}"${dis()}>${t}</button>`).join('')}</div></div>`; };
 const ja = v => v === 'ja' || v === true;
+const kernNr = n => String(n || '').replace(/\D/g, '').replace(/^(00)?32/, '').replace(/^0/, '');
 function assistBlok() {
   const R = S.stap === 'start' ? null : S.R, w = R && R.wagen && R.wagen.plaat ? S.wagens.find(x => x.plaat === R.wagen.plaat) : (S.wagens.length === 1 ? S.wagens[0] : null);
   const n = (R && R.assist) || (w ? S.assist[w.plaat] : '') || '';
-  if (!R && S.wagens.length > 1) {
-    const L = S.wagens.filter(x => S.assist[x.plaat]).slice(0, 3);
-    if (L.length) return L.map(x => `<a class="nood" href="${telHref(S.assist[x.plaat])}"><span>Takeldienst ${esc(plaatFmt(x.plaat))}<small>Assistance van je verzekering</small></span><span>${esc(S.assist[x.plaat])}</span></a>`).join('');
-  }
-  if (n) return `<a class="nood" href="${telHref(n)}"><span>Takeldienst nodig?<small>Assistance van je verzekering${w ? ' · ' + esc(plaatFmt(w.plaat)) : ''}</small></span><span>${esc(n)}</span></a>`;
-  return `<div class="kaart"><b>Takeldienst nodig?</b><p class="mut">Bel de assistance op je groene verzekeringskaart (bij ‘Bijstand nodig?’).</p><div class="rij"><input type="tel" id="assistNr" placeholder="Nummer van je kaart" style="flex:1;min-width:180px"><button type="button" class="knop klein" data-a="bel">Bel</button></div></div>`;
+  const ander = x => !!x && kernNr(x) !== kernNr(PECH);
+  const kaart = (nr, plaat) => `<a class="nood" href="${telHref(nr)}"><span>Assistance op je verzekeringskaart<small>${plaat ? esc(plaatFmt(plaat)) : 'Groene kaart'}</small></span><span>${esc(nr)}</span></a>`;
+  const extra = !R && S.wagens.length > 1 ? S.wagens.filter(x => ander(S.assist[x.plaat])).slice(0, 3).map(x => kaart(S.assist[x.plaat], x.plaat)).join('') : ander(n) ? kaart(n, w && w.plaat) : '';
+  return `<a class="nood pech" href="${telHref(PECH)}"><span>Move2Green Pechhulp<small>Takeling en bijstand · 24/24, 7/7</small></span><span>${PECH}</span></a>` + extra;
+}
+const opKaart = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+const mapsLink = (q, t) => `<a href="${opKaart(q)}" target="_blank" rel="noopener">${t}</a>`;
+/* waar de getakelde wagen naartoe gaat */
+function sleepHulp() {
+  return `<details class="kaart sleep"><summary>Moet je wagen weggesleept worden?</summary>
+<p class="mut">Bel eerst onze pechhulp: zij regelen de takeling.</p>
+<ul>
+<li><b>Technisch defect:</b> de merkgarage in je buurt. ${mapsLink('merkgarage', 'Zoek op de kaart')}</li>
+<li><b>Platte band:</b> een Eurotyre-center in je buurt. ${mapsLink('Eurotyre', 'Zoek op de kaart')}</li>
+<li><b>Glasbreuk:</b> Autoglass Clinic in je buurt. ${mapsLink('Autoglass Clinic', 'Zoek op de kaart')} · <a href="tel:080023332">0800 23 332</a></li>
+<li><b>Blikschade en niet meer rijdbaar:</b><br>Autoschade Waas, Europark-Oost 8, 9100 Sint-Niklaas. ${mapsLink('Autoschade Waas, Europark-Oost 8, 9100 Sint-Niklaas', 'Route')}<br>of Move2Green, Hooistraat 128, 9070 Destelbergen. ${mapsLink('Move2Green, Hooistraat 128, 9070 Destelbergen', 'Route')}</li>
+</ul></details>`;
+}
+function bijDeHand() {
+  const L = (S.contracten || []).filter(c => c.plaat && !['afgesloten', 'geannuleerd', 'geweigerd'].includes(c.status)).slice(0, 3);
+  return L.length ? `<p class="mut">Hou klaar: ${L.map(c => `<b>${esc(plaatFmt(c.plaat))}</b>${c.nummer ? ' (contract ' + esc(c.nummer) + ')' : ''}`).join(', ')}.</p>` : '';
 }
 const docLinks = () => { const R = S.R, w = R && R.wagen && S.wagens.find(x => x.plaat === R.wagen.plaat); const L = (w && w.docs || []).filter(d => d.url); return L.length ? `<p>${L.map(d => `<a class="knop klein" href="${esc(d.url)}" target="_blank" rel="noopener">Open: ${esc(d.naam || 'groene kaart')}</a>`).join(' ')}</p>` : ''; };
 function docsVan(wie, soorten) {
@@ -346,6 +364,22 @@ function gekoppeldeBestuurders() {
 const STAPPEN = [['start', 'Blijf rustig'], ['wagen', 'Welke wagen?'], ['wanneer', 'Wanneer en waar?'], ['verhaal', 'Wat is er gebeurd?'], ['vragen', 'Schade en gewonden'], ['politie', 'Politie en controles'], ['bestuurder', 'De bestuurder'], ['verzekering', 'Jouw verzekering'], ['tegenpartij', 'De tegenpartij', R => R.tegenpartij !== false && R.tegenpartij !== 'nee'], ['toedracht', 'Hoe gebeurde het?'], ['schade', 'Waar is de schade?'], ['schets', 'Maak een schets'], ['fotos', 'Foto’s'], ['tekenen', 'Ondertekenen'], ['klaar', 'Nakijken en versturen']];
 const zichtbaar = () => STAPPEN.filter(s => !s[2] || !S.R || s[2](S.R));
 
+/* zonder deze gegevens kan de aangifte niet weg */
+function verplicht(R) {
+  const m = [], leeg = v => !String(v || '').trim();
+  if (!R.datum || !R.uur) m.push(['wanneer', 'datum en uur']);
+  if (!(R.plaats.straat || R.plaats.lat) || !R.plaats.gemeente) m.push(['wanneer', 'plaats en gemeente']);
+  if (leeg(R.A.voertuig.plaat)) m.push(['wagen', 'je nummerplaat']);
+  if (leeg(R.beschrijving)) m.push(['verhaal', 'wat er gebeurde']);
+  if (!R.tegenpartij) m.push(['vragen', 'was er een tegenpartij?']);
+  if (!R.gewonden) m.push(['vragen', 'zijn er gewonden?']);
+  if (!(R.politie && R.politie.aangifte)) m.push(['politie', 'aangifte gedaan?']);
+  if (leeg(R.A.best.naam)) m.push(['bestuurder', 'de naam van de bestuurder']);
+  if (ja(R.tegenpartij) && !ja(R.vluchtmisdrijf) && leeg(R.B.voertuig && R.B.voertuig.plaat) && leeg(R.B.best && R.B.best.naam)) m.push(['tegenpartij', 'nummerplaat of naam van de tegenpartij']);
+  if (!R.A.handtekening) m.push(['tekenen', 'je handtekening']);
+  return m;
+}
+
 const VIEW = {
   start() {
     const L = S.lijst;
@@ -358,9 +392,13 @@ const VIEW = {
 <li>Elektrische wagen met rook, een vreemde geur of gesis uit de batterij? Blijf ver weg en bel 112.</li>
 </ol>
 <a class="nood rood" href="tel:112"><span>Gewonden of gevaar?<small>Brandweer, ziekenwagen en politie</small></span><span>112</span></a>
+<a class="nood" href="tel:101"><span>Verwittig altijd de politie<small>Verplicht bij elk ongeval. Noteer het dossier- of PV-nummer.</small></span><span>101</span></a>
 ${assistBlok()}
-<a class="nood" href="${telHref(M2G_TEL)}"><span>Move2Green<small>Wij helpen je verder</small></span><span>${M2G_TEL}</span></a>
-<p class="mut">Laat de wagen niet wegslepen of herstellen zonder ons akkoord, tenzij het echt niet anders kan. Teken niets waarmee je het niet eens bent.</p>
+${plekBlok()}
+<p class="mut" style="margin:14px 0 0">Overdag kan je ook:</p><div class="rij" style="margin-top:6px"><a class="knop klein" href="${WA_M2G}" target="_blank" rel="noopener">WhatsApp Move2Green</a><a class="knop klein" href="${telHref(M2G_TEL)}">Bel ${M2G_TEL}</a></div>
+${bijDeHand()}
+${sleepHulp()}
+<p class="mut">Wij regelen de takeling en de herstelling, en een vervangwagen als je wagen langer dan 24 uur niet kan rijden. Laat niets herstellen zonder ons akkoord en teken niets waarmee je het niet eens bent.</p>
 ${S.uid ? '' : `<div class="let">Meld je aan in je klantzone: dan staat je wagen al klaar en bewaren we je aangifte in je dossier.<br><a class="knop klein" href="./#klantzone" style="margin-top:8px">Aanmelden</a></div>`}
 <button type="button" class="knop groen breed" data-a="nieuw">Start een nieuwe aangifte</button>
 ${L.length ? `<div class="kaart"><h3 style="margin-top:0">Mijn aangiftes</h3><ul class="lijst">${L.map(x => `<li><span><b>${nl(x.datum)} ${esc(x.uur || '')}</b><br><span class="mut">${esc((x.A && x.A.voertuig && x.A.voertuig.plaat) || 'wagen nog te kiezen')} · ${x.status === 'verstuurd' ? 'verstuurd' : 'nog niet verstuurd'}</span></span><button type="button" class="knop klein" data-open="${esc(x.id)}">${x.status === 'verstuurd' ? 'Bekijken' : 'Verder'}</button></li>`).join('')}</ul></div>` : ''}`;
@@ -381,7 +419,8 @@ ${veld('plaats.straat', 'Straat en nummer, kruispunt of kilometerpaal')}
 <div class="twee">${veld('plaats.postcode', 'Postcode', 'text', 'inputmode="numeric"')}${veld('plaats.gemeente', 'Gemeente')}</div>
 ${veld('plaats.land', 'Land')}
 <button type="button" class="knop klein" data-a="gps"${dis()}>📍 Gebruik mijn locatie</button>
-${p.lat ? `<p class="goed">Locatie bewaard (nauwkeurig tot ongeveer ${Math.round(p.nauwk || 0)} m). Vul ook de straat in als je die kent.</p>` : ''}`;
+<p class="mut" style="margin:6px 0 0">Enkel als je nog op de plaats van het ongeval bent.</p>
+${p.lat ? `<p class="goed">Locatie bewaard, nauwkeurig tot ongeveer ${Math.round(p.nauwk || 0)} m. ${S.R.uitPlek ? 'Uit de plek die je om ' + uurVan(S.R.uitPlek) + ' bewaarde. ' : ''}Kijk het adres na. <a href="${kaartUrl(p)}" target="_blank" rel="noopener">Op de kaart</a></p>` : ''}`;
   },
   verhaal() {
     return `<h2>Wat is er gebeurd?</h2><p>Vertel het in je eigen woorden: waar je reed, wat je deed, wat de andere deed en wat er daarna gebeurde.</p><p class="mut">Hou het bij de feiten. Wie in fout is, beslist de verzekeraar.</p>
@@ -500,33 +539,26 @@ ${vast(R) ? '<p class="goed">Ondertekend. De gegevens van het formulier staan va
   },
   klaar() {
     const R = S.R, tp = R.tegenpartij !== 'nee' && R.tegenpartij !== false;
-    const mis = [];
-    if (!R.datum || !R.uur) mis.push(['wanneer', 'datum en uur']);
-    if (!(R.plaats.straat || R.plaats.lat) || !R.plaats.gemeente) mis.push(['wanneer', 'plaats']);
-    if (!R.A.voertuig.plaat) mis.push(['wagen', 'je nummerplaat']);
-    if (!String(R.beschrijving || '').trim()) mis.push(['verhaal', 'wat er gebeurde']);
-    if (!R.tegenpartij) mis.push(['vragen', 'of er een tegenpartij was']);
-    if (!R.gewonden) mis.push(['vragen', 'of er gewonden zijn']);
-    if (!R.A.best.naam) mis.push(['bestuurder', 'de naam van de bestuurder']);
+    const moet = verplicht(R), mis = [];
     if (R.zelf === 'nee' && !R.documenten.some(d => d.wie === 'A' && /^rb/.test(d.soort))) mis.push(['bestuurder', 'het rijbewijs van de bestuurder']);
     if (R.politie && R.politie.aangifte === 'nee') mis.push(['politie', 'aangifte bij de politie']);
-    if (tp && ja(R.tegenpartij) && !R.B.voertuig.plaat) mis.push(['tegenpartij', 'de nummerplaat van de tegenpartij']);
+    else if (R.politie && R.politie.aangifte === 'ja' && !String(R.politie.pv || '').trim()) mis.push(['politie', 'het PV-nummer']);
     if (!R.fotos.length) mis.push(['fotos', 'foto’s']);
-    if (!R.A.handtekening) mis.push(['tekenen', 'je handtekening']);
     if (tp && ja(R.tegenpartij) && !R.B.handtekening) mis.push(['tekenen', 'handtekening tegenpartij']);
+    const knoppen = L => L.map(([st, t]) => `<button type="button" class="knop klein" data-ga="${st}">${t}</button>`).join('');
     const pdfKlaar = S.pdf && S.pdf.voor === R.id;
     return `<h2>Nakijken en versturen</h2>
-${mis.length ? `<div class="let"><b>Nog na te kijken</b> (je kan ook later aanvullen):<div class="rij">${mis.map(([st, t]) => `<button type="button" class="knop klein" data-ga="${st}">${t}</button>`).join('')}</div></div>` : '<p class="goed">✓ Alles is ingevuld.</p>'}
+${moet.length ? `<div class="let" data-verplicht><b>Verplicht vóór je verstuurt:</b><div class="rij">${knoppen(moet)}</div></div>` : ''}${mis.length ? `<div class="let"><b>Nog na te kijken</b> (mag ook later):<div class="rij">${knoppen(mis)}</div></div>` : ''}${!moet.length && !mis.length ? '<p class="goed">✓ Alles is ingevuld.</p>' : ''}
 <div class="kaart"><h3 style="margin-top:0">Wie krijgt de aangifte?</h3>
 <p>✓ <b>Move2Green</b> (${ONS}): volledige PDF, zodra je op versturen tikt</p>
 ${AUTOMAIL ? `<p>✓ <b>De verzekeraar</b> (${VERZEKERAAR})</p>${R.A.best.email ? `<p>✓ <b>Bestuurder</b> (${esc(R.A.best.email)})</p>` : ''}${tp && R.B.best.email ? `<p>✓ <b>Tegenpartij</b> (${esc(R.B.best.email)}): enkel de voorkant</p>` : ''}` : `<p>• <b>Verzekeraar</b> (${VERZEKERAAR}), <b>jezelf</b> en <b>tegenpartij</b>: deel de PDF zelf met de knoppen hieronder.</p>`}
 <p class="mut">Je aangifte en elke aanpassing worden in je dossier bewaard. <a href="https://move2green.be/privacy-policy-2/" target="_blank" rel="noopener">Privacybeleid</a></p></div>
 ${S.pdfFout ? `<p class="let">${esc(S.pdfFout)}</p>` : ''}
-<button type="button" class="knop groen breed" data-a="verstuur" ${S.bezig || !pdfKlaar || !S.uid ? 'disabled' : ''}>${S.bezig ? 'Bezig…' : R.status === 'verstuurd' ? 'Nieuwe versie versturen' : 'Versturen naar Move2Green'}</button>
+<button type="button" class="knop groen breed" data-a="verstuur" ${S.bezig || !pdfKlaar || !S.uid || moet.length ? 'disabled' : ''}>${S.bezig ? 'Bezig…' : R.status === 'verstuurd' ? 'Nieuwe versie versturen' : 'Versturen naar Move2Green'}</button>
 ${S.uid ? '' : '<p class="let">Meld je aan om te versturen, of gebruik ‘Delen’. <a href="./#klantzone">Aanmelden</a></p>'}
 ${R.status === 'verstuurd' && R.verstuurd ? `<p class="goed">Verstuurd op ${esc(R.verstuurd.op)}${R.verstuurd.nummer ? ' · ticket ' + esc(R.verstuurd.nummer) : ''}.${R.verstuurd.gemaild ? ' De mails zijn vertrokken.' : ''}</p>` : ''}
 <div class="kaart"><h3 style="margin-top:0">Delen via WhatsApp, e-mail…</h3>
-<button type="button" class="knop breed" data-a="deelvz" ${pdfKlaar ? '' : 'disabled'}>Naar de verzekeraar</button>
+<button type="button" class="knop breed" data-a="deelvz" ${pdfKlaar && !moet.length ? '' : 'disabled'}>Naar de verzekeraar</button>
 <button type="button" class="knop breed" data-a="deel" ${pdfKlaar ? '' : 'disabled'}>Volledige PDF delen</button>
 ${tp ? `<button type="button" class="knop breed" data-a="deeltp" ${pdfKlaar ? '' : 'disabled'}>Voorkant voor de tegenpartij</button>` : ''}
 <button type="button" class="knop breed" data-a="bekijk" ${pdfKlaar ? '' : 'disabled'}>PDF bekijken</button>
@@ -539,9 +571,10 @@ ${!pdfKlaar && !S.pdfFout ? '<p class="mut">Je PDF wordt klaargemaakt…</p>' : 
 /* ---------- tonen ---------- */
 function render(zelfde) {
   const y = window.scrollY, R = S.R, st = S.stap;
-  const L = zichtbaar(), i = Math.max(0, L.findIndex(s => s[0] === st));
+  const L = zichtbaar(), i = Math.max(0, L.findIndex(s => s[0] === st)), open = [...app.querySelectorAll('details[open]')].map(x => x.className);
   app.innerHTML = (vast(R || { A: {}, B: {} }) && R && ['wanneer', 'vragen', 'bestuurder', 'verzekering', 'tegenpartij', 'toedracht', 'schade', 'schets'].includes(st) ? '<p class="let">Deze aangifte is al ondertekend. Wil je hier iets wijzigen, wis dan eerst de handtekeningen bij ‘Ondertekenen’.</p>' : '') + VIEW[st]();
   voet.hidden = st === 'start'; balk.hidden = st === 'start';
+  for (const x of app.querySelectorAll('details')) if (open.includes(x.className)) x.open = true;
   if (st !== 'start') { document.getElementById('stapTekst').textContent = L[i][1] + ' · ' + i + ' / ' + (L.length - 1); balk.firstElementChild.style.width = Math.round(100 * i / (L.length - 1)) + '%'; }
   voet.querySelector('[data-a=volgende]').hidden = st === 'klaar';
   if (zelfde) window.scrollTo(0, y);
@@ -586,11 +619,22 @@ app.addEventListener('change', async e => {
 app.addEventListener('click', async e => {
   const t = e.target.closest('button,[data-punt]'); if (!t || t.disabled) return;
   const d = t.dataset, R = S.R;
-  if (d.a === 'nieuw') { S.R = nieuw(); S.laatst = ''; S.pdf = null; return ga('wagen'); }
+  if (d.a === 'nieuw') {
+    S.R = nieuw(); S.laatst = ''; S.pdf = null;
+    const p = plekVers(S.plek) ? S.plek : null;
+    if (p) { vulPlaats(S.R, p); S.R.datum = isoDag(new Date(p.op)); S.R.uur = uurVan(p.op); S.R.uitPlek = p.op; }
+    return ga('wagen');
+  }
+  if (d.a === 'plek') return zoekPlek(p => {
+    bewaarPlek(p);
+    const C = S.R; if (C && C.status !== 'verstuurd' && !vast(C) && !C.plaats.lat && !C.plaats.straat && Math.abs(Date.parse(C.aangemaakt) - Date.parse(p.op)) < 48 * 36e5) { vulPlaats(C, p); bewaarLokaal(); bewaar(); }
+    if (S.stap === 'start') render(true);
+  });
+  if (d.a === 'wisplek') { bewaarPlek(null); return render(true); }
+  if (d.a === 'deelplek') return deelPlek();
   if (d.open) { const x = S.lijst.find(x => x.id === d.open); if (x) { S.R = JSON.parse(JSON.stringify(x)); normaliseer(S.R); S.laatst = JSON.stringify(S.R); S.pdf = null; return ga(S.R.status === 'verstuurd' ? 'klaar' : 'wagen'); } return; }
   if (d.ga) return ga(d.ga);
   if (d.a === 'start') return ga('start');
-  if (d.a === 'bel') { const n = (document.getElementById('assistNr') || {}).value || ''; if (n.replace(/\D/g, '').length < 6) return meld('Vul eerst het nummer van je kaart in.'); if (R && S.stap !== 'start') { R.assist = n; bewaarLokaal(); } location.href = telHref(n); return; }
   if (d.best !== undefined) {
     const b = gekoppeldeBestuurders()[+d.best]; if (!b) return;
     const ik = !!b.email && b.email.toLowerCase() === S.email.toLowerCase();
@@ -614,7 +658,7 @@ app.addEventListener('click', async e => {
   if (d.a === 'verstuur') return verstuur();
   if (d.a === 'deel') return deelPdf('vol');
   if (d.a === 'deeltp') return deelPdf('tp', R.B.best.email);
-  if (d.a === 'deelvz') return deelPdf('vol', VERZEKERAAR, briefVerzekeraar(R));
+  if (d.a === 'deelvz') return verplicht(R).length ? meld('Vul eerst de verplichte velden in.') : deelPdf('vol', VERZEKERAAR, briefVerzekeraar(R));
   if (d.a === 'bekijk') { const u = URL.createObjectURL(S.pdf.vol); const w = window.open(u, '_blank'); if (!w) location.href = u; return; }
 });
 voet.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; ga(buur(t.dataset.a === 'vorige' ? -1 : 1)); });
@@ -622,11 +666,58 @@ function wisselBestuurder(R, v) {
   if (v === 'nee' && !R.anderIngevuld) { R.eigenBest = R.A.best; R.eigenSinds = R.rbSinds; R.A.best = {}; R.rbSinds = ''; R.anderIngevuld = true; if (R.gelezen) delete R.gelezen.A; }
   else if (v === 'ja' && R.anderIngevuld) { R.A.best = R.eigenBest || {}; R.rbSinds = R.eigenSinds || ''; R.anderIngevuld = false; if (!R.A.best.naam) vulBestuurder(R); delete R.eigenBest; delete R.eigenSinds; }
 }
-function gps() {
+/* ---------- plaats van het ongeval ---------- */
+/* adres bij de coördinaten: Vlaamse adresdienst (Vlaanderen en Brussel); daarbuiten blijven de coördinaten */
+async function adresVan(lat, lon) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 6000);
+  try {
+    const r = await fetch('https://geo.api.vlaanderen.be/geolocation/v4/Location?latlon=' + lat.toFixed(6) + ',' + lon.toFixed(6), { signal: stop.signal });
+    const x = r.ok ? ((await r.json()).LocationResult || [])[0] : null; if (!x) return {};
+    const q = x.Location || {}, ver = Math.hypot((q.Lat_WGS84 - lat) * 111200, (q.Lon_WGS84 - lon) * 111200 * Math.cos(lat * Math.PI / 180));
+    /* ligt het dichtste adres ver weg (autosnelweg, buiten de bebouwing), dan vullen we de straat niet in */
+    return { straat: ver < 120 ? [x.Thoroughfarename, x.Housenumber].filter(Boolean).join(' ') : '', postcode: x.Zipcode || '', gemeente: x.Municipality || '' };
+  } catch (e) { return {}; } finally { clearTimeout(t); }
+}
+function zoekPlek(klaar) {
   if (!navigator.geolocation) return meld('Dit toestel geeft geen locatie.');
-  meld('Locatie zoeken…', 15000);
-  navigator.geolocation.getCurrentPosition(p => { S.R.plaats = { ...S.R.plaats, lat: p.coords.latitude, lon: p.coords.longitude, nauwk: p.coords.accuracy }; bewaarLokaal(); meld('Locatie bewaard.'); render(true); bewaar(); },
-    () => meld('De locatie kon niet bepaald worden. Vul de straat zelf in.', 5000), { enableHighAccuracy: true, timeout: 12000 });
+  if (S.zoekt) return; S.zoekt = true;
+  meld('Locatie zoeken…', 20000);
+  navigator.geolocation.getCurrentPosition(async p => {
+    const plek = { lat: p.coords.latitude, lon: p.coords.longitude, nauwk: p.coords.accuracy, op: new Date().toISOString() };
+    Object.assign(plek, await adresVan(plek.lat, plek.lon)); S.zoekt = false; meld('Locatie bewaard.'); klaar(plek);
+  }, () => { S.zoekt = false; meld('De locatie kon niet bepaald worden. Zet locatie aan op je toestel, of vul de straat zelf in.', 6000); }, { enableHighAccuracy: true, timeout: 12000 });
+}
+/* vult de plaats in zonder te overschrijven wat iemand zelf typte */
+function vulPlaats(R, p) {
+  const oud = R.plaats || {}, auto = {}, uit = { ...oud, lat: p.lat, lon: p.lon, nauwk: p.nauwk };
+  for (const f of ['straat', 'postcode', 'gemeente']) if (!oud[f] || oud[f] === (oud.auto || {})[f]) uit[f] = auto[f] = p[f] || '';
+  uit.auto = auto; R.plaats = uit;
+}
+const kaartUrl = p => 'https://www.google.com/maps/search/?api=1&query=' + (+p.lat).toFixed(6) + ',' + (+p.lon).toFixed(6);
+const adresTekst = p => [p.straat, [p.postcode, p.gemeente].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+const uurVan = iso => { const d = new Date(iso); return twee(d.getHours()) + ':' + twee(d.getMinutes()); };
+const plekVers = p => !!(p && p.lat && Date.now() - Date.parse(p.op) < 48 * 36e5);
+function leesPlek() { try { const p = JSON.parse(localStorage.getItem('m2g_plek') || 'null'); return plekVers(p) ? p : null; } catch (e) { return null; } }
+function bewaarPlek(p) { S.plek = p; try { if (p) localStorage.setItem('m2g_plek', JSON.stringify(p)); else localStorage.removeItem('m2g_plek'); } catch (e) { } }
+function plekBericht(p) {
+  const w = S.wagens.length === 1 ? ' met ' + plaatFmt(S.wagens[0].plaat) : '';
+  return `Ik sta stil${w}. Mijn locatie: ${adresTekst(p) ? adresTekst(p) + ' · ' : ''}${kaartUrl(p)}`;
+}
+function plekBlok() {
+  const p = plekVers(S.plek) ? S.plek : null;
+  if (!p) return `<button type="button" class="knop breed" data-a="plek" style="margin-top:10px">📍 Bewaar de plek van het ongeval</button><p class="mut" style="margin:6px 0 0">Tik terwijl je er nog staat. Het adres zoeken we op bij de Vlaamse adresdienst.</p>`;
+  return `<div class="kaart plek"><p class="goed" style="margin:0"><b>Plek bewaard om ${uurVan(p.op)}</b></p>
+<p style="margin:6px 0 0">${esc(adresTekst(p) || 'Geen adres gevonden, de coördinaten zijn bewaard.')}<br><span class="mut">Nauwkeurig tot ongeveer ${Math.round(p.nauwk || 0)} m. Kijk het adres na.</span></p>
+<div class="rij" style="margin-top:8px"><a class="knop klein" href="${kaartUrl(p)}" target="_blank" rel="noopener">Op de kaart</a><a class="knop klein" href="${WA_M2G}?text=${encodeURIComponent(plekBericht(p))}" target="_blank" rel="noopener">WhatsApp ons</a><button type="button" class="knop klein" data-a="deelplek">Delen</button></div>
+<div class="rij" style="margin-top:6px"><button type="button" class="knop klein" data-a="plek">📍 Opnieuw</button><button type="button" class="knop klein" data-a="wisplek">Wissen</button></div></div>`;
+}
+async function deelPlek() {
+  const p = S.plek; if (!p) return; const tekst = plekBericht(p);
+  if (navigator.share) { try { await navigator.share({ text: tekst }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(tekst); meld('Gekopieerd. Plak het in je bericht.'); } catch (e) { meld(kaartUrl(p), 9000); }
+}
+function gps() {
+  zoekPlek(p => { if (!S.R || vast(S.R)) return; vulPlaats(S.R, p); bewaarLokaal(); render(true); bewaar(); });
 }
 function normaliseer(R) {
   R.plaats = R.plaats || {}; R.politie = R.politie || {}; R.drugs = R.drugs || []; R.fotos = R.fotos || []; R.documenten = R.documenten || [];
@@ -757,7 +848,7 @@ async function bereidPdf() {
 function briefVerzekeraar(R) {
   const b = R.A.best || {}, z = R.A.verz || {}, v = R.A.voertuig || {}, p = R.plaats || {}, naam = [b.voornaam, b.naam].filter(Boolean).join(' ');
   return ['Geachte,', '', `In bijlage de aanrijdingsaangifte voor de wagen ${v.plaat || ''}${v.merk ? ' (' + v.merk + ')' : ''}.`,
-    `Ongeval: ${nl(R.datum)} om ${R.uur || '?'}, ${[p.straat, p.postcode, p.gemeente].filter(Boolean).join(' ')}.`,
+    `Ongeval: ${nl(R.datum)} om ${R.uur || '?'}, ${[p.straat, p.postcode, p.gemeente].filter(Boolean).join(' ')}.`, ...(p.lat ? [`Plaats op de kaart: ${kaartUrl(p)}`] : []),
     `Verzekering: ${[z.mij, z.kaart && 'groene kaart ' + z.kaart, z.polis && 'polis ' + z.polis, z.van && z.tot && 'geldig ' + nl(z.van) + ' tot ' + nl(z.tot)].filter(Boolean).join(', ') || 'zie bijlage'}.`,
     `Bestuurder: ${[naam, [b.adres, b.postcode, b.gemeente].filter(Boolean).join(' '), b.tel && 'gsm ' + b.tel, b.email, b.rbNr && 'rijbewijs ' + b.rbNr].filter(Boolean).join(', ')}.`, '',
     'Kunnen jullie de schade behandelen? Bij vragen kunnen jullie de bestuurder contacteren, of Move2Green op ' + M2G_TEL + ' (' + ONS + ').', '', 'Met vriendelijke groeten,', naam].join('\n');
@@ -777,13 +868,14 @@ async function deelPdf(welke, aan, brief) {
 function download(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); meld('PDF gedownload. Voeg ze toe aan je e-mail of WhatsApp-bericht.', 5000); }
 function samenvatting(R) {
   const P = R.politie || {}, b = R.A.best || {}, B = R.B || {};
-  return [`Aanrijding op ${nl(R.datum)} om ${R.uur || '?'}`, `Plaats: ${[R.plaats.straat, R.plaats.postcode, R.plaats.gemeente].filter(Boolean).join(' ')}`,
+  return [`Aanrijding op ${nl(R.datum)} om ${R.uur || '?'}`, `Plaats: ${[R.plaats.straat, R.plaats.postcode, R.plaats.gemeente].filter(Boolean).join(' ')}`, ...(R.plaats.lat ? [`Kaart: ${kaartUrl(R.plaats)}`] : []),
     `Wagen: ${R.A.voertuig.plaat || '?'} ${R.A.voertuig.merk || ''}`, `Bestuurder: ${[b.voornaam, b.naam].filter(Boolean).join(' ')} · ${b.tel || ''} · ${b.email || ''}`,
     `Tegenpartij: ${R.tegenpartij === 'nee' ? 'geen' : [B.voertuig && B.voertuig.plaat, B.verz && B.verz.mij].filter(Boolean).join(' · ') || 'niet ingevuld'}`,
     `Gewonden: ${R.gewonden || '?'} · Politie ter plaatse: ${P.terPlaatse || '?'} · Aangifte: ${P.aangifte || '?'}${P.pv ? ' · PV ' + P.pv : ''} · Rijwaardig: ${R.rijwaardig || '?'}`, '', String(R.beschrijving || '').slice(0, 1800), '', 'Het volledige formulier met foto’s zit in bijlage.'].join('\n');
 }
 async function verstuur() {
   if (!S.uid || S.bezig || !S.pdf) return;
+  if (verplicht(S.R).length) return meld('Vul eerst de verplichte velden in.');
   const R = S.R; S.bezig = true; render(true);
   try {
     if (!await bewaar()) throw new Error('bewaren');
@@ -799,6 +891,7 @@ async function verstuur() {
       gemaild = r.ok && !!(await r.json()).ok;
     } catch (e) { }
     R.status = 'verstuurd'; R.verstuurd = { op: new Date().toLocaleString('nl-BE'), ticket, nummer, gemaild, pdf: pad };
+    if (S.plek && Math.abs(Date.parse(R.aangemaakt) - Date.parse(S.plek.op)) < 48 * 36e5) bewaarPlek(null);
     await bewaar(); meld('Je aangifte is verstuurd.', 5000);
   } catch (e) { console.warn(e); meld(e && e.message && /tickets/i.test(e.message) ? 'Je verstuurde al veel berichten. Probeer het over een uur opnieuw.' : 'Versturen lukte niet. Controleer je internet en probeer opnieuw; alles blijft bewaard.', 6000); }
   S.bezig = false; render(true);
@@ -817,6 +910,7 @@ async function laad() {
   for (const w of S.wagens.slice(0, 3)) leesKaart(w).then(g => { if (g && g.assist) { S.assist[w.plaat] = g.assist; if (S.stap === 'start') render(true); } });
   /* een niet verstuurd concept van dit toestel terughalen als het dossier het niet kent */
   try { const x = JSON.parse(localStorage.getItem('m2g_ongeval_' + (S.uid || 'x')) || 'null'); if (x && x.id && x.status !== 'verstuurd' && !S.lijst.some(y => y.id === x.id) && Date.now() - Date.parse(x.aangemaakt) < 14 * 864e5) S.lijst.unshift(x); } catch (e) { }
+  S.plek = leesPlek();
   render();
 }
 window.__ONGEVAL = S;

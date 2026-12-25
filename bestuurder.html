@@ -105,6 +105,13 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const dnl=s=>s?String(s).slice(0,10).split('-').reverse().join('/'):'';
 const api=async b=>{const r=await fetch(SB+'/functions/v1/m2g-bestuurder',{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify({code,...b})});const j=await r.json().catch(()=>({}));if(!r.ok||j.fout)throw new Error(j.fout||'Er ging iets mis');return j};
 const app=document.getElementById('app');let I=null,F={},docs={};
+/* wie jonger is dan 21, korter dan 2 jaar rijbewijs heeft of een vervallen rijbewijs heeft, wordt niet toegelaten */
+const jaren=d=>{if(!/^\d{4}-\d{2}-\d{2}/.test(d||''))return null;const a=new Date(d.slice(0,10)+'T12:00'),n=new Date();let j=n.getFullYear()-a.getFullYear();if(n.getMonth()<a.getMonth()||(n.getMonth()===a.getMonth()&&n.getDate()<a.getDate()))j--;return j};
+function nietToegelaten(F){const f=[],l=jaren(F.geboorte),r=jaren(F.rb_sinds),n=new Date(),nu=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
+  if(l===null)f.push('Vul je geboortedatum in.');else if(l<21)f.push('Bestuurders moeten minstens 21 jaar zijn.');
+  if(r===null)f.push('Vul in sinds wanneer je je rijbewijs B hebt (staat achteraan op je rijbewijs).');else if(r<2)f.push('Je moet minstens 2 jaar je rijbewijs B hebben.');
+  if(F.rb_geldig&&F.rb_geldig<nu)f.push('Je rijbewijs is vervallen.');
+  return f}
 const SLOTS=[['idvoor','Identiteitskaart voorkant',1],['idachter','Identiteitskaart achterkant',0],['rbvoor','Rijbewijs voorkant',1],['rbachter','Rijbewijs achterkant',0]];
 async function verklein(file){if(!/^image\//.test(file.type))return file;try{const bm=await createImageBitmap(file),m=1800,f=Math.min(1,m/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*f);c.height=Math.round(bm.height*f);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(x=>r(x||file),'image/jpeg',.85))}catch(e){return file}}
 const b64=b=>new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(',')[1]);fr.onerror=j;fr.readAsDataURL(b)});
@@ -138,7 +145,7 @@ function teken(){
       if(el.dataset.slot==='rbachter'){zet('rb_sinds',a.b_sinds);if(!F.rb_geldig)zet('rb_geldig',a.b_geldig_tot)}
       teken();app.querySelector('#dm').textContent=r.ai?'Gelezen ✓ Controleer de gegevens hieronder.':'Opgeladen ✓ Vul de gegevens hieronder in.'}
     catch(e){M.textContent=e.message}});
-  app.querySelector('#ok').onclick=async e=>{const M=app.querySelector('#bm');M.textContent='';e.target.disabled=true;
+  app.querySelector('#ok').onclick=async e=>{const M=app.querySelector('#bm');M.textContent='';M.style.color='';const nee=nietToegelaten(F);if(nee.length){M.innerHTML='<div class="err">'+nee.map(esc).join('<br>')+'<br>Klopt dit niet? Bel 0498 54 65 06.</div>';return}e.target.disabled=true;
     try{const r=await api({actie:'bewaar',p:{...F,akkoord:app.querySelector('#akk').checked}});I.controle=r.controle;I.status=r.status;teken();
       const R=app.querySelector('#bm');R.innerHTML=r.status==='goedgekeurd'?'<div class="okb"><b>✓ Alles in orde.</b> Je bent toegelaten als bestuurder.</div>':r.status==='controle'?'<div class="warn">Bewaard. Move2Green kijkt je gegevens nog na (zie de opmerkingen hierboven).</div>':'<div class="err">Bewaard, maar er ontbreekt nog iets (zie hierboven).</div>';R.scrollIntoView({behavior:'smooth'})}
     catch(err){M.textContent=err.message;M.style.color='#C62828'}finally{e.target.disabled=false}};
