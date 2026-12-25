@@ -358,6 +358,9 @@ window.M2G_WEB = (() => {
     return st;
   })();
   sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
+  // zelf afmelden wist ook een half ingevulde boeking uit dit tabblad (bij een verlopen sessie blijft ze staan)
+  const meldAf = sb.auth.signOut.bind(sb.auth);
+  sb.auth.signOut = (...a) => { try { if (window.M2G_S) window.M2G_S.draft = null; sessionStorage.removeItem('m2gBoeking'); } catch (e) {} return meldAf(...a); };
 
   /* ---------- rekenmotor ---------- */
   const cache = new Map(), wacht = new Map(); let tm = null;
@@ -2653,8 +2656,13 @@ function kalStart(d,c){const k=d.klant,R=startRegel(d.periode),t=today();if(!S.k
  <p class="note" style="margin:6px 0 0">${k.start?`Gekozen: <b>${dnl(k.start)}</b>${eind&&eind!==k.start?' tot en met <b>'+dnl(eind)+'</b>':''}`:'Klik op een dag. Grijze dagen zijn niet mogelijk of al geboekt.'}</p></div></div>`}
 const OPHAAL_UREN=(()=>{const L=[];for(let h=9;h<17;h++)for(const m of ['00','30'])L.push(String(h).padStart(2,'0')+':'+m);return L})();
 function uurKeuze(d){const k=d.klant;if(!k.start)return '';const wk=/^Weekend/.test(d.periode||''),vrW=wk&&wdOf(k.start)===5,UR=vrW?['17:00']:OPHAAL_UREN;return `<div class="fld${d.tried&&!k.uur?' m-bad':''}" style="max-width:260px"><label for="k_uur">${d.aanHuis?'Uur van levering':'Uur van ophaling'} *</label><select id="k_uur" data-k="uur"><option value="">Kies een uur…</option>${UR.map(u=>`<option ${k.uur===u?'selected':''}>${u}</option>`).join('')}</select><p class="note" style="margin:4px 0 0">${d.aanHuis?(vrW?'Levering op vrijdag vanaf 17:00 op je adres.':'Levering tussen 9 en 17 uur op je adres.'):vrW?'Ophalen op vrijdag vanaf 17:00, Hooistraat 128, Destelbergen.':'Ophalen kan tussen 9 en 17 uur, Hooistraat 128, Destelbergen.'}${wk?' Terugbrengen uiterlijk maandag om 09:00.':''}</p></div>`}
+const BOEK='m2gBoeking';
+function boekBewaar(){try{if(S.draft&&S.me)sessionStorage.setItem(BOEK,JSON.stringify({u:S.me,t:Date.now(),d:S.draft}))}catch(e){}}
+function boekWis(){try{sessionStorage.removeItem(BOEK)}catch(e){}}
+function boekHerstel(){try{const x=JSON.parse(sessionStorage.getItem(BOEK)||'null');if(!x||!S.me||x.u!==S.me||Date.now()-x.t>3*36e5||!x.d||!x.d.klant||!carById(x.d.carId))return null;return S.draft=x.d}catch(e){return null}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)boekBewaar()});addEventListener('pagehide',boekBewaar);
 function vAanvraag(){
- const d=S.draft;if(!d)return `<div class="wrap" style="padding:40px 20px"><p>Kies eerst een wagen.</p><a class="btn q" href="#aanbod">Naar het aanbod</a></div>`;
+ const d=S.draft||boekHerstel();if(d)boekBewaar();if(!d)return `<div class="wrap" style="padding:40px 20px"><p>Kies eerst een wagen.</p><a class="btn q" href="#aanbod">Naar het aanbod</a></div>`;
  const c=carById(d.carId),k=d.klant;
  const inp=(id,lab,type='text',extra='')=>`<div class="fld${d.tried&&!k[id]&&(DOC_REQ.includes(id)||(d.step===0&&REQ_K.includes(id)))?' m-bad':''}${(k._ai||[]).includes(id)?' m-ai':''}"><label for="k_${id}">${lab}${REQ_K.includes(id)?' *':''}${(k._ai||[]).includes(id)?' <span class="note">· uitgelezen, kijk na</span>':''}</label><input id="k_${id}" data-k="${id}" data-keep="1" type="${type}" value="${esc(k[id]||'')}" ${extra}></div>`;
  let body='';
@@ -2818,8 +2826,8 @@ async function sendAanvraag(){
   if(!boek)doc.mails.push(mailFor(doc,'nieuw'));
   await metTijd(db.doc('dossiers/'+S.me).set(schoon({laatste:doc.aangemaakt,naam:[d.klant.voornaam,d.klant.naam].join(' ')})),20000);
   await metTijd(db.doc('dossiers/'+S.me+'/aanvragen/'+id).set(schoon(doc)),20000);
-  if(boek){S.mine=[{...doc,id,uid:S.me},...(S.mine||[]).filter(x=>x.id!==id)];S.draft=null;S.sel=id;window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);await boekBetalen(id);return}
-  S.draft=null;S.sel=id;S.bevestigd=id;toast('Aanvraag verstuurd.');window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);
+  if(boek){S.mine=[{...doc,id,uid:S.me},...(S.mine||[]).filter(x=>x.id!==id)];S.draft=null;boekWis();S.sel=id;window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);await boekBetalen(id);return}
+  S.draft=null;boekWis();S.sel=id;S.bevestigd=id;toast('Aanvraag verstuurd.');window.M2G_METING&&window.M2G_METING.lead();location.hash='#klantzone';window.scrollTo(0,0);
  }catch(e){console.error('aanvraag versturen',e);d.sending=false;toast(e&&e.code==='invalid_argument'?'Je hebt geen schrijfrechten in deze omgeving.':e&&e.code==='timeout'?'De verbinding reageert niet. Controleer je internet en probeer opnieuw; je gegevens blijven staan.':'Versturen mislukt ('+(e&&(e.message||e.code)||'onbekende fout')+'). Probeer opnieuw; je gegevens blijven staan.','w');render()}
  }catch(e){console.error('aanvraag versturen',e);d.sending=false;toast('Versturen mislukt ('+(e&&e.message||'onbekende fout')+'). Je gegevens blijven staan.','w');render()}
 }
@@ -18464,6 +18472,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
 
 
+
 /* Foto's en documenten bij een schademelding en bij tickets (klant en Move2Green).
    Kiezen (gsm: camera of galerij), foto's verkleinen, opladen naar privé-opslag 'm2g-schade' in de eigen map van de gebruiker,
    en tonen met tijdelijke links (1 uur). Enkel de eigenaar en Move2Green (beheer of administratie) kunnen ze openen. */
@@ -25618,7 +25627,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="5dc0d5201b9e";
+<script>window.M2G_VERSIE="d2a4eabad3f2";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
