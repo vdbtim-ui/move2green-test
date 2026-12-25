@@ -486,6 +486,15 @@ window.M2G_WEB = (() => {
   }
   window.M2G_BESTAAT = bestaat;
 
+  /* Terug naar waar je was. Verschilt enkel het stuk na #, dan herlaadt de browser niet vanzelf:
+     het aanmeldvenster bleef dan op "Even geduld" staan. */
+  window.M2G_GA = u => {
+    if (!u) return location.reload();
+    const doel = new URL(u, location.href).href;
+    if (doel.split('#')[0] !== location.href.split('#')[0]) { location.href = doel; return; }
+    history.replaceState(history.state, '', doel); location.reload();
+  };
+
   /* ---------- aanmelden ---------- */
   function dlg(modus, melding, terug) {
     if (typeof melding === 'string') { terug = melding; melding = null; }
@@ -527,7 +536,7 @@ window.M2G_WEB = (() => {
         } else {
           const { error } = await sb.auth.signInWithPassword({ email: em, password: pw }); if (error) throw error;
           let tg = null; try { tg = sessionStorage.getItem('m2gTerug'); sessionStorage.removeItem('m2gTerug'); } catch (e) { }
-          if (tg && tg.startsWith(location.origin + '/')) location.href = tg; else location.reload();
+          window.M2G_GA(tg && tg.startsWith(location.origin + '/') ? tg : null);
         }
       } catch (err) {
         const t = String(err && err.message || err);

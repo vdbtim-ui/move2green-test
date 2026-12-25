@@ -582,6 +582,16 @@ window.M2G_WEB = (() => {
   }
   window.M2G_BESTAAT = bestaat;
 
+  /* Terug naar waar je was. Verschilt enkel het stuk na #, dan herlaadt de browser niet vanzelf:
+     het aanmeldvenster bleef dan op "Even geduld" staan. */
+  window.M2G_GA = u => {
+    if (!u) return location.reload();
+    const doel = new URL(u, location.href).href;
+    if (doel.split('#')[0] !== location.href.split('#')[0]) { location.href = doel; return; }
+    try { sessionStorage.setItem('m2gKeuze', JSON.stringify((window.M2G_S || {}).cfg || {})); } catch (e) { }
+    history.replaceState(history.state, '', doel); location.reload();
+  };
+
   /* ---------- aanmelden ---------- */
   function dlg(modus, melding, terug) {
     if (typeof melding === 'string') { terug = melding; melding = null; }
@@ -623,7 +633,7 @@ window.M2G_WEB = (() => {
         } else {
           const { error } = await sb.auth.signInWithPassword({ email: em, password: pw }); if (error) throw error;
           let tg = null; try { tg = sessionStorage.getItem('m2gTerug'); sessionStorage.removeItem('m2gTerug'); } catch (e) { }
-          if (tg && tg.startsWith(location.origin + '/')) location.href = tg; else location.reload();
+          window.M2G_GA(tg && tg.startsWith(location.origin + '/') ? tg : null);
         }
       } catch (err) {
         const t = String(err && err.message || err);
@@ -1994,6 +2004,8 @@ const DEF_SET={gifts:[],waarborg:{kort:500,maand:1000,rentright:1500,renting:150
 
 /* ---------- toestand ---------- */
 const S={cars:[],carsLoaded:false,set:DEF_SET,me:null,owner:false,canWrite:null,eng:null,engErr:null,mine:[],all:{},mf:{},mv:null,incA:null,incF:null,rrDraft:{},rrSel:null,filter:'alle',btab:'taken',sel:null,draft:null,cfg:{}};
+/* keuzes op de wagenpagina (periode, pakket) blijven staan als de pagina na het aanmelden herlaadt */
+try{Object.assign(S.cfg,JSON.parse(sessionStorage.getItem('m2gKeuze')||'{}'));sessionStorage.removeItem('m2gKeuze')}catch(e){}
 let db=null,assets=null,user=null;
 
 /* ---------- rekenmotor ---------- */
@@ -6626,7 +6638,7 @@ render();
           const { data, error } = await W().sb.auth.signUp({ email: p.email, password: pw, options: { data: { naam: p.naam, voornaam: p.voornaam || '', profiel: p, terug: terug || '', toestemming: { voorwaarden: true, privacy: true, nieuwsbrief: !!p.gdprMail, email: p.email, op: new Date().toISOString() } }, emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'bevestigd.html' + (terug ? '?terug=' + encodeURIComponent(terug) : '') } });
           if (error) throw error;
           if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) { window.M2G_BESTAAT(p.email, terug); return; }
-          if (data.session) { await bewaar(p, data.session.user.id); try { await W().rpc('m2g_toestemming_mijn'); } catch (x) { } if (terug) location.href = terug; else location.reload(); return; }
+          if (data.session) { await bewaar(p, data.session.user.id); try { await W().rpc('m2g_toestemming_mijn'); } catch (x) { } window.M2G_GA(terug); return; }
           d.querySelector('.card').innerHTML = `<h3 style="margin:0 0 8px">Bijna klaar</h3><p>We stuurden een mail naar <b>${esc(p.email)}</b>. Klik op de link in die mail om je account te bevestigen. Daarna ben je meteen aangemeld en ga je verder waar je was.</p><p class="note">Geen mail gekregen? Kijk ook in je map met ongewenste mail.</p><button class="btn p" type="button" data-lx="1">Sluiten</button>`;
           d.querySelector('[data-lx]').onclick = () => d.remove();
         } catch (err) {
@@ -26578,7 +26590,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="74dbdf01d6bf";
+<script>window.M2G_VERSIE="89967279cc93";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
