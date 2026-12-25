@@ -35,7 +35,8 @@ input:focus{outline:2px solid var(--groen);outline-offset:1px}
 .keuze .prijs{white-space:nowrap;font-weight:700}
 .keuze small{display:block;color:var(--zacht);font-weight:400}
 button,a.knop{display:block;width:100%;font:inherit;font-weight:700;text-align:center;text-decoration:none;border-radius:12px;border:1px solid var(--groen);background:var(--groen);color:#fff;cursor:pointer;min-height:48px;padding:11px 18px;margin-top:14px}
-a.knop.tweede{background:none;color:var(--groen)}
+a.knop.tweede,button.tweede{background:none;color:var(--groen)}
+button+button{margin-top:10px}
 button[disabled]{opacity:.6;cursor:default}
 .fout{color:var(--rood);font-weight:600;min-height:1.4em;margin:8px 0 0}
 footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inherit}
@@ -54,8 +55,10 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
   'use strict';
   const SB = 'https://yxqpvbtqcjikaqytugty.supabase.co', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj';
   const app = document.getElementById('app');
-  const token = new URLSearchParams((location.hash || '').replace(/^#/, '')).get('t') || '';
-  const terug = new URLSearchParams(location.search).get('r') === '1';
+  // PayPal kan bij het terugsturen iets achter de link plakken of het stuk na # weglaten: daarom bewaren we de link ook even in de browser.
+  const retour = new URLSearchParams(location.search).get('r'), terug = retour === '1', geannuleerdPP = retour === '2';
+  let token = (new URLSearchParams((location.hash || '').replace(/^#/, '')).get('t') || '').split(/[?&]/)[0];
+  if (!token && retour) { try { token = localStorage.getItem('m2g_pp_verleng') || ''; if (token) history.replaceState(null, '', location.pathname + location.search + '#t=' + token); } catch (e) {} }
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
   const eur = n => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
@@ -88,8 +91,9 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
     if (x.status === 'vervallen') return mislukt('Niet meer mogelijk', 'Voor deze huur kan je hier niets meer kiezen.');
     const laat = x.status === 'te_laat' || x.status === 'niet_ingeleverd';
     const b = x.betaling || {};
-    const vorige = bezig ? '<div class="kaart"><p>We controleren je betaling bij de bank…</p></div>'
+    const vorige = bezig ? '<div class="kaart"><p>We controleren je betaling…</p></div>'
       : terug && b.status === 'mislukt' ? '<div class="kaart let"><p>De betaling is niet gelukt. Je kan het meteen opnieuw proberen.</p></div>'
+      : geannuleerdPP && b.status === 'open' ? '<div class="kaart let"><p>Je hebt de betaling bij PayPal geannuleerd. Kies hieronder opnieuw.</p></div>'
       : b.status === 'open' && b.url ? `<div class="kaart let"><p>Je koos <b>${esc((NAAM[b.keuze] || '').toLowerCase())}</b> (${eur(b.bedrag)}), maar we hebben nog geen betaling. Betaalde je net? Wacht dan even; betaal niet twee keer.</p><a class="knop" href="${esc(b.url)}">Deze betaling afwerken</a></div>` : '';
     const inname = x.inname ? `<div class="kaart ok"><h2>Je brengt de wagen terug</h2><p>Doe bij het terugbrengen de inname: km-stand, batterij en foto's.</p><a class="knop" href="${esc(x.inname)}">Start de inname</a><p class="zacht">Toch liever langer rijden? Kies hieronder.</p></div>` : '';
     const km = x.km || {};
@@ -104,17 +108,20 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
         ${opties.map(o => `<label class="keuze${gekozen === o.keuze ? ' aan' : ''}"><input type="radio" name="k" value="${o.keuze}"${gekozen === o.keuze ? ' checked' : ''}><span class="wat">${NAAM[o.keuze] || esc(o.keuze)}<small>${uitleg(o)}</small></span><span class="prijs">${prijs(o)}</span></label>`).join('')}
         <div id="extra"></div>
         <button type="submit" id="door"${bezig ? ' disabled' : ''}>Kies hierboven</button>
+        ${x.paypal ? '<button type="submit" class="tweede" id="doorPP" hidden></button>' : ''}
         <p class="fout" id="fout" role="alert"></p>
       </form>`;
-    const f = document.getElementById('f'), extra = document.getElementById('extra'), door = document.getElementById('door');
+    const f = document.getElementById('f'), extra = document.getElementById('extra'), door = document.getElementById('door'), doorPP = document.getElementById('doorPP');
     let kmNodig = !!km.nodig;
     const bedrag = () => {
       const o = opties.find(p => p.keuze === gekozen); if (!o || o.keuze === 'terug') return 0;
       return Math.round((incl(o.prijs, o.keuze === 'dagen' ? dagen : 1) + extraKm(x)) * 100) / 100;
     };
     const knop = () => {
-      door.textContent = !gekozen ? 'Kies hierboven' : gekozen === 'terug' ? 'Bevestig: ik breng de wagen terug' : 'Betaal ' + eur(bedrag()) + ' online' + (kmNodig ? ' (excl. eventuele extra km)' : '');
+      const km_ = kmNodig ? ' (excl. eventuele extra km)' : '';
+      door.textContent = !gekozen ? 'Kies hierboven' : gekozen === 'terug' ? 'Bevestig: ik breng de wagen terug' : 'Betaal ' + eur(bedrag()) + (doorPP ? ' met Bancontact of kaart' : ' online') + km_;
       door.disabled = !gekozen || bezig;
+      if (doorPP) { doorPP.hidden = !gekozen || gekozen === 'terug'; doorPP.textContent = 'Betaal ' + eur(bedrag()) + ' met PayPal' + km_; doorPP.disabled = !!bezig; }
     };
     const velden = () => {
       const o = opties.find(p => p.keuze === gekozen);
@@ -134,14 +141,18 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
       f.querySelectorAll('.keuze').forEach(l => l.classList.toggle('aan', l.querySelector('input').checked));
       velden(); knop(); fout('');
     };
+    // bij twee betaalwijzen mag Enter op het toetsenbord niet vanzelf de eerste kiezen
+    f.onkeydown = e => { if (doorPP && e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } };
     f.onsubmit = async e => {
       e.preventDefault(); if (!gekozen) return;
       const kmv = document.getElementById('km');
       if (kmNodig && gekozen !== 'terug' && (!kmv || kmv.value === '')) { fout('Vul de km-stand van de wagen in.'); return; }
-      door.disabled = true; const oud = door.textContent; door.textContent = 'Even geduld…'; fout('');
+      const via = e.submitter && e.submitter.id === 'doorPP' && gekozen !== 'terug' ? 'paypal' : 'ccv';
+      const actief = via === 'paypal' ? doorPP : door;
+      door.disabled = true; if (doorPP) doorPP.disabled = true; const oud = actief.textContent; actief.textContent = 'Even geduld…'; fout('');
       try {
-        const r = await vraag('kies', { keuze: gekozen, aantal: gekozen === 'dagen' ? dagen : 1, km: kmv && kmv.value !== '' ? Number(kmv.value) : null });
-        if (r.ok && r.url) { location.href = r.url; return; }
+        const r = await vraag('kies', Object.assign({ keuze: gekozen, aantal: gekozen === 'dagen' ? dagen : 1, km: kmv && kmv.value !== '' ? Number(kmv.value) : null }, via === 'paypal' ? { via } : {}));
+        if (r.ok && r.url) { if (via === 'paypal') { try { localStorage.setItem('m2g_pp_verleng', token); } catch (e) {} } location.href = r.url; return; }
         if (r.ok && r.terug) {
           if (r.inname) { gekozen = null; return begin(); }
           return klaar(x, 'Genoteerd', 'Proefmodus: je keuze om in te leveren is genoteerd.');
@@ -149,7 +160,7 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
         if (r.km_nodig) kmNodig = true;
         fout(r.fout || 'Dat lukte niet.');
       } catch (err) { fout(err.message); }
-      door.textContent = oud; door.disabled = false;
+      actief.textContent = oud; door.disabled = false; if (doorPP) doorPP.disabled = false;
     };
     velden(); knop();
   }

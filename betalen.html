@@ -35,7 +35,8 @@ input:focus{outline:2px solid var(--groen);outline-offset:1px}
 .keuze .prijs{white-space:nowrap;font-weight:700}
 .keuze small{display:block;color:var(--zacht);font-weight:400}
 button,a.knop{display:block;width:100%;font:inherit;font-weight:700;text-align:center;text-decoration:none;border-radius:12px;border:1px solid var(--groen);background:var(--groen);color:#fff;cursor:pointer;min-height:48px;padding:11px 18px;margin-top:14px}
-a.knop.tweede{background:none;color:var(--groen)}
+a.knop.tweede,button.tweede{background:none;color:var(--groen)}
+button+button{margin-top:10px}
 button[disabled]{opacity:.6;cursor:default}
 .fout{color:var(--rood);font-weight:600;min-height:1.4em;margin:8px 0 0}
 footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inherit}
@@ -54,8 +55,10 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
   'use strict';
   const SB = 'https://yxqpvbtqcjikaqytugty.supabase.co', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj';
   const app = document.getElementById('app');
-  const token = new URLSearchParams((location.hash || '').replace(/^#/, '')).get('t') || '';
-  const terug = new URLSearchParams(location.search).get('r') === '1';
+  // PayPal kan bij het terugsturen iets achter de link plakken of het stuk na # weglaten: daarom bewaren we de link ook even in de browser.
+  const retour = new URLSearchParams(location.search).get('r'), terug = retour === '1', geannuleerdPP = retour === '2';
+  let token = (new URLSearchParams((location.hash || '').replace(/^#/, '')).get('t') || '').split(/[?&]/)[0];
+  if (!token && retour) { try { token = localStorage.getItem('m2g_pp_betaal') || ''; if (token) history.replaceState(null, '', location.pathname + location.search + '#t=' + token); } catch (e) {} }
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dnl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
   const eur = n => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
@@ -86,21 +89,26 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
     if (!x.teBetalen) { app.innerHTML = `${kop}<div class="kaart"><p>Voor deze betaling hoef je hier nu niets te doen.</p><p class="zacht">${HELP}</p></div>`; return; }
     const lijnen = Array.isArray(x.lijnen) ? x.lijnen.map(l => `<div class="lijn"><span>${esc(l.name)}${Number(l.vat) === 21 ? ' <span class="zacht">incl. btw</span>' : ''}</span><span>${eur((Number(l.amount) || 0) * (Number(l.price) || 0))}</span></div>`).join('') : '';
     const vorige = terug && x.laatste === 'mislukt' ? '<div class="kaart let"><p>De betaling is niet gelukt. Je kan het meteen opnieuw proberen.</p></div>'
-      : bezig ? '<div class="kaart"><p>We controleren je betaling bij de bank…</p></div>'
-      : terug && x.laatste === 'open' ? '<div class="kaart let"><p>We hebben nog geen bevestiging van je bank. Heb je betaald? Wacht dan even en vernieuw deze pagina; betaal niet twee keer.</p></div>' : '';
+      : bezig ? '<div class="kaart"><p>We controleren je betaling…</p></div>'
+      : geannuleerdPP ? '<div class="kaart let"><p>Je hebt de betaling bij PayPal geannuleerd. Kies hieronder opnieuw hoe je wil betalen.</p></div>'
+      : terug && x.laatste === 'open' ? '<div class="kaart let"><p>We hebben nog geen bevestiging van je betaling. Heb je betaald? Wacht dan even en vernieuw deze pagina; betaal niet twee keer.</p></div>' : '';
     app.innerHTML = `${proefBalk(x)}${vorige}${kop}
       <div class="kaart">${lijnen}<div class="lijn totaal"><span>Te betalen</span><span>${eur(x.bedrag)}</span></div>
-      <button type="button" id="betaal"${bezig ? ' disabled' : ''}>Betaal ${eur(x.bedrag)} online</button>
+      ${x.paypal ? `<button type="button" id="betaal"${bezig ? ' disabled' : ''}>Betaal ${eur(x.bedrag)} met Bancontact of kaart</button>
+      <button type="button" class="tweede" id="betaalPP"${bezig ? ' disabled' : ''}>Betaal ${eur(x.bedrag)} met PayPal</button>`
+      : `<button type="button" id="betaal"${bezig ? ' disabled' : ''}>Betaal ${eur(x.bedrag)} online</button>`}
       <p class="fout" id="fout" role="alert"></p>
-      <p class="zacht">Je betaalt op de beveiligde pagina van onze betaalpartner CCV. Je vult je kaartnummer in en bevestigt bij je eigen bank, of je gebruikt de Bancontact-app. Is je daglimiet te laag, verhoog die dan in je bank-app of schrijf het bedrag over.${x.boeking ? ' Je boeking is pas definitief na betaling.' : x.soort === 'start' ? ' Zodra je betaling binnen is, maken we je wagen klaar.' : ''}</p></div>${domi(x)}`;
-    document.getElementById('betaal').onclick = async e => {
-      const knop = e.currentTarget; knop.disabled = true; knop.textContent = 'Even geduld…'; fout('');
+      <p class="zacht">${x.paypal ? 'Met Bancontact of kaart betaal je op de beveiligde pagina van onze betaalpartner CCV en bevestig je bij je eigen bank. Met PayPal meld je je aan bij PayPal. Is je daglimiet te laag, verhoog die dan in je bank-app of schrijf het bedrag over.' : 'Je betaalt op de beveiligde pagina van onze betaalpartner CCV. Je vult je kaartnummer in en bevestigt bij je eigen bank, of je gebruikt de Bancontact-app. Is je daglimiet te laag, verhoog die dan in je bank-app of schrijf het bedrag over.'}${x.boeking ? ' Je boeking is pas definitief na betaling.' : x.soort === 'start' ? ' Zodra je betaling binnen is, maken we je wagen klaar.' : ''}</p></div>${domi(x)}`;
+    const knoppen = [...app.querySelectorAll('#betaal, #betaalPP')];
+    for (const knop of knoppen) knop.onclick = async () => {
+      const oud = knop.textContent, via = knop.id === 'betaalPP' ? 'paypal' : 'ccv';
+      knoppen.forEach(k => k.disabled = true); knop.textContent = 'Even geduld…'; fout('');
       try {
-        const r = await vraag('betaal');
-        if (r.ok && r.url) { location.href = r.url; return; }
+        const r = await vraag('betaal', via === 'paypal' ? { via } : {});
+        if (r.ok && r.url) { if (via === 'paypal') { try { localStorage.setItem('m2g_pp_betaal', token); } catch (e) {} } location.href = r.url; return; }
         fout(r.fout || 'Dat lukte niet.');
       } catch (err) { fout(err.message); }
-      knop.disabled = false; knop.textContent = 'Betaal ' + eur(x.bedrag) + ' online';
+      knoppen.forEach(k => k.disabled = false); knop.textContent = oud;
     };
   }
 
