@@ -4416,7 +4416,9 @@ function volgendeVrij(c){const t=today(),vast=(c.bezet||[]).filter(x=>x.soort!==
 const KZ_ITEMS=[['poets','Gepoetst, binnen en buiten'],['laad','Batterij geladen (min. 80%)'],['kabel','Laadkabel en laadpas aanwezig'],['docs','Documenten in de wagen (inschrijving, verzekering, aangifte)'],['check','Rondgang: geen nieuwe schade, banden en lichten in orde']];
 const kzDagen=()=>+(S.set.klaarzetDagen??3);
 const kzVan=x=>(S.kz||{})[x.id.replace(/[|:]/g,'_')]||null;
-function kzLijst(){const t=today(),tot=addDays(t,kzDagen());return bezettingen().filter(x=>(x.soort==='contract'||x.soort==='optie'||x.soort==='reservering')&&x.van>=t&&x.van<=tot).sort((a,b)=>a.van.localeCompare(b.van))}
+/* een online boeking eerst bevestigen, pas daarna de wagen klaarzetten */
+const kzNogBevestigen=x=>!!(x.a&&x.a.boeking&&x.a.boeking.online&&['aangevraagd','in_beoordeling'].includes(x.a.status));
+function kzLijst(){const t=today(),tot=addDays(t,kzDagen());return bezettingen().filter(x=>(x.soort==='contract'||x.soort==='optie'||x.soort==='reservering')&&x.van>=t&&x.van<=tot&&!kzNogBevestigen(x)).sort((a,b)=>a.van.localeCompare(b.van))}
 function kzDlg(){const x=S.kzDlg,k=kzVan(x)||{items:{}},c=carById(x.carId)||{};
  return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Klaarzetten"><div class="card" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Klaarzetten</h2><button class="btn sm q" data-kzx="1">Sluiten</button></div>
  <p style="margin:8px 0 12px"><strong>${esc(label(c))}</strong> ${esc(c.plaat||'')}<br>Vertrek ${WD[wdOf(x.van)]} ${dnl(x.van)} · ${esc(x.titel)}</p>
@@ -4434,7 +4436,7 @@ function bAgendaWagens(){
  const head=`<div class="ag-row ag-head"><div class="ag-car"></div><div class="ag-days" style="width:${dagen*DW}px">${days.map(d=>{const w=wdOf(d),dd=+d.slice(8);return `<div class="ag-d${w===0||w===6?' we':''}${d===t?' td':''}" style="width:${DW}px">${DW>=30||dd===1||w===1?`<span>${DW>=30?WD[w]:''}</span><b>${dd}</b>${dd===1?`<i>${MND[+d.slice(5,7)-1]}</i>`:''}`:''}</div>`}).join('')}</div></div>`;
  const rows=cars.map(c=>{const bs=all.filter(x=>x.carId===c.id&&overlapt(x,{van,tot}));
   const bars=bs.map(x=>{const s=x.van<van?van:x.van,e=x.tot>tot?tot:x.tot,l=dDiff(van,s)*DW,w=(dDiff(s,e)+1)*DW-3,cf=bs.some(y=>y!==x&&overlapt(x,y)),S2=AG_SOORT[x.soort];
-   const prep=x.van>=t&&x.van<=addDays(t,kzDagen())&&x.soort!=='onderhoud'&&x.soort!=='blokkering',klaar=kzVan(x)?.klaar;
+   const prep=x.van>=t&&x.van<=addDays(t,kzDagen())&&x.soort!=='onderhoud'&&x.soort!=='blokkering'&&!kzNogBevestigen(x),klaar=kzVan(x)?.klaar;
    return `<button class="ag-bar${cf?' cf':''}${x.soort==='optie'?' opt':''}${prep&&!klaar?' prep':''}${klaar?' klaar':''}" style="left:${l+1}px;width:${Math.max(w,10)}px;background:${S2.c}" data-agb="${esc(x.id)}" title="${esc(S2.n+': '+x.titel+' · '+dnl(x.van)+' – '+dnl(x.tot)+(cf?' · DUBBEL GEBOEKT':''))}">${w>60?esc(x.titel):''}</button>`}).join('');
   return `<div class="ag-row${S.ag.wagen===c.id?' ag-hl':''}" data-agcar="${esc(c.id)}"><div class="ag-car"><button class="m-carbtn" data-ed="${esc(c.id)}"><strong>${esc(label(c))}</strong></button><span class="muted">${esc(c.plaat||'')}</span></div><div class="ag-days" style="width:${dagen*DW}px">${days.map(d=>{const w=wdOf(d);return `<div class="ag-d ag-cell${w===0||w===6?' we':''}${d===t?' td':''}" style="width:${DW}px" data-agn="${esc(c.id)}|${d}" title="Nieuwe boeking ${esc(label(c))} vanaf ${dnl(d)}"></div>`}).join('')}${bars}</div></div>`}).join('');
  const cfAll=[];for(const c of S.cars){const bs=all.filter(x=>x.carId===c.id&&x.tot>=t);for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++)if(overlapt(bs[i],bs[j]))cfAll.push([c,bs[i],bs[j]])}
@@ -28087,7 +28089,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="3650ef840c30";
+<script>window.M2G_VERSIE="2b3abc6dd148";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
