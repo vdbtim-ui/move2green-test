@@ -232,8 +232,8 @@ const sb = window.supabase.createClient(SB, KEY, { auth: { persistSession: true,
 const CDN = { pdflib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', pdfjs: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js' };
 const PECH = '+32 2 406 30 00', WA_M2G = 'https://wa.me/32498546506'; /* onze pechhulp 24/24 en WhatsApp overdag */
 const M2G_TEL = '0498 54 65 06', VERZEKERAAR = 'schade@all-in.eu', ONS = 'schade@move2green.be';
-/* wordt true zodra de serverfunctie m2g-ongeval (automatische mails met bijlagen) live staat */
-const AUTOMAIL = false;
+/* de serverfunctie m2g-ongeval mailt de PDF automatisch (verzekeraar, bestuurder, tegenpartij); in testmodus enkel naar Move2Green */
+const AUTOMAIL = true;
 const OMSTANDIGHEDEN = ['stond geparkeerd / stond stil', 'reed weg uit parkeerstand / deed een portier open', 'ging parkeren', 'reed weg van een parkeerplaats, uitrit of onverharde weg', 'was een parkeerterrein, inrit of onverharde weg aan het oprijden', 'wilde een rotonde oprijden', 'reed op een rotonde', 'botste achteraan, zelfde richting en rijstrook', 'reed in dezelfde richting op een andere rijstrook', 'veranderde van rijstrook', 'haalde in', 'sloeg rechtsaf', 'sloeg linksaf', 'reed achteruit', 'kwam op de rijbaan van het tegemoetkomend verkeer', 'kwam van rechts (op een kruispunt)', 'negeerde een voorrangsteken of rood licht'];
 const DRUGS = [['cannabis', 'Cannabis'], ['cocaine', 'Cocaïne'], ['amfetamine', 'Amfetamines (speed)'], ['xtc', 'XTC / MDMA'], ['opiaten', 'Heroïne of andere opiaten'], ['medicijnen', 'Medicijnen die je rijvaardigheid beïnvloeden']];
 const SCHOTTEN = [['overzicht', 'Overzicht van de plaats', 'Van op afstand, met beide wagens en de rijbaan in beeld.'], ['platen', 'Beide wagens met nummerplaat', 'Van voren en van achteren.'], ['schadeA', 'Schade aan jouw wagen', 'Dichtbij én van iets verder.'], ['schadeB', 'Schade aan de andere wagen', 'Met de nummerplaat erbij als het kan.'], ['weg', 'Wegsituatie', 'Borden, markeringen, remsporen, verkeerslichten.'], ['andere', 'Andere (PV, documenten, getuigen)', 'Alles wat kan helpen.']];
@@ -748,7 +748,7 @@ ${AUTOMAIL ? `<p class="keur">${icoon('vink')}<span><b>De verzekeraar</b> (${VER
 ${S.pdfFout ? `<p class="let">${esc(S.pdfFout)}</p>` : ''}
 <button type="button" class="knop groen breed" data-a="verstuur" ${S.bezig || !pdfKlaar || !S.uid || moet.length ? 'disabled' : ''}>${S.bezig ? 'Bezig…' : R.status === 'verstuurd' ? 'Nieuwe versie versturen' : 'Versturen naar Move2Green'}</button>
 ${S.uid ? '' : '<p class="let">Meld je aan om te versturen, of gebruik ‘Delen’. <a href="./#klantzone">Aanmelden</a></p>'}
-${R.status === 'verstuurd' && R.verstuurd ? `<p class="goed">Verstuurd op ${esc(R.verstuurd.op)}${R.verstuurd.nummer ? ' · ticket ' + esc(R.verstuurd.nummer) : ''}.${R.verstuurd.gemaild ? ' De mails zijn vertrokken.' : ''}</p>` : ''}
+${R.status === 'verstuurd' && R.verstuurd ? verstuurdBlok(R) : ''}
 <div class="kaart"><h3 style="margin-top:0">Delen via WhatsApp, e-mail…</h3>
 <button type="button" class="knop breed" data-a="deelvz" ${pdfKlaar && !moet.length ? '' : 'disabled'}>Naar de verzekeraar</button>
 <button type="button" class="knop breed" data-a="deel" ${pdfKlaar ? '' : 'disabled'}>Volledige PDF delen</button>
@@ -1068,6 +1068,16 @@ function samenvatting(R) {
     `Tegenpartij: ${R.tegenpartij === 'nee' ? 'geen' : [B.voertuig && B.voertuig.plaat, B.verz && B.verz.mij].filter(Boolean).join(' · ') || 'niet ingevuld'}`,
     `Gewonden: ${R.gewonden || '?'} · Politie ter plaatse: ${P.terPlaatse || '?'} · Aangifte: ${P.aangifte || '?'}${P.pv ? ' · PV ' + P.pv : ''} · Rijwaardig: ${R.rijwaardig || '?'}`, '', String(R.beschrijving || '').slice(0, 1800), '', 'Het volledige formulier met foto’s zit in bijlage.'].join('\n');
 }
+/* Wat vertrok automatisch, en wat moet de bestuurder nog zelf delen? */
+function verstuurdBlok(R) {
+  const v = R.verstuurd, mail = v.mail, namen = { verzekeraar: 'de verzekeraar', bestuurder: 'de bestuurder', tegenpartij: 'de tegenpartij' };
+  const rij = L => L.map(x => namen[x] || x).join(', ').replace(/, ([^,]*)$/, ' en $1');
+  const verwacht = ['verzekeraar', ...(R.A.best.email ? ['bestuurder'] : []), ...(ja(R.tegenpartij) && R.B.best.email ? ['tegenpartij'] : [])];
+  const niet = mail ? verwacht.filter(x => !mail.naar.includes(x)) : mail === null ? verwacht : [];
+  const gelukt = !mail || !mail.naar.length ? '' : mail.test ? ' Testmodus: de automatische mails kwamen enkel bij Move2Green aan.' : ' Gemaild naar ' + rij(mail.naar) + '.';
+  return `<p class="goed">Verstuurd op ${esc(v.op)}${v.nummer ? ' · ticket ' + esc(v.nummer) : ''}.${gelukt}</p>` +
+    (niet.length ? `<p class="let">Niet automatisch gemaild naar ${rij(niet)}. Deel de PDF zelf met de knoppen hieronder.</p>` : '');
+}
 async function verstuur() {
   if (!S.uid || S.bezig || !S.pdf) return;
   if (verplicht(S.R).length) return meld('Vul eerst de verplichte velden in.');
@@ -1079,13 +1089,15 @@ async function verstuur() {
     let nummer = R.verstuurd && R.verstuurd.nummer, ticket = R.verstuurd && R.verstuurd.ticket;
     if (ticket) { const { error } = await sb.rpc('m2g_ticket_bericht', { p_id: ticket, p_tekst: 'De aangifte werd aangepast. De nieuwe versie zit in bijlage.\n\n' + samenvatting(R), p_bijlagen: bijlagen }); if (error) throw error; }
     else { const { data, error } = await sb.rpc('m2g_ticket_nieuw', { p_onderwerp: ('Schade: Aanrijding · ' + (R.A.voertuig.plaat || 'wagen') + ' · ' + nl(R.datum)).slice(0, 140), p_tekst: samenvatting(R), p_categorie: 'Boete of schade', p_post: null, p_bijlagen: bijlagen }); if (error) throw error; ticket = data && data.id; nummer = data && data.nummer; }
-    let gemaild = false;
+    let gemaild = false, mail = null;
     if (AUTOMAIL) try {
       const { data: { session } } = await sb.auth.getSession();
       const r = await fetch(SB + '/functions/v1/m2g-ongeval', { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ rapport: 'dossiers/' + S.uid + '/ongevallen/' + R.id, pdf: pad, tegenpartij: padTp }) });
-      gemaild = r.ok && !!(await r.json()).ok;
+      const j = await r.json();
+      gemaild = r.ok && !!j.ok;
+      if (r.ok) mail = { test: !!j.test, naar: j.naar || [] };
     } catch (e) { }
-    R.status = 'verstuurd'; R.verstuurd = { op: new Date().toLocaleString('nl-BE'), ticket, nummer, gemaild, pdf: pad };
+    R.status = 'verstuurd'; R.verstuurd = { op: new Date().toLocaleString('nl-BE'), ticket, nummer, gemaild, mail, pdf: pad };
     if (S.plek && Math.abs(Date.parse(R.aangemaakt) - Date.parse(S.plek.op)) < 48 * 36e5) bewaarPlek(null);
     await bewaar(); meld('Je aangifte is verstuurd.', 5000);
   } catch (e) { console.warn(e); meld(e && e.message && /tickets/i.test(e.message) ? 'Je verstuurde al veel berichten. Probeer het over een uur opnieuw.' : 'Versturen lukte niet. Controleer je internet en probeer opnieuw; alles blijft bewaard.', 6000); }
