@@ -36,7 +36,7 @@ input:focus{outline:2px solid var(--groen);outline-offset:1px}
 .keuze small{display:block;color:var(--zacht);font-weight:400}
 button,a.knop{display:block;width:100%;font:inherit;font-weight:700;text-align:center;text-decoration:none;border-radius:12px;border:1px solid var(--groen);background:var(--groen);color:#fff;cursor:pointer;min-height:48px;padding:11px 18px;margin-top:14px}
 a.knop.tweede,button.tweede{background:none;color:var(--groen)}
-button+button{margin-top:10px}
+button+button,a.knop+button{margin-top:10px}
 button[disabled]{opacity:.6;cursor:default}
 .fout{color:var(--rood);font-weight:600;min-height:1.4em;margin:8px 0 0}
 footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inherit}
@@ -87,7 +87,10 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
   const titel = x => x.soort === 'periode' ? 'Je maandhuur' : x.soort === 'start' ? (x.boeking ? 'Je boeking' : 'Je huur bevestigen') : x.soort === 'hk_voorschot' ? 'Je voorschot' : x.soort === 'hk_start' ? 'Waarborg en eerste maand' : 'Je betaling';
   const hk = x => String(x.soort || '').startsWith('hk_');
 
-  function teken(x, bezig) {
+  // Testmodus: een geslaagde proefbetaling telt niet voor een gewoon contract. Dan niet opnieuw om betaling vragen.
+  const proefGelukt = x => !!x.proef && !x.betaald && x.laatste === 'betaald';
+
+  function teken(x, bezig, nogEens) {
     document.querySelector('h1').textContent = titel(x);
     const kop = `<div class="kaart"><h2>${esc(x.wagen || x.omschrijving || 'Je huur')}</h2><div class="zacht">${x.nummer ? (hk(x) ? 'Referentie ' : 'Contract ') + esc(x.nummer) : ''}${x.van && x.soort !== 'hk_voorschot' ? ' · start ' + dnl(x.van) : ''}${x.tot ? ' tot ' + dnl(x.tot) : ''}</div></div>`;
     if (x.betaald && !x.geannuleerd && (x.boeking || x.soort === 'start')) { klaar(x); return; }
@@ -96,6 +99,11 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
       return;
     }
     if (x.geannuleerd) { mislukt('Niet meer te betalen', hk(x) ? 'Deze betaallink is niet meer geldig. Open je klantzone om te zien wat er openstaat.' : 'Dit contract loopt niet meer, dus je hoeft niets te betalen.'); return; }
+    if (proefGelukt(x) && !bezig && !nogEens) {
+      app.innerHTML = `${proefBalk(x)}<div class="kaart ok"><h2>Proefbetaling gelukt ✓</h2><p>Je testbetaling van ${eur(x.bedrag)} is binnen. Omdat dit de testmodus is, verandert er niets aan het contract. Je hoeft niet opnieuw te betalen.</p></div>${kop}<div class="kaart"><a class="knop" style="margin-top:0" href="index.html#klantzone">Naar mijn klantzone</a><button type="button" class="tweede" id="nogEens">Nog eens testen</button></div>`;
+      document.getElementById('nogEens').onclick = () => teken(x, false, true);
+      return;
+    }
     if (!x.teBetalen) { app.innerHTML = `${kop}<div class="kaart"><p>Voor deze betaling hoef je hier nu niets te doen.</p><p class="zacht">${HELP}</p></div>`; return; }
     const lijnen = Array.isArray(x.lijnen) ? x.lijnen.map(l => `<div class="lijn"><span>${esc(l.name)}${Number(l.vat) === 21 ? ' <span class="zacht">incl. btw</span>' : ''}</span><span>${eur((Number(l.amount) || 0) * (Number(l.price) || 0))}</span></div>`).join('') : '';
     const vorige = terug && x.laatste === 'mislukt' ? '<div class="kaart let"><p>De betaling is niet gelukt. Je kan het meteen opnieuw proberen.</p></div>'
@@ -159,11 +167,11 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
     try {
       let x = await vraag('info');
       if (!x.ok) { mislukt('Deze link werkt niet', 'De betaallink is niet (meer) geldig.'); return; }
-      if (terug && !x.betaald) {
+      if (terug && !x.betaald && !proefGelukt(x)) {
         teken(x, true);
         for (let i = 0; i < 5; i++) {
           x = await vraag('status'); if (!x.ok) break;
-          if (x.betaald || x.laatste === 'mislukt') break;
+          if (x.betaald || x.laatste === 'mislukt' || proefGelukt(x)) break;
           await wacht(3000);
         }
       }
