@@ -645,7 +645,7 @@ window.M2G_WEB = (() => {
         }
       } catch (err) {
         const t = String(err && err.message || err);
-        zeg(/Invalid login/i.test(t) ? 'E-mailadres of wachtwoord klopt niet.' : /not confirmed/i.test(t) ? 'Bevestig eerst je e-mailadres via de link in je mail.' : /already registered/i.test(t) ? 'Er bestaat al een account met dit e-mailadres. Meld je aan.' : /rate limit|security purposes/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t);
+        zeg(/banned/i.test(t) ? 'Dit account is geblokkeerd. Neem contact op met Move2Green (0498 54 65 06).' : /Invalid login/i.test(t) ? 'E-mailadres of wachtwoord klopt niet.' : /not confirmed/i.test(t) ? 'Bevestig eerst je e-mailadres via de link in je mail.' : /already registered/i.test(t) ? 'Er bestaat al een account met dit e-mailadres. Meld je aan.' : /rate limit|security purposes/i.test(t) ? 'Te veel pogingen. Probeer het binnen enkele minuten opnieuw.' : 'Dat lukte niet: ' + t);
       }
     });
     setTimeout(() => d.querySelector('input')?.focus(), 30);
@@ -8284,23 +8284,57 @@ render();
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tijd = s => s ? new Date(s).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'nog nooit';
   const R = { beheerder: ['Beheerder', '#110F0D', '#fff', 'alles'], administratie: ['Administratie', '#E8F0FE', '#1A4FA0', 'RentRight, boetes, aanvragen, contracten, klanten; voorraad bekijken'], werkplaats: ['Werkplaats', '#FFF5D6', '#7A5B00', 'agenda, voorraad (km, status, klaarzetten), aflever/inname, innames, klantfiche'], extern: ['Extern (filiaal)', '#F3E8FF', '#6B21A8', 'alleen aflever- en innamedocumenten'], klant: ['Klant', '#E6F6E7', '#1F7A27', 'alleen zijn eigen klantzone'] };
+  // Klantenaccount blokkeren of weer vrijgeven. De regels zitten in de databank (m2g.blokkades); alleen de beheerder mag dit.
+  const dag = s => s ? new Date(s).toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  const blokActief = async () => Object.fromEntries((await W().rpc('m2g_blokkades') || []).filter(b => !b.opgeheven_op).map(b => [b.uid, b]));
+  async function blokkeer(uid, wie) {
+    const v = await M2G_UI.vraag({ titel: 'Account blokkeren', tekst: `${wie} kan zich dan niet meer aanmelden, niet meer online boeken of verlengen, en krijgt geen nieuwe toegang tot een Tesla.\n\nEen huur die nu loopt, stopt niet vanzelf. Een betaallink die al verstuurd is, blijft werken.`, velden: [{ k: 'reden', label: 'Reden (de klant ziet die niet)', type: 'textarea', min: 5 }], ok: 'Blokkeren', gevaar: true });
+    if (!v) return false;
+    await W().rpc('m2g_klant_blokkeer', { p_uid: uid, p_reden: v.reden });
+    window.toast && window.toast('Account geblokkeerd.');
+    return true;
+  }
+  async function deblokkeer(uid, wie) {
+    const v = await M2G_UI.vraag({ titel: 'Blokkering opheffen', tekst: `${wie} kan zich daarna weer aanmelden en online boeken.`, velden: [{ k: 'reden', label: 'Reden', type: 'textarea', verplicht: false }], ok: 'Deblokkeren' });
+    if (!v) return false;
+    await W().rpc('m2g_klant_deblokkeer', { p_uid: uid, p_reden: v.reden || null });
+    window.toast && window.toast('Blokkering opgeheven.');
+    return true;
+  }
+  window.M2G_BLOKKADE = { actief: blokActief, blokkeer, deblokkeer };
   window.M2G_ACCOUNTS_DLG = async () => {
     document.getElementById('m2gAccDlg')?.remove();
     const d = document.createElement('div'); d.id = 'm2gAccDlg'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
     d.innerHTML = '<div class="card" style="max-width:820px;width:100%;max-height:92vh;overflow:auto"><p class="note">Laden…</p></div>'; document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d) d.remove(); });
     const card = d.querySelector('.card'); let L = [];
     try { L = await W().rpc('m2g_accounts') || []; } catch (e) { card.innerHTML = '<p>Alleen de beheerder ziet dit overzicht.</p>'; return; }
+    let Bk = null; try { Bk = await blokActief(); } catch (e) { }
+    const vast = x => !!(Bk && Bk[x.id]);
     const tel = k => L.filter(x => x.rol === k).length;
-    card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">Alle accounts (${L.length})</h3><button class="btn q sm" data-x>Sluiten</button></div>
-      <p class="note" style="margin:6px 0 10px">${Object.keys(R).map(k => `${R[k][0]}: <b>${tel(k)}</b>`).join(' · ')}. Groepen en tabbladen wijzig je bij Personeel.</p>
+    card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 style="margin:0">Alle accounts (${L.length})</h3><div style="display:flex;gap:6px"><button class="btn q sm" type="button" data-accxls>Excel</button><button class="btn q sm" data-x>Sluiten</button></div></div>
+      <p class="note" style="margin:6px 0 10px">${Object.keys(R).map(k => `${R[k][0]}: <b>${tel(k)}</b>`).join(' · ')}. Groepen en tabbladen wijzig je bij Personeel.${Bk ? ' Geblokkeerd: <b data-nblok></b>.' : ' <span style="color:#C62828">De blokkeringen konden niet geladen worden.</span>'}</p>
       <input id="accZ" placeholder="Zoek op naam, e-mail of bedrijf" style="width:100%;margin-bottom:8px">
       <div id="accL"></div>`;
     card.querySelector('[data-x]').onclick = () => d.remove();
     const teken = z => { z = (z || '').toLowerCase();
-      card.querySelector('#accL').innerHTML = L.filter(x => !z || [x.email, x.naam, x.bedrijf].join(' ').toLowerCase().includes(z)).map(x => { const r = R[x.rol] || [x.rol.replace('medewerker_', 'Medewerker: '), '#FDE3E3', '#A11', 'geen toegang']; return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line,#EAE7E4);flex-wrap:wrap">
-        <span><b>${esc(x.naam || x.email)}</b>${x.bedrijf && x.bedrijf !== x.naam ? ' · ' + esc(x.bedrijf) : ''}<br><span class="note">${esc(x.email)}${x.bevestigd ? '' : ' · <span style="color:#A11">e-mail niet bevestigd</span>'}${x.filiaal ? ' · ' + esc(x.filiaal) : ''}${x.tot ? ' · toegang tot ' + String(x.tot).split('-').reverse().join('/') : ''}<br>Geregistreerd ${tijd(x.aangemaakt)} · laatst aangemeld ${tijd(x.laatst)}${x.aanvragen ? ' · ' + x.aanvragen + ' aanvra' + (x.aanvragen === 1 ? 'ag' : 'gen') : ''}</span></span>
-        <span style="text-align:right"><span style="background:${r[1]};color:${r[2]};border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap">${esc(r[0])}</span><br><span class="note">${esc(r[3])}</span></span></div>`; }).join('') || '<p class="note">Niets gevonden.</p>'; };
+      card.querySelector('#accL').innerHTML = L.filter(x => !z || [x.email, x.naam, x.bedrijf, vast(x) ? 'geblokkeerd' : ''].join(' ').toLowerCase().includes(z)).map(x => { const r = vast(x) ? ['Geblokkeerd', '#FDE3E3', '#A11', 'kan niet aanmelden'] : R[x.rol] || [x.rol.replace('medewerker_', 'Medewerker: '), '#FDE3E3', '#A11', 'geen toegang']; return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line,#EAE7E4);flex-wrap:wrap">
+        <span><b>${esc(x.naam || x.email)}</b>${x.bedrijf && x.bedrijf !== x.naam ? ' · ' + esc(x.bedrijf) : ''}<br><span class="note">${esc(x.email)}${x.bevestigd ? '' : ' · <span style="color:#A11">e-mail niet bevestigd</span>'}${x.filiaal ? ' · ' + esc(x.filiaal) : ''}${x.tot ? ' · toegang tot ' + String(x.tot).split('-').reverse().join('/') : ''}<br>Geregistreerd ${tijd(x.aangemaakt)} · laatst aangemeld ${tijd(x.laatst)}${x.aanvragen ? ' · ' + x.aanvragen + ' aanvra' + (x.aanvragen === 1 ? 'ag' : 'gen') : ''}</span>${vast(x) ? `<br><span style="color:#C62828;font-size:13px">Sinds ${dag(Bk[x.id].sinds)}: ${esc(Bk[x.id].reden)}</span>` : ''}</span>
+        <span style="text-align:right"><span style="background:${r[1]};color:${r[2]};border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap">${esc(r[0])}</span><br><span class="note">${esc(r[3])}</span>${Bk && x.rol === 'klant' ? `<br><button class="btn q sm" type="button" ${vast(x) ? 'data-deblok' : 'data-blok'}="${esc(x.id)}" style="margin-top:6px">${vast(x) ? 'Deblokkeren' : 'Blokkeren'}</button>` : ''}</span></div>`; }).join('') || '<p class="note">Niets gevonden.</p>';
+      const nb = card.querySelector('[data-nblok]'); if (nb) nb.textContent = L.filter(vast).length; };
     card.querySelector('#accZ').oninput = e => teken(e.target.value); teken('');
+    card.querySelector('#accL').addEventListener('click', async e => {
+      const b = e.target.closest('[data-blok],[data-deblok]'); if (!b || b.disabled) return;
+      const uid = b.dataset.blok || b.dataset.deblok, x = L.find(y => y.id === uid) || {};
+      b.disabled = true;
+      try { if (await (b.dataset.blok ? blokkeer : deblokkeer)(uid, x.naam || x.email || 'Deze klant')) Bk = await blokActief(); }
+      catch (er) { M2G_UI.melding('Dat lukte niet: ' + (er.message || er), { soort: 'fout' }); }
+      teken(card.querySelector('#accZ').value);
+    });
+    card.querySelector('[data-accxls]').onclick = () => window.M2G_EXCEL && window.M2G_EXCEL('Alle accounts', [
+      { t: 'Naam', x: x => x.naam || '' }, { t: 'Bedrijf', x: x => x.bedrijf || '' }, { t: 'E-mail', x: x => x.email || '' }, { t: 'Rol', x: x => (R[x.rol] || [x.rol])[0] },
+      { t: 'E-mail bevestigd', x: x => x.bevestigd ? 'Ja' : 'Nee' }, { t: 'Geregistreerd', x: x => dag(x.aangemaakt) }, { t: 'Laatst aangemeld', x: x => dag(x.laatst) }, { t: 'Aanvragen', x: x => x.aanvragen || 0 },
+      { t: 'Geblokkeerd', x: x => vast(x) ? 'Ja' : 'Nee' }, { t: 'Geblokkeerd sinds', x: x => vast(x) ? dag(Bk[x.id].sinds) : '' }, { t: 'Reden', x: x => vast(x) ? Bk[x.id].reden : '' }
+    ], L);
   };
 })();
 
@@ -10162,6 +10196,179 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   window.M2G_BOETE_SCAN = scan;
 })();
 
+/* Bestellingen en facturen: elke bestelling blijft hier staan tot de factuur er is. Zolang het platform via de BBT-API geen facturen
+   maakt, komt er per bestelling een bestelbon (edge m2g-bbt). Regels, stand en veiligheidsnet zitten in m2g.facturatie (RPC's m2g_facturatie_*). */
+(function () {
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const d8 = s => { if (!s) return ''; const x = new Date(String(s).length === 10 ? s + 'T12:00:00' : s); return isNaN(x) ? String(s) : x.toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
+  const dt = s => { if (!s) return ''; const x = new Date(s); return isNaN(x) ? String(s) : x.toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  const eur = n => n == null || n === '' ? '' : '€ ' + Number(n).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const num = n => n == null || n === '' ? '' : Number(n);
+  const melding = (t, o) => (window.M2G_UI ? M2G_UI.melding(t, o) : alert(t));
+  const KLR = { groen: 'background:rgba(55,182,63,.16);color:#4CC455', blauw: 'background:rgba(59,130,246,.18);color:#6EA8FF', oranje: 'background:rgba(232,161,59,.18);color:#E8A13B', rood: 'background:rgba(229,83,75,.18);color:#FF7B72', grijs: 'background:rgba(127,127,127,.18);color:inherit' };
+  const pil = (t, k) => `<span style="display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap;${KLR[k] || KLR.grijs}">${esc(t)}</span>`;
+  const STAND = {
+    wordt_gemaakt: ['Bestelbon wordt gemaakt', 'blauw'], ontbreekt: ['Bestelbon ontbreekt', 'rood'], bestelbon: ['Te factureren', 'oranje'],
+    laat: ['Nog niet gefactureerd', 'rood'], mislukt: ['Mislukt', 'rood'], verwijderd: ['Weg uit BBT', 'rood'], geannuleerd: ['Bestelbon van geannuleerde order', 'rood'],
+    gefactureerd: ['Gefactureerd', 'groen'], manueel: ['Zelf gefactureerd', 'groen'], niet: ['Geen factuur nodig', 'grijs'], contract: ['Via BBT-contract', 'blauw'],
+    wacht_betaling: ['Wacht op betaling', 'grijs'], opvolgen: ['Nakijken', 'oranje'], test: ['Test', 'grijs']
+  };
+  const stand = r => STAND[r.stand] || [r.stand || '', 'grijs'];
+  const FORM = { kort: 'Korte huur', maand: 'Maandhuur', rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop', verkoop: 'Verkoop', huurkorting: 'Huurkorting' };
+  const POST = { verlenging: 'Verlenging', periode: 'Volgende periode', contract: 'Contractperiode', boete: 'Boete', afrekening: 'Eindafrekening', overname: 'Overname' };
+  const soort = r => r.soort === 'post' ? (POST[r.postsoort] || r.postsoort || 'Betaalpost') : (FORM[r.formule] || r.formule || '');
+  const TABS = [['aandacht', 'Aandacht'], ['wacht', 'Wacht'], ['te_factureren', 'Te factureren'], ['gefactureerd', 'Gefactureerd'], ['contract', 'Via contract'], ['niet', 'Geen factuur'], ['test', 'Test'], ['alles', 'Alles']];
+  const inTab = (r, t) => t === 'alles' ? r.groep !== 'test' : r.groep === t || (t === 'te_factureren' && r.stand === 'laat');
+  const RANG = { aandacht: 0, wacht: 1, te_factureren: 2, gefactureerd: 3, contract: 4, niet: 5, test: 6 };
+  const ACT = { maak: ['Nu maken', 'p'], opnieuw: ['Opnieuw proberen', 'p'], klant: ['Klant kiezen', 'q'], manueel: ['Al gefactureerd', 'q'], niet: ['Geen factuur', 'q'], terug: ['Terugzetten', 'q'] };
+  const zichtActies = r => (r.acties || []).filter(a => a !== 'klant' || r.kandidaten || ['mislukt', 'ontbreekt', 'verwijderd'].includes(r.stand));
+  const wie = r => r.bedrijf || r.klant || '';
+  const label = r => [r.nummer, wie(r)].filter(Boolean).join(' · ');
+
+  async function bbtMaak(sleutel) {
+    const { data: { session } } = await W().sb.auth.getSession();
+    const r = await fetch(W().SB + '/functions/v1/m2g-bbt', { method: 'POST', headers: { 'content-type': 'application/json', apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : '') }, body: JSON.stringify({ actie: 'facturatie', sleutel }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || j.fout) throw new Error(j.fout || 'mislukt'); return j;
+  }
+  const actie = (r, a, w) => W().rpc('m2g_facturatie_actie', { p_item: r.item, p_actie: a, p_waarde: w ?? null });
+  async function maakNu(r, a, w) {
+    const uit = await actie(r, a, w);
+    try {
+      const j = await bbtMaak(uit.sleutel);
+      if (j.mislukt) await melding('De bestelbon is niet gemaakt. De reden staat in de lijst bij deze bestelling.', { titel: 'BBT', soort: 'fout' });
+      else await melding(j.bestelbonnen ? 'De bestelbon staat in BBT.' : 'Aangevraagd. De BBT-koppeling maakt de bestelbon bij de volgende synchronisatie.', { titel: 'Bestelbon' });
+    } catch (e) {
+      await melding('De aanvraag is bewaard, maar BBT antwoordde nu niet (' + (e.message || e) + '). Bij de volgende synchronisatie wordt opnieuw geprobeerd.', { titel: 'Bestelbon', soort: 'let' });
+    }
+  }
+  const DOE = {
+    async maak(r) {
+      const t = `Bestelbon van ${eur(r.bedrag || r.huur)} incl. btw voor ${wie(r)} in BBT aanmaken?\n${[r.nummer, r.wagen, [d8(r.van), d8(r.tot)].filter(Boolean).join(' – ')].filter(Boolean).join(' · ')}`
+        + (r.stand === 'wacht_betaling' ? '\nLet op: er is nog niet betaald.' : '') + (r.demo ? '\nTestorder: in de interne nota komt DEMO.' : '');
+      if (await M2G_UI.bevestig(t, { titel: 'Bestelbon maken', ok: 'Ja, maken' })) await maakNu(r, 'maak');
+    },
+    async opnieuw(r) { await maakNu(r, 'opnieuw'); },
+    async klant(r) {
+      let nr = null;
+      if (r.kandidaten && r.kandidaten.length) {
+        nr = await M2G_UI.kies('In BBT staat al een klant met deze naam. Op wie mag de bestelbon?', [...r.kandidaten.map(k => ({ t: k.naam, sub: [k.nummer ? 'nr. ' + k.nummer : '', k.gemeente].filter(Boolean).join(' · '), v: String(k.id) })), { t: 'Een ander klantnummer invullen', v: '?' }], { titel: 'BBT-klant kiezen' });
+        if (nr == null) return;
+      }
+      if (nr == null || nr === '?') nr = await M2G_UI.invoer('Klantnummer van ' + wie(r) + ' in BBT', '', { titel: 'BBT-klant kiezen', label: 'Klantnummer' });
+      if (nr) await maakNu(r, 'klant', String(nr).trim());
+    },
+    async manueel(r) {
+      const nr = await M2G_UI.invoer('Welk factuurnummer uit BBT hoort bij ' + label(r) + '?', '', { titel: 'Al gefactureerd', label: 'Factuurnummer' });
+      if (nr) await actie(r, 'manueel', nr.trim());
+    },
+    async niet(r) {
+      const reden = await M2G_UI.invoer('Waarom is voor ' + label(r) + ' geen factuur nodig?', '', { titel: 'Geen factuur', label: 'Reden' });
+      if (reden) await actie(r, 'niet', reden.trim());
+    },
+    async terug(r) { if (await M2G_UI.bevestig(label(r) + ' opnieuw in de opvolging zetten?', { titel: 'Terugzetten', ok: 'Terugzetten' })) await actie(r, 'terug'); }
+  };
+
+  const KOL = [
+    { t: 'Bestelnummer', x: r => r.nummer || '' }, { t: 'Soort', x: soort }, { t: 'Klant', x: r => r.klant || '' }, { t: 'Bedrijf', x: r => r.bedrijf || '' }, { t: 'Wagen', x: r => r.wagen || '' },
+    { t: 'Van', x: r => d8(r.van) }, { t: 'Tot', x: r => d8(r.tot) }, { t: 'Huur incl. btw', x: r => num(r.huur) }, { t: 'Waarborg', x: r => num(r.waarborg) }, { t: 'Voorschot', x: r => num(r.voorschot) },
+    { t: 'Betaald', x: r => num(r.betaald) }, { t: 'Betaald via', x: r => r.betaald_via || '' }, { t: 'Klaar sinds', x: r => d8(r.klaar_op) }, { t: 'Status order', x: r => r.status_order || '' },
+    { t: 'Stand', x: r => stand(r)[0] }, { t: 'Reden', x: r => r.reden || '' }, { t: 'Bestelbon BBT', x: r => r.bbt_order || '' }, { t: 'Factuur', x: r => r.factuur_nr || '' }, { t: 'Factuurdatum', x: r => d8(r.factuur_datum) },
+    { t: 'BBT-klant', x: r => r.bbt_client || '' }, { t: 'Levering apart excl. btw', x: r => num(r.levering) }, { t: 'Test', x: r => r.demo ? 'Ja' : 'Nee' }
+  ];
+
+  const css = document.createElement('style');
+  css.textContent = `#m2gFact .ka-tegels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#m2gFact [data-zoek]{flex:1;min-width:220px;max-width:340px;height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:14px}
+@media (max-width:760px),(max-height:820px){#m2gFact .vl-card{overflow:auto}#m2gFact [data-lijf]{overflow:visible!important;flex:none!important}}
+@media (max-width:760px){#m2gFact .ka-tegels{grid-template-columns:repeat(2,minmax(0,1fr))}#m2gFact [data-zoek]{max-width:none;flex-basis:100%}}`;
+  document.head.appendChild(css);
+
+  async function dlg(o = {}) {
+    document.getElementById('m2gFact')?.remove();
+    const d = document.createElement('div'); d.id = 'm2gFact'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="card vl-card" style="width:min(1240px,100%);color-scheme:dark;background:var(--card);color:var(--ink)"><p class="note">Bestellingen laden…</p></div>';
+    document.body.appendChild(d);
+    const C = d.firstElementChild;
+    const S = { tab: o.tab || '', zoek: '' };
+    let I = {}, R = [];
+    const laad = async () => {
+      const x = await W().rpc('m2g_facturatie_overzicht');
+      I = x.instel || {}; R = (x.rijen || []).sort((a, b) => (RANG[a.groep] ?? 9) - (RANG[b.groep] ?? 9) || String(b.klaar_op || b.van || '').localeCompare(String(a.klaar_op || a.van || '')));
+    };
+    const lijst = () => {
+      const w = S.zoek.toLowerCase().split(/\s+/).filter(Boolean);
+      return R.filter(r => inTab(r, S.tab) && w.every(q => [r.nummer, r.klant, r.bedrijf, r.wagen, r.bbt_order, r.factuur_nr, soort(r), stand(r)[0]].join(' ').toLowerCase().includes(q)));
+    };
+    const knoppen = r => zichtActies(r).map(a => `<button type="button" class="btn sm ${r.stand === 'wacht_betaling' ? 'q' : ACT[a][1]}" data-doe="${a}" data-item="${esc(r.item)}">${ACT[a][0]}</button>`).join('')
+      + (r.aanvraag ? `<button type="button" class="btn sm q" data-dossier="${esc(r.aanvraag)}">Dossier</button>` : '');
+    const geschiedenis = r => (r.log || []).length ? `<details style="margin-top:4px"><summary class="note" style="cursor:pointer;font-size:12px">Geschiedenis (${r.log.length})</summary>${r.log.slice(-12).map(l => `<div class="note" style="font-size:12px">${dt(l.t)} · ${esc(l.x)}${l.door && l.door !== 'systeem' ? ' · ' + esc(l.door) : ''}</div>`).join('')}</details>` : '';
+    const standCel = r => { const [t, k] = stand(r); return `${pil(t, k)}${r.demo && r.groep !== 'test' ? ' ' + pil('DEMO', 'grijs') : ''}${r.reden && r.reden !== t ? `<div class="note" style="font-size:12.5px;margin-top:3px;max-width:320px;white-space:normal">${esc(r.reden)}</div>` : ''}`; };
+    const bon = r => [r.bbt_order ? `<div>Bestelbon <b>${esc(r.bbt_order)}</b></div>` : '', r.factuur_nr ? `<div>Factuur <b>${esc(r.factuur_nr)}</b><div class="note">${d8(r.factuur_datum)}</div></div>` : ''].join('') || '<span class="note">–</span>';
+    const bedragCel = r => `<b>${eur(r.huur)}</b>${r.betaald != null ? `<div class="note">betaald${r.betaald_via ? ' · ' + esc(r.betaald_via) : ''}</div>` : r.betaald_via ? `<div class="note">${esc(r.betaald_via)}</div>` : ''}${r.levering ? `<div class="note" style="color:#E8A13B">+ levering ${eur(r.levering)} excl. btw apart</div>` : ''}`;
+    const wagenCel = r => `${esc(r.wagen || '–')}<div class="note" style="white-space:nowrap">${[d8(r.van), d8(r.tot)].filter(Boolean).join(' – ')}</div>`;
+    const klantCel = r => `<b>${esc(wie(r))}</b>${r.bedrijf && r.klant && r.klant !== r.bedrijf ? `<div class="note">${esc(r.klant)}</div>` : ''}<div class="note">${esc([r.nummer, soort(r)].filter(Boolean).join(' · '))}</div>`;
+
+    const lijf = L => {
+      if (!L.length) return `<p class="note" style="padding:14px">${S.zoek ? 'Niets gevonden.' : S.tab === 'aandacht' ? 'Niets dat aandacht vraagt.' : 'Geen bestellingen in deze lijst.'}</p>`;
+      if (window.matchMedia('(max-width:760px)').matches) return `<div style="display:grid;gap:8px">${L.map(r => `<div style="border:1px solid rgba(127,127,127,.25);border-radius:14px;padding:11px 12px">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div>${klantCel(r)}</div><div style="text-align:right;white-space:nowrap">${bedragCel(r)}</div></div>
+          <div style="margin:6px 0">${wagenCel(r)}</div>${standCel(r)}${r.bbt_order || r.factuur_nr ? `<div style="margin-top:6px">${bon(r)}</div>` : ''}${geschiedenis(r)}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${knoppen(r)}</div></div>`).join('')}</div>`;
+      return `<div class="ka-wrap"><table class="ka-t"><thead><tr><th>Klant en bestelling</th><th>Wagen en periode</th><th style="text-align:right">Huur incl. btw</th><th>Stand</th><th>BBT</th><th></th></tr></thead><tbody>
+        ${L.map(r => `<tr style="vertical-align:top"><td>${klantCel(r)}</td><td>${wagenCel(r)}</td><td style="text-align:right;white-space:nowrap">${bedragCel(r)}</td><td>${standCel(r)}${geschiedenis(r)}</td><td style="white-space:nowrap">${bon(r)}</td>
+          <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;min-width:240px">${knoppen(r)}</div></td></tr>`).join('')}</tbody></table></div>`;
+    };
+    const teken = () => {
+      const n = k => R.filter(r => inTab(r, k)).length, L = lijst();
+      const aan = I.modus === 'aan';
+      C.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start">
+          <div style="flex:1 1 320px;min-width:0"><h3 style="margin:0">Bestellingen en facturen</h3><p class="note" style="margin:2px 0 0">Elke bestelling blijft hier staan tot de factuur er is. Facturen maak je in BBT; het platform volgt de bestelbon op.</p></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn q sm" type="button" data-xls>Excel</button><button class="btn q sm" type="button" data-ververs>Vernieuwen</button><button class="btn q sm" type="button" data-x>Sluiten</button></div></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;padding:10px 12px;border-radius:12px;border:1px solid ${aan ? 'rgba(55,182,63,.45)' : 'rgba(232,161,59,.55)'};background:${aan ? 'rgba(55,182,63,.08)' : 'rgba(232,161,59,.08)'}">
+          <div style="flex:1 1 300px;min-width:0"><b>Automatisch bestelbon maken: ${aan ? 'aan' : 'uit'}</b><div class="note" style="font-size:12.5px">${aan ? 'Elke nieuwe betaalde bestelling krijgt vanzelf een bestelbon in BBT (alleen de huur). Testorders niet.' : 'Het platform maakt zelf niets in BBT. Wat ontbreekt, staat onder Aandacht en krijgt een melding.'}${I.testklant_bestelbon ? ' De testklant krijgt ook een bestelbon, met DEMO.' : ''}</div></div>
+          ${I.beheerder ? `<button class="btn sm ${aan ? 'q' : 'p'}" type="button" data-modus>${aan ? 'Uitzetten' : 'Aanzetten'}</button><button class="btn sm q" type="button" data-testklant>Testklant: ${I.testklant_bestelbon ? 'met DEMO-bestelbon' : 'geen bestelbon'}</button>` : ''}</div>
+        <div class="ka-tegels" style="margin-top:10px">${[['aandacht', 'Aandacht', 'let'], ['wacht', 'Wacht op bestelbon', ''], ['te_factureren', 'Te factureren', ''], ['gefactureerd', 'Gefactureerd', '']].map(([k, t, c]) => `<button type="button" class="ka-tegel ${c && n(k) ? c : ''}" data-tab="${k}" style="text-align:left;cursor:pointer;color:inherit;font:inherit${S.tab === k ? ';outline:2px solid #37B63F' : ''}"><b>${n(k)}</b><span>${t}</span></button>`).join('')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 10px;align-items:center">${TABS.map(([k, t]) => `<button type="button" class="btn sm ${S.tab === k ? 'p' : 'q'}" data-tab="${k}">${t} (${n(k)})</button>`).join('')}
+          <input type="search" data-zoek placeholder="Zoek op klant, nummer, wagen, bestelbon…" aria-label="Zoeken" value="${esc(S.zoek)}"></div>
+        <div data-lijf style="overflow:auto;flex:1;min-height:0;-webkit-overflow-scrolling:touch">${lijf(L)}</div>`;
+    };
+    const herlaad = async () => { await laad(); teken(); window.M2G_WERK_BADGE && window.M2G_WERK_BADGE(); };
+    d.addEventListener('input', e => { if (e.target.matches('[data-zoek]')) { S.zoek = e.target.value; C.querySelector('[data-lijf]').innerHTML = lijf(lijst()); } });
+    d.addEventListener('click', async e => {
+      if (e.target === d || e.target.closest('[data-x]')) { d.remove(); return; }
+      const b = e.target.closest('[data-tab],[data-doe],[data-dossier],[data-xls],[data-ververs],[data-modus],[data-testklant]'); if (!b || b.disabled) return;
+      if (b.dataset.tab) { S.tab = b.dataset.tab; teken(); return; }
+      if (b.matches('[data-xls]')) { window.M2G_EXCEL('Bestellingen en facturen', KOL, lijst()); return; }
+      if (b.dataset.dossier) {
+        const p = b.dataset.dossier.split('/'), St = (window.M2G_CAT_CTX || {}).S; if (!St) return;
+        document.querySelectorAll('body > .m-dlg').forEach(x => x.remove());
+        St.adm = [p[1], p[3]]; const a = ((St.all || {})[p[1]] || []).find(x => x.id === p[3]);
+        St.btab = a && ['getekend', 'goedgekeurd', 'actief', 'afgesloten'].includes(a.status) ? 'contracten' : 'aanvragen';
+        if (location.hash !== '#beheer') location.hash = '#beheer'; window.M2G_RENDER && window.M2G_RENDER(); return;
+      }
+      b.disabled = true;
+      try {
+        if (b.matches('[data-modus]')) {
+          const aan = I.modus !== 'aan';
+          if (await M2G_UI.bevestig(aan ? 'Vanaf nu maakt het platform voor elke nieuwe betaalde bestelling zelf een echte bestelbon in BBT (alleen de huur). Testorders niet. Oudere bestellingen maak je met Nu maken.' : 'Het platform maakt dan niets meer zelf in BBT. De lijst en de meldingen blijven werken.', { titel: aan ? 'Automatisch aanzetten?' : 'Automatisch uitzetten?', ok: aan ? 'Aanzetten' : 'Uitzetten' })) await W().rpc('m2g_facturatie_instel', { p_modus: aan ? 'aan' : 'uit' });
+        } else if (b.matches('[data-testklant]')) {
+          const aan = !I.testklant_bestelbon;
+          if (await M2G_UI.bevestig(aan ? 'De testklant krijgt dan echte bestelbonnen in BBT, met DEMO in de interne nota. Die verwijder je zelf weer in BBT.' : 'Voor de testklant wordt dan niets meer in BBT gemaakt.', { titel: aan ? 'DEMO-bestelbon voor de testklant?' : 'Geen bestelbon voor de testklant?', ok: aan ? 'Ja, met DEMO' : 'Ja' })) await W().rpc('m2g_facturatie_instel', { p_testklant: aan });
+        } else if (b.dataset.doe) {
+          const r = R.find(x => x.item === b.dataset.item); if (r) await DOE[b.dataset.doe](r);
+        }
+        await herlaad();
+      } catch (err) { await melding(String(err.message || err), { titel: 'Dat lukte niet', soort: 'fout' }); b.disabled = false; }
+    });
+    try { await laad(); }
+    catch (e) { C.innerHTML = `<p>${/m2g_facturatie|schema cache|does not exist/i.test(String(e.message || e)) ? 'Dit onderdeel staat nog niet op de server.' : 'Kon de bestellingen niet laden: ' + esc(e.message || e)}</p><button class="btn q" type="button" data-x>Sluiten</button>`; return; }
+    if (!S.tab) S.tab = ['aandacht', 'wacht', 'te_factureren'].find(t => R.some(r => inTab(r, t))) || 'alles';
+    teken();
+  }
+  window.M2G_FACTUUR_DLG = dlg;
+})();
+
 /* Werkoverzicht: één vast startpunt in Beheer (beheerder + administratie).
    Bovenaan wat vandaag aandacht vraagt, daaronder alle onderdelen in vaste groepen. */
 (function () {
@@ -10173,6 +10380,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   const GROEPEN = [
     ['Geld', [
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M15 9.5a3.5 3.5 0 1 0 0 5M8.5 11h5M8.5 13h5"/></svg>', 'Betalingen & facturatie', 'Posten, domiciliëringen, betaalverzoeken en facturatie', open('M2G_TWIKEY_DLG')],
+      ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M8.5 14.5l2.3 2.3 4.7-4.7"/></svg>', 'Bestellingen & facturen', 'Elke bestelling tot en met de factuur: bestelbon in BBT en wat nog ontbreekt', open('M2G_FACTUUR_DLG')],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19M6 15h4"/></svg>', 'Online betalen', 'Startbetalingen, betaaluitnodigingen en de instellingen', open('M2G_BETAAL_DLG')],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>', 'Bankuittreksel inladen', 'CODA-bestand van de bank: betalingen met gestructureerde mededeling worden automatisch geboekt', open('M2G_CODA_DLG')],
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>', 'Eindafrekening', 'Na de inname: extra kilometers, schade en terugbetaling van de waarborg', open('M2G_AFREKENING_KIES')],
@@ -10204,11 +10412,11 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   let tCache = null, tTijd = 0;
   function tellen(vers) { if (!vers && tCache && Date.now() - tTijd < 45000) return tCache; tTijd = Date.now(); tCache = tellen0().catch(e => { tTijd = 0; throw e; }); return tCache; }
   async function tellen0() {
-    const [o, fw, inn, kr, ret] = await Promise.all([W().rpc('m2g_werkoverzicht').catch(() => null), W().rpc('m2g_foto_import_wacht').catch(() => 0), (window.M2G_INNAMES_TEL ? window.M2G_INNAMES_TEL() : Promise.resolve(0)).catch(() => 0), W().rpc('m2g_keuring_tel').catch(() => null), (window.M2G_RETOUR ? window.M2G_RETOUR.tel() : Promise.resolve(null)).catch(() => null)]);
+    const [o, fw, inn, kr, ret, fk] = await Promise.all([W().rpc('m2g_werkoverzicht').catch(() => null), W().rpc('m2g_foto_import_wacht').catch(() => 0), (window.M2G_INNAMES_TEL ? window.M2G_INNAMES_TEL() : Promise.resolve(0)).catch(() => 0), W().rpc('m2g_keuring_tel').catch(() => null), (window.M2G_RETOUR ? window.M2G_RETOUR.tel() : Promise.resolve(null)).catch(() => null), W().rpc('m2g_facturatie_tel').catch(() => null)]);
     // betaalde online boekingen die op onze bevestiging wachten (zelfde regel als het tabblad Boekingen)
     const BS = (window.M2G_CAT_CTX || {}).S, boekingen = BS && BS.all ? Object.values(BS.all).flat().filter(a => a.boeking && a.boeking.online && a.betaald && ['aangevraagd', 'in_beoordeling'].includes(a.status) && !voorstelOpen(a) && !M2G_TEST(a)).length : 0;
     const terug = BS && BS.all ? Object.values(BS.all).flat().filter(a => a.boeking && a.boeking.online && a.betaald && !a.terugbetaald && ['geannuleerd', 'geweigerd'].includes(a.status) && !M2G_TEST(a)).length : 0;
-    return { ...(o || {}), ...(kr || {}), boekingen, terug, innames: ret ? 0 : inn || 0, ret_af: ret ? ret.afgemeld : 0, ret_beoordeel: ret ? ret.beoordelen : 0, fotos: +fw || 0, ok: !!o };
+    return { ...(o || {}), ...(kr || {}), boekingen, terug, innames: ret ? 0 : inn || 0, ret_af: ret ? ret.afgemeld : 0, ret_beoordeel: ret ? ret.beoordelen : 0, fotos: +fw || 0, fact_aandacht: fk ? fk.aandacht : 0, fact_te: fk ? fk.te_factureren : 0, ok: !!o };
   }
   /* wat vraagt vandaag aandacht: [aantal, tekst, ernst, actie] */
   /* Huurkorting: naar Beheer › Huurkorting (fase Wacht op voorschot) */
@@ -10230,6 +10438,8 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     [t.vervang_laat, n => `${n} ${n === 1 ? 'vervangwagen is' : 'vervangwagens zijn'} niet terug op de afgesproken datum`, 'rood', open('M2G_TWIKEY_DLG', { tab: 'v', vloot: 'alarm' })],
     [t.dubbel, n => `${n} ${n === 1 ? 'boete' : 'boetes'} niet gefactureerd: staat mogelijk al in BBT`, 'rood', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
     [t.betwist, n => `${n} ${n === 1 ? 'post' : 'posten'} betwist door de klant`, 'rood', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
+    [t.fact_aandacht, n => `${n} ${n === 1 ? 'bestelling' : 'bestellingen'}: bestelbon of factuur na te kijken`, 'rood', open('M2G_FACTUUR_DLG', { tab: 'aandacht' })],
+    [t.fact_te, n => `${n} ${n === 1 ? 'bestelbon' : 'bestelbonnen'} in BBT te factureren`, 'oranje', open('M2G_FACTUUR_DLG', { tab: 'te_factureren' })],
     [t.in_bbt, n => `${n} ${n === 1 ? 'order staat' : 'orders staan'} klaar in BBT: factureren`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'bbt' })],
     [t.mislukt, n => `${n} ${n === 1 ? 'betaling' : 'betalingen'} mislukt of niet in BBT geraakt`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
     [t.terugbetalen, n => `${n} terug te betalen`, 'oranje', open('M2G_TWIKEY_DLG', { tab: 'h', filter: 'aandacht' })],
@@ -17087,8 +17297,8 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     const rijAttr = x => x.systeem === 'bedrijf' ? ` data-bedrijf="${esc(bId(x))}"` : x.systeem === 'klanten_doc' && bedr.length ? ` data-bedrijf="${esc(bId(bedr[0]))}"` : x.systeem === 'klanten_doc' && admin && kMail(x) ? ` data-bekijk="${esc(kMail(x))}"` : x.systeem === 'platform' && admin ? ` data-meekijk="${esc(x.id)}"` : '';
     const rijKnop = x => x.systeem === 'bedrijf' ? knop(`data-bedrijf="${esc(bId(x))}"`, 'Profiel') : x.systeem === 'klanten_doc' ? (bedr.length ? knop(`data-bedrijf="${esc(bId(bedr[0]))}"`, 'Profiel') : '') + (admin && kMail(x) ? knop(`data-bekijk="${esc(kMail(x))}"`, 'Kijk mee') : '') : x.systeem === 'platform' && admin ? knop(`data-meekijk="${esc(x.id)}"`, 'Kijk mee') : '';
     C.innerHTML = kop(esc(k.naam || 'Klant'), `${pil(...(KSOORT[k.soort] || KSOORT.onbekend))}${k.btw ? ' · btw ' + esc(k.btw) : ''}${k.gemeente ? ' · ' + esc(k.gemeente) : ''}${k.email ? ' · ' + esc(k.email) : ''}${k.tel ? ' · ' + esc(k.tel) : ''}`,
-        (k.btw ? '<button class="btn q sm" type="button" data-scan>Insolventiescan</button>' : '') + bedr.map(x => `<button class="btn p sm" type="button" data-bedrijf="${esc(bId(x))}">Bedrijfsprofiel</button>`).join('') + (acc.length && (W().st || {}).admin ? acc.map(x => `<button class="btn p sm" type="button" data-meekijk="${esc(x.id)}" title="Bekijk het portaal exact zoals deze klant het ziet; je kan niets wijzigen">Kijk mee als klant${acc.length > 1 ? ' (' + esc((x.data || {}).email || '') + ')' : ''}</button>`).join('') : '') + '<button class="btn q sm" type="button" data-xls>Excel</button>')
-      + lijf(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:14px 0 0">
+        (k.btw ? '<button class="btn q sm" type="button" data-scan>Insolventiescan</button>' : '') + bedr.map(x => `<button class="btn p sm" type="button" data-bedrijf="${esc(bId(x))}">Bedrijfsprofiel</button>`).join('') + (acc.length && (W().st || {}).admin ? acc.map(x => `<button class="btn p sm" type="button" data-meekijk="${esc(x.id)}" title="Bekijk het portaal exact zoals deze klant het ziet; je kan niets wijzigen">Kijk mee als klant${acc.length > 1 ? ' (' + esc((x.data || {}).email || '') + ')' : ''}</button>`).join('') : '') + (admin && acc.length ? '<span data-blokknop style="display:contents"></span>' : '') + '<button class="btn q sm" type="button" data-xls>Excel</button>')
+      + lijf((admin && acc.length ? '<div data-blokbalk></div>' : '') + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:14px 0 0">
           ${tegel('Lopende contracten', String(lopend.length), K.length > lopend.length ? (K.length - lopend.length) + ' afgelopen' : '')}
           ${tegel('Facturen in BBT', String(F.aantal || 0), F.open ? F.open + ' nog open volgens BBT' : (F.laatste ? 'laatste ' + d8(F.laatste) : ''))}
           ${tegel('Platformaccount', I.some(x => x.systeem === 'platform') ? 'ja' : 'nee', '')}</div>`
@@ -17100,7 +17310,21 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
         + ((r.zelfdeEmail || []).length ? sec('Andere klanten met hetzelfde e-mailadres', `<div style="display:flex;gap:6px;flex-wrap:wrap">${r.zelfdeEmail.map(g => `<button class="btn q sm" type="button" data-andere="${esc(g.id)}">${esc(g.naam || 'Klant')}${g.btw ? ' · ' + esc(g.btw) : ''}</button>`).join('')}</div><p class="note" style="margin:6px 0 0">Niet automatisch samengevoegd: dat kan een zaakvoerder en zijn bedrijf zijn, of een gedeeld adres.</p>`) : '')
         + ((r.taken || []).length ? sec('Punten uit de controle', tabel(['Sinds', 'Punt', 'Stand'], r.taken.map(t => `<tr><td style="white-space:nowrap">${dt(t.sinds)}</td><td><b>${esc(t.titel)}</b><br><span class="note">${esc(t.omschrijving || '')}</span></td><td>${pil({ nieuw: 'open', in_uitvoering: 'in opvolging', klaar: 'opgelost', geannuleerd: 'genegeerd' }[t.status] || t.status, t.status === 'klaar' ? 'groen' : t.status === 'geannuleerd' ? 'grijs' : 'oranje')}</td></tr>`))) : '')
         + ((k.log || []).length ? sec('Logboek van de fiche', tabel(['Wanneer', 'Wat'], k.log.slice().reverse().map(l => `<tr><td style="white-space:nowrap">${dt(l.t)}</td><td>${esc(l.x || '')}</td></tr>`))) : ''));
+    // geblokkeerd account: knop bovenaan en een rode balk met de reden
+    const zetBlok = async () => {
+      const knop2 = C.querySelector('[data-blokknop]'), balk = C.querySelector('[data-blokbalk]'); if (!knop2 || !balk || !window.M2G_BLOKKADE) return;
+      let Bk; try { Bk = await window.M2G_BLOKKADE.actief(); } catch (e) { return; }
+      knop2.innerHTML = acc.map(x => `<button class="btn q sm" type="button" ${Bk[x.id] ? 'data-deblok' : 'data-blok'}="${esc(x.id)}">${Bk[x.id] ? 'Deblokkeren' : 'Blokkeren'}${acc.length > 1 ? ' (' + esc((x.data || {}).email || '') + ')' : ''}</button>`).join('');
+      balk.innerHTML = acc.filter(x => Bk[x.id]).map(x => `<div style="margin-top:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(229,83,75,.55);background:rgba(229,83,75,.12)"><b>Account geblokkeerd</b> sinds ${d8(Bk[x.id].sinds)}${(x.data || {}).email ? ' · ' + esc(x.data.email) : ''}<div class="note">${esc(Bk[x.id].reden)}</div></div>`).join('');
+    };
     C.addEventListener('click', async e => {
+      const bk2 = e.target.closest('[data-blok],[data-deblok]');
+      if (bk2) {
+        if (bk2.disabled || !window.M2G_BLOKKADE) return; bk2.disabled = true;
+        try { if (await window.M2G_BLOKKADE[bk2.dataset.blok ? 'blokkeer' : 'deblokkeer'](bk2.dataset.blok || bk2.dataset.deblok, k.naam || 'Deze klant')) await zetBlok(); }
+        catch (er) { melding('Dat lukte niet: ' + (er.message || er), { soort: 'fout' }); }
+        bk2.disabled = false; return;
+      }
       if (e.target.closest('[data-scan]')) { window.M2G_INSOLVENTIE && window.M2G_INSOLVENTIE({ btw: k.btw, naam: k.naam }); return; }
       const vt = e.target.closest('[data-vt]'); if (vt) { detailDlg({ id: vt.dataset.vt }); return; }
       const mk = !e.target.closest('[data-los]') && e.target.closest('[data-meekijk]');
@@ -17126,6 +17350,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
            ...I.map(x => ({ s: KSYS[x.systeem] || x.systeem, n: x.systeem === 'bbt_klant' ? ((x.data || {}).nummer || x.id) : x.id, o: [(x.data || {}).naam, (x.data || {}).email].filter(Boolean).join(' · '), v: '', t: '', st: '' }))]);
       }
     });
+    zetBlok();
     // alles van deze klant: wagens, contracten, ondertekening, offertes, documenten en geschiedenis
     if (window.M2G_KLANTDOSSIER) window.M2G_KLANTDOSSIER(C.querySelector('[data-dossier]'), r);
   }
@@ -18000,6 +18225,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     cat: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
     huurkorting: '<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
     betalingen: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+    facturen: '<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M8.5 14.5l2.3 2.3 4.7-4.7"/>',
     coda: '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
     afrekening: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8"/>',
     boetes: '<path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
@@ -18089,6 +18315,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       ['procedures', 'Procedures', fn('M2G_WO_PROC_DLG'), { admin: 1 }]]],
     ['Geld', 'betalingen', [
       ['betalingen', 'Betalingen en facturatie', fn('M2G_TWIKEY_DLG')],
+      ['facturen', 'Bestellingen en facturen', fn('M2G_FACTUUR_DLG'), { zoals: 'betalingen' }],
       ['coda', 'Bankuittreksel inladen', fn('M2G_CODA_DLG')],
       ['afrekening', 'Eindafrekening', fn('M2G_AFREKENING_KIES')],
       ['boetes', 'Boetes', fn('M2G_BOETE_ZOEK')],
@@ -24295,7 +24522,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     zonderchassis: 'Een wagen aanmaken die nog niet binnen is.', aflever: 'Een wagen afleveren of innemen met foto’s en handtekening.',
     werkorders: 'Werk voor de werkplaats, met checklist en uren.', keuringen: 'Keuringsdata opvolgen en huurders uitnodigen.',
     procedures: 'De checklists per soort werk aanpassen.',
-    betalingen: 'Posten, domiciliëringen en betaalverzoeken opvolgen.', coda: 'Bankuittreksel (CODA) inladen; betalingen worden gekoppeld.',
+    betalingen: 'Posten, domiciliëringen en betaalverzoeken opvolgen.', facturen: 'Elke bestelling tot en met de factuur, met de bestelbon in BBT.', coda: 'Bankuittreksel (CODA) inladen; betalingen worden gekoppeld.',
     afrekening: 'Extra kilometers en schade na een inname afrekenen.', boetes: 'Een boete koppelen aan wie de wagen toen had.',
     rentright: 'RentRight-contracten: beoordeling, beloning en stoppen.',
     bbtpark: 'Wagens uit BBT overnemen op het platform.', bbtimp: 'Wagens inlezen uit een CSV-bestand van BBT.',
@@ -28089,7 +28316,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="2b3abc6dd148";
+<script>window.M2G_VERSIE="044bf9ef6212";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
