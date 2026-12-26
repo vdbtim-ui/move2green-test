@@ -87,6 +87,8 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
   const titel = x => x.soort === 'periode' ? 'Je maandhuur' : x.soort === 'start' ? (x.boeking ? 'Je boeking' : 'Je huur bevestigen') : x.soort === 'hk_voorschot' ? 'Je voorschot' : x.soort === 'hk_start' ? 'Waarborg en eerste maand' : 'Je betaling';
   const hk = x => String(x.soort || '').startsWith('hk_');
 
+  const feest = () => `<img class="feest" alt="" src="feest/feest_getekend_vinkje${matchMedia('(prefers-reduced-motion: reduce)').matches ? '_stil.png' : '.gif'}" onerror="this.remove()">`;
+
   // Testmodus: een geslaagde proefbetaling telt niet voor een gewoon contract. Dan niet opnieuw om betaling vragen.
   const proefGelukt = x => !!x.proef && !x.betaald && x.laatste === 'betaald';
 
@@ -100,7 +102,7 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
     }
     if (x.geannuleerd) { mislukt('Niet meer te betalen', hk(x) ? 'Deze betaallink is niet meer geldig. Open je klantzone om te zien wat er openstaat.' : 'Dit contract loopt niet meer, dus je hoeft niets te betalen.'); return; }
     if (proefGelukt(x) && !bezig && !nogEens) {
-      app.innerHTML = `${proefBalk(x)}<div class="kaart ok"><h2>Proefbetaling gelukt ✓</h2><p>Je testbetaling van ${eur(x.bedrag)} is binnen. Omdat dit de testmodus is, verandert er niets aan het contract. Je hoeft niet opnieuw te betalen.</p></div>${kop}<div class="kaart"><a class="knop" style="margin-top:0" href="index.html#klantzone">Naar mijn klantzone</a><button type="button" class="tweede" id="nogEens">Nog eens testen</button></div>`;
+      app.innerHTML = `${proefBalk(x)}<div class="kaart ok klaar">${feest()}<h2>Proefbetaling gelukt ✓</h2><p>Je testbetaling van ${eur(x.bedrag)} is binnen. Omdat dit de testmodus is, verandert er niets aan het contract. Je hoeft niet opnieuw te betalen.</p></div>${kop}<div class="kaart"><a class="knop" style="margin-top:0" href="index.html#klantzone">Naar mijn klantzone</a><button type="button" class="tweede" id="nogEens">Nog eens testen</button></div>`;
       document.getElementById('nogEens').onclick = () => teken(x, false, true);
       return;
     }
@@ -143,10 +145,9 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
         : voorstel ? 'We hebben je een ander moment voorgesteld. Open je klantzone en kies Akkoord of Past niet.'
         : 'Je krijgt een mail zodra we je boeking bevestigd hebben. Kunnen we niet leveren, dan stellen we een ander moment voor of krijg je je geld terug.')
       : 'Kies nu in je klantzone wanneer ' + (x.aanHuis ? 'we je wagen leveren.' : 'je je wagen ophaalt.');
-    const stil = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const foto = /^[0-9a-f]{32}$/.test(x.foto || '') ? `<img class="auto" alt="${esc(x.wagen || 'Je wagen')}" src="${SB}/storage/v1/object/public/m2g-fotos/${x.foto}" onerror="this.remove()">` : '';
     app.innerHTML = `${proefBalk(x)}<div class="kaart ok klaar">
-      <img class="feest" alt="" src="feest/feest_getekend_vinkje${stil ? '_stil.png' : '.gif'}" onerror="this.remove()">
+      ${feest()}
       <h2>Betaling ontvangen ✓</h2><p>Dank je${x.voornaam ? ', ' + esc(x.voornaam) : ''}. ${esc(tekst)}</p>
       ${foto}<p><strong>${esc(x.wagen || x.omschrijving || 'Je wagen')}</strong>${x.nummer ? `<br><span class="zacht">Contract ${esc(x.nummer)}${b && moment ? ' · ' + (bevestigd ? '' : 'gekozen: ') + esc(moment) : x.van ? ' · start ' + dnl(x.van) : ''}</span>` : ''}</p>
       <ol class="stappen">${L.map(([t, c]) => `<li class="${c}"><i></i><span>${esc(t)}</span></li>`).join('')}</ol>
