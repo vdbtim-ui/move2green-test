@@ -435,7 +435,38 @@ window.M2G_WEB = (() => {
     txt = txt.replace(/\/_blob\/([0-9a-f]{32})/g, (m, i) => (prive && getekend.has(i)) ? getekend.get(i).u : PUB + i);
     return JSON.parse(txt);
   }
-  const docSnap = (path, row) => ({ id: path.split('/').pop(), ref: { path }, exists: !!row, data: () => row ? clone(row.data) : undefined });
+  // Gegevens van een klant of websitebezoeker kunnen zelf samengesteld zijn. Een veld met een onmogelijke vorm
+  // wordt hier weggelaten, zodat geen enkel scherm erop vastloopt.
+  const isDoos = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const weg = (o, keys, mag) => { for (const k of keys) if (o[k] != null && !mag(o[k])) delete o[k]; };
+  const plat = v => typeof v !== 'object', tekst = v => typeof v === 'string';
+  const heel = (path, d) => {
+    if (!isDoos(d)) return d;
+    if (/^dossiers\/[^/]+$/.test(path)) {
+      weg(d, ['type', 'voornaam', 'naam', 'email', 'tel', 'bedrijf', 'btw', 'straat', 'postcode', 'gemeente', 'land', 'klantnummer'], plat);
+      weg(d, ['profiel'], isDoos);
+      if (d.profiel) weg(d.profiel, Object.keys(d.profiel).filter(k => !['lees', '_ai', 'bestuurder'].includes(k)), plat);
+      return d;
+    }
+    if (!/^dossiers\/[^/]+\/aanvragen\//.test(path)) return d;
+    weg(d, ['carId', 'wagen', 'plaat', 'formule', 'periode', 'betaalwijze', 'eenheid', 'rrBasis', 'nummer', 'status', 'bestuurder', 'bedrijf', 'bedrijfNaam', 'km', 'kmMaand', 'prijs', 'prijsIncl', 'inbreng', 'waarborg', 'looptijd'], plat);
+    weg(d, ['start', 'eind', 'geleverdOp', 'aangemaakt', 'bbtEind', 'betaaldOp', 'goedgekeurdOp', 'contractOp', 'plaatSinds'], tekst);
+    weg(d, ['levering', 'aanHuis', 'feest', 'gelezen', 'categorie', 'herkomst', 'av', 'rrTot'], isDoos);
+    weg(d, ['docOnvolledig', 'mails', 'incidenten'], Array.isArray);
+    if (/\d{4}/.test(String(d.periode || ''))) delete d.periode;
+    if (!isDoos(d.klant)) d.klant = {};
+    weg(d.klant, Object.keys(d.klant).filter(k => !['bestuurder', 'lees', '_ai'].includes(k)), plat);
+    weg(d.klant, ['start', 'geboorte', 'rbsinds', 'idgeldig', 'rbgeldig', 'uur'], tekst);
+    weg(d.klant, ['bestuurder', 'lees'], isDoos);
+    if (d.levering) weg(d.levering, ['d', 'uur'], tekst);
+    if (d.log != null) d.log = (Array.isArray(d.log) ? d.log.filter(isDoos) : []);
+    if (d.jaren != null) {
+      const J = Array.isArray(d.jaren) ? d.jaren.filter(isDoos) : [];
+      if (J.length) d.jaren = J; else delete d.jaren;
+    }
+    return d;
+  };
+  const docSnap = (path, row) => ({ id: path.split('/').pop(), ref: { path }, exists: !!row, data: () => row ? heel(path, clone(row.data)) : undefined });
   const qSnap = rows => { const docs = rows.map(r => docSnap(r.path, r)); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false } }; };
   const luisteraars = new Set();
   const opnieuw = () => { for (const l of luisteraars) l(); };
@@ -3437,7 +3468,7 @@ ${a.docSoort==='bestelbon'?'Move2Green heeft deze bestelbon vooraf ondertekend. 
 function schedule(a){
  if(!a.start||a.formule==='verkoop')return [];
  if(a.formule==='kort')return [{d:a.start,b:a.prijs,x:'Eenmalige factuur'}];
- const n0=a.formule==='maand'?(parseInt(a.periode)||1):(a.looptijd||12),n=a.stop&&a.stop.maand?Math.min(n0,a.stop.maand):n0,out=[];
+ const n0=Math.min(600,a.formule==='maand'?(parseInt(a.periode)||1):(+a.looptijd||12)),n=a.stop&&a.stop.maand?Math.min(n0,a.stop.maand):n0,out=[];
  const R=a.rr||{};
  for(let i=0;i<n;i++){let b=a.prijs,x='Maand '+(i+1);const jr=Math.floor(i/12)+1;
   if(a.formule==='rentright'&&a.jaren){b=rrPrijs(a,jr);const vor=R[jr-1];if(vor&&jokerIn(a,jr)>0)x+=' · beloning '+jokerIn(a,jr)+'%';if(vor&&vor.extraKorting){b-=vor.extraKorting;x+=' · extra korting'}}
@@ -28817,7 +28848,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="2d406859ea00";
+<script>window.M2G_VERSIE="9efa4c257c7c";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
