@@ -40,6 +40,15 @@ button+button{margin-top:10px}
 button[disabled]{opacity:.6;cursor:default}
 .fout{color:var(--rood);font-weight:600;min-height:1.4em;margin:8px 0 0}
 footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inherit}
+.klaar{text-align:center}
+.klaar .feest{display:block;width:180px;height:180px;margin:0 auto 10px;border-radius:16px}
+.klaar .auto{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:12px;margin:4px 0 12px}
+.stappen{list-style:none;margin:14px 0;padding:0;text-align:left}
+.stappen li{display:flex;gap:10px;align-items:flex-start;padding:5px 0;color:var(--zacht)}
+.stappen i{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--lijn);margin-top:3px}
+.stappen li.ok{color:var(--tekst)}.stappen li.ok i{background:var(--groen);border-color:var(--groen)}
+.stappen li.nu{color:var(--tekst);font-weight:700}.stappen li.nu i{background:#FBC719;border-color:#FBC719}
+.aftel{color:var(--zacht);font-size:14px;margin-top:8px}.aftel button{display:inline;width:auto;min-height:0;margin:0;padding:0;border:0;background:none;color:var(--groen);font-weight:600;text-decoration:underline}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -81,6 +90,7 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
   function teken(x, bezig) {
     document.querySelector('h1').textContent = titel(x);
     const kop = `<div class="kaart"><h2>${esc(x.wagen || x.omschrijving || 'Je huur')}</h2><div class="zacht">${x.nummer ? (hk(x) ? 'Referentie ' : 'Contract ') + esc(x.nummer) : ''}${x.van && x.soort !== 'hk_voorschot' ? ' · start ' + dnl(x.van) : ''}${x.tot ? ' tot ' + dnl(x.tot) : ''}</div></div>`;
+    if (x.betaald && !x.geannuleerd && (x.boeking || x.soort === 'start')) { klaar(x); return; }
     if (x.betaald) {
       app.innerHTML = `<div class="kaart ok"><h2>Betaling ontvangen ✓</h2><p>Dank je${x.voornaam ? ', ' + esc(x.voornaam) : ''}. ${x.boeking ? (x.boeking.bevestigNodig ? 'Je boeking is binnen. We bevestigen je startmoment zo snel mogelijk, je krijgt bericht. Kunnen we niet leveren, dan bellen we je voor een ander moment of krijg je je geld terug.' : 'Je boeking is bevestigd. We maken je wagen klaar.') : x.soort === 'start' ? 'We maken je wagen nu klaar en laten je weten wanneer je hem kan ophalen.' : x.soort === 'hk_voorschot' ? 'Je voorschot is ontvangen. Je volgt de volgende stappen in je klantzone.' : x.soort === 'hk_start' ? 'We maken je wagen klaar en laten je weten wanneer je kan starten.' : 'Je betaling is verwerkt.'}</p></div>${kop}${domi(x)}`;
       return;
@@ -110,6 +120,39 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
       } catch (err) { fout(err.message); }
       knoppen.forEach(k => k.disabled = false); knop.textContent = oud;
     };
+  }
+
+  // Na de betaling van een boeking of een RentRight-start: animatie, de wagen (zonder nummerplaat), de stappen en door naar de klantzone.
+  const dagTekst = (d, u) => { if (!d) return ''; const t = new Date(d + 'T12:00:00'); return ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'][t.getDay()] + ' ' + dnl(d) + (u ? ' om ' + u : ''); };
+  let aftel = 0;
+  function klaar(x) {
+    const b = x.boeking, bevestigd = !!b && (b.bevestigd != null ? b.bevestigd : !b.bevestigNodig), voorstel = !!(b && b.voorstel);
+    const moment = dagTekst(x.start || x.van, x.uur), wat = x.aanHuis ? 'Levering' : 'Ophalen';
+    const L = b
+      ? [['Aanvraag verstuurd', 'ok'], ['Betaald', 'ok'], [bevestigd ? 'Bevestigd door Move2Green' : voorstel ? 'Move2Green stelt een ander moment voor: kies in je klantzone' : 'Move2Green kijkt je boeking na en bevestigt', bevestigd ? 'ok' : 'nu'], [wat + (bevestigd && moment ? ' op ' + moment : ''), bevestigd ? 'nu' : '']]
+      : [['Contract getekend', 'ok'], ['Betaald', 'ok'], [(x.aanHuis ? 'Kies je levermoment' : 'Kies je ophaalmoment') + ' in je klantzone', 'nu'], [wat, '']];
+    const tekst = b ? (bevestigd ? 'Je boeking is bevestigd. We maken je wagen klaar.'
+        : voorstel ? 'We hebben je een ander moment voorgesteld. Open je klantzone en kies Akkoord of Past niet.'
+        : 'Je krijgt een mail zodra we je boeking bevestigd hebben. Kunnen we niet leveren, dan stellen we een ander moment voor of krijg je je geld terug.')
+      : 'Kies nu in je klantzone wanneer ' + (x.aanHuis ? 'we je wagen leveren.' : 'je je wagen ophaalt.');
+    const stil = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const foto = /^[0-9a-f]{32}$/.test(x.foto || '') ? `<img class="auto" alt="${esc(x.wagen || 'Je wagen')}" src="${SB}/storage/v1/object/public/m2g-fotos/${x.foto}" onerror="this.remove()">` : '';
+    app.innerHTML = `${proefBalk(x)}<div class="kaart ok klaar">
+      <img class="feest" alt="" src="feest/feest_getekend_vinkje${stil ? '_stil.png' : '.gif'}" onerror="this.remove()">
+      <h2>Betaling ontvangen ✓</h2><p>Dank je${x.voornaam ? ', ' + esc(x.voornaam) : ''}. ${esc(tekst)}</p>
+      ${foto}<p><strong>${esc(x.wagen || x.omschrijving || 'Je wagen')}</strong>${x.nummer ? `<br><span class="zacht">Contract ${esc(x.nummer)}${b && moment ? ' · ' + (bevestigd ? '' : 'gekozen: ') + esc(moment) : x.van ? ' · start ' + dnl(x.van) : ''}</span>` : ''}</p>
+      <ol class="stappen">${L.map(([t, c]) => `<li class="${c}"><i></i><span>${esc(t)}</span></li>`).join('')}</ol>
+      <a class="knop" id="naarZone" href="index.html#klantzone">Naar mijn klantzone</a>
+      ${terug ? '<p class="aftel" id="aftel">Je gaat vanzelf naar je klantzone over <span id="tel">8</span> s. <button type="button" id="blijf">Blijf hier</button></p>' : ''}
+      </div>${domi(x)}`;
+    try { if (x.nummer) sessionStorage.setItem('m2gNaBetaling', x.nummer); } catch (e) {}
+    clearInterval(aftel);
+    if (!terug) return;
+    let n = 8;
+    const stop = () => { clearInterval(aftel); const p = document.getElementById('aftel'); if (p) p.remove(); };
+    document.getElementById('blijf').onclick = stop;
+    if (x.domiNodig && !x.domiActief) { stop(); return; } // eerst de domiciliëring lezen
+    aftel = setInterval(() => { const t = document.getElementById('tel'); if (!t) { clearInterval(aftel); return; } if (--n <= 0) { clearInterval(aftel); location.href = 'index.html#klantzone'; return; } t.textContent = n; }, 1000);
   }
 
   async function begin() {

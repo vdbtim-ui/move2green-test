@@ -462,8 +462,8 @@
     const geb = k.geboorte || dg;
     if (geb && min) { const a = duur(geb, op); if (a) L.push({ ok: a.jaar >= min, t: 'Leeftijd bij de start: ' + a.jaar + ' jaar' + (a.jaar >= min ? '' : ' (minstens ' + min + ')') }); }
     const sinds = k.rbsinds || rb.sinds;
-    if (sinds) { const a = duur(sinds, op); if (a) L.push({ ok: a.jaar >= mj, t: 'Rijbewijs sinds ' + datum(sinds) + ': ' + a.tekst + ' in bezit' + (a.jaar >= mj ? '' : ' (minstens ' + mj + ' jaar)') }); }
-    if (k.rbsinds && rb.sinds && k.rbsinds !== rb.sinds) L.push({ ok: false, t: 'Ingevuld ‘rijbewijs sinds’ ' + datum(k.rbsinds) + ', op het rijbewijs ' + datum(rb.sinds) });
+    if (sinds) { const a = duur(sinds, op); if (a) L.push({ ok: a.jaar >= mj, t: 'Rijbewijs B sinds ' + datum(sinds) + ': ' + a.tekst + ' in bezit' + (a.jaar >= mj ? '' : ' (minstens ' + mj + ' jaar)') }); }
+    if (k.rbsinds && rb.sinds && k.rbsinds !== rb.sinds) L.push({ ok: false, t: 'Ingevuld ‘B behaald op’ ' + datum(k.rbsinds) + ', op het rijbewijs ' + datum(rb.sinds) });
     for (const [g, wat] of [[k.idgeldig || id.geldig, 'Identiteitskaart'], [k.rbgeldig || rb.geldig, 'Rijbewijs']]) if (g) L.push(g >= op ? { ok: true, t: wat + ' geldig tot ' + datum(g) } : { ok: false, t: wat + ' is niet meer geldig op de startdatum (' + datum(g) + ')' });
     return L;
   }
