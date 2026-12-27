@@ -19580,16 +19580,49 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
   }
 
   /* ---------- zoeken in alles ---------- */
+  /* waar sta je nu? daar staan de treffers eerst; de rest wordt vermeld met een knop om erheen te gaan */
+  const HIER = { voorraad: ['wagens'], fotos: ['wagens'], vervalt: ['contracten', 'bbt'], aanvragen: ['contracten'], boekingen: ['contracten'], contracten: ['contracten', 'bbt'], rentright: ['contracten'], melden: ['contracten'], mails: ['klanten', 'prospecten'] };
+  const SYNONIEM = { keuringen: 'keuring schouwing', boetes: 'boete verkeersboete gas pv', betalingen: 'factuur facturen betaling', bbtpark: 'bbt wagens', voorraad: 'stock wagens auto', contracten: 'huurcontract contract', aanvragen: 'boeking reservatie', melden: 'schade ongeval melding', vervalt: 'verloopt vervallen einde verlenging keuring', instellingen: 'settings', klanten: 'klant' };
+  function plek() {
+    const h = location.hash, s = S();
+    if (/^#(offertes|offerte|nieuw|klanten)/.test(h)) return { naam: 'Offertes', groepen: ['prospecten', 'klanten'] };
+    if (!h.startsWith('#beheer')) return null;
+    const bt = s.btab || 'taken'; return HIER[bt] ? { naam: TITEL[bt] || bt, groepen: HIER[bt] } : null;
+  }
+  const kaal = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function paginaZoek(q) {
+    const w = kaal(q).split(/\s+/).filter(Boolean); if (!w.length) return [];
+    return ALLE().filter(([k, t, , o]) => magItem(o, k) && w.every(x => kaal(t + ' ' + (SYNONIEM[k] || '')).includes(x))).slice(0, 5);
+  }
   function zoekKoppel(inp, box) {
-    let tm = null, laatste = '', R = null, sel = -1;
+    let tm = null, laatste = '', R = null, sel = -1, openG = new Set();
     const GR = [['klanten', 'Klanten'], ['prospecten', 'Klanten nog niet in BBT'], ['wagens', 'Wagens'], ['contracten', 'Contracten op het platform'], ['bbt', 'Contracten in BBT'], ['leads', 'Leads']];
-    const items = () => [...box.querySelectorAll('[data-zr]')];
+    const wrap = () => inp.closest('.m2g-zoek');
+    const bezig = aan => { const w = wrap(); if (w) w.classList.toggle('bezig', !!aan); inp.setAttribute('aria-busy', aan ? 'true' : 'false'); };
+    const items = () => [...box.querySelectorAll('[data-zr],[data-zpag],[data-zmeer]')].filter(b => b.offsetParent);
+    const rij = k => (R[k] || []).map((x, i) => `<button type="button" data-ic="1" data-zr="${k}:${i}"><b>${esc(x.naam || '')}</b><small>${esc(x.sub || '')}</small></button>`).join('');
+    const draai = '<i class="m2g-draai" aria-hidden="true"></i>';
     const teken = () => {
       if (!R) { box.hidden = true; return; }
-      const leeg = GR.every(([k]) => !(R[k] || []).length);
-      box.innerHTML = leeg ? '<p class="m2g-zleeg">Niets gevonden.</p>' : GR.map(([k, t]) => (R[k] || []).length ? `<div class="m2g-zg"><span>${esc(t)}</span>${R[k].map((x, i) => `<button type="button" data-ic="1" data-zr="${k}:${i}"><b>${esc(x.naam || '')}</b><small>${esc(x.sub || '')}</small></button>`).join('')}</div>` : '').join('');
-      box.hidden = false; sel = -1;
+      if (R._zoekt) { box.innerHTML = `<p class="m2g-zleeg" role="status">${draai}Zoeken naar ‘${esc(R._q)}’…</p>`; box.hidden = false; sel = -1; return; }
+      const gevonden = GR.filter(([k]) => (R[k] || []).length), paginas = R._paginas || [], hier = plek();
+      const groep = ([k, t]) => `<div class="m2g-zg"><span>${esc(t)}</span>${rij(k)}</div>`;
+      let h = '';
+      if (R._fout) h += '<p class="m2g-zleeg" role="alert">Zoeken lukte niet. Controleer je internet en probeer opnieuw.</p>';
+      else if (!gevonden.length && !paginas.length) h += R._wacht ? `<p class="m2g-zleeg" role="status">${draai}Nog even zoeken…</p>` : `<p class="m2g-zleeg m2g-zniks" role="status"><b>Niets gevonden voor ‘${esc(R._q)}’.</b><small>Probeer een naam, nummerplaat of contractnummer.</small></p>`;
+      else if (hier) {
+        const hierG = gevonden.filter(([k]) => hier.groepen.includes(k)), elders = gevonden.filter(([k]) => !hier.groepen.includes(k));
+        h += hierG.length ? `<p class="m2g-zkop">Hier in ${esc(hier.naam)}</p>` + hierG.map(groep).join('')
+          : `<p class="m2g-zleeg">Niets gevonden in ${esc(hier.naam)}${elders.length ? ', wel elders' : ''}.</p>`;
+        if (elders.length) h += `<p class="m2g-zkop">Ook gevonden in</p>` + elders.map(([k, t]) => R[k].length === 1 || openG.has(k)
+          ? `<div class="m2g-zg"><span>${esc(t)}</span>${rij(k)}</div>`
+          : `<button type="button" class="m2g-zmeer" data-ic="1" data-zmeer="${k}"><span>${esc(t)}</span><em>${R[k].length}</em></button>`).join('');
+      } else h += gevonden.map(groep).join('');
+      if (paginas.length) h += `<div class="m2g-zg"><span>Ga naar</span>${paginas.map(([k, t]) => `<button type="button" data-ic="1" data-zpag="${esc(k)}"><b>${esc(t)}</b></button>`).join('')}</div>`;
+      if (R._wacht && (gevonden.length || paginas.length)) h += `<p class="m2g-zleeg m2g-zklein" role="status">${draai}Nog even zoeken…</p>`;
+      box.innerHTML = h; box.hidden = false; sel = -1;
     };
+    const naar = k => { for (const [kk, , f] of ALLE()) if (kk === k) { box.hidden = true; inp.blur(); document.body.classList.remove('m2g-nav-open'); f(); setTimeout(actief, 60); return; } };
     const open = (k, i) => {
       const x = (R[k] || [])[i]; if (!x) return;
       box.hidden = true; inp.blur(); document.body.classList.remove('m2g-nav-open');
@@ -19600,25 +19633,38 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       else if (k === 'bbt') { if (x.klant) fn('M2G_KLANT_DLG', { id: x.klant })(); else M2G_UI.melding('Dit BBT-contract hangt nog niet aan een klantfiche.'); }
       else if (k === 'leads') fn('M2G_LEADS_DLG')();
     };
+    const kies = b => {
+      if (b.dataset.zmeer) { openG.add(b.dataset.zmeer); teken(); return; }
+      if (b.dataset.zpag) return naar(b.dataset.zpag);
+      const [k, i] = b.dataset.zr.split(':'); open(k, +i);
+    };
     inp.addEventListener('input', () => {
       clearTimeout(tm); const q = inp.value.trim();
-      if (q.length < 2) { R = null; teken(); return; }
-      tm = setTimeout(async () => { laatste = q; let r; try { r = await W().rpc('m2g_zoek', { p_q: q }); } catch (e) { r = null; } if (laatste !== q) return; R = r || {}; teken();
+      if (q.length < 2) { R = null; laatste = ''; bezig(false); teken(); if (q) { box.innerHTML = '<p class="m2g-zleeg" role="status">Typ minstens 2 tekens.</p>'; box.hidden = false; } return; }
+      openG = new Set(); R = { _q: q, _zoekt: true }; bezig(true); teken();
+      tm = setTimeout(async () => {
+        laatste = q; let r = null, fout = false;
+        try { r = await W().rpc('m2g_zoek', { p_q: q }); } catch (e) { fout = true; console.warn('zoeken', e); }
+        if (laatste !== q || inp.value.trim() !== q) return;
         // wie enkel op het platform, in een offerte of in een aanvraag staat, komt er nadien bij
-        if (window.M2G_PROSPECT_ZOEK) window.M2G_PROSPECT_ZOEK(q).then(P => { if (laatste !== q || inp.value.trim() !== q || !R || !P.length) return; const open = !box.hidden;
-          R.prospecten = P.slice(0, 6);
-          teken(); if (!open) box.hidden = true; }).catch(e => console.warn('prospecten', e));
+        const extra = !fout && !!window.M2G_PROSPECT_ZOEK;
+        R = Object.assign({}, r || {}, { _q: q, _fout: fout, _paginas: paginaZoek(q), _wacht: extra });
+        const dicht = box.hidden; teken(); if (dicht) box.hidden = true;
+        if (!extra) { bezig(false); return; }
+        window.M2G_PROSPECT_ZOEK(q).then(P => { if (R && R._q === q && P && P.length) R.prospecten = P.slice(0, 6); })
+          .catch(e => console.warn('prospecten', e))
+          .finally(() => { if (laatste !== q || inp.value.trim() !== q || !R || R._q !== q) return; R._wacht = false; bezig(false); const d = box.hidden; teken(); if (d) box.hidden = true; });
       }, 220);
     });
     inp.addEventListener('keydown', e => {
       const L = items();
       if (e.key === 'Escape') { box.hidden = true; inp.blur(); return; }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!L.length) return; e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + L.length) % L.length; L.forEach((b, i) => b.classList.toggle('on', i === sel)); L[sel].scrollIntoView({ block: 'nearest' }); return; }
-      if (e.key === 'Enter') { const b = L[sel >= 0 ? sel : 0]; if (b) { e.preventDefault(); const [k, i] = b.dataset.zr.split(':'); open(k, +i); } }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!L.length) return; e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + L.length) % L.length; L.forEach((b, i) => b.classList.toggle('on', i === sel)); L[sel].scrollIntoView({ block: 'nearest' }); }
+      if (e.key === 'Enter') { const b = L[sel >= 0 ? sel : 0]; if (b) { e.preventDefault(); kies(b); } }
     });
-    inp.addEventListener('focus', () => { if (R) box.hidden = false; });
+    inp.addEventListener('focus', () => { if (R) teken(); });
     box.addEventListener('mousedown', e => e.preventDefault());
-    box.addEventListener('click', e => { const b = e.target.closest('[data-zr]'); if (!b) return; const [k, i] = b.dataset.zr.split(':'); open(k, +i); });
+    box.addEventListener('click', e => { const b = e.target.closest('[data-zr],[data-zpag],[data-zmeer]'); if (!b) return; e.stopPropagation(); kies(b); });
     document.addEventListener('click', e => { if (!e.target.closest('.m2g-zoek')) box.hidden = true; });
     document.addEventListener('keydown', e => {
       if (!document.body.classList.contains('m2g-shell')) return;
@@ -19731,6 +19777,15 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
   .m2g-zg button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px;color:var(--ink);cursor:pointer;font:14px Inter,sans-serif}
   .m2g-zg button small{color:var(--mut);font-size:12.5px}.m2g-zg button:hover,.m2g-zg button.on{background:var(--soft)}
   .m2g-zleeg{margin:0;padding:12px;color:var(--mut)}
+  #m2gZr .m2g-zg button{display:flex;align-items:flex-start;text-align:left}
+  .m2g-zleeg small{display:block;margin-top:2px;font-size:12.5px}.m2g-zniks b{color:var(--ink)}.m2g-zklein{padding:8px 12px;font-size:13px}
+  .m2g-zkop{margin:8px 10px 0;font:700 13.5px Inter,sans-serif;color:var(--ink)}
+  .m2g-zmeer{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:9px 10px;color:var(--ink);cursor:pointer;font:14px Inter,sans-serif}
+  .m2g-zmeer span:after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 2px 8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg)}.m2g-zmeer em{font-style:normal;font-weight:700;font-size:12px;background:var(--soft);border-radius:99px;padding:2px 9px}
+  .m2g-zmeer:hover,.m2g-zmeer.on{background:var(--soft)}
+  @keyframes m2gdraai{to{transform:rotate(360deg)}}
+  .m2g-draai{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border-radius:50%;border:2px solid rgba(127,127,127,.35);border-top-color:#37B63F;animation:m2gdraai .7s linear infinite}
+  .m2g-zoek.bezig>svg{display:none}.m2g-zoek.bezig::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;border:2px solid rgba(127,127,127,.35);border-top-color:#37B63F;animation:m2gdraai .7s linear infinite}
   .m2g-ik{display:flex;align-items:center;gap:10px;margin-left:auto;min-width:0}
   .m2g-nm{display:flex;flex-direction:column;line-height:1.2;min-width:0}.m2g-nm b{font:600 14px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}.m2g-nm small{color:var(--mut);font-size:12px}
   .m2g-av{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--g);color:#0d0c0b;font:700 13px Inter,sans-serif;flex:none}.m2g-av.als{background:#E8A13B}
@@ -29730,7 +29785,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="08ebe76cdc70";
+<script>window.M2G_VERSIE="9d68b18e8deb";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
