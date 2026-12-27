@@ -3460,7 +3460,7 @@ async function teLeverenToon(forms){const el=$('#teLeveren');if(!el)return;
   let L=[];try{L=await teLeverenLijst()}catch(e){}
   const bezig=new Set((forms||[]).filter(f=>f.aanvraag&&f.kind==='aflever').map(f=>f.aanvraag));
   L=L.filter(x=>!bezig.has(x.uid+'|'+x.id));if(!L.length){el.innerHTML='';return}
-  el.innerHTML=`<h3 class="sec">Klaar om af te leveren</h3><div class="list">${L.map(x=>`<button class="litem" type="button" data-lever="${esc(x.uid+'|'+x.id)}"><div class="grow"><b>${esc(x.plaat||'—')}</b> · ${esc(x.wagen||'')}<div class="muted" style="font-size:14px">${esc([x.klant,x.bedrijf].filter(Boolean).join(' · '))}${x.start?' · start '+fmtD(x.start):''}${x.nummer?' · '+esc(x.nummer):''}</div></div>›</button>`).join('')}</div>`;
+  el.innerHTML=`<h3 class="sec">Klaar om af te leveren</h3><div class="list">${L.map(x=>`<button class="litem" type="button" data-lever="${esc(x.uid+'|'+x.id)}"><div class="grow"><b>${esc(x.plaat||(x.formule==='kort'||x.formule==='maand'?'wagen nog te koppelen':'—'))}</b> · ${esc(x.wagen||'')}<div class="muted" style="font-size:14px">${esc([x.klant,x.bedrijf].filter(Boolean).join(' · '))}${x.start?' · start '+fmtD(x.start):''}${x.nummer?' · '+esc(x.nummer):''}</div></div>›</button>`).join('')}</div>`;
   el.querySelectorAll('[data-lever]').forEach(b=>b.onclick=async()=>{const [u,i]=b.dataset.lever.split('|');try{await startVanAanvraag(u,i)}catch(e){toast('De boeking kon niet geopend worden: '+(e&&e.message||e),4000)}})}
 document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-apart]');if(!c||!cur||!cur.form)return;cur.form.apart=c.checked;touchForm();saveFormNow().catch(()=>{}).then(()=>render())});
 /* ---------- boot ---------- */
@@ -3496,6 +3496,8 @@ function isTest(x){return !!(x&&(x.testaccount===true||x.testaccount==='true'||(
 /* levering starten vanuit een goedgekeurde aanvraag in Move2Green Offertes */
 async function startVanAanvraag(uidK,aid){
   const a=await Store.get('dossiers/'+uidK+'/aanvragen/'+aid);if(!a)throw new Error('aanvraag niet gevonden of geen toegang');
+  if(a.toewijzing&&a.toewijzing.status==='open'&&!a.plaat)throw new Error('nog geen wagen gekoppeld: registreer de betaling (dan gebeurt het vanzelf) of kies de wagen in het dossier');
+  if(!a.plaat&&a.categorie&&a.carId){try{const c=await Store.get('cars/'+a.carId);if(c&&c.plaat)a.plaat=c.plaat}catch(e){}}
   const k=a.klant||{},ken=String(a.plaat||'').toUpperCase();if(!ken)throw new Error('deze wagen heeft nog geen nummerplaat');
   if(!vehiclesCache.length)vehiclesCache=await Store.list('vehicles');
   const ref=uidK+'|'+aid,bedrijfsContract=!!(a.bedrijf||k.bedrijf);
