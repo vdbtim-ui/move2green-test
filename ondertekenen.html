@@ -71,7 +71,7 @@ summary{min-height:32px}
 <body>
 <main>
 <img class="wm" id="wm" alt="" aria-hidden="true">
-<a href="index.html#aanbod" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;margin:0 0 14px;border-radius:99px;border:1px solid rgba(255,255,255,.18);color:inherit;text-decoration:none;font-weight:600;font-size:14px;position:relative;z-index:2">← Home</a><br>
+<a id="thuis" href="index.html#aanbod" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;margin:0 0 14px;border-radius:99px;border:1px solid rgba(255,255,255,.18);color:inherit;text-decoration:none;font-weight:600;font-size:14px;position:relative;z-index:2">← Home</a><br>
 <div class="kick">Move2Green · contract ondertekenen</div>
 <div id="app"><h1>Even geduld…</h1><p class="sub">Het contract wordt geladen.</p></div>
 <p class="voet">Move2Green · T-electro B.V. · Hooistraat 128, 9070 Destelbergen · BTW BE 0738.830.390 · info@move2green.be · 0498 54 65 06</p>
@@ -136,7 +136,12 @@ const url=s=>String(s||'').replace(/\/_blob\/([0-9a-f]{32})/g,PUB+'$1');
 const tekst=s=>e(url(s)).replace(/https:\/\/[^\s<()]+/g,m=>{const punt=/[.,;:]$/.test(m)?m.slice(-1):'',u=punt?m.slice(0,-1):m;return `<a href="${u}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${u.startsWith(PUB)||/\/voorwaarden\/[^/]+\.pdf$/.test(u)?'open de voorwaarden (pdf)':u}</a>`+punt});
 const CONTACT='<p class="voet" style="margin-top:10px">Vragen? Bel 0498 54 65 06 of mail info@move2green.be.</p>';
 const app=document.getElementById('app');
-const token=(location.hash.replace(/^#t=/,'')||new URLSearchParams(location.search).get('t')||'').trim().toLowerCase();
+// #t=<token>, met &p=1 wanneer Move2Green de pagina ter plaatse opent om meteen te tekenen
+const HQ=new URLSearchParams(location.hash.slice(1)),terPlaatse=HQ.get('p')==='1';
+const token=(HQ.get('t')||new URLSearchParams(location.search).get('t')||'').trim().toLowerCase();
+// ons eigen personeel dat de link nakijkt telt niet als 'geopend' door de klant
+const medewerker=(()=>{try{return localStorage.getItem('m2g_medewerker')==='1'}catch(_){return false}})();
+if(terPlaatse){document.querySelector('.kick').textContent='Move2Green · ter plaatse tekenen';const h=document.getElementById('thuis');if(h){h.style.visibility='hidden';h.removeAttribute('href')}}
 const rij=(l,v)=>v?`<div class="rij"><span>${e(l)}</span><b>${v}</b></div>`:'';
 const kaart=(c,i,n)=>{const km=+c.km?Number(c.km).toLocaleString('nl-BE')+' km per jaar':+c.kmMaand?Number(c.kmMaand).toLocaleString('nl-BE')+' km per maand':'';
   const foto=url(c.foto).startsWith(PUB)?`<img src="${e(url(c.foto))}" alt="${e(c.wagen||'')}" style="display:block;width:100%;max-height:240px;object-fit:contain;background:#fff;border-radius:12px">${c.fotoIllustratie?'<p style="margin:4px 0 0;font-size:12px;color:#a6a29a">Foto ter illustratie</p>':''}<div style="height:12px"></div>`:'';
@@ -149,8 +154,9 @@ async function laad(){
   const {data:x,error}=r;
   if(error||!x){app.innerHTML=`<h1>Link niet geldig</h1><p class="sub">${e((error&&error.message)||'Deze link is niet (meer) geldig.')}</p>`+CONTACT;return}
   if(x.getekend){app.innerHTML=`<h1>Al ondertekend</h1><div class="ok"><h2>Dank je wel</h2><p style="margin:0">Dit contract werd ondertekend door ${e(x.getekend_naam)} op ${e(new Date(x.getekend_op).toLocaleString('nl-BE'))}. Move2Green neemt het verder op.</p></div>`+CONTACT;return}
+  if((!medewerker||terPlaatse)&&!x.getekend)Promise.resolve(sb.rpc('m2g_tekenverzoek_gezien',{p_token:token,p_terplaatse:terPlaatse})).catch(()=>{});
   if(x.gewijzigd){app.innerHTML=`<h1>Contract gewijzigd</h1><p class="sub">Het contract werd aangepast nadat deze link verstuurd werd. Daarom kan je hier niet meer tekenen. Vraag Move2Green om een nieuwe link.</p>`+CONTACT;return}
-  const C=x.contracten||[],n=C.length,bn=x.bedrijf||'je bedrijf';
+  const C=x.contracten||[],n=C.length,priv=!!x.particulier,bn=x.bedrijf||'je bedrijf';
   // offerte of bestelbon (met de handtekening van Move2Green)
   const sv=c=>c.soort||(/^BESTELBON/.test(c.contract||'')?'bestelbon':/^OFFERTE/.test(c.contract||'')?'offerte':'');
   const S0=n&&C.every(c=>sv(c)==='bestelbon')?'bestelbon':n&&C.every(c=>sv(c)==='offerte')?'offerte':'';
@@ -158,16 +164,18 @@ async function laad(){
   const woord=S0?'de '+S0:n===1?'het contract':'de '+n+' contracten';
   const m=(C.find(c=>c.m2g&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.m2g.beeld||''))||{}).m2g;
   const onsBlok=m?`<div class="kaart"><h2>Getekend voor Move2Green</h2><img src="${m.beeld}" alt="Handtekening ${e(m.naam||'Move2Green')}" style="display:block;width:100%;max-height:110px;object-fit:contain;background:#fff;border-radius:12px"><p class="voet" style="margin:8px 0 0">${e([m.naam,m.functie].filter(Boolean).join(', '))}${m.op?' · '+e(new Date(m.op).toLocaleDateString('nl-BE')):''}</p></div>`:'';
-  app.innerHTML=`<h1>${titel} voor ${e(bn)}</h1>
-<p class="sub">${e(x.ondertekenaar||'')}${x.functie?', '+e(x.functie):''}: ${S0==='bestelbon'?`Move2Green tekende de bestelbon voor ${e(bn)} al. Lees ze na en onderteken in naam van het bedrijf; dan is ze bindend.`:S0==='offerte'?`Move2Green zette de offerte voor ${e(bn)} klaar. Lees ze na en onderteken voor akkoord in naam van het bedrijf.`:`Move2Green zette ${woord} voor ${e(bn)} klaar. Lees ${n===1?'het':'ze'} na en onderteken in naam van het bedrijf.`} Je hebt geen account nodig.</p>
+  const naam=String(x.ondertekenaar||'').split(' ')[0];
+  const uitleg=priv?(S0==='bestelbon'?'Move2Green tekende de bestelbon al. Lees ze na en onderteken; dan is ze bindend.':S0==='offerte'?'Lees de offerte na en onderteken voor akkoord.':`Lees ${n===1?'je contract':'je contracten'} na en onderteken.`):'';
+  app.innerHTML=`<h1>${priv?(S0==='bestelbon'?'Je bestelbon':S0==='offerte'?'Je offerte':n===1?'Je contract':'Je contracten'):`${titel} voor ${e(bn)}`}</h1>
+<p class="sub">${priv?`${naam?'Dag '+e(naam)+'. ':''}${uitleg} Je hebt geen account nodig.</p>`:`${e(x.ondertekenaar||'')}${x.functie?', '+e(x.functie):''}: ${S0==='bestelbon'?`Move2Green tekende de bestelbon voor ${e(bn)} al. Lees ze na en onderteken in naam van het bedrijf; dan is ze bindend.`:S0==='offerte'?`Move2Green zette de offerte voor ${e(bn)} klaar. Lees ze na en onderteken voor akkoord in naam van het bedrijf.`:`Move2Green zette ${woord} voor ${e(bn)} klaar. Lees ${n===1?'het':'ze'} na en onderteken in naam van het bedrijf.`} Je hebt geen account nodig.</p>`}
 ${C.map((c,i)=>kaart(c,i,n)).join('')}
 ${onsBlok}
 <div class="kaart"><h2>Ondertekenen</h2>
 <label for="nm">Naam</label><input type="text" id="nm" value="${e(x.ondertekenaar||'')}" autocomplete="name">
-<label for="fn">Functie</label><input type="text" id="fn" value="${e(x.functie||'')}" placeholder="bv. zaakvoerder, CEO, HR-verantwoordelijke">
+${priv?'<input type="hidden" id="fn" value="">':`<label for="fn">Functie</label><input type="text" id="fn" value="${e(x.functie||'')}" placeholder="bv. zaakvoerder, CEO, HR-verantwoordelijke">`}
 <label>Handtekening</label><canvas id="sig" width="900" height="260" aria-label="Handtekeningveld"></canvas>
 <div class="knoppen" style="margin-top:8px"><button class="btn q" type="button" id="wis">Opnieuw tekenen</button></div>
-<label class="chk"><input type="checkbox" id="ak"><span>Ik heb ${woord} gelezen, ik ben tekenbevoegd voor ${e(bn)} en ik onderteken in naam van het bedrijf.</span></label>
+<label class="chk"><input type="checkbox" id="ak"><span>${priv?`Ik heb ${woord} gelezen en ik ga akkoord.`:`Ik heb ${woord} gelezen, ik ben tekenbevoegd voor ${e(bn)} en ik onderteken in naam van het bedrijf.`}</span></label>
 <div class="knoppen"><button class="btn" type="button" id="tk">Ondertekenen</button></div>
 <p class="fout" id="fout" role="alert"></p>
 <p class="voet" style="margin-top:10px">Link geldig tot ${e(new Date(x.verloopt).toLocaleDateString('nl-BE'))}. Vragen? Bel 0498 54 65 06 of mail info@move2green.be.</p>
@@ -180,12 +188,13 @@ ${onsBlok}
   document.getElementById('wis').onclick=()=>{g.clearRect(0,0,c.width,c.height);iets=false};
   document.getElementById('tk').onclick=async ev=>{const f=document.getElementById('fout'),k=ev.currentTarget;f.textContent='';
     const nm=document.getElementById('nm').value.trim(),fn=document.getElementById('fn').value.trim(),ak=document.getElementById('ak').checked;
-    if(!nm){f.textContent='Vul je naam in.';return} if(!iets){f.textContent='Teken eerst in het handtekeningveld.';return} if(!ak){f.textContent='Vink aan dat je '+woord+' gelezen hebt en tekenbevoegd bent.';return}
+    if(!nm){f.textContent='Vul je naam in.';return} if(!iets){f.textContent='Teken eerst in het handtekeningveld.';return} if(!ak){f.textContent='Vink aan dat je '+woord+' gelezen hebt'+(priv?'.':' en tekenbevoegd bent.');return}
     k.disabled=true;k.textContent='Bezig…';
     let res;try{res=await sb.rpc('m2g_tekenverzoek_teken',{p_token:token,p_naam:nm,p_functie:fn,p_beeld:c.toDataURL('image/png'),p_akkoord:ak})}catch(x2){res={error:{message:'Versturen lukte niet. Controleer je internetverbinding en probeer opnieuw.'}}}
     if(res.error){f.textContent=res.error.message;k.disabled=false;k.textContent='Ondertekenen';return}
-    app.innerHTML=`<h1>Ondertekend</h1><div class="ok"><h2>Dank je wel, ${e(nm.split(' ')[0])}</h2><p style="margin:0">${n===1?'Het contract is':'De contracten zijn'} ondertekend in naam van ${e(bn)} op ${e(new Date().toLocaleString('nl-BE'))}. Move2Green kijkt alles na en neemt contact op voor de levering.</p></div><div class="knoppen" style="margin-top:14px"><a class="btn" href="https://move2green.be">Naar move2green.be</a></div><p class="voet">Je mag dit venster nu sluiten.</p>`+CONTACT;window.scrollTo(0,0);
-    if(window.M2G_FEEST)M2G_FEEST('getekend',{titel:n===1?'Contract getekend':n+' contracten getekend',tekst:'Ondertekend in naam van '+bn+'. Move2Green kijkt alles na en neemt contact op voor de levering.'})};
+    const vervolg=terPlaatse?'Je handtekening is bewaard.':'Move2Green kijkt alles na en neemt contact op voor de levering.';
+    app.innerHTML=`<h1>Ondertekend</h1><div class="ok"><h2>Dank je wel, ${e(nm.split(' ')[0])}</h2><p style="margin:0">${n===1?'Het contract is':'De contracten zijn'} ondertekend${priv?'':' in naam van '+e(bn)} op ${e(new Date().toLocaleString('nl-BE'))}. ${vervolg}</p></div>${terPlaatse?'<p class="voet" style="font-size:15px;color:#f4f2ee;margin-top:14px"><b>Je mag het toestel teruggeven.</b></p>':'<div class="knoppen" style="margin-top:14px"><a class="btn" href="https://move2green.be">Naar move2green.be</a></div><p class="voet">Je mag dit venster nu sluiten.</p>'}`+CONTACT;window.scrollTo(0,0);
+    if(window.M2G_FEEST)M2G_FEEST('getekend',{titel:n===1?'Contract getekend':n+' contracten getekend',tekst:(priv?'':'Ondertekend in naam van '+bn+'. ')+vervolg})};
 }
 laad();
 </script>

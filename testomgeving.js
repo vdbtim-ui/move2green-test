@@ -452,6 +452,8 @@
   }
   function paneel() {
     if (PIL) return;
+    // tekenen op ons toestel: geen testknop, de klant houdt het vast
+    if (/ondertekenen\.html$/.test(location.pathname) && /[#&]p=1(&|$)/.test(location.hash)) return;
     const host = el('div', { id: 'm2gTestHost' });
     document.body.append(host);
     ROOT = host.attachShadow({ mode: 'open' });

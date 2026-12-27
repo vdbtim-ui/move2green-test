@@ -65,20 +65,28 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
   function teken() {
     const x = info, laat = x.datum && x.datum < vandaag;
     if (x.status === 'gekeurd' || x.status === 'niet_nodig') { app.innerHTML = `<div class="kaart ok"><h2>Alles is in orde</h2><p>Voor ${esc(x.plaat || 'deze wagen')} hoef je nu niets te doen. Vragen? Antwoord gerust op onze mail.</p></div>`; return; }
-    const eerder = x.antwoord ? `<div class="kaart ok"><b>We hebben je antwoord al ontvangen.</b><div class="zacht">${x.antwoord.al_gekeurd ? 'Je meldde dat de wagen al gekeurd is.' : 'Voorkeur: ' + (x.antwoord.datums || []).map(m => dnl(m.d) + ' (' + esc(m.deel) + ')').join(', ')}. Wil je iets wijzigen, vul dan hieronder opnieuw in.</div></div>` : '';
-    const gepland = x.afspraak && (x.status === 'gepland' || x.status === 'antwoord') ? `<div class="kaart ok"><b>Je keuring staat gepland op ${esc(x.afspraak)}${x.station ? ' · ' + esc(x.station) : ''}.</b><div class="zacht">${x.vervoer === 'ophalen' ? 'Wij komen de wagen ophalen.' : x.vervoer === 'brengen' ? 'Breng de wagen vooraf bij ons binnen in Destelbergen.' : ''} Past het niet meer? Duid hieronder andere momenten aan.</div></div>` : '';
+    const A = x.antwoord, KEUZE = { zelf: 'Je rijdt zelf naar de keuring.', brengen: 'Je brengt de wagen binnen.', ophalen: 'Je vroeg om de wagen te laten ophalen.' };
+    const momenten = A ? (A.datums || []).map(m => dnl(m.d) + ' (' + esc(m.deel) + ')').join(', ') : '';
+    const eerder = A ? `<div class="kaart ok"><b>We hebben je antwoord al ontvangen.</b><div class="zacht">${A.al_gekeurd ? 'Je meldde dat de wagen al gekeurd is.' : (KEUZE[A.vervoer] || '') + (momenten ? ' Momenten: ' + momenten + '.' : '')} Wil je iets wijzigen, vul dan hieronder opnieuw in.</div></div>` : '';
+    const PLAN = { zelf: 'Je rijdt zelf naar de keuring.', brengen: 'Breng de wagen vooraf bij ons binnen in Destelbergen.', ophalen: 'We laten de wagen ophalen via een vervoerspartner.' };
+    const gepland = x.afspraak && (x.status === 'gepland' || x.status === 'antwoord') ? `<div class="kaart ok"><b>Je keuring staat gepland op ${esc(x.afspraak)}${x.station ? ' · ' + esc(x.station) : ''}.</b><div class="zacht">${PLAN[x.vervoer] || ''} Past het niet meer? Duid hieronder je nieuwe keuze aan.</div></div>` : '';
     app.innerHTML = `${gepland}${eerder}
-      <div class="kaart wagen"><b>${esc(x.wagen || 'Je wagen')}</b><div>${esc(x.plaat || '')}</div>${x.datum ? `<div class="datum${laat ? ' laat' : ''}">${laat ? 'Keuringsdatum voorbij' : 'Keuren vóór'}: <b>${dnl(x.datum)}</b></div>` : ''}</div>
+      <div class="kaart wagen"><b>${esc(x.plaat || 'Je wagen')}</b>${x.datum ? `<div class="datum${laat ? ' laat' : ''}">${laat ? 'Keuringsdatum voorbij' : 'Keuren vóór'}: <b>${dnl(x.datum)}</b></div>` : ''}</div>
       <form class="kaart" id="f" novalidate>
         <label class="keuze"><input type="checkbox" id="al"><span>Ik heb de wagen al laten keuren<small>Stuur ons dan een foto van het keuringsbewijs als antwoord op onze mail.</small></span></label>
         <div id="nognodig">
-          <h2 style="margin-top:14px">Wanneer past het jou?</h2>
-          <p class="zacht" style="margin:0 0 8px">Duid tot drie momenten aan.</p>
-          ${momentRij(1)}<div id="meer"></div>
-          <button type="button" class="los" id="nog">+ Nog een moment</button>
-          <h2 style="margin-top:14px">Hoe geraakt de wagen bij de keuring?</h2>
-          <label class="keuze"><input type="radio" name="v" value="brengen" checked><span>Ik breng de wagen binnen in Destelbergen<small>Hooistraat 128. Je krijgt een vervangwagen mee.</small></span></label>
-          <label class="keuze"><input type="radio" name="v" value="ophalen"><span>Graag ophalen<small>We nemen contact op om dit af te spreken.</small></span></label>
+          <h2 style="margin-top:14px">Hoe wil je het regelen?</h2>
+          <label class="keuze"><input type="radio" name="v" value="zelf"><span>Ik rijd zelf naar de keuring<small>Kijk na of in de wagen liggen: origineel inschrijvingsbewijs (deel voertuig), origineel gelijkvormigheidsattest, vorig keuringsattest (indien van toepassing) en een geldig verzekeringsbewijs.</small></span></label>
+          <label class="keuze"><input type="radio" name="v" value="brengen"><span>Ik breng de wagen binnen in Destelbergen<small>Hooistraat 128. Je krijgt een vervangwagen mee.</small></span></label>
+          <label class="keuze"><input type="radio" name="v" value="ophalen"><span>Laat de wagen ophalen en terugbrengen<small>Via een externe vervoerspartner, zoals Hiflow of Get Driven. Niet inbegrepen: de prijs hangt af van de datum en de afstand. De keuring zelf betalen wij.</small></span></label>
+          <div id="vwrij" hidden><label class="keuze"><input type="checkbox" id="vw"><span>Ik wil ook een vervangwagen<small>Betalend.</small></span></label></div>
+          <p class="zacht" id="zelfnota" hidden>Bezorg ons na de keuring een kopie van het nieuwe keuringsattest, als antwoord op onze mail.</p>
+          <div id="wanneer" hidden>
+            <h2 style="margin-top:14px">Wanneer past het jou?</h2>
+            <p class="zacht" style="margin:0 0 8px">Duid tot drie momenten aan.</p>
+            ${momentRij(1)}<div id="meer"></div>
+            <button type="button" class="los" id="nog">+ Nog een moment</button>
+          </div>
         </div>
         <label for="tel">Gsm-nummer <span class="zacht">(niet verplicht)</span></label><input id="tel" type="tel" autocomplete="tel" maxlength="40">
         <label for="opm">Opmerking <span class="zacht">(niet verplicht)</span></label><textarea id="opm" rows="3" maxlength="1000"></textarea>
@@ -88,18 +96,28 @@ footer{color:var(--zacht);font-size:12.5px;margin-top:18px}footer a{color:inheri
       </form>`;
     let n = 1;
     document.getElementById('nog').onclick = e => { if (n >= 3) return; n++; document.getElementById('meer').insertAdjacentHTML('beforeend', momentRij(n)); if (n === 3) e.target.hidden = true; };
+    const keuze = () => (document.querySelector('input[name="v"]:checked') || {}).value || '';
     document.getElementById('al').onchange = e => { document.getElementById('nognodig').hidden = e.target.checked; document.getElementById('fout').textContent = ''; };
+    document.querySelectorAll('input[name="v"]').forEach(r => r.onchange = () => {
+      const v = keuze();
+      document.getElementById('vwrij').hidden = v !== 'ophalen';
+      document.getElementById('zelfnota').hidden = v !== 'zelf';
+      document.getElementById('wanneer').hidden = v === 'zelf';
+      document.getElementById('fout').textContent = '';
+    });
+    document.getElementById('f').addEventListener('input', () => { document.getElementById('fout').textContent = ''; });
     document.getElementById('f').onsubmit = async e => {
       e.preventDefault();
       const F = document.getElementById('fout'), knop = document.getElementById('stuur'), al = document.getElementById('al').checked;
-      const datums = [1, 2, 3].map(i => ({ d: (document.getElementById('d' + i) || {}).value || '', deel: (document.getElementById('t' + i) || {}).value || 'hele dag' })).filter(m => m.d);
-      if (!al && !datums.length) { F.textContent = 'Kies minstens één datum.'; return; }
+      const v = keuze(), zelf = v === 'zelf';
+      const datums = al || zelf ? [] : [1, 2, 3].map(i => ({ d: (document.getElementById('d' + i) || {}).value || '', deel: (document.getElementById('t' + i) || {}).value || 'hele dag' })).filter(m => m.d);
+      if (!al && !v) { F.textContent = 'Kies eerst hoe je het wil regelen.'; return; }
+      if (!al && !zelf && !datums.length) { F.textContent = 'Kies minstens één datum.'; return; }
       if (!al && datums.some(m => m.d < vandaag)) { F.textContent = 'Kies een datum vanaf vandaag.'; return; }
       F.textContent = ''; knop.disabled = true; knop.textContent = 'Versturen…';
-      const v = document.querySelector('input[name="v"]:checked');
       try {
-        await rpc('m2g_keuring_antwoord', { p_token: token, p: { datums, vervoer: v ? v.value : 'brengen', al_gekeurd: al, telefoon: document.getElementById('tel').value.trim(), opmerking: document.getElementById('opm').value.trim() } });
-        app.innerHTML = `<div class="kaart ok"><h2>Bedankt, we hebben je antwoord.</h2><p>${al ? 'Stuur ons nog even een foto van het keuringsbewijs als antwoord op onze mail.' : 'Zodra de afspraak vastligt, laten we je iets weten.'}</p></div>`;
+        await rpc('m2g_keuring_antwoord', { p_token: token, p: { datums, vervoer: v || 'brengen', vervangwagen: v === 'ophalen' && document.getElementById('vw').checked, al_gekeurd: al, telefoon: document.getElementById('tel').value.trim(), opmerking: document.getElementById('opm').value.trim() } });
+        app.innerHTML = `<div class="kaart ok"><h2>Bedankt, we hebben je antwoord.</h2><p>${al ? 'Stuur ons nog even een foto van het keuringsbewijs als antwoord op onze mail.' : zelf ? 'Bezorg ons na de keuring een kopie van het nieuwe keuringsattest, als antwoord op onze mail.' : 'Zodra de afspraak vastligt, laten we je iets weten.'}</p></div>`;
         window.scrollTo(0, 0);
       } catch (er) { F.textContent = er.message; knop.disabled = false; knop.textContent = 'Doorsturen'; }
     };
