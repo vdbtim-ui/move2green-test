@@ -321,11 +321,11 @@ function kiesWagen(R, w) {
   if (!zelfde) { R.A.voertuig.plaat = w ? plaatFmt(w.plaat) : ''; R.A.voertuig.merk = w ? (w.wagen || '') : ''; }
   if (w) leesKaart(w).then(g => pasKaart(R, w, g));
 }
-/* gegevens uit de groene kaart (PDF) van deze wagen: verzekeraar, nummer, geldigheid, nemer, makelaar, pechverhelping */
+/* gegevens uit de verzekeringskaart (PDF) van deze wagen: verzekeraar, nummer, geldigheid, nemer, makelaar, pechverhelping */
 function leesKaart(w) {
   if (S.kaarten[w.plaat]) return S.kaarten[w.plaat];
   const pdfs = (w.docs || []).filter(x => x.url && /\.pdf($|\?| )/i.test((x.naam || '') + ' ' + x.url));
-  const d = pdfs.find(x => /groen|verzekeringskaart|kaart/i.test((x.soort || '') + ' ' + (x.naam || ''))) || pdfs[0];
+  const d = pdfs.find(x => /verzekeringsbewijs|verzekeringskaart|groen|kaart/i.test((x.soort || '') + ' ' + (x.naam || ''))) || pdfs[0];
   return S.kaarten[w.plaat] = !d ? Promise.resolve(null) : (async () => {
     await laadScript(CDN.pdfjs, () => window.pdfjsLib);
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = CDN.worker;
@@ -435,11 +435,11 @@ async function beeldUrl(pad) {
 }
 function vulBeelden() { app.querySelectorAll('img[data-pad]').forEach(async img => { const u = await beeldUrl(img.dataset.pad); if (u) img.src = u; }); }
 
-/* kaart uitlezen (rijbewijs, identiteitskaart, groene kaart) */
+/* kaart uitlezen (rijbewijs, identiteitskaart, verzekeringskaart) */
 const PROMPT = {
   rb: 'the front or back of a European driving licence. Keys: voornaam (given names), naam (surname), geboorte (YYYY-MM-DD), rbNr (field 5), rbCat (categories), rbGeldig (field 4b, YYYY-MM-DD), rbsinds (first issue of category B from column 10 of the category table, never field 4a, YYYY-MM-DD), adres, postcode, gemeente',
   id: 'the front of an identity card or passport. Keys: voornaam, naam, geboorte (YYYY-MM-DD), idgeldig (expiry, YYYY-MM-DD)',
-  groen: 'a motor insurance green card. Keys: mij (insurer), kaart (green card number), polis (policy number), van (valid from, YYYY-MM-DD), tot (valid to, YYYY-MM-DD), plaat (registration), merk (make), nemerNaam (policyholder name), nemerAdres (policyholder address), agentNaam (broker or agent name), agentContact (broker phone or email), assist (assistance phone number)'
+  groen: 'a motor insurance certificate (the insurance card, formerly called green card, now often printed on white paper). Keys: mij (insurer), kaart (green card number), polis (policy number), van (valid from, YYYY-MM-DD), tot (valid to, YYYY-MM-DD), plaat (registration), merk (make), nemerNaam (policyholder name), nemerAdres (policyholder address), agentNaam (broker or agent name), agentContact (broker phone or email), assist (assistance phone number)'
 };
 async function lees(blob, soort, zijde) {
   try {
@@ -513,7 +513,7 @@ function assistBlok() {
   const R = S.stap === 'start' ? null : S.R, w = R && R.wagen && R.wagen.plaat ? S.wagens.find(x => x.plaat === R.wagen.plaat) : (S.wagens.length === 1 ? S.wagens[0] : null);
   const n = (R && R.assist) || (w ? S.assist[w.plaat] : '') || '';
   const ander = x => !!x && kernNr(x) !== kernNr(PECH);
-  const kaart = (nr, plaat) => `<a class="nood lang" href="${telHref(nr)}">${icoon('schild')}<span>Assistance op je verzekeringskaart<small>${plaat ? esc(plaatFmt(plaat)) : 'Groene kaart'}</small></span><strong>${esc(nr)}</strong></a>`;
+  const kaart = (nr, plaat) => `<a class="nood lang" href="${telHref(nr)}">${icoon('schild')}<span>Assistance op je verzekeringskaart<small>${plaat ? esc(plaatFmt(plaat)) : 'Verzekeringskaart'}</small></span><strong>${esc(nr)}</strong></a>`;
   const extra = !R && S.wagens.length > 1 ? S.wagens.filter(x => ander(S.assist[x.plaat])).slice(0, 3).map(x => kaart(S.assist[x.plaat], x.plaat)).join('') : ander(n) ? kaart(n, w && w.plaat) : '';
   return `<a class="nood pech lang" href="${telHref(PECH)}">${icoon('takel')}<span>Move2Green Pechhulp<small>Takeling en bijstand · 24/24, 7/7</small></span><strong>${PECH}</strong></a>` + extra;
 }
@@ -534,7 +534,7 @@ function bijDeHand() {
   const L = (S.contracten || []).filter(c => c.plaat && !['afgesloten', 'geannuleerd', 'geweigerd'].includes(c.status)).slice(0, 3);
   return L.length ? `<p class="mut">Hou klaar: ${L.map(c => `<span class="plaat">${esc(plaatFmt(c.plaat))}</span>${c.nummer ? ' contract ' + esc(c.nummer) : ''}`).join(', ')}.</p>` : '';
 }
-const docLinks = () => { const R = S.R, w = R && R.wagen && S.wagens.find(x => x.plaat === R.wagen.plaat); const L = (w && w.docs || []).filter(d => d.url); return L.length ? `<p>${L.map(d => `<a class="knop klein" href="${esc(d.url)}" target="_blank" rel="noopener">Open: ${esc(d.naam || 'groene kaart')}</a>`).join(' ')}</p>` : ''; };
+const docLinks = () => { const R = S.R, w = R && R.wagen && S.wagens.find(x => x.plaat === R.wagen.plaat); const L = (w && w.docs || []).filter(d => d.url); return L.length ? `<p>${L.map(d => `<a class="knop klein" href="${esc(d.url)}" target="_blank" rel="noopener">Open: ${esc(d.naam || 'verzekeringskaart')}</a>`).join(' ')}</p>` : ''; };
 function docsVan(wie, soorten) {
   const L = S.R.documenten.map((d, i) => [d, i]).filter(([d]) => d.wie === wie && soorten.includes(d.soort));
   return L.length ? `<div class="fotos">${L.map(([d, i]) => `<figure>${d.pdf ? '<div class="pdf">PDF</div>' : `<img alt="${esc(d.titel)}" data-pad="${esc(d.pad)}">`}<figcaption>${esc(d.titel)}</figcaption><button type="button" data-weg="documenten:${i}" aria-label="Verwijderen">${icoon('kruisje')}</button></figure>`).join('')}</div>` : '';
@@ -681,21 +681,21 @@ ${docsVan('A', ['rbvoor', 'rbachter', 'idvoor'])}
 ${L.length ? `<div>${L.map(x => `<p class="${x.ok ? 'goed' : 'let'} keur">${icoon(x.ok ? 'vink' : 'driehoek')}<span>${esc(x.t)}</span></p>`).join('')}</div>` : ''}</div>`;
   },
   verzekering() {
-    return `${kop('Jouw verzekering en wagen')}<p>Neem over van je <b>groene verzekeringskaart</b>. Weet je iets niet, laat het dan leeg.</p>
-${docLinks()}<div class="rij">${scanKnop('groen', 'A', 'Groene kaart (jouw wagen)', 'Foto van je groene kaart')}</div>${docsVan('A', ['groen'])}
-<div class="kaart"><h3 style="margin-top:0">Verzekering</h3>${veld('A.verz.mij', 'Verzekeraar', 'text', 'placeholder="Staat als logo bovenaan je kaart"')}<div class="twee">${veld('A.verz.kaart', 'Nummer groene kaart')}${veld('A.verz.polis', 'Polisnummer')}</div><div class="twee">${veld('A.verz.van', 'Geldig van', 'date')}${veld('A.verz.tot', 'Geldig tot', 'date')}</div>
+    return `${kop('Jouw verzekering en wagen')}<p>Neem over van je <b>verzekeringskaart</b>. Weet je iets niet, laat het dan leeg.</p>
+${docLinks()}<div class="rij">${scanKnop('groen', 'A', 'Verzekeringskaart (jouw wagen)', 'Foto van je verzekeringskaart')}</div>${docsVan('A', ['groen'])}
+<div class="kaart"><h3 style="margin-top:0">Verzekering</h3>${veld('A.verz.mij', 'Verzekeraar', 'text', 'placeholder="Staat als logo bovenaan je kaart"')}<div class="twee">${veld('A.verz.kaart', 'Nummer verzekeringskaart')}${veld('A.verz.polis', 'Polisnummer')}</div><div class="twee">${veld('A.verz.van', 'Geldig van', 'date')}${veld('A.verz.tot', 'Geldig tot', 'date')}</div>
 ${janee('A.verz.eigenSchade', 'Is de schade aan je eigen wagen verzekerd (omnium)?', '', [['ja', 'Ja'], ['nee', 'Nee'], ['weetniet', 'Weet ik niet']])}</div>
 <div class="kaart"><h3 style="margin-top:0">Makelaar</h3>${veld('A.verz.agentNaam', 'Naam')}${veld('A.verz.agentAdres', 'Adres')}<div class="twee">${veld('A.verz.agentPlaats', 'Postcode en gemeente')}${veld('A.verz.agentContact', 'Telefoon of e-mail')}</div></div>
-<div class="kaart"><h3 style="margin-top:0">Verzekeringnemer</h3><p class="mut">Staat op de groene kaart bij ‘verzekeringnemer’.</p><div class="twee">${veld('A.nemer.naam', 'Naam of bedrijf')}${veld('A.nemer.voornaam', 'Voornaam')}</div>${veld('A.nemer.adres', 'Adres')}<div class="twee">${veld('A.nemer.postcode', 'Postcode')}${veld('A.nemer.gemeente', 'Gemeente')}</div><div class="twee">${veld('A.nemer.contact', 'Telefoon of e-mail')}${veld('A.nemer.btw', 'Btw-nummer')}</div></div>
+<div class="kaart"><h3 style="margin-top:0">Verzekeringnemer</h3><p class="mut">Staat op de verzekeringskaart bij ‘verzekeringnemer’.</p><div class="twee">${veld('A.nemer.naam', 'Naam of bedrijf')}${veld('A.nemer.voornaam', 'Voornaam')}</div>${veld('A.nemer.adres', 'Adres')}<div class="twee">${veld('A.nemer.postcode', 'Postcode')}${veld('A.nemer.gemeente', 'Gemeente')}</div><div class="twee">${veld('A.nemer.contact', 'Telefoon of e-mail')}${veld('A.nemer.btw', 'Btw-nummer')}</div></div>
 <div class="kaart"><h3 style="margin-top:0">Voertuig</h3><div class="twee">${veld('A.voertuig.plaat', 'Nummerplaat')}${veld('A.voertuig.merk', 'Merk en model')}</div><div class="twee">${veld('A.voertuig.chassis', 'Chassisnummer')}${veld('A.voertuig.aanhangPlaat', 'Plaat aanhangwagen')}</div></div>`;
   },
   tegenpartij() {
     return `${kop('De tegenpartij')}<p>Vul dit samen in met de andere bestuurder. Blijf vriendelijk; over wie in fout is hoeven jullie het niet eens te zijn.</p>
-<div class="rij">${scanKnop('groen', 'B', 'Groene kaart tegenpartij', 'Groene kaart')}${scanKnop('rbvoor', 'B', 'Rijbewijs tegenpartij', 'Rijbewijs')}</div>${docsVan('B', ['groen', 'rbvoor'])}
+<div class="rij">${scanKnop('groen', 'B', 'Verzekeringskaart tegenpartij', 'Verzekeringskaart')}${scanKnop('rbvoor', 'B', 'Rijbewijs tegenpartij', 'Rijbewijs')}</div>${docsVan('B', ['groen', 'rbvoor'])}
 <div class="kaart"><h3 style="margin-top:0">Voertuig</h3><div class="twee">${veld('B.voertuig.plaat', 'Nummerplaat', 'text', 'autocapitalize="characters"')}${veld('B.voertuig.merk', 'Merk en model')}</div>${veld('B.voertuig.land', 'Land van inschrijving')}</div>
 <div class="kaart"><h3 style="margin-top:0">Bestuurder</h3><div class="twee">${veld('B.best.voornaam', 'Voornaam')}${veld('B.best.naam', 'Naam')}</div><div class="twee">${veld('B.best.tel', 'Gsm', 'tel')}${veld('B.best.email', 'E-mail', 'email')}</div>${veld('B.best.adres', 'Straat en nummer')}<div class="twee">${veld('B.best.postcode', 'Postcode')}${veld('B.best.gemeente', 'Gemeente')}</div><div class="twee">${veld('B.best.geboorte', 'Geboortedatum', 'date')}${veld('B.best.rbNr', 'Rijbewijsnummer')}</div><div class="twee">${veld('B.best.rbCat', 'Categorie')}${veld('B.best.rbGeldig', 'Geldig tot', 'date')}</div></div>
-<div class="kaart"><h3 style="margin-top:0">Verzekering</h3>${veld('B.verz.mij', 'Verzekeraar')}<div class="twee">${veld('B.verz.kaart', 'Nummer groene kaart')}${veld('B.verz.polis', 'Polisnummer')}</div><div class="twee">${veld('B.verz.van', 'Geldig van', 'date')}${veld('B.verz.tot', 'Geldig tot', 'date')}</div>${veld('B.verz.agentNaam', 'Makelaar')}${veld('B.verz.agentContact', 'Telefoon of e-mail makelaar')}</div>
-<div class="kaart"><h3 style="margin-top:0">Verzekeringnemer</h3>${janee('B.zelfdeNemer', 'Is de bestuurder ook de verzekeringnemer?', 'Kijk op de groene kaart.')}${S.R.B.zelfdeNemer === 'nee' ? `<div class="twee">${veld('B.nemer.naam', 'Naam of bedrijf')}${veld('B.nemer.voornaam', 'Voornaam')}</div>${veld('B.nemer.adres', 'Adres')}<div class="twee">${veld('B.nemer.postcode', 'Postcode')}${veld('B.nemer.gemeente', 'Gemeente')}</div>${veld('B.nemer.contact', 'Telefoon of e-mail')}` : ''}</div>`;
+<div class="kaart"><h3 style="margin-top:0">Verzekering</h3>${veld('B.verz.mij', 'Verzekeraar')}<div class="twee">${veld('B.verz.kaart', 'Nummer verzekeringskaart')}${veld('B.verz.polis', 'Polisnummer')}</div><div class="twee">${veld('B.verz.van', 'Geldig van', 'date')}${veld('B.verz.tot', 'Geldig tot', 'date')}</div>${veld('B.verz.agentNaam', 'Makelaar')}${veld('B.verz.agentContact', 'Telefoon of e-mail makelaar')}</div>
+<div class="kaart"><h3 style="margin-top:0">Verzekeringnemer</h3>${janee('B.zelfdeNemer', 'Is de bestuurder ook de verzekeringnemer?', 'Kijk op de verzekeringskaart.')}${S.R.B.zelfdeNemer === 'nee' ? `<div class="twee">${veld('B.nemer.naam', 'Naam of bedrijf')}${veld('B.nemer.voornaam', 'Voornaam')}</div>${veld('B.nemer.adres', 'Adres')}<div class="twee">${veld('B.nemer.postcode', 'Postcode')}${veld('B.nemer.gemeente', 'Gemeente')}</div>${veld('B.nemer.contact', 'Telefoon of e-mail')}` : ''}</div>`;
   },
   toedracht() {
     const R = S.R, tp = R.tegenpartij !== 'nee' && R.tegenpartij !== false;
@@ -1032,7 +1032,7 @@ async function maakPdf(versie) {
   K.fotos = versie === 'tegenpartij' ? [] : await beelden(R.fotos); K.documenten = versie === 'tegenpartij' ? [] : await beelden(R.documenten);
   if (K.tegenpartij !== false && R.B.zelfdeNemer === 'ja') { const b = R.B.best; K.B.nemer = { naam: b.naam, voornaam: b.voornaam, adres: b.adres, postcode: b.postcode, gemeente: b.gemeente, contact: b.tel || b.email }; }
   const w = R.wagen && S.wagens.find(x => x.plaat === R.wagen.plaat);
-  if (versie !== 'tegenpartij' && w) { const g = await leesKaart(w), b = g && await g.beeld; if (b) K.documenten.unshift({ titel: 'Groene kaart (uit je dossier)', data: new Uint8Array(await b.arrayBuffer()) }); }
+  if (versie !== 'tegenpartij' && w) { const g = await leesKaart(w), b = g && await g.beeld; if (b) K.documenten.unshift({ titel: 'Verzekeringskaart (uit je dossier)', data: new Uint8Array(await b.arrayBuffer()) }); }
   const bytes = await window.OngevalPDF.vul(K, { formulier: S.formulier, versie });
   return new File([bytes], naamPdf(R, versie === 'tegenpartij'), { type: 'application/pdf' });
 }
@@ -1049,7 +1049,7 @@ function briefVerzekeraar(R) {
   const b = R.A.best || {}, z = R.A.verz || {}, v = R.A.voertuig || {}, p = R.plaats || {}, naam = [b.voornaam, b.naam].filter(Boolean).join(' ');
   return ['Geachte,', '', `In bijlage de aanrijdingsaangifte voor de wagen ${v.plaat || ''}${v.merk ? ' (' + v.merk + ')' : ''}.`,
     `Ongeval: ${nl(R.datum)} om ${R.uur || '?'}, ${[p.straat, p.postcode, p.gemeente].filter(Boolean).join(' ')}.`, ...(p.lat ? [`Plaats op de kaart: ${kaartUrl(p)}`] : []),
-    `Verzekering: ${[z.mij, z.kaart && 'groene kaart ' + z.kaart, z.polis && 'polis ' + z.polis, z.van && z.tot && 'geldig ' + nl(z.van) + ' tot ' + nl(z.tot)].filter(Boolean).join(', ') || 'zie bijlage'}.`,
+    `Verzekering: ${[z.mij, z.kaart && 'verzekeringskaart ' + z.kaart, z.polis && 'polis ' + z.polis, z.van && z.tot && 'geldig ' + nl(z.van) + ' tot ' + nl(z.tot)].filter(Boolean).join(', ') || 'zie bijlage'}.`,
     `Bestuurder: ${[naam, [b.adres, b.postcode, b.gemeente].filter(Boolean).join(' '), b.tel && 'gsm ' + b.tel, b.email, b.rbNr && 'rijbewijs ' + b.rbNr].filter(Boolean).join(', ')}.`, '',
     'Kunnen jullie de schade behandelen? Bij vragen kunnen jullie de bestuurder contacteren, of Move2Green op ' + M2G_TEL + ' (' + ONS + ').', '', 'Met vriendelijke groeten,', naam].join('\n');
 }

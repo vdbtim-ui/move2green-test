@@ -7571,7 +7571,7 @@ render();
   }
 
   /* ---------- 3. Verzekeringsdocumenten opladen (beheer) ---------- */
-  const SOORTEN = ['Verzekeringsbewijs (groene kaart)', 'Inschrijvingsbewijs', 'Aanrijdingsformulier', 'Pechhulp', 'Gelijkvormigheidsattest', 'Keuringsbewijs', 'Ander document'];
+  const SOORTEN = ['Verzekeringsbewijs', 'Inschrijvingsbewijs', 'Aanrijdingsformulier', 'Pechhulp', 'Gelijkvormigheidsattest', 'Keuringsbewijs', 'Ander document'];
   async function verzBeheer() {
     const c = dlg(`<h2 style="margin:0 0 6px">Verzekeringsdocumenten</h2><p class="muted" style="margin:0 0 12px">Laad per nummerplaat de PDF's op. De huurder vindt ze via <b>Verzekeringsdocumenten</b> bovenaan de website, met zijn nummerplaat en zijn contract- of bestelbonnummer.</p>
       <form id="vbF"><div class="m-g2"><div class="fld"><label for="vb1">Nummerplaat</label><input id="vb1" required placeholder="bv. 2-FFR-858"></div><div class="fld"><label for="vb2">Soort document</label><select id="vb2">${SOORTEN.map(s => `<option>${s}</option>`).join('')}</select></div></div>
@@ -21397,7 +21397,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const dt = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
   const ik = () => { const S = window.M2G_S || {}, u = W() && W().st && W().st.user; return S.myName || (u && u.email) || ''; };
-  const SOORTEN = ['Verzekeringsbewijs (groene kaart)', 'Inschrijvingsbewijs', 'Aanrijdingsformulier', 'Pechhulp', 'Gelijkvormigheidsattest', 'Keuringsbewijs', 'Ander document'];
+  const SOORTEN = ['Verzekeringsbewijs', 'Inschrijvingsbewijs', 'Aanrijdingsformulier', 'Pechhulp', 'Gelijkvormigheidsattest', 'Keuringsbewijs', 'Ander document'];
   const GROEN = SOORTEN[0];
 
   /* nummerplaat en soort uit de bestandsnaam */
@@ -21488,7 +21488,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
     const teken = () => {
       const klaar = rijen.filter(r => r.status === 'klaar' && okPlaat(r.plaat));
-      const zonder = vloot.filter(v => { const x = docs.find(y => y.pl === norm(v.plaat)); return !(x && (x.docs || []).some(z => z.soort === GROEN)); })
+      const zonder = vloot.filter(v => { const x = docs.find(y => y.pl === norm(v.plaat)); return !(x && (x.docs || []).some(z => /^Verzekeringsbewijs/.test(z.soort || ''))); })
         .sort((a, b) => norm(a.plaat).localeCompare(norm(b.plaat), 'nl', { numeric: true }));
       C.innerHTML = `<div class="vl-kop"><div style="min-width:0"><h3 style="margin:0">Verzekeringsdocumenten</h3><p class="note" style="margin:2px 0 0">Laad alles in één keer op. Per bestand lees ik de nummerplaat en de soort (uit de bestandsnaam of met de AI). Jij kijkt na en klikt op Opladen. De huurder vindt ze via Verzekeringsdocumenten op de website.</p></div><button type="button" class="btn q sm" data-x style="flex-shrink:0">Sluiten</button></div>
         <div style="margin:14px 0;padding:14px;border:1px dashed rgba(127,127,127,.45);border-radius:12px" data-drop>
@@ -28878,8 +28878,18 @@ html:not(.m2g-shell) .slot{min-height:44px}
    de databank laat enkel de beheerder lezen en schrijven. Niets wordt vooraf ingevuld. */
 (() => {
   if (window.M2G_WAGENDOCS) return;
-  const DOCS = [['ins1', 'Inschrijvingsbewijs deel I', 'het deel voor in de wagen'], ['ins2', 'Inschrijvingsbewijs deel II', 'het deel om thuis te bewaren'],
-    ['coc', 'Gelijkvormigheidsattest (COC)', 'n.v.t. als het er niet is, bv. bij invoer'], ['keuring', 'Keuringsbewijs', ''], ['verz', 'Verzekeringsbewijs (groene kaart)', ''], ['onderhoud', 'Onderhoudsboekje', '']];
+  const DOCS = [['ins1', 'Inschrijvingsbewijs deel I', 'Het deel voor in de wagen', 'Deel I'], ['ins2', 'Inschrijvingsbewijs deel II', 'Het deel om thuis te bewaren', 'Deel II'],
+    ['coc', 'Gelijkvormigheidsattest (COC)', 'n.v.t. als het er niet is, bv. bij invoer', 'COC'], ['keuring', 'Keuringsbewijs', '', 'Keuring'], ['verz', 'Verzekeringsbewijs', '', 'Verzekering'], ['onderhoud', 'Onderhoudsboekje', '', 'Onderhoudsboekje']];
+  const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const ICOON = {
+    kop: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/>',
+    ins1: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h5M7 14h8M16.5 10h.5"/>',
+    ins2: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 15.5 12 13l3.5 2.5"/>',
+    coc: '<circle cx="12" cy="9" r="5.5"/><path d="m9.5 14-1.2 7 3.7-2 3.7 2-1.2-7M9.8 9l1.6 1.6 2.8-3"/>',
+    keuring: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 13l2.5 2.5 4.5-5"/>',
+    verz: '<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="m9 11.8 2.2 2.2 3.8-4"/>',
+    onderhoud: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17l3 3 5.5-5.5a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.5-.6-.6-2.5z"/>'
+  };
   const KEUZE = [['origineel', 'Origineel'], ['kopie', 'Kopie'], ['geen', 'Geen'], ['nvt', 'n.v.t.']];
   const LABEL = Object.fromEntries(KEUZE);
   const W = () => window.M2G_WEB;
@@ -28890,21 +28900,41 @@ html:not(.m2g-shell) .slot{min-height:44px}
   const sleutelVan = o => sleutels(o)[0] || '';
   const cache = new Map();
   const CSS = `<style>
-.wd{margin:14px 0 0;border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:11px 12px}
-.wd h4{margin:0;font-size:15px}.wd .wd-s{margin:3px 0 6px}
-.wd-r{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid rgba(127,127,127,.18)}
-.wd-n{flex:1 1 190px;min-width:0}.wd-n b{display:block;font-size:14px;line-height:1.35}.wd-n small{display:block;font-size:12px;opacity:.7}
-.wd-k{display:flex;gap:5px;flex-wrap:wrap}.wd-k .m-chip{min-height:38px;padding:0 12px;font-size:13px}
-.wd-k .m-chip.on[data-v="origineel"]{background:#37B63F;border-color:#37B63F;color:#07150a}
-.wd-k .m-chip.on[data-v="kopie"]{background:#E8A13B;border-color:#E8A13B;color:#1c1204}
+.wd{margin:14px 0 0;padding:14px;border:1px solid var(--line,rgba(127,127,127,.28));border-radius:20px;background:linear-gradient(180deg,rgba(55,182,63,.10),rgba(55,182,63,0) 130px)}
+.wd svg{width:19px;height:19px;display:block}
+.wd-kop{display:flex;align-items:center;gap:11px}
+.wd-ic{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:12px;background:rgba(55,182,63,.16);color:#37B63F}
+.wd-t{flex:1;min-width:0}.wd .wd-t h4{margin:0;font:700 16.5px/1.25 "Space Grotesk",Inter,sans-serif}.wd-t small{display:block;font-size:12.5px;opacity:.66}
+.wd-tel{padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:700;background:rgba(127,127,127,.15)}
+.wd-tel.aan{background:#37B63F;color:#07150a}
+.wd-bij{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:11px}
+.wd-bij span{padding:4px 10px;border-radius:8px;font-size:12.5px;font-weight:600;border:1px solid rgba(55,182,63,.45);background:rgba(55,182,63,.12)}
+.wd-lijst{display:grid;gap:8px;margin-top:12px}
+.wd-item{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:11px;border:1px solid rgba(127,127,127,.18);border-radius:16px;background:var(--card,transparent)}
+.wd-wie{display:flex;align-items:center;gap:10px;flex:1 1 220px;min-width:0}
+.wd-wie i{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:11px;background:rgba(127,127,127,.14)}
+.wd-wie b{display:block;font-size:14px;line-height:1.3}.wd-wie small{display:block;font-size:12px;opacity:.64}
+.wd-seg{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:3px;flex:1 1 250px;padding:3px;border-radius:13px;background:rgba(127,127,127,.15)}
+.wd .wd-seg button{appearance:none;-webkit-appearance:none;width:100%;min-width:0;min-height:38px;margin:0;padding:0 2px;border:0;border-radius:10px;background:transparent;color:inherit;box-shadow:none;font:600 13px/1 Inter,Arial,sans-serif;cursor:pointer;transition:background .15s,color .15s}
+@media (hover:hover){.wd .wd-seg button[aria-pressed="false"]:hover{background:rgba(127,127,127,.18)}}.wd .wd-seg button:focus-visible{outline:2px solid #37B63F;outline-offset:1px}
+.wd .wd-seg button[aria-pressed="true"]{font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.wd .wd-seg button[aria-pressed="true"][data-wv="origineel"]{background:#37B63F;color:#07150a}
+.wd .wd-seg button[aria-pressed="true"][data-wv="kopie"]{background:#E8A13B;color:#1c1204}
+.wd .wd-seg button[aria-pressed="true"][data-wv="geen"]{background:#E5645C;color:#200604}
+.wd .wd-seg button[aria-pressed="true"][data-wv="nvt"]{background:var(--ink,#F3F1EE);color:var(--card,#1C1A18)}
+.wd-item.s-origineel{border-color:rgba(55,182,63,.55)}.wd-item.s-origineel .wd-wie i{background:rgba(55,182,63,.18);color:#37B63F}
+.wd-item.s-kopie .wd-wie i{background:rgba(232,161,59,.2);color:#E8A13B}.wd-item.s-geen .wd-wie i{background:rgba(229,100,92,.2);color:#E5645C}
+.wd-voet{margin:11px 2px 0;font-size:12px;opacity:.6}
 </style>`;
   function teken(el, d) {
-    const R = (d && d.docs) || {}, klant = DOCS.filter(([id]) => (R[id] || {}).v === 'origineel').map(x => x[1]), laatst = ((d && d.log) || []).slice(-1)[0];
-    el.innerHTML = CSS + `<div class="wd"><h4>Originele documenten bij de klant</h4>
-      <p class="note wd-s">${klant.length ? 'Origineel bij de klant: <b>' + klant.map(esc).join('</b>, <b>') + '</b>.' : 'Geen enkel origineel bij de klant aangeduid.'}</p>
-      ${DOCS.map(([id, naam, uitleg]) => `<div class="wd-r" role="group" aria-label="${esc(naam)}"><div class="wd-n"><b>${esc(naam)}</b>${uitleg ? `<small>${esc(uitleg)}</small>` : ''}</div>
-        <div class="wd-k">${KEUZE.map(([v, t]) => `<button type="button" class="m-chip ${(R[id] || {}).v === v ? 'on' : ''}" aria-pressed="${(R[id] || {}).v === v}" data-v="${v}" data-wd="${id}">${t}</button>`).join('')}</div></div>`).join('')}
-      <p class="note" style="margin:6px 0 0">${laatst ? 'Laatst aangepast op ' + dt(laatst.t) + (laatst.door ? ' door ' + esc(laatst.door) : '') + '. ' : ''}Nog eens tikken maakt de keuze leeg.</p></div>`;
+    const R = (d && d.docs) || {}, klant = DOCS.filter(([id]) => (R[id] || {}).v === 'origineel'), ietsIngevuld = DOCS.some(([id]) => (R[id] || {}).v), laatst = ((d && d.log) || []).slice(-1)[0];
+    el.innerHTML = CSS + `<div class="wd">
+      <div class="wd-kop"><span class="wd-ic">${svg(ICOON.kop)}</span><div class="wd-t"><h4>Originele documenten</h4><small>Wat ligt bij de klant?</small></div></div>
+      <div class="wd-bij"><b class="wd-tel ${klant.length ? 'aan' : ''}">${klant.length ? klant.length + ' bij de klant' : ietsIngevuld ? 'Niets bij de klant' : 'Nog niet ingevuld'}</b>${klant.map(x => `<span>${esc(x[3])}</span>`).join('')}</div>
+      <div class="wd-lijst">${DOCS.map(([id, naam, uitleg]) => { const v = (R[id] || {}).v || ''; return `<div class="wd-item ${v ? 's-' + v : ''}" role="group" aria-label="${esc(naam)}">
+        <div class="wd-wie"><i>${svg(ICOON[id])}</i><div><b>${esc(naam)}</b>${uitleg ? `<small>${esc(uitleg)}</small>` : ''}</div></div>
+        <div class="wd-seg">${KEUZE.map(([k, t]) => `<button type="button" aria-pressed="${v === k}" data-wd="${id}" data-wv="${k}">${t}</button>`).join('')}</div></div>`; }).join('')}</div>
+      <p class="wd-voet">${laatst ? 'Aangepast op ' + dt(laatst.t) + (laatst.door ? ' door ' + esc(laatst.door) : '') + '. ' : ''}Tik de gekozen optie opnieuw aan om ze leeg te maken.</p></div>`;
   }
   const lees = async o => {
     let d = {};
@@ -28928,7 +28958,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     const b = e.target.closest && e.target.closest('[data-wd]'); if (!b) return;
     e.preventDefault();
     const el = b.closest('[data-wagendocs]'); if (!el || bezig) return;
-    const o = teVullen(el), k = sleutelVan(o), id = b.dataset.wd, v = b.dataset.v, naam = (DOCS.find(x => x[0] === id) || [])[1] || id;
+    const o = teVullen(el), k = sleutelVan(o), id = b.dataset.wd, v = b.dataset.wv, naam = (DOCS.find(x => x[0] === id) || [])[1] || id;
     bezig = true;
     try {
       const d = await lees(o), R = { ...(d.docs || {}) }, oud = (R[id] || {}).v || '', nieuw = oud === v ? '' : v, t = new Date().toISOString(), door = (window.M2G_S || {}).myName || '';
@@ -29987,7 +30017,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="e2a7c97e87b0";
+<script>window.M2G_VERSIE="ba65393d54e6";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
