@@ -2303,7 +2303,47 @@ function kleurBasis(s){
 window.M2G_KLEUREN=KLEUREN;window.M2G_KLEURBASIS=kleurBasis;
 const mkey=c=>((c.merk||'')+'-'+(c.model||'')).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';
 const mfKey=c=>{const k=mkey(c),kl=kleurBasis(c&&c.kleur);return kl&&S.mf[k+'--'+kl]?k+'--'+kl:k};
-const fotosOf=c=>{const m=S.mf[mfKey(c)];if(c.fotoBron==='model'&&m)return [m];return (c.fotos&&c.fotos.length)?c.fotos:(m?[m]:[])};
+// Voorbeeldfoto per model: elke uitvoering (en elke schrijfwijze uit BBT) hoort bij zijn modelfamilie
+const famNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function famSleutel(merk,model){
+ const k=famDeel(merk,model),rest=famNorm(merk).split(/[\s/]+/).slice(1).join(' ');
+ return k||(rest&&model?famDeel(merk,rest+' '+model):'');
+}
+function famDeel(merk,model){
+ let mw=famNorm(merk).split(/[\s/]+/)[0]||'',m=famNorm(model).replace(/['’!]/g,'');
+ if(!mw){const t=m.split(/\s+/);mw=t.shift()||'';m=t.join(' ')}
+ if(mw==='vw')mw='volkswagen';if(mw==='mercedes-benz')mw='mercedes';if(!mw)return '';
+ // BBT zet soms "Polestar MY23 | Polestar 2 …" of "CITROEN | E-C4": alleen het stuk na de |
+ if(m.includes('|'))m=m.split('|').pop().trim();
+ let vorig;do{vorig=m;if(m.startsWith(mw))m=m.slice(mw.length).replace(/^[\s\-_/]+/,'');m=m.replace(/^(volkswagen|vw|benz|romeo|rover|my\d{2,4})\b[\s\-_/]*/,'')}while(m!==vorig);
+ const t=m.split(/[\s/_,()]+/).filter(Boolean);if(!t.length)return '';
+ let f=t[0].replace(/\.$/,'');
+ if(/^(model|id\.?|ioniq|e|e-tron|etron|seal|sealion|enyaq)$/.test(f)&&t[1]&&!/^(e|e-tron|etron|seal|sealion|enyaq)$/.test(f))f+=t[1];
+ else if(/^(e|seal|sealion)$/.test(f)&&t[1])f+=t[1];
+ f=f.replace(/[^a-z0-9]/g,'');
+ if(mw==='audi'){const q=m.match(/\bq[2-8]\b/),e=m.match(/e-?tron\s?(gt|\d\d)?/);if(q)f=q[0];else if(/e-?tron\s?gt\b/.test(m))f='etrongt';else if(e)f='etron'+(e[1]||'')}
+ if(/niro/.test(f)||(mw==='kia'&&/niro/.test(m)))f='niro';
+ if(mw==='citroen'){const c=m.match(/\be-?c(3|4|5)\b/);if(c)f='ec'+c[1];if(/berlingo/.test(m))f='eberlingo';const v=m.match(/picasso|cactus|spacetourer/);if(v&&/\bc4\b/.test(m))f='c4'+v[0]}
+ if(mw==='peugeot'){const p=m.match(/\b(e-?)?(208|308|2008|3008|5008|expert|partner|traveller|boxer)\b/);if(p)f=p[2]}
+ if(mw==='opel'&&/vivaro/.test(m))f='vivaro';
+ if(mw==='volkswagen'){const i=m.match(/\bid\.?\s?(3|4|5|7|buzz)\b/);if(i)f='id'+i[1];else if(/\be-?up\b/.test(m))f='eup';else if(/\be-?golf\b/.test(m))f='egolf'}
+ if(mw==='fiat'){const n=m.match(/\b(500|600)e?\b/);if(n)f=n[1]}
+ if(mw==='byd'){const z=m.match(/\b(sealion|seal ?u|seal|dolphin|atto ?3)\b/);if(z)f=/^seal ?u$/.test(z[1])?'seal':z[1]==='seal'?'sealsedan':z[1].replace(/\s/g,'')}
+ if(f==='idbuzz'&&/cargo/.test(m))f='idbuzzcargo';
+ if(f==='enyaq'&&/coup/.test(m))f='enyaqcoupe';
+ if(mw==='skoda'&&/enyaq/.test(m))f=/coup/.test(m)?'enyaqcoupe':'enyaq';
+ if(!f||/^(long|short|standard|single|dual|premium|performance|plus|pro|motor|range|sr|lr|awd|rwd|fwd|19\d\d|20[12]\d|my\d+|beletterd)$/.test(f))return '';
+ return 'fam_'+mw.replace(/[^a-z0-9]/g,'')+'_'+f;
+}
+const famFoto=(merk,model,kleur)=>{
+ const k=famSleutel(merk,model);if(!k||!S.mf)return '';
+ const kl=kleurBasis(kleur),type={};
+ // een eigen foto per type (bv. tesla-model-y) geldt ook voor de andere uitvoeringen
+ for(const [key,v] of Object.entries(S.mf)){if(!v||key.startsWith('fam_')||key.startsWith('merk--'))continue;const [basis,c]=key.split('--'),i=basis.indexOf('-');if(i<0||(c&&c!==kl))continue;if(famSleutel(basis.slice(0,i),basis.slice(i+1).replace(/-/g,' '))===k)type[c?'kl':'gewoon']=v}
+ return type.kl||(kl&&S.mf[k+'--'+kl])||type.gewoon||S.mf[k]||'';
+};
+window.M2G_FAMFOTO=famFoto;window.M2G_FAMSLEUTEL=famSleutel;
+const fotosOf=c=>{const m=S.mf[mfKey(c)]||famFoto(c&&c.merk,c&&c.model,c&&c.kleur);if(c.fotoBron==='model'&&m)return [m];return (c.fotos&&c.fotos.length)?c.fotos:(m?[m]:[])};
 const label=c=>c?[c.merk&&!String(c.model||'').toLowerCase().startsWith(String(c.merk).toLowerCase())?c.merk:'',c.model,c.uitvoering].filter(Boolean).join(' '):'Wagen';
 const ontdubbel=t=>String(t||'').replace(/^(\S+)\s+\1\b/i,'$1');
 window.M2G_CTX=Object.assign({},window.M2G_CTX,{STAT,F,eur,S,toast,saveAanvraag,carById,fotosOf,render});
@@ -2983,8 +3023,15 @@ function carCard(c){
  ${l.maand&&l.koop?`<span class="note">Of kopen aan ${eur(vk(+l.koop),0)} ${btwT()}.</span>`:''}<span class="note" style="font-size:12px">${(k=>k?`Korte termijn: ${[k.dag?fmt(+k.dag,0)+' km per dag':'',k.week?fmt(+k.week,0)+' km per week':'',k.maand?fmt(+k.maand,0)+' km per maand':''].filter(Boolean).join(', ')} inbegrepen. `:'')(kmKort(c))}${webF(c).some(x=>['rentright','renting','huurkoop'].includes(x))?`Maandprijzen ${btwT()}, ${esc(String((c.prijzen||{}).looptijd||36))} maanden en ${fmt(+((c.prijzen||{}).km||15000),0)} km per jaar.`:'Prijzen '+btwT()+'.'}</span></div></a>`;
 }
 const volgOns=()=>{const so=(S.set||{}).socials||{};if(so.toon===false)return '';const L=[['facebook','Facebook'],['instagram','Instagram'],['tiktok','TikTok'],['linkedin','LinkedIn'],['youtube','YouTube'],['google','Google'],['autoscout24','AutoScout24'],['tweedehands','2dehands']].filter(([k])=>/^https:\/\/[^\s"<>]+$/.test(so[k]||''));return L.length?`<p class="m-volg">Volg ons: ${L.map(([k,n])=>`<a href="${esc(so[k])}" target="_blank" rel="noopener" style="display:inline">${n}</a>`).join(' · ')}</p>`:''};
+const FOTOBRON=[["c13e6457177e5cf9d8ae3b4e36869201","Audi e-tron 55","DestinationFearFan","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:2019_Audi_e-tron_quattro_front.jpg"],["d0b1df0a2887bf638193693846c33cbf","Audi e-tron GT","Alexander Migl","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Audi_e-tron_GT_DSC_7343.jpg"],["af005137704dcf78e7955ddf1021d8dd","Audi Q4 e-tron","Alexander Migl","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Audi_Q4_e-tron_IAA_2021_1X7A0227.jpg"],["5be643537fcb936faaaa5715d30cbf96","BMW i4","HJUdall","CC0","http://creativecommons.org/publicdomain/zero/1.0/deed.en","https://commons.wikimedia.org/wiki/File:23_BMW_i4_eDrive40.jpg"],["a686478822fd2838283443c29782bd4f","BMW iX","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:BMW_iX_IMG_2261.jpg"],["33cf6d1e0111768e5e99a37b00c31449","BMW X5","HJUdall","CC0","http://creativecommons.org/publicdomain/zero/1.0/deed.en","https://commons.wikimedia.org/wiki/File:24_BMW_X5_xDrive50e_PHEV.jpg"],["d624f3769fe8c826f9a3484119caa3c2","BYD Seal U","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:BYD_Seal_U_IAA_2023_1X7A0368.jpg"],["b6acc52762ec3e16ad061ce35d4cb9a5","BYD Sealion 7","Kazyakuruma","CC0","http://creativecommons.org/publicdomain/zero/1.0/deed.en","https://commons.wikimedia.org/wiki/File:BYD_Sealion_7,_RWD,_Japan,_2025,_front.jpg"],["8c3499007758ee5a3b5c35987fc1269e","Citroën ë-Berlingo","MarcelX42","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Citro%C3%ABn_%C3%AB-Berlingo_IAA_Transportation_2026_(DSC2384).jpg"],["9ac18df01c637019baea130d9957e437","Citroën ë-C4","Alexander Migl","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Citroen_e-C4_IMG_5866.jpg"],["9d986d86008ad54aa826b111d540f431","Citroën ë-C4","Alexander Migl","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Citroen_e-C4_Auto_Zuerich_2021_IMG_0242.jpg"],["579618be7349f4a6eda130e3d683b8f2","Citroën ë-C4","© M 93","CC BY-SA 3.0 de","https://creativecommons.org/licenses/by-sa/3.0/de/deed.en","https://commons.wikimedia.org/wiki/File:Citro%C3%ABn_%C3%AB-C4_Feel_(III)_%E2%80%93_f_14042024.jpg"],["13f547427196400f909b688f85ae3c11","Fiat 500e","Alexander Migl","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Fiat_500e_(2020)_IMG_3986.jpg"],["d06086751d920940dc623dbd716b07f1","Fiat 600e","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Fiat_600e_IMG_9948.jpg"],["5a8dad0d5b3ed48628aee4adc4c35a08","Hyundai Ioniq 6","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Hyundai_Ioniq_6_1X7A7083.jpg"],["5d49d45f58bc53d69b0f5fcbeb358689","Jaecoo 7","Harvey Bold","CC0","http://creativecommons.org/publicdomain/zero/1.0/deed.en","https://commons.wikimedia.org/wiki/File:2025_Jaecoo_7_Luxury_-_1598cc_1.6_(150PS)_Petrol_-_Silver_-_02-2025,_Front.jpg"],["9707593d381c419cb96ed42950999947","Kia e-Niro","Fiver, der Hellseher","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Kia_e-Niro_(front).jpg"],["97da07253a5e460c6250fe57c560c1f0","Kia EV9","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Kia_EV9_1X7A2472.jpg"],["4f383162e627f88760307ed94dd8a2bd","MG 4","MoCars","CC0","http://creativecommons.org/publicdomain/zero/1.0/deed.en","https://commons.wikimedia.org/wiki/File:2023_MG_4_Trophy_Long_Range_in_Holborn_Blue_(Front).jpg"],["ae8597c9b1ccef6473ff4b8191413cab","Opel Vivaro-e","Alexander Migl","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Opel_Vivaro-e_IMG_5430.jpg"],["2c339fc03dfdc7cf4f5026de6b1e1e08","Peugeot e-2008","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Peugeot_e-2008_Facelift_Auto_Zuerich_2023_1X7A1206.jpg"],["0d7c69ab5b3e218ddc6ccc982546ce02","Peugeot e-Expert","Alexander Migl","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:2024_Peugeot_e-Expert_DSC_8783.jpg"],["fe1f90d0aa47b14dbd7f3589a5f40b17","Polestar 3","Mliu92","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Polestar_3,_San_Mateo,_Calif.,_front_qtr.jpg"],["18440f56a0fb79cfc9e77230f9cf5325","Polestar 3","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Polestar_3_Auto_Zuerich_2023_1X7A1307.jpg"],["717dcf801535f9c52d61ca7f92f574c2","Polestar 4","Alexander Migl","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Polestar_4_DSC_8232_(cropped).jpg"],["489c11b579f65e70dbf13fcdeb47e2f1","Polestar 4","JustAnotherCarDesigner","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Polestar_4_008.jpg"],["32acf0c52450649b9ba5094c07e9d93c","Porsche Taycan","Ethan Llamas","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:2024_Porsche_Taycan_4_Cross_Turismo_in_Dolomite_Silver_Metallic,_front_left.jpg"],["6cab202b23a96a65679499b766f8ac31","Renault Zoe","DaMastah","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Renault_Zoe_ZE50_White.jpg"],["4fed9ae3d697006e3338f8c49ed6997e","Renault Zoe","Calreyn88","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:2020_Renault_Zoe_GT_Line_%2B_Rapid_Charge_EV50.jpg"],["d5ba5f8119e7e2fd3b52848fad12c13a","Skoda Enyaq Coupé","Ssu","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Skoda_Enyaq_Coupe_iV_RS_-_grey.jpg"],["91d9a914d6caafea1296da9ac862f61c","Smart #3","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Smart_3_IAA_2023_1X7A0496.jpg"],["761d8136b03057f470cdf4518a274246","Tesla Model S","Peteratkins","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Tesla_Model_S_(Facelift_ab_04-2016)_(cropped).jpg"],["3aeffac41a27ea2cb7b1bf8f306c31b7","Volkswagen e-Up","© M 93","CC BY-SA 3.0 de","https://creativecommons.org/licenses/by-sa/3.0/de/deed.en","https://commons.wikimedia.org/wiki/File:VW_e-up!_Style_%E2%80%93_f_08052021.jpg"],["8f302c9ee27d4fd760827cfc2167666c","Volkswagen ID. Buzz Cargo","Mod creator","CC BY 4.0","https://creativecommons.org/licenses/by/4.0","https://commons.wikimedia.org/wiki/File:VW_ID_Buzz_Cargo_Van1.jpg"],["ddcce90c8fbb54da5243428e9731cc2e","Volvo C40","Fallaner","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Volvo_C40_Recharge_2021_P01_front.jpg"],["02d3211f5752b1b7c354aa24ea5d3ba7","Volvo EX30","Alexander-93","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0","https://commons.wikimedia.org/wiki/File:Volvo_EX30_1X7A2476.jpg"]];
+function toonFotobronnen(){const gebruikt=new Set(Object.values(S.mf||{})),L=FOTOBRON.filter(x=>gebruikt.has(x[0])),b=$('#dlgB');
+ b.innerHTML=`<h2 style="font-size:22px">Fotobronnen</h2><p style="margin:0 0 10px;font-size:14px">Voorbeeldfoto's van Wikimedia Commons. Wij hebben de uitsnede aangepast en nummerplaten en personen vervaagd; de aangepaste foto valt onder dezelfde licentie. Foto's met "Move2Green" zijn van ons.</p>
+ <div style="max-height:50vh;overflow:auto;font-size:14px">${L.map(x=>`<p style="margin:0 0 8px"><b>${esc(x[1])}</b><br>foto ${esc(x[2])} · <a href="${esc(x[4])}" target="_blank" rel="noopener">${esc(x[3])}</a> · <a href="${esc(x[5])}" target="_blank" rel="noopener">bron</a></p>`).join('')||'<p>Geen.</p>'}</div>
+ <div class="row" style="justify-content:flex-end"><button class="btn q" type="button" data-a="0">Sluiten</button></div>`;
+ $('#ovDlg').classList.add('on');b.querySelector('[data-a]').onclick=()=>$('#ovDlg').classList.remove('on')}
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-fotobron]');if(!a)return;e.preventDefault();toonFotobronnen()});
 function siteFoot(){return `<footer class="m-foot"><div><img src="${esc(LOGO_D)}" alt="Move2Green" style="height:40px;display:block"><p>Hooistraat 128, 9070 Destelbergen<br>info@move2green.be · 0498 54 65 06</p><a class="m-foot-wij" href="#wij-zijn-move2green">Wij zijn Move2Green →</a>${volgOns()}</div>
- <div><b>Voorwaarden</b><a href="${esc(S.set.av)}" target="_blank" rel="noopener">Algemene voorwaarden verhuur</a><a href="${esc(S.set.avVerkoop)}" target="_blank" rel="noopener">Voorwaarden verkoop</a><a href="${esc(S.set.avRentRight||'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/b70e9c74cc1a66d9ca6c40095ef9001f')}" target="_blank" rel="noopener">RentRight huurformule</a><a href="https://move2green.be/privacy-policy-2/" target="_blank" rel="noopener">Privacybeleid</a></div>
+ <div><b>Voorwaarden</b><a href="${esc(S.set.av)}" target="_blank" rel="noopener">Algemene voorwaarden verhuur</a><a href="${esc(S.set.avVerkoop)}" target="_blank" rel="noopener">Voorwaarden verkoop</a><a href="${esc(S.set.avRentRight||'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/b70e9c74cc1a66d9ca6c40095ef9001f')}" target="_blank" rel="noopener">RentRight huurformule</a><a href="https://move2green.be/privacy-policy-2/" target="_blank" rel="noopener">Privacybeleid</a><a href="#fotobronnen" data-fotobron>Fotobronnen</a></div>
  <div><b>Goed om te weten</b><p>Prijzen excl. btw tenzij anders vermeld. Een aanvraag is vrijblijvend tot Move2Green ze goedkeurt en het contract getekend is. Met je aanvraag aanvaard je de algemene voorwaarden die dan gelden.</p></div></footer>`}
 function grpLive(k,pub){const L=k==='alle'?pub:pub.filter(c=>inGroep(c,k));if(!L.length)return '<em class="mg-live mg-0">Binnenkort weer beschikbaar</em>';
  const mn=a=>{a=a.filter(x=>typeof x==='number'&&x>0);return a.length?Math.min(...a):null},n=L.length+' wagen'+(L.length===1?'':'s');let pr='';
@@ -4750,16 +4797,27 @@ function mfKleurRij(m){
 function bFotos(){
  const M={};const add=(merk,model)=>{if(!merk||!model)return;const k=mkey({merk,model});M[k]=M[k]||{k,merk,model,n:0,eigen:0};return M[k]};
  for(const c of S.cars){if(['verkocht','archief'].includes(c.status))continue;const m=add(c.merk,c.model);if(m){m.n++;if((c.fotos||[]).length)m.eigen++}}
- for(const [k,d] of Object.entries(S.mfDocs||{})){if(k.startsWith('merk--'))continue;const basis=k.split('--')[0];if(!M[basis])M[basis]={k:basis,merk:d.merk||'',model:d.model||basis,n:0,eigen:0}}
- const L=Object.values(M).sort((a,b)=>(a.merk+a.model).localeCompare(b.merk+b.model)),zonder=L.filter(m=>!S.mf[m.k]&&!Object.keys(KLEUREN).some(kl=>S.mf[m.k+'--'+kl])).length;
+ for(const [k,d] of Object.entries(S.mfDocs||{})){if(k.startsWith('merk--')||k.startsWith('fam_'))continue;const basis=k.split('--')[0];if(!M[basis])M[basis]={k:basis,merk:d.merk||'',model:d.model||basis,n:0,eigen:0}}
+ const L=Object.values(M).sort((a,b)=>(a.merk+a.model).localeCompare(b.merk+b.model)),zonder=L.filter(m=>!S.mf[m.k]&&!Object.keys(KLEUREN).some(kl=>S.mf[m.k+'--'+kl])&&!famFoto(m.merk,m.model)).length;
  return (window.M2G_MERKFOTOS_HTML?window.M2G_MERKFOTOS_HTML():'')+`<p style="margin:0 0 6px">Per type één standaardfoto, en als je wilt ook per kleur. Die verschijnt op de website, in je voorraad en in offertes, voor elke wagen van dat type die nog geen eigen foto's heeft. Staat er een foto in de kleur van de wagen, dan gaat die voor. Gebruik eigen foto's of foto's waarvoor je toestemming hebt.</p>
  <p class="hint" style="margin:0 0 14px">${L.length} type${L.length===1?'':'s'}${!L.length?'':zonder?` · <strong>${zonder} zonder foto</strong>`:' · allemaal met foto'}. Een nieuw type verschijnt hier vanzelf zodra je zo'n wagen in de voorraad zet.</p>
  ${assets?'':'<div class="m-tag warn" style="margin-bottom:12px">Foto\'s opladen kan alleen als editor.</div>'}
- <div class="m-fotolib">${L.map(m=>{const f=S.mf[m.k];return `<div class="card" style="padding:12px">
-  <div class="m-flph">${f?`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(f)}" alt="${esc(m.merk+' '+m.model)}">`:'<span>Nog geen foto</span>'}</div>
+ <div class="m-fotolib">${L.map(m=>{const f=S.mf[m.k],erf=f?'':famFoto(m.merk,m.model),toon=f||erf;return `<div class="card" style="padding:12px">
+  <div class="m-flph">${toon?`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(toon)}" alt="${esc(m.merk+' '+m.model)}">`:'<span>Nog geen foto</span>'}</div>
   <strong>${esc(m.merk)} ${esc(String(m.model).replace(m.merk,'').trim()||m.model)}</strong><div class="hint" style="margin:2px 0 8px">${m.n} wagen${m.n===1?'':'s'} in voorraad${m.eigen?' · '+m.eigen+' met eigen foto\'s':''}</div>
   ${assets?`<label class="btn sm ${f?'q':'p'}" style="cursor:pointer;position:relative;overflow:hidden">${f?'Vervangen':'Foto opladen'}<input type="file" accept="image/*" data-mfu="${esc(m.k)}" data-mfm="${esc(m.merk)}" data-mfo="${esc(m.model)}" style="position:absolute;width:1px;height:1px;opacity:0"></label>`:''}
-  ${f?` <button class="btn sm q" data-mfdel="${esc(m.k)}">Weghalen</button>`:''}${mfKleurRij(m)}</div>`}).join('')||'<p class="hint">Nog geen wagens in de voorraad.</p>'}</div>`;
+  ${f?` <button class="btn sm q" data-mfdel="${esc(m.k)}">Weghalen</button>`:''}${erf?'<div class="hint" style="margin-top:6px">Toont nu de voorbeeldfoto van het model.</div>':''}${mfKleurRij(m)}</div>`}).join('')||'<p class="hint">Nog geen wagens in de voorraad.</p>'}</div>`+bFotosModel();
+}
+function bFotosModel(){
+ const FM={};for(const [k,d] of Object.entries(S.mfDocs||{})){if(!k.startsWith('fam_'))continue;const basis=k.split('--')[0];const m=FM[basis]=FM[basis]||{k:basis,merk:d.merk||'',model:d.model||'',n:0,bron:''};if(!k.includes('--')||!m.bron)m.bron=d.bron==='Wikimedia Commons'?'Wikimedia Commons, '+(d.auteur||''):d.bron==='eigen afleverfoto'?'eigen afleverfoto':''}
+ for(const c of S.cars){if(['verkocht','archief'].includes(c.status))continue;const b=famSleutel(c.merk,c.model);if(FM[b])FM[b].n++}
+ const F=Object.values(FM).sort((a,b)=>(a.merk+a.model).localeCompare(b.merk+b.model));if(!F.length)return '';
+ return `<h3 style="margin:26px 0 4px">Voorbeeldfoto's per model (${F.length})</h3><p class="hint" style="margin:0 0 14px">Gelden voor elke uitvoering van het model zonder eigen foto of foto per type, ook in de klantzone.</p>
+ <div class="m-fotolib">${F.map(m=>{const f=S.mf[m.k]||S.mf[Object.keys(KLEUREN).map(kl=>m.k+'--'+kl).find(k=>S.mf[k])]||'';return `<div class="card" style="padding:12px">
+  <div class="m-flph">${f?`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(f)}" alt="${esc(m.merk+' '+m.model)}" loading="lazy">`:'<span>Nog geen foto</span>'}</div>
+  <strong>${esc(m.merk)} ${esc(m.model)}</strong><div class="hint" style="margin:2px 0 8px">${m.n} wagen${m.n===1?'':'s'} in voorraad${m.bron?' · '+esc(m.bron):''}</div>
+  ${assets?`<label class="btn sm q" style="cursor:pointer;position:relative;overflow:hidden">Vervangen<input type="file" accept="image/*" data-mfu="${esc(m.k)}" data-mfm="${esc(m.merk)}" data-mfo="${esc(m.model)}" style="position:absolute;width:1px;height:1px;opacity:0"></label>`:''}
+  ${S.mf[m.k]?` <button class="btn sm q" data-mfdel="${esc(m.k)}">Weghalen</button>`:''}${mfKleurRij(m)}</div>`}).join('')}</div>`;
 }
 
 /* merken: de lijst uit je Excel + merken die je zelf toevoegde in de Moeder-Excel (Modellen A62:B80) */
@@ -4854,7 +4912,7 @@ function hkGo(d){if(d&&d.webR){const R=HK_TERM.map(n=>d.webR[n]||null);return {o
  if(R[0]&&R[0].inkM<hkDoel(d,hkNp(d)))let_.push('De inkoopkorting ('+eur(R[0].inkM,0)+') haalt je doelmarge niet. Het verschil komt uit de huur, waardoor de koper minder korting krijgt.');
  if(R.some(r=>r&&r.plafond))let_.push('Bij '+R.filter(r=>r&&r.plafond).map(r=>r.n+' mnd').join(', ')+' botst de huur op het marktplafond: de koper krijgt daar minder dan de doelkorting.');
  return {ok:!redenen.length,redenen,let:let_,V,R,mc}}
-const hkFoto=d=>(d.fotos||[])[0]||S.mf[mfKey(d)]||null;
+const hkFoto=d=>(d.fotos||[])[0]||S.mf[mfKey(d)]||famFoto(d.merk,d.model,d.kleur)||null;
 const hkWeb=d=>['aanbod','tehuur'].includes(hkSt(d))&&d.online!==false;
 const hkAS=d=>{const sl=x=>String(x||'').toLowerCase().trim().replace(/\s+/g,'-');const y=d.eersteInschrijving?String(d.eersteInschrijving).slice(0,4):'';return 'https://www.autoscout24.be/nl/lst/'+encodeURIComponent(sl(d.merk))+'/'+encodeURIComponent(sl(d.model))+'?sort=price&desc=0'+(y?'&fregfrom='+y+'&fregto='+y:'')+(+d.km?'&kmto='+Math.ceil((+d.km+10000)/5000)*5000:'')}
 const prijsEx=(v,d=0)=>`${eur(v,d)} <span class="note">excl. btw · ${eur(v*1.21,d)} incl.</span>`;
@@ -5982,7 +6040,7 @@ app.addEventListener('click',async e=>{
   finally{t.disabled=false;t.textContent=ot}return}
  if(d.mout){const [u,id,mid]=d.mout.split('|'),a=(S.all[u]||[]).find(x=>x.id===id),m=a&&(a.mails||[]).find(x=>x.id===mid);if(!m)return;t.disabled=true;t.textContent='Versturen…';try{await stuurOutlook(a,m);toast('Verstuurd via Outlook naar '+m.aan+'.')}catch(e){toast('Versturen via Outlook lukte niet: '+(e&&e.message||e)+'. Gebruik "E-mail openen".','w');t.disabled=false;t.textContent='Versturen via Outlook'}render();return}
  if(d.mall){t.disabled=true;let n=0,f=0;for(const a of allAanvragen())for(const m of (a.mails||[]).filter(x=>x.status==='klaar'&&x.aan)){try{await stuurOutlook(a,m);n++}catch(e){f++;if(f===1)toast('Outlook: '+(e&&e.message||e),'w')}}toast(n+' verstuurd'+(f?', '+f+' niet gelukt':'')+'.');render();return}
- if(d.mfdel){if(await ask('Standaardfoto weghalen?',/^(?!merk--).+--/.test(d.mfdel)?'Wagens in deze kleur tonen dan de gewone foto van het type.':'Wagens van dit type zonder eigen foto\'s tonen dan een grijs vak.','Weghalen',true)){await db.doc('modelfotos/'+d.mfdel).delete();if(S.mf)delete S.mf[d.mfdel];if(!/^(?!merk--).+--/.test(d.mfdel))try{await db.doc('fotos/'+d.mfdel).delete()}catch(x){}toast('Standaardfoto weggehaald.')}render();return}
+ if(d.mfdel){if(await ask('Standaardfoto weghalen?',/^(?!merk--).+--/.test(d.mfdel)?'Wagens in deze kleur tonen dan de gewone foto van het type.':d.mfdel.startsWith('fam_')?'Uitvoeringen van dit model zonder andere foto tonen dan een grijs vak.':'Wagens van dit type zonder eigen foto\'s tonen dan de voorbeeldfoto van het model of een grijs vak.','Weghalen',true)){await db.doc('modelfotos/'+d.mfdel).delete();if(S.mf)delete S.mf[d.mfdel];if(!/^(?!merk--).+--/.test(d.mfdel))try{await db.doc('fotos/'+d.mfdel).delete()}catch(x){}toast('Standaardfoto weggehaald.')}render();return}
  if(d.offo){window.M2G_openOfferte&&window.M2G_openOfferte(d.offo);return}
  if(d.edgo&&S.edit){e.preventDefault&&e.preventDefault();const n=+d.edgo,cur=S.edStep||1;if(n===cur)return;
   if(cur===1&&n>1){if(!(await saveCar(true)))return;if(n===3&&!(S.edit.fotos||[]).length&&!fotosOf(S.edit)[0]){S.edStep=2;render();return}}
@@ -14439,7 +14497,7 @@ ${auto.status && !heeft ? `<span class="d2-cap">${e(auto.tekst || '')}</span>` :
     const ini = naam.replace(/\b(bv|nv|bvba|srl|sa|vzw|comm\.?\s*v)\b\.?/gi, '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || 'K';
     const logo = window.M2G_KLANT_LOGO(k);
     const c = C.carById ? C.carById(a.carId) : null;
-    let foto = a.foto || ''; try { const f = !foto && c && C.fotosOf ? C.fotosOf(c)[0] : null; if (f) foto = typeof f === 'string' ? f : f.url || ''; } catch (_) {}
+    let foto = a.foto || ''; try { const f = !foto && c && C.fotosOf ? C.fotosOf(c)[0] : null; if (f) foto = typeof f === 'string' ? f : f.url || ''; if (!foto && window.M2G_FAMFOTO) foto = window.M2G_FAMFOTO(a.merk || '', a.merk ? (a.model || a.wagen) : a.wagen, a.kleur); } catch (_) {}
     if (foto && !/^(https?:|data:|blob:|\/)/.test(foto)) foto = 'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/' + foto;
     const st = (C.STAT && C.STAT[a.status]) || a.status;
     const stKl = ['goedgekeurd', 'actief'].includes(a.status) ? 'd2-ok' : ['geweigerd', 'geannuleerd'].includes(a.status) ? 'd2-x' : a.status === 'afgesloten' ? 'd2-n' : 'd2-w';
@@ -15126,7 +15184,7 @@ html.m2g-kz #m2gApp>section.wrap:has(>.kz2){padding-top:0!important}
   }
   // foto's staan als id (32 tekens) in de wagen: omzetten naar het volledige adres in de opslag
   const fotoUrl = f => { const u = f ? (typeof f === 'string' ? f : f.url || '') : ''; if (/^[0-9a-f]{32}$/i.test(u)) return window.M2G_WEB.SB + '/storage/v1/object/public/m2g-fotos/' + u; if (u.startsWith('/_blob/')) return window.M2G_WEB.SB + '/storage/v1/object/public/m2g-fotos/' + u.slice(7); return u; };
-  function foto(a) { try { const c = CX().carById && CX().carById(a.carId); const f = c && CX().fotosOf ? CX().fotosOf(c)[0] : null; return fotoUrl(f); } catch (_) { return ''; } }
+  function foto(a) { try { const c = CX().carById && CX().carById(a.carId); const f = c && CX().fotosOf ? CX().fotosOf(c)[0] : null; return fotoUrl(f || a.foto || (window.M2G_FAMFOTO ? window.M2G_FAMFOTO(a.merk || '', a.merk ? (a.model || a.wagen) : a.wagen, a.kleur) : '')); } catch (_) { return ''; } }
   const lijn = (l, v) => `<div class="kz2-l"><span>${e(l)}</span><b>${v}</b></div>`;
 
   const KEUS = {}, TAB = { lijst: 'lopend' };
@@ -19417,6 +19475,8 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
   const dnl = d => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(d || ''); };
   const vandaag = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const FOTO = id => id ? W().SB + '/storage/v1/object/public/m2g-fotos/' + encodeURIComponent(id) : '';
+  // eigen foto van de wagen, anders de voorbeeldfoto van het model
+  const wagenFoto = a => a.foto || (window.M2G_FAMFOTO ? window.M2G_FAMFOTO(a.merk || '', a.merk ? (a.model || a.wagen) : a.wagen, a.kleur) : '');
   const FORM = { kort: 'Korte termijn', maand: 'Maandhuur', rentright: 'RentRight', renting: 'Renting', huurkoop: 'Huurkoop', verkoop: 'Aankoop' };
   const toast = (t, ms) => { if (typeof window.toast === 'function') window.toast(t, ms || 3500); else if (window.M2G_UI) M2G_UI.melding(t); };
   const kmTxt = n => (+n || 0).toLocaleString('nl-BE');
@@ -19730,7 +19790,7 @@ a.kz-knop{text-decoration:none;justify-content:center}
   }
   function detailHTML(b, a, werkgever) {
     const t = DTAB[a.path] || 'documenten';
-    return `<div class="kz-detail"><div class="kz-foto${a.foto ? ' wit' : ''}">${a.foto ? `<img src="${esc(FOTO(a.foto))}" alt="${esc(merkModel(a))}" loading="lazy">` : `<div class="kz-geenfoto">${ic('auto')}<span>Foto volgt</span></div>`}</div>
+    return `<div class="kz-detail"><div class="kz-foto${a.foto ? ' wit' : ''}">${wagenFoto(a) ? `<img src="${esc(FOTO(wagenFoto(a)))}" alt="${esc(merkModel(a))}" loading="lazy">` : `<div class="kz-geenfoto">${ic('auto')}<span>Foto volgt</span></div>`}</div>
       <div><div class="kz-tabs klein" role="tablist">${[['wagen', 'Wagen'], ['contract', 'Contract'], ['documenten', 'Documenten']].map(([k, l]) => `<button type="button" role="tab" data-kzd="${k}" data-p="${esc(a.path)}" aria-selected="${t === k}">${l}</button>`).join('')}</div>
       ${t === 'wagen' ? wagenTab(a) : t === 'contract' ? contractTab(b, a, werkgever) : docTab(b, a, werkgever)}</div></div>`;
   }
@@ -19794,7 +19854,7 @@ a.kz-knop{text-decoration:none;justify-content:center}
     return `<div class="kz-top"><h1 class="kz-h1">Mijn wagen${C.length > 1 ? 's' : ''}</h1></div>${C.map(({ a, b }) => {
       const v = verzVoor(a.plaat); let rr = '';
       if (a.formule === 'rentright' && typeof rrKlantBlok === 'function') { try { rr = rrKlantBlok(a); } catch (e) { rr = ''; } }
-      return `<div class="kz-wagenkaart"><div class="kz-foto${a.foto ? ' wit' : ''}">${a.foto ? `<img src="${esc(FOTO(a.foto))}" alt="${esc(merkModel(a))}" loading="lazy">` : `<div class="kz-geenfoto">${ic('auto')}<span>Foto volgt</span></div>`}</div>
+      return `<div class="kz-wagenkaart"><div class="kz-foto${a.foto ? ' wit' : ''}">${wagenFoto(a) ? `<img src="${esc(FOTO(wagenFoto(a)))}" alt="${esc(merkModel(a))}" loading="lazy">` : `<div class="kz-geenfoto">${ic('auto')}<span>Foto volgt</span></div>`}</div>
         <div><div class="kz-merk">${esc(merkModel(a))}</div>${a.uitvoering ? `<div class="note" style="margin:2px 0 12px">${esc(a.uitvoering)}</div>` : '<div style="height:12px"></div>'}
           <div style="margin:4px 0 16px">${a.plaat ? plaatHTML(a.plaat, 'groot') : '<span class="note">Je nummerplaat volgt bij de levering.</span>'}</div>
           ${dl([['Via', esc(b.naam)], ['Formule', esc(FORM[a.formule] || a.formule || '')], ['Sinds', esc(dnl(a.start || ''))], ['Tot', esc(dnl(einde(a)))], ['Kilometers', esc(kmRegel(a))], ['Banden', a.banden ? esc(a.banden) + ' (inbegrepen)' : ''], ['Prijs', a.prijsZichtbaar ? esc(prijsRegel(a)) : '']])}
@@ -24443,6 +24503,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
   const kleurType = c => { const k = kleurVan(c); return k ? (S().mf || {})[typeKey(c) + '--' + k] || '' : ''; };
   // foto van hetzelfde model: eerst een standaardfoto van dat type, anders de foto van een andere wagen
   function zelfdeModel(c) {
+    const vb = window.M2G_FAMFOTO ? window.M2G_FAMFOTO(c.merk, c.model, c.kleur) : ''; if (vb) return vb;
     const fam = familie(c); if (!fam) return '';
     const mk = norm(c.merk), mf = S().mf || {}, kl = kleurVan(c);
     const past = Object.entries(S().mfDocs || {}).filter(([k, d]) => !k.startsWith('merk--') && norm(d.merk) === mk && familie(d) === fam && mf[k]);
@@ -29005,7 +29066,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="35647a928990";
+<script>window.M2G_VERSIE="aa6ebda28df0";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
