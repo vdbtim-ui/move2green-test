@@ -337,7 +337,8 @@ window.M2G_WEB = (() => {
   // enkel deze Excel-aanpassingen gaan mee naar de server: km per maand (korte termijn) en de bandenkeuze (Hoofdblad I7)
   const xlMee = car => { const e = car.excel || {}, o = {}; if (e['Korte termijn!B18']) o['Korte termijn!B18'] = e['Korte termijn!B18']; if (e['Hoofdblad!I7']) o['Hoofdblad!I7'] = e['Hoofdblad!I7']; return Object.keys(o).length ? o : undefined; };
   async function flush() {
-    tm = null; const L = [...wacht.entries()].slice(0, 30); for (const [k] of L) wacht.delete(k); if (wacht.size) tm = setTimeout(flush, 20);
+    tm = null; // per 4 wagens: de server heeft per vraag maar weinig rekentijd
+    const L = [...wacht.entries()].slice(0, 4); for (const [k] of L) wacht.delete(k); if (wacht.size) tm = setTimeout(flush, 20);
     try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); const j = await r.json(); const R = (j && j.results) || []; L.forEach(([k], i) => { cache.set(k, R[i] || { fout: 1 }); if (!R[i]) setTimeout(() => cache.delete(k), 30000); }); }
     catch (e) { for (const [k] of L) cache.set(k, { fout: 1 }); }
     typeof render === 'function' && render();
