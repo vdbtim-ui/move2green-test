@@ -17260,13 +17260,41 @@ button[data-ic][hidden]{display:none!important}`;
   const start = () => { const app = document.getElementById('m2gApp'); if (app) new MutationObserver(() => vul()).observe(app, { childList: true }); addEventListener('hashchange', () => vul()); vul(); };
 
   /* ---------- beheer ---------- */
+  /* alle klanten (fiches uit BBT en platform), met hun account als dat er is (zelfde e-mail, maar één fiche met dat adres) */
+  const zonderAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  async function tekenKlanten() {
+    const [F, A] = await Promise.all([W().rpc('m2g_klanten', { p_tab: 'alle' }), W().rpc('m2g_accounts').catch(() => [])]);
+    const lijst = (F && F.lijst) || [], acc = (A || []).filter(a => a.rol === 'klant'), mail = s => String(s || '').trim().toLowerCase();
+    const aantal = new Map(); lijst.forEach(f => { const m = mail(f.email); if (m) aantal.set(m, (aantal.get(m) || 0) + 1); });
+    const opMail = new Map(acc.filter(a => a.bevestigd).map(a => [mail(a.email), a])), gebruikt = new Set();
+    const K = lijst.map(f => { const m = mail(f.email), a = m && aantal.get(m) === 1 ? opMail.get(m) : null; if (a) gebruikt.add(a.id);
+      return { v: a ? 'u:' + a.id : 'f:' + f.id, uid: a ? a.id : '', naam: f.naam || m || f.btw || 'Klant zonder naam', email: m, lopend: +f.lopend || 0, btw: f.btw || '', soort: f.soort, ander: !a && (opMail.has(m) || !!f.platform) }; });
+    acc.filter(a => !gebruikt.has(a.id)).forEach(a => K.push({ v: 'u:' + a.id, uid: a.id, naam: a.bedrijf || a.naam || a.email, email: mail(a.email), lopend: 0, btw: '', soort: 'account' }));
+    return K.sort((x, y) => String(x.naam).localeCompare(String(y.naam), 'nl', { sensitivity: 'base' }));
+  }
+  const klantOptie = k => `<option value="${esc(k.v)}">${esc(k.naam + (k.email && k.email !== String(k.naam).toLowerCase() ? ' · ' + k.email : '') + (k.lopend ? ' · ' + k.lopend + (k.lopend > 1 ? ' contracten' : ' contract') : '') + (k.uid ? '' : k.ander ? ' · ander account' : ' · geen account'))}</option>`;
+  function klantOpties(K, q) {
+    const w = zonderAccent(q).split(/\s+/).filter(Boolean);
+    const T = w.length ? K.filter(k => { const h = zonderAccent(k.naam + ' ' + k.email + ' ' + k.btw), nr = zonderAccent(k.btw).replace(/[^a-z0-9]/g, ''); return w.every(x => h.includes(x) || (/\d{3}/.test(x) && nr.includes(x.replace(/[^a-z0-9]/g, '')))); }) : K;
+    const groep = (l, L) => L.length ? `<optgroup label="${l} (${L.length})">${L.map(klantOptie).join('')}</optgroup>` : '';
+    return { enige: T.length === 1 ? T[0].v : '', html: `<option value="">${T.length ? '— Kies een klant (' + T.length + ') —' : 'Geen klant gevonden'}</option>`
+      + groep('Met lopend contract', T.filter(k => k.lopend > 0)) + groep('Met account', T.filter(k => !k.lopend && k.uid)) + groep('Overige klanten', T.filter(k => !k.lopend && !k.uid)) };
+  }
   async function beheer(o = {}) {
     const d = dlg('m2gTekB', 1100), C = d.firstElementChild;
     C.innerHTML = '<p class="note">Laden…</p>';
     let L = [], K = [], tab = o.nieuw ? 'nieuw' : 'beslis', sel = null;
     const laad = async () => { L = (await W().rpc('m2g_teken_beheer', { p_klant: null })) || []; };
     try { await laad(); } catch (e) { C.innerHTML = '<p>Geen toegang.</p>'; return; }
-    try { K = ((await W().rpc('m2g_accounts')) || []).filter(a => a.rol === 'klant'); } catch (e) { K = []; }
+    try { K = await tekenKlanten(); } catch (e) { K = []; fout(e); }
+    const gekozen = () => { const s = C.querySelector('#tnK'); return s ? K.find(x => x.v === s.value) : null; };
+    const toonInfo = () => {
+      const el = C.querySelector('#tnInfo'), k = gekozen(); if (!el) return;
+      if (!k) { el.innerHTML = ''; return; }
+      el.innerHTML = k.uid ? 'Heeft een account: het document staat meteen in zijn portaal.'
+        : k.ander ? 'Er is al een account, maar onder een ander of gedeeld e-mailadres. Kies dat account onder “Met account”.'
+        : '<b>Nog geen account</b>, dus een document kan nog niet in zijn portaal. Nodig eerst uit (liefst wie tekent). <button type="button" class="btn q sm" data-nodig style="margin-top:6px">Uitnodigen</button>';
+    };
     const beslis = () => L.filter(t => t.soort === 'borderel' && t.status === 'getekend');
     const teken = () => {
       const B = beslis();
@@ -17275,10 +17303,15 @@ button[data-ic][hidden]{display:none!important}`;
         <div style="display:flex;gap:6px"><button class="btn q sm" type="button" data-xls>Excel</button><button class="btn q sm" type="button" data-x>Sluiten</button></div></div>
         <div class="vl-tabs" style="display:flex;gap:6px;margin:14px 0;flex-wrap:wrap">${[['beslis', 'Te beslissen (' + B.length + ')'], ['alle', 'Alle documenten (' + L.length + ')'], ['nieuw', 'Nieuw document klaarzetten']].map(([k, l]) => `<button type="button" class="btn sm ${tab === k ? 'p' : 'q'}" data-tab="${k}">${l}</button>`).join('')}</div>
         <div id="tkBody">${tab === 'beslis' ? lijst(B) : tab === 'alle' ? lijst(L) : nieuwHTML()}</div>`;
-      if (tab === 'nieuw') { const s = C.querySelector('#tnK'); if (o.klant) s.value = o.klant; }
+      if (tab === 'nieuw') {
+        const s = C.querySelector('#tnK'), z = C.querySelector('#tnZ');
+        if (o.klant) s.value = 'u:' + o.klant;
+        z.addEventListener('input', () => { const was = s.value, r = klantOpties(K, z.value); s.innerHTML = r.html; s.value = was; if (s.value !== was) s.value = ''; if (!s.value && r.enige) s.value = r.enige; toonInfo(); });
+        s.addEventListener('change', toonInfo); toonInfo();
+      }
     };
-    const nieuwHTML = () => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div class="fld" style="margin:0"><label for="tnK">Klant *</label><select id="tnK"><option value="">— Kies een klant met account —</option>${K.map(k => `<option value="${esc(k.id)}">${esc((k.bedrijf || k.naam || '') + (k.bedrijf || k.naam ? ' · ' : '') + k.email)}</option>`).join('')}</select></div>
+    const nieuwHTML = () => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;align-items:start">
+        <div class="fld" style="margin:0"><label for="tnK">Klant *</label><input type="search" id="tnZ" placeholder="Zoek op naam, e-mail of btw-nummer" aria-label="Klant zoeken" autocomplete="off" style="margin-bottom:6px"><select id="tnK">${klantOpties(K, '').html}</select><div id="tnInfo" class="note" style="margin-top:6px"></div></div>
         <div class="fld" style="margin:0"><label for="tnS">Soort *</label><select id="tnS">${['contract', 'wijziging', 'koop', 'formulier', 'bericht'].map(s => `<option value="${s}">${SOORT[s]}</option>`).join('')}</select></div></div>
       <div class="fld" style="margin-top:10px"><label for="tnT">Titel *</label><input id="tnT" placeholder="bv. Wijziging km-pakket contract 26-0012"></div>
       <div class="fld"><label for="tnI">Tekst van het document *</label><textarea id="tnI" rows="12" placeholder="De volledige tekst die de klant leest en tekent."></textarea></div>
@@ -17315,15 +17348,17 @@ button[data-ic][hidden]{display:none!important}`;
       const b = e.target.closest('button,[data-r]'); if (!b) return;
       if (b.dataset.x !== undefined) { d.remove(); return; }
       if (b.dataset.tab) { tab = b.dataset.tab; teken(); return; }
+      if (b.dataset.nodig !== undefined) { const k = gekozen(); if (k && window.M2G_KLANT_UITNODIGEN) window.M2G_KLANT_UITNODIGEN({ email: k.email }); return; }
       if (b.dataset.r) { const t = L.find(x => x.id === +b.dataset.r); if (t) detail(t); return; }
       if (b.dataset.xls !== undefined) { window.M2G_EXCEL && window.M2G_EXCEL('Tekenbak', [['aangemaakt', 'Datum'], ['naam', 'Klant'], ['klant', 'E-mail'], ['soort', 'Soort'], ['titel', 'Titel'], ['status', 'Status'], ['getekend_op', 'Getekend op'], ['teken_naam', 'Getekend door']], L.map(t => ({ ...t, soort: SOORT[t.soort] || t.soort, status: (ST[t.status] || [t.status])[0], aangemaakt: dt(t.aangemaakt), getekend_op: t.getekend_op ? dt(t.getekend_op) : '' }))); return; }
       if (b.dataset.zet !== undefined) {
         const k = C.querySelector('#tnK').value, s = C.querySelector('#tnS').value, ti = C.querySelector('#tnT').value.trim(), inh = C.querySelector('#tnI').value, v = C.querySelector('#tnV').checked;
-        if (!k) { M2G_UI.melding('Kies een klant.'); return; }
-        const kl = K.find(x => x.id === k);
-        if (!(await M2G_UI.bevestig(`"${ti}" klaarzetten voor ${kl ? kl.email : 'deze klant'}? De klant krijgt een mail dat er een bericht klaarstaat.`, { ok: 'Klaarzetten' }))) return;
+        const kl = K.find(x => x.v === k);
+        if (!kl) { M2G_UI.melding('Kies een klant.'); return; }
+        if (!kl.uid) { M2G_UI.melding(kl.ander ? 'Kies het account van deze klant onder “Met account”.' : 'Deze klant heeft nog geen account. Stuur eerst de uitnodiging (onder de naam).'); return; }
+        if (!(await M2G_UI.bevestig(`"${ti}" klaarzetten voor ${kl.naam}${kl.email ? ' (' + kl.email + ')' : ''}? De klant krijgt een mail dat er een bericht klaarstaat.`, { ok: 'Klaarzetten' }))) return;
         b.disabled = true;
-        try { await W().rpc('m2g_teken_klaarzetten', { p_klant: k, p_soort: s, p_titel: ti, p_inhoud: inh, p_teken: v, p_aanvraag: null }); await laad(); tab = 'alle'; teken(); M2G_UI.melding('Klaargezet. De klant ziet het in zijn portaal en krijgt een mail.', { soort: 'ok' }); }
+        try { await W().rpc('m2g_teken_klaarzetten', { p_klant: kl.uid, p_soort: s, p_titel: ti, p_inhoud: inh, p_teken: v, p_aanvraag: null }); await laad(); tab = 'alle'; teken(); M2G_UI.melding('Klaargezet. De klant ziet het in zijn portaal en krijgt een mail.', { soort: 'ok' }); }
         catch (x) { b.disabled = false; fout(x); }
       }
     });
@@ -30511,7 +30546,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="8bd26dbada5c";
+<script>window.M2G_VERSIE="d720d6211784";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
