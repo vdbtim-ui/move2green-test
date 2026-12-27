@@ -5668,7 +5668,7 @@ function editor(){
  return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Wagen bewerken"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 12px"><h2 style="margin:0;flex:1 1 280px;min-width:0">${c.id?esc(label(c)):(c._kopieVan?'Kopie van '+esc(c._kopieVan):'Nieuw dossier')}</h2><div style="display:flex;gap:6px;flex-wrap:wrap;flex:0 0 auto;max-width:100%;white-space:nowrap">${c.id?'<button class="btn sm q" data-edhk="1">Aanbieden met huurkorting</button><button class="btn sm q" data-eddup="1">Kopie maken</button>':''}${c.id&&c.bron==='simulatie'?'<button class="btn sm q" data-carbewijs="'+esc(c.id)+'">Bewijs</button>':''}<button class="btn sm q" id="edClose" aria-label="Sluiten">Sluiten</button></div></div>
  ${edStepper(c)}${st===1?`
  <datalist id="lMerk">${(S.eng?S.eng.brands:[]).map(b=>`<option value="${esc(b)}">`).join('')}</datalist><datalist id="lModel">${(S.eng?S.eng.models.filter(m=>!c.merk||m.merk===c.merk):[]).map(m=>`<option value="${esc(m.model)}">`).join('')}</datalist>
- <div style="margin-top:14px">${libBlok(c)}</div><div class="m-g2">${CF.map(fld).join('')}</div>
+ <div style="margin-top:14px">${libBlok(c)}</div><div class="m-g2">${CF.map(fld).join('')}</div>${c.id?`<div data-wagendocs="1" data-vin="${esc(((S.cars||[]).find(x=>x.id===c.id)||c).vin||'')}" data-car="${esc(c.id)}" data-plaat="${esc(c.plaat||'')}" style="margin-bottom:14px"></div>`:''}
  ${carIssues(c).eigen?'<p class="hint" style="margin:0 0 10px"><strong>Eigen model:</strong> dit model staat niet in je Excel-lijst. Vul daarom zelf de catalogusprijs in, en bij een niet-elektrische wagen ook CO2, fiscale pk en euronorm.</p>':''}
  <div class="fld"><label>Formules op de website</label><div class="m-chips">${ORDER.map(k=>`<button class="m-chip ${(c.formules||{})[k]?'on':''}" data-ef="${k}"${finUit(c,k)&&!(c.formules||{})[k]?' disabled style="opacity:.4" title="'+esc(finWaarom())+'"':''}>${F[k].n}</button>`).join('')}</div><div class="hint">Verkoopwagens: huurkoop en renting starten vanaf 12 maanden.${teOud(c)?' '+finWaarom():''}${fictief(c)&&!(+c.verkoopprijsIncl>0)?' Zonder verkoopprijs wordt Kopen niet getoond.':''}</div><div class="m-err" data-err="formules" role="alert"></div></div>
  <div class="fld"><label for="e_beschrijving">Beschrijving</label><textarea id="e_beschrijving" data-e="beschrijving" data-keep="1" rows="3">${esc(c.beschrijving||'')}</textarea></div>${c.id?`<div class="fld" style="margin-top:-4px"><button type="button" class="btn sm q" data-uitrusting="${esc(c.id)}">Uitrusting: optielijst plakken</button>${(c.pluspunten||[]).length?` <span class="note">${c.pluspunten.length} punten op de website</span>`:''}</div>`:''}
@@ -18131,6 +18131,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       + lijf((v.car_path ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 0">
           ${['voorraad', 'operatie', 'publicatie'].map(a => tegel(AS[a], lab(L, a, (S[a] || {}).waarde), S[a] ? 'sinds ' + dt(S[a].sinds) : '')).join('')}</div>`
         : `<p class="note" style="margin:12px 0 0">Deze wagen staat niet op het platform. Wat hieronder staat, komt uit BBT; het platform leidt er geen verkoop of status uit af.</p>`)
+      + '<div data-wagendocs="1" data-vin="' + esc(v.vin || '') + '" data-car="' + esc((v.car_path || '').replace(/^cars\//, '')) + '" data-voertuig="' + esc(v.id) + '" data-plaat="' + esc(v.plaat || '') + '"></div>'
       + '<div data-houders></div>'
       + sec(EPS.length > 1 ? `Eigendomsperiodes (${EPS.length})` : 'Eigendomsperiode', (EPS.length ? EPS.map(e => `<div style="padding:8px 0;border-top:1px solid rgba(127,127,127,.18)"><b>${esc(SOORT[e.soort] || e.soort)}</b> · ${d8(e.begin) || 'onbekend'} – ${e.einde ? d8(e.einde) : 'nu'} <span class="note">(periode ${e.nr} · bron: ${esc(e.bron)})</span>${e.toelichting ? `<br><span class="note">${esc(e.toelichting)}</span>` : ''}</div>`).join('') : '<p class="note">Geen.</p>')
         + (r.beheerder ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${cur && !cur.einde ? '<button class="btn q sm" type="button" data-ep="afsluiten">Periode afsluiten</button>' : ''}<button class="btn q sm" type="button" data-ep="nieuw">Nieuwe periode starten</button></div><p class="note" style="margin:6px 0 0">Enkel voor de beheerder. Een nieuwe periode sluit de lopende de dag ervoor af; BBT-fiches vanaf de startdatum horen dan bij de nieuwe periode. De platformstatus en BBT pas je apart aan.</p>` : ''))
@@ -18160,7 +18161,8 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     C.querySelector('[data-xls]')?.addEventListener('click', () => {
       if (!window.M2G_EXCEL) return;
       const rij = [...X.map(x => ({ soort: SYS[x.systeem] || x.systeem, id: x.id, van: d8(x.van), tot: d8(x.tot), huidig: x.huidig ? 'ja' : '', wie: (x.data || {}).vorigeHouder || (x.data || {}).klant || '', info: x.systeem === 'bbt_voorraad' ? BBTST((x.data || {}).status) : x.systeem === 'bbt_contract' ? (CONTRACT[(x.data || {}).status] || (x.data || {}).status || '') : '' })),
-        ...E.map(e => ({ soort: 'Status ' + (AS[e.as] || e.as), id: e.id, van: dt(e.op), tot: '', huidig: '', wie: e.door || '', info: (e.van ? lab(L, e.as, e.van) + ' → ' : '') + lab(L, e.as, e.naar) + (e.reden ? ' (' + e.reden + ')' : '') + (e.toegestaan ? '' : ' [buiten het statusmodel]') }))];
+        ...E.map(e => ({ soort: 'Status ' + (AS[e.as] || e.as), id: e.id, van: dt(e.op), tot: '', huidig: '', wie: e.door || '', info: (e.van ? lab(L, e.as, e.van) + ' → ' : '') + lab(L, e.as, e.naar) + (e.reden ? ' (' + e.reden + ')' : '') + (e.toegestaan ? '' : ' [buiten het statusmodel]') })),
+        ...(window.M2G_WAGENDOCS ? window.M2G_WAGENDOCS.rijen({ vin: v.vin, car: (v.car_path || '').replace(/^cars\//, ''), voertuig: v.id }) : []).map(x => ({ soort: 'Origineel document', id: x.naam, van: x.op ? dt(x.op) : '', tot: '', huidig: '', wie: x.door || '', info: 'bij de klant: ' + x.stand }))];
       window.M2G_EXCEL('Historiek ' + (v.plaat || v.vin || 'voertuig'), [{ t: 'Soort', k: 'soort' }, { t: 'ID', k: 'id' }, { t: 'Van / wanneer', k: 'van' }, { t: 'Tot', k: 'tot' }, { t: 'Huidig', k: 'huidig' }, { t: 'Wie', k: 'wie' }, { t: 'Info', k: 'info' }], rij);
     });
   }
@@ -28870,6 +28872,83 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 </script>
 <script>
+/* Originele documenten van een wagen: welke liggen bij de klant (origineel, kopie, niets) of bestaan niet (n.v.t.,
+   bv. geen gelijkvormigheidsattest bij een ingevoerde wagen). Bewaard per chassisnummer in wagendocs/<sleutel>, met een
+   kopie per platformwagen zodat niets verloren gaat als een chassisnummer later wordt ingevuld of verbeterd;
+   de databank laat enkel de beheerder lezen en schrijven. Niets wordt vooraf ingevuld. */
+(() => {
+  if (window.M2G_WAGENDOCS) return;
+  const DOCS = [['ins1', 'Inschrijvingsbewijs deel I', 'het deel voor in de wagen'], ['ins2', 'Inschrijvingsbewijs deel II', 'het deel om thuis te bewaren'],
+    ['coc', 'Gelijkvormigheidsattest (COC)', 'n.v.t. als het er niet is, bv. bij invoer'], ['keuring', 'Keuringsbewijs', ''], ['verz', 'Verzekeringsbewijs (groene kaart)', ''], ['onderhoud', 'Onderhoudsboekje', '']];
+  const KEUZE = [['origineel', 'Origineel'], ['kopie', 'Kopie'], ['geen', 'Geen'], ['nvt', 'n.v.t.']];
+  const LABEL = Object.fromEntries(KEUZE);
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dt = s => { const x = new Date(s); return isNaN(x) ? '' : x.toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const mag = () => ['beheerder', undefined, null].includes(window.M2G_ROL);
+  const sleutels = o => { const v = String(o.vin || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), a = [v, o.car ? 'car-' + o.car : ''].filter(Boolean); return a.length ? a : o.voertuig ? ['v-' + o.voertuig] : []; };
+  const sleutelVan = o => sleutels(o)[0] || '';
+  const cache = new Map();
+  const CSS = `<style>
+.wd{margin:14px 0 0;border:1px solid rgba(127,127,127,.28);border-radius:12px;padding:11px 12px}
+.wd h4{margin:0;font-size:15px}.wd .wd-s{margin:3px 0 6px}
+.wd-r{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid rgba(127,127,127,.18)}
+.wd-n{flex:1 1 190px;min-width:0}.wd-n b{display:block;font-size:14px;line-height:1.35}.wd-n small{display:block;font-size:12px;opacity:.7}
+.wd-k{display:flex;gap:5px;flex-wrap:wrap}.wd-k .m-chip{min-height:38px;padding:0 12px;font-size:13px}
+.wd-k .m-chip.on[data-v="origineel"]{background:#37B63F;border-color:#37B63F;color:#07150a}
+.wd-k .m-chip.on[data-v="kopie"]{background:#E8A13B;border-color:#E8A13B;color:#1c1204}
+</style>`;
+  function teken(el, d) {
+    const R = (d && d.docs) || {}, klant = DOCS.filter(([id]) => (R[id] || {}).v === 'origineel').map(x => x[1]), laatst = ((d && d.log) || []).slice(-1)[0];
+    el.innerHTML = CSS + `<div class="wd"><h4>Originele documenten bij de klant</h4>
+      <p class="note wd-s">${klant.length ? 'Origineel bij de klant: <b>' + klant.map(esc).join('</b>, <b>') + '</b>.' : 'Geen enkel origineel bij de klant aangeduid.'}</p>
+      ${DOCS.map(([id, naam, uitleg]) => `<div class="wd-r" role="group" aria-label="${esc(naam)}"><div class="wd-n"><b>${esc(naam)}</b>${uitleg ? `<small>${esc(uitleg)}</small>` : ''}</div>
+        <div class="wd-k">${KEUZE.map(([v, t]) => `<button type="button" class="m-chip ${(R[id] || {}).v === v ? 'on' : ''}" aria-pressed="${(R[id] || {}).v === v}" data-v="${v}" data-wd="${id}">${t}</button>`).join('')}</div></div>`).join('')}
+      <p class="note" style="margin:6px 0 0">${laatst ? 'Laatst aangepast op ' + dt(laatst.t) + (laatst.door ? ' door ' + esc(laatst.door) : '') + '. ' : ''}Nog eens tikken maakt de keuze leeg.</p></div>`;
+  }
+  const lees = async o => {
+    let d = {};
+    for (const k of sleutels(o)) { const r = await W().rpc('m2g_get', { p_path: 'wagendocs/' + k }); if (r && r.data && r.data.docs) { d = r.data; break; } }
+    cache.set(sleutelVan(o), { d, op: Date.now() });
+    return d;
+  };
+  const teVullen = el => ({ vin: el.dataset.vin, car: el.dataset.car, voertuig: el.dataset.voertuig });
+  async function vul(el) {
+    el.dataset.klaar = '1';
+    const k = sleutelVan(teVullen(el));
+    if (!mag() || !k || !W()) { el.remove(); return; }
+    const c = cache.get(k);
+    if (c) teken(el, c.d); else el.innerHTML = '<p class="note">Documenten laden…</p>';
+    if (c && Date.now() - c.op < 20000) return;
+    try { const d = await lees(teVullen(el)); if (el.isConnected) teken(el, d); }
+    catch (e) { if (!c) el.innerHTML = '<p class="note" role="alert">Documenten van de wagen konden niet geladen worden.</p>'; }
+  }
+  let bezig = false;
+  document.addEventListener('click', async e => {
+    const b = e.target.closest && e.target.closest('[data-wd]'); if (!b) return;
+    e.preventDefault();
+    const el = b.closest('[data-wagendocs]'); if (!el || bezig) return;
+    const o = teVullen(el), k = sleutelVan(o), id = b.dataset.wd, v = b.dataset.v, naam = (DOCS.find(x => x[0] === id) || [])[1] || id;
+    bezig = true;
+    try {
+      const d = await lees(o), R = { ...(d.docs || {}) }, oud = (R[id] || {}).v || '', nieuw = oud === v ? '' : v, t = new Date().toISOString(), door = (window.M2G_S || {}).myName || '';
+      R[id] = { v: nieuw, op: t, door };
+      const rec = { ...d, vin: el.dataset.vin || '', car: el.dataset.car || '', plaat: el.dataset.plaat || '', docs: R,
+        log: [...(d.log || []), { t, door, x: naam + ': ' + (nieuw ? LABEL[nieuw] : 'leeggemaakt') + (oud ? ' (was ' + LABEL[oud] + ')' : '') }].slice(-200) };
+      for (const s of sleutels(o)) await W().rpc('m2g_put', { p_path: 'wagendocs/' + s, p_data: rec });
+      cache.set(k, { d: rec, op: Date.now() });
+      document.querySelectorAll('[data-wagendocs]').forEach(x => { if (sleutelVan(teVullen(x)) === k) teken(x, rec); });
+    } catch (er) { window.M2G_UI ? M2G_UI.melding('Bewaren lukte niet: ' + (er.message || er), { soort: 'fout' }) : alert('Bewaren lukte niet.'); }
+    finally { bezig = false; }
+  });
+  const zoek = () => document.querySelectorAll('[data-wagendocs]:not([data-klaar])').forEach(vul);
+  new MutationObserver(zoek).observe(document.documentElement, { childList: true, subtree: true });
+  zoek();
+  /* rijen voor de Excel-export van de voertuigfiche */
+  window.M2G_WAGENDOCS = { rijen: o => { const c = cache.get(sleutelVan(o)), R = (c && c.d.docs) || {}; return DOCS.filter(([id]) => (R[id] || {}).v).map(([id, naam]) => ({ naam, stand: LABEL[R[id].v], op: R[id].op, door: R[id].door })); } };
+})();
+</script>
+<script>
 /* Cookiemelding en meting (Meta Pixel en Google-tag).
    Niets wordt geladen zonder ingevuld ID en zonder 'Akkoord' van de bezoeker.
    Alleen op openbare pagina's: nooit in de klantzone, Beheer of bij adressen met een code of link erin,
@@ -29908,7 +29987,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="f416eda19ccf";
+<script>window.M2G_VERSIE="e2a7c97e87b0";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
