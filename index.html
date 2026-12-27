@@ -7324,11 +7324,20 @@ render();
   #m2gMsgs .k{align-self:flex-end;background:#D9FDD3;border-top-right-radius:2px}#m2gMsgs .b,#m2gMsgs .t{align-self:flex-start;background:#fff;border-top-left-radius:2px}#m2gMsgs .wie{font-size:12px;font-weight:700;color:#23862B;margin-bottom:2px}#m2gMsgs .b .wie{color:#6B6660}
   #m2gMsgs .tm{font-size:11px;color:#8A857F;text-align:right;margin-top:2px}#m2gMsgs .kn{display:flex;flex-direction:column;gap:6px;margin-top:8px}#m2gMsgs .kn button,#m2gQ button{border:1px solid #37B63F;background:#fff;color:#1E7B25;border-radius:999px;padding:7px 12px;font:600 14px Inter,Arial,sans-serif;cursor:pointer;text-align:center}
   #m2gMsgs .sys{align-self:center;background:#FFF5C4;font-size:13px;padding:5px 10px;border-radius:8px;box-shadow:none}#m2gQ{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 8px}
-  #m2gChatF{display:flex;gap:8px;padding:8px 10px;background:#F0F0F0}#m2gChatF input{flex:1;min-height:44px;border:0;border-radius:999px;padding:0 16px;font:inherit}#m2gChatF button{width:46px;height:46px;border:0;border-radius:50%;background:#37B63F;font-size:18px;cursor:pointer}`;
+  #m2gChatF{display:flex;gap:8px;padding:8px 10px;background:#F0F0F0}#m2gChatF input{flex:1;min-height:44px;border:0;border-radius:999px;padding:0 16px;font:inherit}#m2gChatF button{width:46px;height:46px;border:0;border-radius:50%;background:#37B63F;font-size:18px;cursor:pointer}
+  #m2gPanel .hd img.av{object-fit:cover;background:#F4F9E8;flex:none}
+  #m2gMsgs .sig{display:flex;gap:12px;align-items:center;background:#F4F9E8;background-image:linear-gradient(135deg,#E7F2D3 0%,#F4F9E8 42%,#FFFFFF 100%);border:1px solid #DCE7C3;border-radius:14px;padding:12px;box-shadow:0 1px .5px rgba(0,0,0,.13)}
+  #m2gMsgs .sig .f{width:64px;height:64px;border-radius:50%;flex:none}#m2gMsgs .sig .sn{font-weight:700;font-size:15px}#m2gMsgs .sig .sr{font-size:12.5px;color:#23862B;font-weight:700}
+  #m2gMsgs .sig .sb{display:flex;align-items:center;gap:6px;font-size:12px;color:#4A4743;margin-top:3px}#m2gMsgs .sig .sb img{width:20px;height:20px;flex:none}
+  #m2gMsgs .sig .sk{display:flex;gap:6px;margin-top:7px}#m2gMsgs .sig .sk a{border:1px solid #37B63F;background:#fff;color:#1E7B25;border-radius:999px;padding:5px 14px;font-weight:600;font-size:13px;text-decoration:none}
+  #m2gMsgs .wie img{width:22px;height:22px;border-radius:50%;vertical-align:-6px;margin-right:6px}`;
   let GESPREK = null; try { GESPREK = JSON.parse(localStorage.getItem('m2gGesprek') || 'null'); } catch (e) { }
   let STAND = { status: 'nieuw', berichten: [] }, POLL = null, GEZIEN = 0; try { GEZIEN = +localStorage.getItem('m2gGezien') || 0; } catch (e) { }
   const gesprek = () => { if (!GESPREK) { GESPREK = { id: 'g' + Date.now().toString(36) + hex(4), code: hex(16) }; try { localStorage.setItem('m2gGesprek', JSON.stringify(GESPREK)); } catch (e) { } } return GESPREK; };
   const metTijd = (p, ms, v) => Promise.race([p, new Promise(r => setTimeout(() => r(v), ms))]);
+  // fotohandtekening in de chat: een contactkaart, en de foto bij antwoorden van Tim zelf (de assistent blijft 'Assistent')
+  const TIM_FOTO = 'handtekening/tim.png', vanTim = d => /^tim\b/i.test(String(d || ''));
+  const timKaart = () => `<div class="sig"><img class="f" src="${TIM_FOTO}" alt="Tim Van den Bussche" width="64" height="64"><div><div class="sn">Tim Van den Bussche</div><div class="sr">CEO &amp; Founder · Move2Green</div><div class="sb"><img src="handtekening/imacar.png" alt="" width="20" height="20"><span>In partnership with Imacar Group<br>since 2022</span></div><div class="sk"><a href="tel:+32498546506">Bel</a><a href="https://wa.me/32498546506" target="_blank" rel="noopener noreferrer">WhatsApp</a></div></div></div>`;
   async function chatCall(body, opnieuw) {
     let tok = W().KEY;
     try { const r0 = await metTijd(W().sb.auth.getSession(), 2500, null); const se = r0 && r0.data && r0.data.session; if (se && se.access_token && (!se.expires_at || se.expires_at * 1000 > Date.now() + 30000)) tok = se.access_token; } catch (e) { }
@@ -7368,9 +7377,9 @@ render();
   function toonChat() {
     const M = document.getElementById('m2gMsgs'); if (!M) return;
     const B = STAND.berichten || [];
-    M.innerHTML = `<div class="m b"><div class="wie">Assistent Move2Green</div>Hallo! Ik help je graag verder met huren, kopen, RentRight, je documenten of hulp onderweg. Waarmee kan ik je helpen?</div>` +
+    M.innerHTML = `<div class="m b"><div class="wie">Digitale assistent Move2Green</div>Hallo! Ik help je graag verder met huren, kopen, RentRight, je documenten of hulp onderweg. Waarmee kan ik je helpen?</div>` + timKaart() +
       B.map(x => x.rol === 'klant' ? `<div class="m k">${esc(x.tekst)}<div class="tm">${tijd(x.op)}</div></div>`
-        : `<div class="m ${x.rol === 'team' ? 't' : 'b'}"><div class="wie">${x.rol === 'team' ? esc(x.door || 'Move2Green') + ' · Move2Green' : 'Assistent'}</div>${bubbelHTML(x.tekst)}<div class="tm">${tijd(x.op)}</div></div>`).join('') +
+        : `<div class="m ${x.rol === 'team' ? 't' : 'b'}"><div class="wie">${x.rol !== 'team' ? 'Assistent' : vanTim(x.door) ? `<img src="${TIM_FOTO}" alt="">Tim Van den Bussche · Move2Green` : esc(x.door || 'Move2Green') + ' · Move2Green'}</div>${bubbelHTML(x.tekst)}<div class="tm">${tijd(x.op)}</div></div>`).join('') +
       (STAND.status === 'wacht' ? '<div class="m sys">Een medewerker van Move2Green antwoordt hier zo snel mogelijk.</div>' : STAND.hulp && STAND.status === 'bot' ? '<div class="m sys">Move2Green is verwittigd en leest mee.</div>' : '');
     const Q = document.getElementById('m2gQ'); if (Q) Q.style.display = B.length ? 'none' : 'flex';
     M.querySelectorAll('[data-ga]').forEach(k => k.onclick = () => gaNaar(k.dataset.ga));
@@ -7386,7 +7395,7 @@ render();
   }
   function paneel() {
     const p = document.createElement('div'); p.id = 'm2gPanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Chat met Move2Green');
-    p.innerHTML = `<div class="hd"><div class="av">M2</div><div><b>Move2Green</b><small>Assistent · Tim leest mee</small></div><button type="button" data-pc="x" aria-label="Sluiten">×</button></div>
+    p.innerHTML = `<div class="hd"><img class="av" src="${TIM_FOTO}" alt="Tim Van den Bussche" width="38" height="38"><div><b>Move2Green</b><small>Digitale assistent · Tim leest mee</small></div><button type="button" data-pc="x" aria-label="Sluiten">×</button></div>
       <div id="m2gMsgs" aria-live="polite"></div>
       <div id="m2gQ">${[['Ik wil een wagen huren'], ['Vraag over mijn laadpas'], ['Hoe werkt huurkorting?'], ['Verschil renting en huurkoop?'], ['Wat is RentRight?'], ['Ik heb een ongeval'], ['Glasbreuk of platte band'], ['Mijn documenten'], ['Spreek met Tim', 'mens']].map(([t, a]) => `<button type="button" data-q="${esc(t)}"${a ? ' data-qa="' + a + '"' : ''}>${esc(t)}</button>`).join('')}</div>
       <form id="m2gChatF"><input id="m2gChatI" placeholder="Typ een bericht" autocomplete="off" maxlength="1500" aria-label="Je bericht"><button type="submit" aria-label="Versturen">➤</button></form>`;
@@ -30017,7 +30026,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="ba65393d54e6";
+<script>window.M2G_VERSIE="5a311cf6c6af";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
