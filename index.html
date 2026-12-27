@@ -22263,11 +22263,13 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 .kr-antw h4{margin:0 0 6px;font-size:14.5px}.kr-antw p{margin:4px 0}.kr-mail{white-space:pre-wrap;word-break:break-word;font-size:14px}
 .kr-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.kr-sub{display:block;font-size:12.5px;color:var(--mut)}
 .wp-info a{color:inherit}
-.wp-kop>.btn{flex:none}`;
+.wp-kop>.btn{flex:none}
+.kr-voorbeeld{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:light-dark(#fff,#151311)}
+.kr-knop{display:inline-block;margin-top:12px;background:#37B63F;color:#fff;font-weight:700;border-radius:12px;padding:10px 16px;font-size:14px}`;
   document.head.appendChild(css);
 
   let R = null; // { vandaag, mailtest, rijen }
-  const laadData = async () => { R = (await W().rpc('m2g_keuringen')) || { rijen: [] }; R.rijen = R.rijen || []; return R; };
+  const laadData = async () => { const [x] = await Promise.all([W().rpc('m2g_keuringen'), laadTeksten()]); R = x || { rijen: [] }; R.rijen = R.rijen || []; return R; };
   const zetRij = n => { if (R && n && n.vin) R.rijen = R.rijen.map(x => x.vin === n.vin ? n : x); };
 
   const venster = (id, breed, vast) => {
@@ -22334,7 +22336,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
         ${R.mailtest ? '<div class="wp-band"><b>Testmodus.</b> Mails aan huurders gaan nu naar info@move2green.be. De huurder krijgt niets.</div>' : ''}
         <div class="wp-tabs" role="tablist">${TABS.map(t => `<button type="button" role="tab" aria-selected="${S.tab === t[0]}" class="wp-tab${S.tab === t[0] ? ' on' : ''}" data-tab="${t[0]}">${t[1]} <span>${R.rijen.filter(t[2]).length}</span></button>`).join('')}</div>
         <div class="wp-bar"><input type="search" data-zoek placeholder="Zoek plaat, huurder of wagen" value="${esc(S.zoek)}" aria-label="Zoeken in keuringen">
-          <button class="btn q sm" type="button" data-sbat>SBAT-lijst inlezen</button><button class="btn q sm" type="button" data-xl>Exporteren naar Excel</button>
+          <button class="btn q sm" type="button" data-sbat>SBAT-lijst inlezen</button><button class="btn q sm" type="button" data-xl>Exporteren naar Excel</button>${(W().st || {}).admin ? '<button class="btn q sm" type="button" data-sjabloon="uitnodiging">Tekst van de mails</button>' : ''}
           <input type="file" accept=".csv,.txt,.xls,.xlsx" data-bestand hidden></div>
         <div class="wp-wrap">${L.length ? `<table class="wp-t"><thead><tr>${K.map(k => `<th>${k.t}</th>`).join('')}</tr></thead><tbody>${L.map(r => `<tr data-id="${esc(r.vin)}" tabindex="0">${K.map(k => `<td data-l="${esc(k.t)}">${k.f(r)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="note wp-leeg">${esc(leeg)}</p>`}</div>`;
     };
@@ -22348,6 +22350,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       const r = e.target.closest('tr[data-id]'); if (r) { detail(r.dataset.id, teken); return; }
       if (e.target.closest('[data-xl]')) { window.M2G_EXCEL('Move2Green keuringen ' + (TABS.find(x => x[0] === S.tab) || TABS[6])[1].toLowerCase(), KOL.map(k => ({ t: k.t, x: k.x })), rijen()); return; }
       if (e.target.closest('[data-sbat]')) C.querySelector('[data-bestand]').click();
+      const sj = e.target.closest('[data-sjabloon]'); if (sj) teksten(sj.dataset.sjabloon);
     });
     C.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-id]')) { e.preventDefault(); e.target.click(); } });
     C.addEventListener('input', e => {
@@ -22407,26 +22410,140 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     const v = n.includes(',') ? n.split(',')[1].trim() : n.split(/\s+/)[0];
     return v ? 'Dag ' + v + ',' : 'Dag,';
   }
-  const SLOT = '\n\nAlvast bedankt,\nMove2Green\n0498 54 65 06';
+  /* De standaardteksten hieronder kan de beheerder zelf vervangen (Keuringen › Tekst van de mails); bewaard in settings/keuringteksten.
+     Woorden tussen { } worden per wagen ingevuld. */
+  const GROET = '\n\nMet vriendelijke groeten,\nTeam Move2Green\n0498 54 65 06';
+  const SLOT = '\n\nAlvast bedankt voor je medewerking!' + GROET;
   const BRENG = 'Het liefst breng je de wagen bij ons binnen in Destelbergen (Hooistraat 128). Je krijgt dan een vervangwagen mee.';
+  const SOORTEN = [
+    ['uitnodiging', 'Uitnodiging', 'Keuring van je wagen {nummerplaat} vóór {datum}',
+      `{aanhef}
+
+Je {wagen} met nummerplaat {nummerplaat} moet vóór {datum} naar de technische keuring. Je kan kiezen om de wagen zelf voor te rijden of de technische keuring volledig door Move2Green te laten regelen.
+
+Optie 1 – Je rijdt zelf naar de technische keuring
+Gelieve vooraf na te kijken of de volgende originele documenten in het voertuig aanwezig zijn:
+• Inschrijvingsbewijs (deel voertuig)
+• Gelijkvormigheidsattest
+• Vorig keuringsattest, indien van toepassing
+• Geldig verzekeringsbewijs
+Controleer ook of de banden, verlichting en algemene staat van het voertuig in orde zijn.
+Bezorg ons na de keuring graag een kopie van het nieuwe keuringsattest.
+
+Optie 2 – Move2Green regelt de technische keuring
+Wij nemen de technische keuring graag volledig voor jou uit handen. Je brengt de wagen binnen bij ons filiaal op de Hooistraat 128 in Destelbergen en krijgt ondertussen een vervangwagen mee.
+
+Duid via onderstaande knop de momenten aan die voor jou passen. Je mag ook gewoon op deze e-mail antwoorden met je voorkeursdatums.` + SLOT],
+    ['herinnering', 'Herinnering', 'Herinnering: keuring van je wagen {nummerplaat}',
+      `{aanhef}
+
+We stuurden je al een bericht over de keuring van je {wagen} met nummerplaat {nummerplaat}. We hebben nog geen antwoord.
+
+Duid je via de knop hieronder de momenten aan die voor jou passen? Antwoorden op deze mail mag ook.` + SLOT],
+    ['voorbij', 'Datum voorbij', 'Keuring van je wagen {nummerplaat}: graag even nakijken',
+      `{aanhef}
+
+Volgens onze gegevens is de keuringsdatum van je {wagen} met nummerplaat {nummerplaat} voorbij: {datum}.
+
+Heb je de wagen al laten keuren? Stuur ons dan een foto van het keuringsbewijs als antwoord op deze mail. Zo niet, duid dan via de knop hieronder zo snel mogelijk de momenten aan die voor jou passen. Wij regelen de afspraak.
+
+` + BRENG + SLOT],
+    ['geen_datum', 'Datum onbekend', 'Keuring van je wagen {nummerplaat}: graag je laatste keuringsbewijs',
+      `{aanhef}
+
+Voor je {wagen} met nummerplaat {nummerplaat} ontbreekt bij ons de vervaldatum van de technische keuring. Stuur je ons een foto van het laatste keuringsbewijs als antwoord op deze mail?
+
+Moet de wagen nog gekeurd worden, duid dan via de knop hieronder de momenten aan die voor jou passen.` + SLOT],
+    ['bevestiging', 'Bevestiging afspraak', 'Afspraak voor de keuring van {nummerplaat} op {afspraak_datum}',
+      `{aanhef}
+
+De keuring van je {wagen} met nummerplaat {nummerplaat} is ingepland op {afspraak_datum} om {uur}{station}.
+
+{vervoer_tekst}
+
+Past het toch niet? Antwoord dan op deze mail.
+
+Tot dan,
+Move2Green
+0498 54 65 06`]
+  ].map(([k, naam, onderwerp, tekst]) => ({ k, naam, onderwerp, tekst }));
+  const VELDEN = ['aanhef', 'wagen', 'nummerplaat', 'datum'], VELDEN_AFSPRAAK = ['aanhef', 'wagen', 'nummerplaat', 'afspraak_datum', 'uur', 'station', 'vervoer_tekst'];
+  const PAD_TEKSTEN = 'settings/keuringteksten';
+  let EIGEN = { teksten: {}, log: [] };
+  const laadTeksten = async () => {
+    try { const x = await W().rpc('m2g_get', { p_path: PAD_TEKSTEN }); const v = (x && x.data) || {}; EIGEN = { teksten: v.teksten || {}, log: v.log || [] }; }
+    catch (e) { EIGEN = { teksten: {}, log: [] }; }
+  };
+  const sjabloon = k => { const st = SOORTEN.find(x => x.k === k), e = EIGEN.teksten[k]; return e && e.tekst ? { onderwerp: e.onderwerp || st.onderwerp, tekst: e.tekst } : { onderwerp: st.onderwerp, tekst: st.tekst }; };
+  const lang = s => s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  function vul(tekst, w) {
+    let t = String(tekst || '');
+    if (!w.nummerplaat) t = t.replace(/ met nummerplaat \{nummerplaat\}/g, '');
+    t = t.replace(/\{([a-z_]+)\}/g, (m, k) => (k in w ? w[k] : m));
+    return t.split('\n').map(r => r.replace(/ {2,}/g, ' ').replace(/ +([.,:])/g, '$1').trimEnd()).join('\n');
+  }
+  function velden(r) {
+    const a = r.afspraak ? lokaal(r.afspraak) : { d: '', t: '' };
+    return { aanhef: aanhef(r.huurder), wagen: r.wagen || 'wagen', nummerplaat: r.plaat || '', datum: lang(r.datum),
+      afspraak_datum: lang(a.d), uur: a.t, station: r.station ? ' (' + r.station + ')' : '',
+      vervoer_tekst: r.vervoer === 'ophalen' ? 'Wij komen de wagen ophalen. We spreken nog met je af waar en wanneer.' : r.vervoer === 'zelf' ? 'Je gaat zelf naar de keuring. Bezorg ons daarna een foto van het keuringsbewijs.' : 'Breng de wagen vooraf bij ons binnen in Destelbergen (Hooistraat 128). Je krijgt een vervangwagen mee.' };
+  }
   function concept(r, soort) {
-    const w = r.wagen || 'wagen', p = r.plaat || '', d = dnl(r.datum), h = aanhef(r.huurder);
-    const naamW = `${w}${p ? ' met nummerplaat ' + p : ''}`;
-    if (soort === 'bevestiging') {
-      const a = lokaal(r.afspraak);
-      return { onderwerp: `Afspraak voor de keuring van ${p || w} op ${dnl(a.d)}`,
-        tekst: `${h}\n\nDe keuring van je ${naamW} is ingepland op ${dnl(a.d)} om ${a.t}${r.station ? ' (' + r.station + ')' : ''}.\n\n` +
-          (r.vervoer === 'ophalen' ? 'Wij komen de wagen ophalen. We spreken nog met je af waar en wanneer.' : r.vervoer === 'zelf' ? 'Je gaat zelf naar de keuring. Bezorg ons daarna een foto van het keuringsbewijs.' : 'Breng de wagen vooraf bij ons binnen in Destelbergen (Hooistraat 128). Je krijgt een vervangwagen mee.') +
-          '\n\nPast het toch niet? Antwoord dan op deze mail.\n\nTot dan,\nMove2Green\n0498 54 65 06' };
-    }
-    if (soort === 'herinnering') return { onderwerp: `Herinnering: keuring van je wagen ${p}`,
-      tekst: `${h}\n\nWe stuurden je al een bericht over de keuring van je ${naamW}${r.datum ? ', die vóór ' + d + ' moet gebeuren' : ''}. We hebben nog geen antwoord.\n\nDuid je via de knop hieronder de momenten aan die voor jou passen? Antwoorden op deze mail mag ook.` + SLOT };
-    if (r.datum && r.dagen < 0) return { onderwerp: `Keuring van je wagen ${p}: graag even nakijken`,
-      tekst: `${h}\n\nVolgens onze gegevens is de keuringsdatum van je ${naamW} voorbij: ${d}.\n\nHeb je de wagen al laten keuren? Stuur ons dan een foto van het keuringsbewijs als antwoord op deze mail. Zo niet, duid dan via de knop hieronder zo snel mogelijk de momenten aan die voor jou passen. Wij regelen de afspraak.\n\n${BRENG}` + SLOT };
-    if (!r.datum) return { onderwerp: `Keuring van je wagen ${p}: graag je laatste keuringsbewijs`,
-      tekst: `${h}\n\nVoor je ${naamW} ontbreekt bij ons de vervaldatum van de technische keuring. Stuur je ons een foto van het laatste keuringsbewijs als antwoord op deze mail?\n\nMoet de wagen nog gekeurd worden, duid dan via de knop hieronder de momenten aan die voor jou passen.` + SLOT };
-    return { onderwerp: `Keuring van je wagen ${p} vóór ${d}`,
-      tekst: `${h}\n\nJe ${naamW} moet vóór ${d} naar de technische keuring. Wij regelen de afspraak.\n\n${BRENG}\n\nDuid via de knop hieronder de momenten aan die voor jou passen. Je mag ook gewoon op deze mail antwoorden met je voorkeurdatums.` + SLOT };
+    const k = soort === 'bevestiging' || soort === 'herinnering' ? soort : r.datum && r.dagen < 0 ? 'voorbij' : !r.datum ? 'geen_datum' : 'uitnodiging';
+    const sj = sjabloon(k), w = velden(r);
+    return { onderwerp: vul(sj.onderwerp, w), tekst: vul(sj.tekst, w), sjabloon: k };
+  }
+
+  /* ===================== teksten van de mails aanpassen (enkel beheerder) ===================== */
+  function teksten(soort, na) {
+    let k = SOORTEN.some(x => x.k === soort) ? soort : 'uitnodiging', vuil = false;
+    const [d, C] = venster('m2gKeurTekst', 760, () => vuil);
+    const lijst = () => k === 'bevestiging' ? VELDEN_AFSPRAAK : VELDEN;
+    const voorbeeld = () => {
+      const L = (R && R.rijen) || [];
+      const r = L.find(x => x.datum && x.huurder && x.dagen >= 0) || L.find(x => x.datum) || { wagen: 'Voorbeeldwagen', plaat: '', huurder: 'Jan Peeters', datum: vandaag() };
+      return k === 'bevestiging' ? { ...r, afspraak: r.afspraak || vandaag() + 'T09:00:00', vervoer: r.vervoer || 'brengen' } : r;
+    };
+    const fout = t => { const f = C.querySelector('[data-fout]'); if (f) f.textContent = t; };
+    const toonVoorbeeld = () => {
+      const w = velden(voorbeeld());
+      C.querySelector('[data-vb]').innerHTML = `<b style="display:block;font-size:16px;margin-bottom:8px">${esc(vul(C.querySelector('#ktOnd').value, w))}</b><div class="kr-mail">${esc(vul(C.querySelector('#ktTxt').value, w))}</div><span class="kr-knop">${k === 'bevestiging' ? 'Bekijk je afspraak' : 'Kies je momenten'}</span>`;
+    };
+    const teken = () => {
+      const sj = sjabloon(k), eigen = !!(EIGEN.teksten[k] && EIGEN.teksten[k].tekst), laatst = (EIGEN.log || []).filter(l => l.soort === k).slice(-1)[0];
+      C.innerHTML = `<div class="wp-kop"><div><h3>Tekst van de keuringsmails</h3><p class="note">Pas de tekst één keer aan: elke nieuwe mail gebruikt die. Woorden tussen { } vult het systeem per wagen in.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        <div class="kr-chips">${SOORTEN.map(x => `<button type="button" class="btn sm ${x.k === k ? 'p' : 'q'}" data-soort="${x.k}" aria-pressed="${x.k === k}">${x.naam}</button>`).join('')}</div>
+        <p class="note">${eigen ? 'Eigen tekst' + (laatst ? ', bewaard op ' + moment(laatst.t) + (laatst.door ? ' door ' + esc(laatst.door) : '') : '') : 'Standaardtekst'}</p>
+        <div class="fld"><label for="ktOnd">Onderwerp</label><input id="ktOnd" maxlength="160" value="${esc(sj.onderwerp)}"></div>
+        <div class="fld"><label for="ktTxt">Bericht</label><textarea id="ktTxt" rows="16" maxlength="3600">${esc(sj.tekst)}</textarea></div>
+        <p class="note" style="margin:0">Tik op een veld om het in het bericht te zetten:</p>
+        <div class="kr-chips">${lijst().map(x => `<button type="button" class="btn q sm" data-veld="${x}">{${x}}</button>`).join('')}</div>
+        <h4 style="margin:12px 0 6px">Zo ziet de huurder het</h4><div class="kr-voorbeeld" data-vb></div>
+        <p role="alert" class="wp-laat" data-fout style="min-height:1.2em;margin:6px 0"></p>
+        <div class="wp-knoppen"><button type="button" class="btn p" data-bewaar>Opslaan</button>${eigen ? '<button type="button" class="btn q" data-standaard>Standaardtekst terugzetten</button>' : ''}</div>`;
+      toonVoorbeeld();
+    };
+    C.addEventListener('input', e => { if (e.target.id === 'ktOnd' || e.target.id === 'ktTxt') { vuil = true; fout(''); toonVoorbeeld(); } });
+    C.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.soort) { if (vuil && !await M2G_UI.bevestig('Je aanpassing is nog niet bewaard. Toch wisselen?')) return; k = b.dataset.soort; vuil = false; teken(); return; }
+      if (b.dataset.veld) { const t = C.querySelector('#ktTxt'); t.setRangeText('{' + b.dataset.veld + '}', t.selectionStart, t.selectionEnd, 'end'); t.focus(); vuil = true; toonVoorbeeld(); return; }
+      if (!b.hasAttribute('data-bewaar') && !b.hasAttribute('data-standaard')) return;
+      const terug = b.hasAttribute('data-standaard'), ond = C.querySelector('#ktOnd').value.trim(), tekst = C.querySelector('#ktTxt').value.replace(/\r/g, '').trim();
+      if (!terug && (!ond || tekst.length < 20)) { fout('Vul een onderwerp en een bericht in.'); return; }
+      const onbekend = [...new Set((ond + ' ' + tekst).match(/\{[^{}]*\}/g) || [])].filter(x => !lijst().includes(x.slice(1, -1)));
+      if (!terug && onbekend.length) { fout('Dit veld bestaat niet: ' + onbekend.join(', ')); return; }
+      if (terug && !await M2G_UI.bevestig('Je eigen tekst wissen en de standaardtekst terugzetten?')) return;
+      b.disabled = true;
+      try {
+        const x = await W().rpc('m2g_get', { p_path: PAD_TEKSTEN }), v = (x && x.data) || {}, T = { ...(v.teksten || {}) }, log = (v.log || []).slice(-30);
+        log.push({ t: new Date().toISOString(), door: String(((W().st || {}).user || {}).email || '').split('@')[0], soort: k, actie: terug ? 'standaard' : 'aangepast', vorige: T[k] || null });
+        if (terug) delete T[k]; else T[k] = { onderwerp: ond, tekst };
+        await W().rpc('m2g_put', { p_path: PAD_TEKSTEN, p_data: { teksten: T, log } });
+        EIGEN = { teksten: T, log }; vuil = false; teken(); toast(terug ? 'Standaardtekst teruggezet.' : 'Tekst bewaard. Nieuwe mails gebruiken deze tekst.'); na && na();
+      } catch (er) { b.disabled = false; fout('Bewaren lukte niet: ' + (er.message || er)); }
+    });
+    teken();
   }
 
   /* ===================== één wagen ===================== */
@@ -22474,7 +22591,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
         return `<fieldset class="wp-fs"><legend>${titel}</legend>
           <div class="fld"><label for="kmAan">Aan</label><input id="kmAan" type="email" value="${esc(mail.aan)}" placeholder="e-mailadres van de huurder"></div>
           <div class="fld"><label for="kmOnd">Onderwerp</label><input id="kmOnd" value="${esc(mail.onderwerp)}"></div>
-          <div class="fld"><label for="kmTxt">Bericht</label><textarea id="kmTxt" rows="14">${esc(mail.tekst)}</textarea><span class="note">Onder de tekst komt automatisch de knop ${mail.soort === 'bevestiging' ? 'Bekijk je afspraak' : 'Kies je momenten'} met de persoonlijke link.</span></div>
+          <div class="fld"><label for="kmTxt">Bericht</label><textarea id="kmTxt" rows="14">${esc(mail.tekst)}</textarea><span class="note">Onder de tekst komt automatisch de knop ${mail.soort === 'bevestiging' ? 'Bekijk je afspraak' : 'Kies je momenten'} met de persoonlijke link.</span>${(W().st || {}).admin ? `<button type="button" class="btn q sm" data-sjabloon="${esc(mail.sjabloon || 'uitnodiging')}" style="margin-top:8px">Standaardtekst aanpassen</button>` : ''}</div>
           ${r.geen_mail ? '<p class="wp-laat">In BBT staat dat deze klant geen e-mail wil. Bellen is beter.</p>' : ''}
           ${R.mailtest ? '<div class="wp-band" style="margin:0 0 8px"><b>Testmodus:</b> de mail gaat naar info@move2green.be, de huurder krijgt niets.</div>' : ''}
           ${fout}<div class="wp-knoppen"><button type="button" class="btn p" data-verzend>${R.mailtest ? 'Proefmail verzenden' : 'Ja, verzenden'}</button><button type="button" class="btn q" data-dicht>Niet nu</button></div></fieldset>`;
@@ -22562,6 +22679,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     });
     C.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.sjabloon) { const soort = mail && mail.soort; teksten(b.dataset.sjabloon, () => { if (form && form.startsWith('mail:') && mail.soort === soort) { mail = { soort, aan: (C.querySelector('#kmAan') || {}).value || mail.aan, ...concept(r, soort) }; teken(); } }); return; }
       if (b.dataset.form) { openForm(b.dataset.form); return; }
       if (b.hasAttribute('data-dicht')) { form = null; teken(); return; }
       if (b.dataset.voorkeur !== undefined) {
@@ -29780,7 +29898,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="dd75c3146f1c";
+<script>window.M2G_VERSIE="ec024411b922";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
