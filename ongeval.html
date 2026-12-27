@@ -223,7 +223,7 @@ footer .startbalk .knop{padding:10px 13px;white-space:nowrap}
 <div id="melding" role="status"></div>
 <script src="supabase.js"></script>
 <script src="testomgeving.js?v=244a3124a8"></script>
-<script src="scan.js?v=2"></script>
+<script src="scan.js?v=3"></script>
 <script>
 (function () {
 'use strict';
@@ -441,20 +441,21 @@ const PROMPT = {
   id: 'the front of an identity card or passport. Keys: voornaam, naam, geboorte (YYYY-MM-DD), idgeldig (expiry, YYYY-MM-DD)',
   groen: 'a motor insurance green card. Keys: mij (insurer), kaart (green card number), polis (policy number), van (valid from, YYYY-MM-DD), tot (valid to, YYYY-MM-DD), plaat (registration), merk (make), nemerNaam (policyholder name), nemerAdres (policyholder address), agentNaam (broker or agent name), agentContact (broker phone or email), assist (assistance phone number)'
 };
-async function lees(blob, soort) {
+async function lees(blob, soort, zijde) {
   try {
     const { data: { session } } = await sb.auth.getSession(); if (!session) return null;
     const klein = await kleiner(blob, 1600, .9);
     const b64 = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = no; f.readAsDataURL(klein); });
     const kop = { apikey: KEY, authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' };
-    if (!S.leesUit) {
+    const kaart = soort === 'rb' || soort === 'id';
+    if (!S.leesUit && kaart) {
       try {
-        const r = await fetch(SB + '/functions/v1/m2g-doclees', { method: 'POST', headers: kop, body: JSON.stringify({ soort, zijde: 'voorkant', beeld: b64 }) });
+        const r = await fetch(SB + '/functions/v1/m2g-doclees', { method: 'POST', headers: kop, body: JSON.stringify({ soort, zijde: zijde || 'voorkant', beeld: b64 }) });
         if (r.status === 404 || r.status === 503) S.leesUit = true; else return r.ok ? ((await r.json()).json || null) : null;
       } catch (e) { S.leesUit = true; }
     }
     if (!S.staff) return null;
-    const r = await fetch(SB + '/functions/v1/m2g-ai', { method: 'POST', headers: kop, body: JSON.stringify({ tier: 'quick', images: [{ type: 'image/jpeg', data: b64 }], prompt: 'This is ' + PROMPT[soort] + '. Read only what is printed; use null for anything you cannot read clearly. Never include a national register number.' }) });
+    const r = await fetch(SB + '/functions/v1/m2g-ai', { method: 'POST', headers: kop, body: JSON.stringify({ tier: 'quick', images: [{ type: 'image/jpeg', data: b64 }], prompt: 'This is ' + PROMPT[soort] + '. Read only what is printed; use null for anything you cannot read clearly. Never include a national register number.' + (kaart ? ' The photo may show something else: also return "document" (identiteitskaart, paspoort, verblijfskaart, rijbewijs, iets anders or onduidelijk) and "zijde" (voorkant, achterkant or onduidelijk) for what you actually see.' : '') }) });
     return r.ok ? ((await r.json()).json || null) : null;
   } catch (e) { return null; }
 }
@@ -466,9 +467,9 @@ function vulUit(j, soort, wie) {
   const zet = (o, k, v, datum) => { v = schoon(v); if (v && (!datum || isDatum(v)) && !o[k]) { o[k] = v; n++; } };
   if (soort === 'rb' || soort === 'id') {
     R.gelezen = R.gelezen || {}; const g = R.gelezen[wie] = R.gelezen[wie] || {}; const d = g[soort] = g[soort] || {};
-    for (const [van, naar] of [['voornaam', 'voornaam'], ['naam', 'naam'], ['geboorte', 'geboorte'], ['rbsinds', 'sinds'], ['rbGeldig', 'geldig'], ['idgeldig', 'geldig']]) if (schoon(j[van])) d[naar] = schoon(j[van]);
+    for (const [van, naar] of [['voornaam', 'voornaam'], ['naam', 'naam'], ['geboorte', 'geboorte'], ['rbsinds', 'sinds'], ['rbGeldig', 'geldig'], ['rbgeldig', 'geldig'], ['idgeldig', 'geldig']]) if (schoon(j[van])) d[naar] = schoon(j[van]);
     zet(K.best, 'voornaam', j.voornaam); zet(K.best, 'naam', j.naam); zet(K.best, 'geboorte', j.geboorte, true);
-    if (soort === 'rb') { zet(K.best, 'rbNr', j.rbNr); zet(K.best, 'rbCat', j.rbCat); zet(K.best, 'rbGeldig', j.rbGeldig, true); zet(K.best, 'adres', j.adres); zet(K.best, 'postcode', j.postcode); zet(K.best, 'gemeente', j.gemeente); if (wie === 'A' && isDatum(j.rbsinds) && !R.rbSinds) R.rbSinds = j.rbsinds; }
+    if (soort === 'rb') { zet(K.best, 'rbNr', j.rbNr || j.rbnr); zet(K.best, 'rbCat', j.rbCat || j.rbcat); zet(K.best, 'rbGeldig', j.rbGeldig || j.rbgeldig, true); zet(K.best, 'adres', j.adres); zet(K.best, 'postcode', j.postcode); zet(K.best, 'gemeente', j.gemeente); if (wie === 'A' && isDatum(j.rbsinds) && !R.rbSinds) R.rbSinds = j.rbsinds; }
   }
   if (soort === 'groen') {
     zet(K.verz, 'mij', j.mij); zet(K.verz, 'kaart', j.kaart); zet(K.verz, 'polis', j.polis); zet(K.verz, 'van', j.van, true); zet(K.verz, 'tot', j.tot, true);
@@ -490,8 +491,12 @@ async function scanDocument(soort, wie, titel) {
     bewaarLokaal(); render(true);
     if (blob.type !== 'application/pdf' && soort !== 'ander') {
       meld('Gegevens uitlezen…', 20000);
-      const n = vulUit(await lees(blob, soort.startsWith('rb') ? 'rb' : soort.startsWith('id') ? 'id' : soort), soort.startsWith('rb') ? 'rb' : soort.startsWith('id') ? 'id' : soort, wie);
-      meld(n ? n + (n === 1 ? ' veld' : ' velden') + ' ingevuld. Kijk ze even na.' : 'Foto bewaard.');
+      const basis = soort.startsWith('rb') ? 'rb' : soort.startsWith('id') ? 'id' : soort, zijde = soort.endsWith('achter') ? 'achterkant' : 'voorkant';
+      const j = await lees(blob, basis, zijde);
+      // bij een aanrijding houden we niemand tegen: de foto blijft bewaard, we waarschuwen enkel en vullen niets verkeerds in
+      const fout = (basis === 'rb' || basis === 'id') && window.M2GScan.foutDoc ? window.M2GScan.foutDoc(j, basis, zijde) : null;
+      if (fout) meld(fout.tekst + ' De foto is bewaard; neem gerust nog een juiste.', 8000);
+      else { const n = vulUit(j, basis, wie); meld(n ? n + (n === 1 ? ' veld' : ' velden') + ' ingevuld. Kijk ze even na.' : 'Foto bewaard.'); }
     } else meld('Foto bewaard.');
     await bewaar(); render(true);
   } catch (e) { console.warn(e); meld('Opladen lukte niet. Controleer je internet en probeer opnieuw.', 5000); }

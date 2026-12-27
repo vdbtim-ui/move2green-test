@@ -182,7 +182,7 @@ h3.sec{margin:22px 0 4px;font-size:17px}
 }
 </style>
 <style id="m2g-vinkjes">input[type=checkbox],input[type=radio]{flex-shrink:0}</style></head>
-<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script><script src="testomgeving.js?v=244a3124a8"></script><script src="scan.js?v=2"></script>
+<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script><script src="testomgeving.js?v=244a3124a8"></script><script src="scan.js?v=3"></script>
 <script>
 /* Move2Green – vaste vensters voor het hele platform (in plaats van de browser-pop-ups).
    M2G_UI.melding(tekst, {titel, soort})            → Promise<void>
@@ -2363,12 +2363,14 @@ function idVelden(f){const di=f.driverId||{},kd=f.klantDocs,dl=f.aanvraag&&f.kin
    return `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px"><span>${l}${mis?' <b style="color:#c62828">· ontbreekt</b>':gekend?' <span class="muted">· uit klantdossier</span>':''}</span><input type="${t}" data-din="${k}" value="${esc(v)}" ${t==='text'?'autocomplete="off" autocapitalize="characters"':''} style="min-height:42px;border-radius:8px;border:1.5px solid ${mis?'#c62828':'#d0d5dd'};padding:6px 10px;font-size:15px"></label>`}).join('')}</div>
   ${[di.geboortedatum?'Geboren '+fmtD(di.geboortedatum):'',di.nationaliteit||'',(di.categorieen||[]).length?'Categorieën '+di.categorieen.join(', '):''].filter(Boolean).length?`<div class="muted" style="font-size:12.5px;margin-top:6px">${esc([di.geboortedatum?'Geboren '+fmtD(di.geboortedatum):'',di.nationaliteit||'',(di.categorieen||[]).length?'Categorieën '+di.categorieen.join(', '):''].filter(Boolean).join(' · '))}</div>`:''}</div>`}
 function refreshId(){const el=$('#iddocs');if(el&&cur.form){el.innerHTML=idHTML(cur.form,cur.form.status==='afgerond');hydrateImgs(el)}}
-const ID_PROMPT_ID=`This is a photo of the FRONT of an identity card (most likely a Belgian eID, possibly another EU ID card or a passport page). Read: surname, given names, date of birth, nationality, card/document number, and the expiry date ("geldig tot" / "valid until"). Dates are printed dd mm yyyy: return YYYY-MM-DD. NEVER return the national register number (rijksregisternummer) or any other personal number. Reply with only JSON: {"achternaam":string|null,"voornamen":string|null,"geboortedatum":string|null,"nationaliteit":string|null,"kaartnummer":string|null,"geldigTot":string|null}`;
-const ID_PROMPT_RB=`This is a photo of the FRONT of a driving licence (most likely a Belgian/EU card licence). Fields: 1 surname, 2 given names, 3 date and place of birth, 4b expiry date of the document, 5 licence number, 9 categories. Dates are printed dd.mm.yyyy: return YYYY-MM-DD. NEVER return a national register number. Reply with only JSON: {"achternaam":string|null,"voornamen":string|null,"geboortedatum":string|null,"rijbewijsnummer":string|null,"geldigTot":string|null,"categorieen":[strings]}`;
-const ID_PROMPT_RBA=`This is a photo of the BACK of a driving licence (EU card licence): a table with categories (column 9), issue dates (column 10) and expiry dates (column 11). Return only the categories that have a date filled in, with their expiry. Dates dd.mm.yyyy: return YYYY-MM-DD. Reply with only JSON: {"categorieen":[{"cat":string,"geldigTot":string|null}]}`;
+const ID_CHECK=' This should be the side asked for, but it may be something else: first report what is really shown under "document" ("identiteitskaart"|"paspoort"|"verblijfskaart"|"rijbewijs"|"iets anders"|"onduidelijk") and "zijde" ("voorkant"|"achterkant"|"onduidelijk"; a passport photo page is "voorkant"; the back of an identity card has the machine-readable lines; the back of a driving licence has the table of categories). If it is another document or side, use null for the other keys.';
+const ID_PROMPT_ID=`This is a photo of the FRONT of an identity card (most likely a Belgian eID, possibly another EU ID card or a passport page). Read: surname, given names, date of birth, nationality, card/document number, and the expiry date ("geldig tot" / "valid until"). Dates are printed dd mm yyyy: return YYYY-MM-DD. NEVER return the national register number (rijksregisternummer) or any other personal number. Reply with only JSON: {"document":string,"zijde":string,"achternaam":string|null,"voornamen":string|null,"geboortedatum":string|null,"nationaliteit":string|null,"kaartnummer":string|null,"geldigTot":string|null}`+ID_CHECK;
+const ID_PROMPT_RB=`This is a photo of the FRONT of a driving licence (most likely a Belgian/EU card licence). Fields: 1 surname, 2 given names, 3 date and place of birth, 4b expiry date of the document, 5 licence number, 9 categories. Dates are printed dd.mm.yyyy: return YYYY-MM-DD. NEVER return a national register number. Reply with only JSON: {"document":string,"zijde":string,"achternaam":string|null,"voornamen":string|null,"geboortedatum":string|null,"rijbewijsnummer":string|null,"geldigTot":string|null,"categorieen":[strings]}`+ID_CHECK;
+const ID_PROMPT_RBA=`This is a photo of the BACK of a driving licence (EU card licence): a table with categories (column 9), issue dates (column 10) and expiry dates (column 11). Return only the categories that have a date filled in, with their expiry. Dates dd.mm.yyyy: return YYYY-MM-DD. Reply with only JSON: {"document":string,"zijde":string,"categorieen":[{"cat":string,"geldigTot":string|null}]}`+ID_CHECK;
+const ID_PROMPT_IDA=`This is a photo of the BACK of an identity card. Do not read or return any number. Reply with only JSON: {"document":string,"zijde":string}`+ID_CHECK;
 async function readIdDoc(slot,file){
   if(!(await Store.initSample()))return null;
-  const prompt=slot==='idv'?ID_PROMPT_ID:slot==='rbv'?ID_PROMPT_RB:slot==='rba'?ID_PROMPT_RBA:null;if(!prompt)return null;
+  const prompt=slot==='idv'?ID_PROMPT_ID:slot==='ida'?ID_PROMPT_IDA:slot==='rbv'?ID_PROMPT_RB:slot==='rba'?ID_PROMPT_RBA:null;if(!prompt)return null;
   try{const c=await fileToCanvas(file,1800);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
     return await Store.sample.json(prompt,{images:[blob],modelTier:'default',cache:false})}catch(e){console.warn(e);if(e&&e.code==='rate_limited')toast('Even te veel aanvragen – probeer zo opnieuw',3000);return null}
 }
@@ -2381,9 +2383,13 @@ async function idFlow(slot,file){
       b.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a){closeModal();res(a)}}});
     if(ch==='no')return;if(ch==='yes')f.idConsent=true;else keep=false;
   }
-  openModal(`<h3>${keep?'Foto opslaan en lezen…':'Gegevens lezen…'}</h3><p class="muted">Even geduld.</p>`);
-  if(keep){try{f.idDocs=f.idDocs||{};f.idDocs[slot]=Object.assign(await storePhoto(file),{at:Date.now()})}catch(e){toast('Foto opslaan mislukt')}}
-  const r=await readIdDoc(slot,file);closeModal();
+  openModal(`<h3>Foto nakijken en lezen…</h3><p class="muted">Even geduld.</p>`);
+  let r=await readIdDoc(slot,file);
+  // verkeerd document of verkeerde kant: eerst zeggen; wie toch doorgaat, neemt niets over uit de foto
+  const fout=r&&window.M2GScan&&M2GScan.foutDoc?M2GScan.foutDoc(r,slot==='rbv'||slot==='rba'?'rb':'id',slot==='ida'||slot==='rba'?'achterkant':'voorkant'):null;
+  if(fout){closeModal();if(!(await M2G_UI.bevestig(fout.tekst+' Toch gebruiken?',{titel:'Controleer de foto',ok:'Toch gebruiken',annuleer:'Andere foto'})))return;r=null}
+  if(fout||keep){openModal(`<h3>${keep?'Foto opslaan…':'Even geduld…'}</h3>`);if(keep){try{f.idDocs=f.idDocs||{};f.idDocs[slot]=Object.assign(await storePhoto(file),{at:Date.now()})}catch(e){toast('Foto opslaan mislukt')}}}
+  closeModal();
   const di=f.driverId=f.driverId||{};const nm=r&&[r.voornamen,r.achternaam].filter(Boolean).join(' ').trim();
   if(r&&slot==='idv'){if(nm)di.idNaam=nm;Object.assign(di,{geboortedatum:r.geboortedatum||di.geboortedatum||'',nationaliteit:r.nationaliteit||di.nationaliteit||'',idNr:r.kaartnummer||di.idNr||'',idGeldig:r.geldigTot||di.idGeldig||''})}
   if(r&&slot==='rbv'){if(nm)di.rbNaam=nm;Object.assign(di,{geboortedatum:di.geboortedatum||r.geboortedatum||'',rbNr:r.rijbewijsnummer||di.rbNr||'',rbGeldig:r.geldigTot||di.rbGeldig||''});if(Array.isArray(r.categorieen)&&r.categorieen.length)di.categorieen=r.categorieen.map(String)}
@@ -2392,7 +2398,7 @@ async function idFlow(slot,file){
   if(nm&&f.bestuurder.naam&&normName(nm)!==normName(f.bestuurder.naam)){
     if(await ask(`Naam op het document: “${nm}”. Op het formulier staat “${f.bestuurder.naam}”. Naam op het formulier vervangen?`,'Vervangen'))f.bestuurder.naam=nm}
   else if(nm&&!f.bestuurder.naam)f.bestuurder.naam=nm;
-  if(!r&&(slot==='idv'||slot==='rbv'))toast(Store.sample?'Gegevens niet herkend – de foto is wel bewaard':'Automatisch lezen werkt hier niet ('+Store.sampleWhy+')',4000);
+  if(!r&&!fout&&(slot==='idv'||slot==='rbv'))toast(Store.sample?'Gegevens niet herkend – de foto is wel bewaard':'Automatisch lezen werkt hier niet ('+Store.sampleWhy+')',4000);
   await saveFormNow();const y=window.scrollY;await render();window.scrollTo(0,y);
   const w=idWarnings(f.driverId);if(w.length)toast('⚠︎ '+w.join(' · '),6000);else if(r)toast('Gegevens overgenomen',2500);
 }

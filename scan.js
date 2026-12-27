@@ -467,5 +467,17 @@
     for (const [g, wat] of [[k.idgeldig || id.geldig, 'Identiteitskaart'], [k.rbgeldig || rb.geldig, 'Rijbewijs']]) if (g) L.push(g >= op ? { ok: true, t: wat + ' geldig tot ' + datum(g) } : { ok: false, t: wat + ' is niet meer geldig op de startdatum (' + datum(g) + ')' });
     return L;
   }
-  window.M2GScan = { scan, controle, duur, datum, KAART, PASPOORT, _zoekKader: zoekKader, _rechttrek: rechttrek, _scherpte: scherpte };
+  /* wat het uitlezen op de foto zag (j.document, j.zijde), tegenover het vak waarin ze komt: soort 'id' of 'rb', zijde 'voorkant' of 'achterkant'.
+     Geen duidelijk oordeel = geen fout. Geeft null, of { soort: 'document' | 'zijde' | 'anders', tekst }. */
+  const DOC_NAAM = { identiteitskaart: 'een identiteitskaart', paspoort: 'een paspoort', verblijfskaart: 'een verblijfskaart', rijbewijs: 'een rijbewijs' };
+  function foutDoc(j, soort, zijde) {
+    const doc = String((j && j.document) || '').toLowerCase().trim(), z = String((j && j.zijde) || '').toLowerCase().trim();
+    const rb = soort === 'rb', gevraagd = zijde === 'achterkant' ? 'achterkant' : 'voorkant';
+    const hoort = 'de ' + gevraagd + ' van ' + (rb ? 'je rijbewijs' : 'je identiteitskaart' + (gevraagd === 'voorkant' ? ' of paspoort' : ''));
+    if (rb ? ['identiteitskaart', 'paspoort', 'verblijfskaart'].includes(doc) : doc === 'rijbewijs') return { soort: 'document', tekst: 'Dit is ' + DOC_NAAM[doc] + '. Hier hoort ' + hoort + '.' };
+    if (doc === 'iets anders') return { soort: 'anders', tekst: 'We herkennen hier geen ' + (rb ? 'rijbewijs' : 'identiteitskaart of paspoort') + '. Hier hoort ' + hoort + '.' };
+    if (DOC_NAAM[doc] && doc !== 'paspoort' && (z === 'voorkant' || z === 'achterkant') && z !== gevraagd) return { soort: 'zijde', tekst: 'Dit is de ' + z + '. Hier hoort ' + hoort + '.' };
+    return null;
+  }
+  window.M2GScan = { scan, controle, duur, datum, KAART, PASPOORT, foutDoc, _zoekKader: zoekKader, _rechttrek: rechttrek, _scherpte: scherpte };
 })();
