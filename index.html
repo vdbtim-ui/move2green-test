@@ -393,6 +393,29 @@ window.M2G_WEB = (() => {
     try { const { data: s } = await sb.storage.from('m2g-intern').createSignedUrl(f, 120); if (s && s.signedUrl) { const r = await fetch(s.signedUrl, { cache: 'no-store' }); if (r.ok) return await r.text(); } } catch (e) { }
     const { data, error } = await sb.storage.from('m2g-intern').download(f); if (error || !data) throw new Error('niet beschikbaar: ' + f); return await data.text();
   };
+  // Vaste maandprijs per wagen (door de beheerder bepaald): bij het afgesproken km-pakket is de prijs vast,
+  // meer of minder km rekent het verschil volgens de moeder-Excel bij. Zelfde regel staat in m2g-calc.
+  function metVastePrijs(E) {
+    const calc0 = E.calc;
+    E.calc = function (car, opt) {
+      const v = car && car.prijsVast;
+      if (!v || !(+v.maand > 0)) return calc0.call(this, car, opt);
+      const kmV = +v.km || 2000, kmG = +((car.excel || {})['Korte termijn!B18']) || kmV;
+      const met = km => ({ ...car, excel: { ...(car.excel || {}), 'Korte termijn!B18': km } });
+      // de gevraagde berekening als laatste, zodat de motor die stand toont
+      const ref = kmG === kmV ? null : calc0.call(this, met(kmV), opt);
+      const r = calc0.call(this, met(kmG), opt);
+      const basis = (ref || r).kort.map(x => ({ label: x.label, prijs: x.prijs }));
+      r.kort = r.kort.map(x => {
+        const b = /^\d+ maand(en)?$/.test(x.label) && basis.find(y => y.label === x.label);
+        if (!b || !(x.prijs > 0) || !(b.prijs > 0)) return x;
+        const prijs = Math.round((+v.maand + x.prijs - b.prijs) * 100) / 100;
+        return { ...x, prijs, totaal: Math.round(prijs * (x.maanden || 1) * 100) / 100 };
+      });
+      return r;
+    };
+    return E;
+  }
   async function engine() {
     await ready;
     rpc('m2g_fin_jaar').then(j => { window.M2G_FIN_JAAR = +j || 2023; }).catch(() => { });
@@ -400,7 +423,7 @@ window.M2G_WEB = (() => {
       if (!window.HyperFormula) (0, eval)(await intern('hyperformula.js'));
       if (!window.M2GEngine) (0, eval)(await intern('engine.js'));
       const wbTxt = await intern('wb.json'), wb = JSON.parse(wbTxt);
-      return { eng: new window.M2GEngine.Engine(wb), wb, wbTxt };
+      return { eng: metVastePrijs(new window.M2GEngine.Engine(wb)), wb, wbTxt };
     }
     return { eng: { global: {}, calc: calcOpServer, summary: () => ({}), get: () => null, brands: [], models: [], lijsten: {} } };
   }
@@ -3161,9 +3184,9 @@ function vWagen(id){
  const kortRij=l=>q&&q.r&&q.r.kort?q.r.kort.find(y=>y.label===l):null;
  const knopPrijs=(f,l)=>{const x=kortRij(l);if(!x||typeof x.prijs!=='number')return null;const p=(window.M2G_CAT_PRIJS&&window.M2G_CAT_PRIJS(c,l,f))||x.prijs,o=window.M2G_PK?window.M2G_PK.toepassen({prijs:p,periode:l,rows:[]},{...g,f,kort:l,maandLt:l}):null;return wp(o?o.prijs:p)};
  const mndKop=titel=>{const L=MAANDEN.map(l=>knopPrijs('maand',l)).filter(x=>x!=null),min=Math.min(...L),km=(kortRij('1 maand')||{}).km;return `<div class="m-sb m-mndkop"><span class="m-lb">${titel}</span>${L.length?`<span class="m-mndpr"><b>${min===Math.max(...L)?'':'vanaf '}${eur(min)}</b> / maand ${btwT()}${km?`<small>${fmt(+km,0)} km per maand inbegrepen</small>`:''}</span>`:''}</div>`};
- if(km2&&(g.f==='kort'||g.f==='maand'))ctl=`<div class="m-blk"><span class="m-lb">Periode</span><div class="m-terms m-terms-k">${KORT.map(o=>`<button type="button" class="m-term ${sel(g.f==='kort'&&o===g.kort)}" data-ck="${esc(o)}">${esc(o.replace(' (za + zo)','').replace(' (7 dagen)',''))}${(v=>v!=null?`<em>${eur(v)}</em>`:'')(knopPrijs('kort',o))}${(x=>`<span>${/^Weekend/.test(o)?'vr 17u – ma 9u':/^Week/.test(o)?'ma–vr':''}${x&&x.km?(/^Week/.test(o)?' · ':'')+fmt(+x.km,0)+' km':''}</span>`)(q&&q.r&&q.r.kort?q.r.kort.find(y=>y.label===o):null)}</button>`).join('')}</div>${mndKop('Of per maand')}<div class="m-terms">${MAANDEN.map(o=>`<button type="button" class="m-term ${sel(g.f==='maand'&&o===g.maandLt)}" data-cm="${esc(o)}">${parseInt(o)}<span>mnd</span></button>`).join('')}</div><span class="note">Per maand is maandelijks opzegbaar. Langer blijven kan altijd.</span></div>${g.f==='maand'?betaalCtl(g,q):''}${g.f==='maand'?`<div class="m-blk" style="margin-top:10px"><div class="m-sb"><label for="cKmM" class="m-lb">Inbegrepen km per maand</label><strong>${fmt(+g.kmM||KM_MAAND_STD,0)} km</strong></div><input id="cKmM" type="range" min="1000" max="${KM_MAAND_STD}" step="500" value="${+g.kmM||KM_MAAND_STD}"><div class="m-sb note"><span>1.000</span><span>${fmt(KM_MAAND_STD,0)}</span></div><span class="note">Minder km nodig? Schuif naar links en uw maandprijs zakt.</span></div>`:''}`;
+ if(km2&&(g.f==='kort'||g.f==='maand'))ctl=`<div class="m-blk"><span class="m-lb">Periode</span><div class="m-terms m-terms-k">${KORT.map(o=>`<button type="button" class="m-term ${sel(g.f==='kort'&&o===g.kort)}" data-ck="${esc(o)}">${esc(o.replace(' (za + zo)','').replace(' (7 dagen)',''))}${(v=>v!=null?`<em>${eur(v)}</em>`:'')(knopPrijs('kort',o))}${(x=>`<span>${/^Weekend/.test(o)?'vr 17u – ma 9u':/^Week/.test(o)?'ma–vr':''}${x&&x.km?(/^Week/.test(o)?' · ':'')+fmt(+x.km,0)+' km':''}</span>`)(q&&q.r&&q.r.kort?q.r.kort.find(y=>y.label===o):null)}</button>`).join('')}</div>${mndKop('Of per maand')}<div class="m-terms">${MAANDEN.map(o=>`<button type="button" class="m-term ${sel(g.f==='maand'&&o===g.maandLt)}" data-cm="${esc(o)}">${parseInt(o)}<span>mnd</span></button>`).join('')}</div><span class="note">Per maand is maandelijks opzegbaar. Langer blijven kan altijd.</span></div>${g.f==='maand'?betaalCtl(g,q):''}${g.f==='maand'?`<div class="m-blk" style="margin-top:10px"><div class="m-sb"><label for="cKmM" class="m-lb">Inbegrepen km per maand</label><strong>${fmt(+g.kmM||+((c.prijsVast||{}).km)||KM_MAAND_STD,0)} km</strong></div><input id="cKmM" type="range" min="1000" max="${KM_MAAND_STD}" step="500" value="${+g.kmM||+((c.prijsVast||{}).km)||KM_MAAND_STD}"><div class="m-sb note"><span>1.000</span><span>${fmt(KM_MAAND_STD,0)}</span></div><span class="note">${c.prijsVast?'Meer of minder km nodig? Schuif en uw maandprijs past zich aan.':'Minder km nodig? Schuif naar links en uw maandprijs zakt.'}</span></div>`:''}`;
  else if(g.f==='kort')ctl=`<div class="m-blk"><span class="m-lb">Periode</span><div class="m-terms m-terms-k">${KORT.map(o=>`<button type="button" class="m-term ${sel(o===g.kort)}" data-ck="${esc(o)}">${esc(o.replace(' (za + zo)','').replace(' (7 dagen)',''))}${(v=>v!=null?`<em>${eur(v)}</em>`:'')(knopPrijs('kort',o))}${(x=>`<span>${/^Weekend/.test(o)?'vr 17u – ma 9u':/^Week/.test(o)?'ma–vr':''}${x&&x.km?(/^Week/.test(o)?' · ':'')+fmt(+x.km,0)+' km':''}</span>`)(q&&q.r&&q.r.kort?q.r.kort.find(y=>y.label===o):null)}</button>`).join('')}</div></div>`;
- else if(g.f==='maand')ctl=`<div class="m-blk">${mndKop('Aantal maanden')}<div class="m-terms">${MAANDEN.map(o=>`<button type="button" class="m-term ${sel(o===g.maandLt)}" data-cm="${esc(o)}">${parseInt(o)}<span>mnd</span></button>`).join('')}</div><span class="note">Maandelijks opzegbaar. Langer blijven kan altijd.</span></div>${betaalCtl(g,q)}<div class="m-blk" style="margin-top:10px"><div class="m-sb"><label for="cKmM" class="m-lb">Inbegrepen km per maand</label><strong>${fmt(+g.kmM||KM_MAAND_STD,0)} km</strong></div><input id="cKmM" type="range" min="1000" max="${KM_MAAND_STD}" step="500" value="${+g.kmM||KM_MAAND_STD}"><div class="m-sb note"><span>1.000</span><span>${fmt(KM_MAAND_STD,0)}</span></div><span class="note">Minder km nodig? Schuif naar links en uw maandprijs zakt.</span></div>`;
+ else if(g.f==='maand')ctl=`<div class="m-blk">${mndKop('Aantal maanden')}<div class="m-terms">${MAANDEN.map(o=>`<button type="button" class="m-term ${sel(o===g.maandLt)}" data-cm="${esc(o)}">${parseInt(o)}<span>mnd</span></button>`).join('')}</div><span class="note">Maandelijks opzegbaar. Langer blijven kan altijd.</span></div>${betaalCtl(g,q)}<div class="m-blk" style="margin-top:10px"><div class="m-sb"><label for="cKmM" class="m-lb">Inbegrepen km per maand</label><strong>${fmt(+g.kmM||+((c.prijsVast||{}).km)||KM_MAAND_STD,0)} km</strong></div><input id="cKmM" type="range" min="1000" max="${KM_MAAND_STD}" step="500" value="${+g.kmM||+((c.prijsVast||{}).km)||KM_MAAND_STD}"><div class="m-sb note"><span>1.000</span><span>${fmt(KM_MAAND_STD,0)}</span></div><span class="note">${c.prijsVast?'Meer of minder km nodig? Schuif en uw maandprijs past zich aan.':'Minder km nodig? Schuif naar links en uw maandprijs zakt.'}</span></div>`;
  else if(g.f!=='verkoop')ctl=(g.f==='rentright'&&g.lt>RR_MAX?(g.lt=RR_MAX,''):'')+`<div class="m-blk"><span class="m-lb">Looptijd</span><div class="m-terms">${LT.filter(o=>g.f!=='huurkoop'||o>=HK_MIN).map(o=>g.f==='rentright'&&o>RR_MAX?`<button type="button" class="m-term" disabled aria-disabled="true" title="RentRight kan tot ${RR_MAX} maanden" style="opacity:.35;cursor:not-allowed">${o}<span>mnd</span></button>`:`<button type="button" class="m-term ${sel(o==g.lt)}" data-clt="${o}">${o}<span>mnd</span></button>`).join('')}</div>${g.f==='huurkoop'?`<span class="note">Huurkoop kan vanaf ${HK_MIN} maanden.</span>`:g.f==='rentright'?`<span class="note">RentRight kan tot ${RR_MAX} maanden.</span>`:''}</div>
  <div class="m-blk"><div class="m-sb"><label for="cKm" class="m-lb">Kilometers per jaar</label><strong>${fmt(g.km,0)} km</strong></div><input id="cKm" type="range" min="10000" max="40000" step="5000" value="${g.km}"><div class="m-sb note"><span>10.000</span><span>40.000</span></div></div>
  ${g.f==='rentright'&&(+c.onzePrijs||(c.rk&&c.rk.max))?(()=>{const rk=risicoVoor(c,g.inbreng),mx=+c.onzePrijs?Math.ceil((+c.onzePrijs)*(rkSet().laag+10)/100/500)*500:+c.rk.max;return `<div class="m-blk"><div class="m-sb"><label for="cInb" class="m-lb">Voorschot</label><strong>${eur(g.inbreng||0,0)}${rk.pct!=null?' <span class="note">('+fmt(rk.pct,1)+'%)</span>':''}</strong></div><input id="cInb" type="range" min="0" max="${mx}" step="500" value="${g.inbreng||0}"><div class="m-sb note"><span>€ 0</span><span>${eur(mx,0)}</span></div>
@@ -3432,7 +3455,7 @@ function identBlok(d){const k=d.klant;if(!window.M2GScan)return '';const huur=d.
  const L=M2GScan.controle({id:(k.lees||{}).id,rb:(k.lees||{}).rb,klant:bstNaamIn(k),start:k.start,leeftijd:huur?21:0,jaren:huur?2:0});if(!L.length)return '';
  return `<div class="card" style="background:var(--soft);margin-top:14px" data-identcontrole><h3 style="margin:0 0 6px">Controle van je documenten</h3>${L.map(x=>`<p style="margin:3px 0;color:${x.ok?'light-dark(#23862B,#6BD172)':'light-dark(#c62828,#ff8a80)'}">${x.ok?'✓':'⚠'} ${esc(x.t)}</p>`).join('')}</div>`}
 function docWarnDlg(){const L=S.docWarn||[],H=S.docHard||[];if(H.length)return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Eerst invullen"><div class="card" style="max-width:520px"><h3 style="margin:0 0 8px">Eerst dit in orde brengen</h3><ul style="margin:0 0 10px;padding-left:18px;color:#c62828">${H.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin:0 0 12px">${(S.draft||{}).formule==='verkoop'?'Dit hebben we nodig voor je contract.':'Bestuurders zijn minstens 21 jaar en hebben minstens 2 jaar rijbewijs B (de datum naast de auto, achteraan op je rijbewijs).'} Lukt het niet? Bel ons op 0498 54 65 06.</p><div class="m-sb"><span></span><button class="btn p" data-docw="nee">Ik vul aan</button></div></div></div>`;return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Onvolledig"><div class="card" style="max-width:520px"><h3 style="margin:0 0 8px">Niet alles is ingevuld</h3><p style="margin:0 0 8px">Deze gegevens zijn leeg of niet goed ingevuld:</p><ul style="margin:0 0 10px;padding-left:18px;color:#c62828">${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin:0 0 12px">Ben je zeker dat je wilt verdergaan? Dan vragen we de ontbrekende documenten op bij de levering van de wagen.</p><div class="m-sb"><button class="btn q" data-docw="nee">Nee, ik vul aan</button><button class="btn p" data-docw="ja">Ja, verdergaan</button></div></div></div>`}
-function boekKm(c,g){return +g.kmM||+((c.excel||{})['Korte termijn!B18'])||4000}
+function boekKm(c,g){return +g.kmM||+((c.excel||{})['Korte termijn!B18'])||+((c.prijsVast||{}).km)||4000}
 function boekFeestdag(iso){if(!iso)return false;if(['01-01','05-01','07-21','08-15','11-01','11-11','12-25'].includes(iso.slice(5)))return true;
  const y=+iso.slice(0,4),a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mm=Math.floor((h+l-7*m+114)/31),dag=(h+l-7*m+114)%31+1;
  const v=Math.round((Date.UTC(y,+iso.slice(5,7)-1,+iso.slice(8,10))-Date.UTC(y,mm-1,dag))/864e5);return v===1||v===39||v===50}
@@ -6288,7 +6311,7 @@ app.addEventListener('click',async e=>{
   const nu=new Date().toISOString(),ink=+c.aankoopprijs||+c.onzePrijs||0,x={merk:c.merk||'',model:c.model||'',uitvoering:c.uitvoering||'',staat:c.eersteInschrijving&&c.eersteInschrijving!=='Nieuw'?'Tweedehands':'Nieuw',km:+c.km||0,eersteInschrijving:c.eersteInschrijving&&c.eersteInschrijving!=='Nieuw'?c.eersteInschrijving:'',kleur:c.kleur||'',fotos:[...(c.fotos||[])],brandstof:c.brandstof||'Elektrisch',dealerPrijsIncl:Math.round(ink*1.21),status:'aangeboden',flow:2,bron:'voorraad',carId:c.id,eigen:true,aangebodenOp:nu,gewijzigd:nu,verkBedrijf:'Move2Green (eigen voorraad)'};
   if(+c.verkoopprijsIncl>0){x.publiekPrijsIncl=+c.verkoopprijsIncl;x.marktprijsIncl=+c.verkoopprijsIncl}if(+c.vermogen)x.vermogenKw=+c.vermogen;if(+c.range)x.bereikKm=+c.range;
   try{await db.doc('deals/'+uid()).set(x);toast('Aangemaakt bij Huurkorting. Keur hem daar goed om hem online te zetten.')}catch(e){toast('Bewaren mislukt.','w')}return}
- if(d.eddup&&S.edit&&S.edit.id){const o=JSON.parse(JSON.stringify(S.edit)),naam=label(o);for(const k of ['id','plaat','vin','km','eersteInschrijving','fotos','fotoCat','hoofd','prijzen','berekendOp','autoscout','bezet','bezetTot','sync','bron','verkocht','pluspunten','kenmerken','wachtDagen'])delete o[k];
+ if(d.eddup&&S.edit&&S.edit.id){const o=JSON.parse(JSON.stringify(S.edit)),naam=label(o);for(const k of ['id','plaat','vin','km','eersteInschrijving','fotos','fotoCat','hoofd','prijzen','berekendOp','autoscout','bezet','bezetTot','sync','bron','verkocht','pluspunten','kenmerken','wachtDagen','prijsVast'])delete o[k];
   S.edit={...o,fotos:[],status:'inkoop',gepubliceerd:false,_kopieVan:naam};S.edStep=1;S.edTried=false;S.edTouched={};S.edLibWeg=true;toast('Kopie gemaakt. Vul nummerplaat, VIN, kilometerstand, eerste inschrijving en foto\'s in.');render();return}
  if(d.edlibweg){S.edLibWeg=true;render();return}
  if(d.edlib&&S.edit){const x=carById(d.edlib);if(!x)return;for(const k of LIB_KEYS)if(x[k]!=null&&x[k]!=='')S.edit[k]=JSON.parse(JSON.stringify(x[k]));S.edLibWeg=true;toast('Gegevens overgenomen van '+label(x)+'. Controleer de prijzen.');render();return}
@@ -15854,7 +15877,7 @@ ${B} .btn{border-radius:10px}
     if (cat === 'huurkorting') { const p = hkBron(c); return { id: 'w' + (B.teller++), carId: c.id, aantal: 1, f: 'huurkorting', hkVerkoop: p.verkoop || '', hkInkoop: p.inkoop || '', hkCatalogus: p.catalogus || '', hkBbt: p.uitBbt, hkTerm: HKT.slice(), waarborg: 0, banden: BANDEN[0] }; }
     const d = P().cfg(c);
     const L = { id: 'w' + (B.teller++), carId: c.id, aantal: 1, f: cat === 'kort' ? (c.formules?.kort ? 'kort' : 'maand') : cat,
-      kort: '1 dag', maandLt: '1 maand', kmM: 4000, lt: cat === 'huurkoop' ? Math.max(36, +d.lt || 36) : (+d.lt || 36), km: +d.km || 15000, inbreng: 0, banden: BANDEN[0], prijsHand: '' };
+      kort: '1 dag', maandLt: '1 maand', kmM: 2000, lt: cat === 'huurkoop' ? Math.max(36, +d.lt || 36) : (+d.lt || 36), km: +d.km || 15000, inbreng: 0, banden: BANDEN[0], prijsHand: '' };
     L.waarborg = waarborgStd(L.f, L.kort, L.pk); return L;
   }
   function rekenStd(L) {
@@ -30385,7 +30408,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="a83f698cc4a4";
+<script>window.M2G_VERSIE="204716855c2f";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
