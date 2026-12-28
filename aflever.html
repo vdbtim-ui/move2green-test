@@ -1709,7 +1709,7 @@ const Store={db:null,assets:null,downloads:null,online:false,
   sampleWhy:'',
   async initSample(){
     if(this.sample)return true;
-    if(!(window.claude&&typeof claude.use==='function')){this.sampleWhy='deze weergave is niet via claude.ai geopend';return false}
+    if(!(window.claude&&typeof claude.use==='function')){this.sampleWhy='niet beschikbaar in deze weergave';return false}
     try{const sm=await withTimeout(claude.use('sample'),8000);
       if(!sm){this.sampleWhy='Claude-herkenning is niet beschikbaar in deze weergave';return false}
       const lim=await sm.limits().catch(()=>null);
@@ -1890,7 +1890,7 @@ async function plateResult(plate,conf,unavailable){
   if(v){closeModal();return smartOpen(v)}
   {const nv=plate&&await vehFromStock(plate);if(nv){closeModal();return smartOpen(nv)}}
   const b=openModal(`<h3>${plate?'Kenteken niet gevonden':unavailable?'Kenteken intypen':'Geen nummerplaat herkend'}</h3>
-   ${unavailable?`<p class="muted" style="margin-top:0">Automatisch lezen werkt hier niet (${esc(Store.sampleWhy)}). Open de app in Safari via de claude.ai-link om dit te gebruiken. Typ het kenteken hieronder in.</p>`:''}
+   ${unavailable?`<p class="muted" style="margin-top:0">Automatisch lezen werkt hier niet (${esc(Store.sampleWhy)}). Typ het kenteken hieronder in.</p>`:''}
    <p class="muted" style="margin-top:0;${unavailable?'display:none':''}">${plate?'Controleer het gelezen kenteken'+(conf==='low'?' (de foto was niet helemaal duidelijk)':'')+'. Klopt het, maak dan het voertuig aan.':'Typ het kenteken zelf of neem een nieuwe foto, dichter bij en recht voor de plaat.'}</p>
    <div class="field"><label>Kenteken</label><input id="pk" value="${esc(plate)}" autocapitalize="characters" placeholder="1-ABC-123"></div>
    <div class="mfoot"><button class="btn left" data-a="no">Annuleren</button><button class="btn" data-a="find">Zoeken</button><button class="btn primary" data-a="new">+ Voertuig aanmaken</button></div>`);
@@ -3198,10 +3198,9 @@ function mailModal(fromDone){
    <div class="field"><label>Aan (klant)</label><input id="m_to" type="email" autocapitalize="off" value="${esc(to)}" placeholder="e-mailadres klant"></div>
    <div class="field"><label>Kopie (kantoor)</label><input id="m_cc" type="email" autocapitalize="off" value="${esc(cc)}"></div>
    <div class="field"><label>Onderwerp</label><input id="m_su" value="${esc(mailSubject(f))}"></div>
-   <p class="muted" style="font-size:13px;margin:0 0 6px"><b>1. Verslag mailen:</b> vertrekt automatisch uit je Outlook (Microsoft 365) met alle gegevens, de staat van de auto en de schadelijst in de mail.</p>
-   <button class="btn primary" style="width:100%" data-a="send" ${Store.mcp?'':'disabled'}>Verzenden via Outlook</button>
-   ${Store.mcp?'':'<div class="muted" style="font-size:12px;margin-top:4px">Automatisch verzenden werkt alleen in de online app op claude.ai.</div>'}
-   <p class="muted" style="font-size:13px;margin:14px 0 6px"><b>2. PDF als bijlage sturen:</b> tik hieronder en kies <i>Mail</i> in het deelmenu. De PDF zit dan als bijlage in de mail en het onderwerp staat al ingevuld. De e-mailadressen worden gekopieerd: houd lang ingedrukt in het vak <i>Aan</i> en kies <i>Plak</i>.</p>
+   ${Store.mcp?`<p class="muted" style="font-size:13px;margin:0 0 6px"><b>1. Verslag mailen:</b> vertrekt automatisch uit je Outlook (Microsoft 365) met alle gegevens, de staat van de auto en de schadelijst in de mail.</p>
+   <button class="btn primary" style="width:100%" data-a="send">Verzenden via Outlook</button>`:`<p class="muted" style="font-size:13px;margin:0 0 6px">${f.kind==='aflever'?'Na het afronden krijgt de klant automatisch een mail om dit document na te kijken en te bevestigen.':'Zelf iets meesturen kan met de PDF hieronder.'}</p>`}
+   <p class="muted" style="font-size:13px;margin:14px 0 6px"><b>${Store.mcp?'2. ':''}PDF als bijlage sturen:</b> tik hieronder en kies <i>Mail</i> in het deelmenu. De PDF zit dan als bijlage in de mail en het onderwerp staat al ingevuld. De e-mailadressen worden gekopieerd: houd lang ingedrukt in het vak <i>Aan</i> en kies <i>Plak</i>.</p>
    <div class="row"><button class="btn dark" data-a="pdfmail">📎 PDF als bijlage mailen</button><a class="btn" id="m_mailto" target="_blank" rel="noopener" style="text-decoration:none">✉︎ Open Mail-app</a></div>
    <div class="mfoot"><button class="btn" data-a="close">${fromDone?'Terug':'Sluiten'}</button></div>`);
   const upd=()=>{const t=$('#m_to').value.trim(),c=$('#m_cc').value.trim(),su=$('#m_su').value;$('#m_mailto').href='mailto:'+encodeURIComponent(t)+'?cc='+encodeURIComponent(c)+'&subject='+encodeURIComponent(su)+'&body='+encodeURIComponent('Beste '+(f.bestuurder.naam||'klant')+',\n\nIn bijlage vindt u het '+(f.kind==='aflever'?'afleverformulier':'innameformulier')+' van '+(f.auto.kenteken||'').toUpperCase()+'.\n\nMet vriendelijke groeten,\nMove2Green')};
@@ -3381,7 +3380,7 @@ function renderSettings(app){
   <label class="row" style="font-size:14px;margin-bottom:4px"><input type="checkbox" id="ex_vid" style="width:20px;height:20px"> Video's (maakt het bestand veel groter)</label>
   <label class="row" style="font-size:14px;margin-bottom:10px"><input type="checkbox" id="ex_id" style="width:20px;height:20px"> Kopieën identiteitskaart en rijbewijs (vertrouwelijk)</label>
   <button class="btn primary" data-act="export">📦 Exporteren als ZIP</button>
-  <p class="muted" style="font-size:13px;margin-top:18px">App-versie 33 (18/12/2026). Herkenning nummerplaat/km: ${Store.sample?'beschikbaar':'niet beschikbaar – '+esc(Store.sampleWhy||'nog niet gestart')}. Opslag: ${Store.online?'online (gedeeld met iedereen die deze app gebruikt)':'alleen op dit toestel – open de app via claude.ai om online op te slaan'}.</p>
+  <p class="muted" style="font-size:13px;margin-top:18px">App-versie 33 (18/12/2026). Herkenning nummerplaat/km: ${Store.sample?'beschikbaar':'niet beschikbaar – '+esc(Store.sampleWhy||'nog niet gestart')}. Opslag: ${Store.online?'online (gedeeld met iedereen die deze app gebruikt)':'alleen op dit toestel – meld je aan om online op te slaan'}.</p>
   </div></div>`;
 }
 
@@ -3535,7 +3534,7 @@ async function startInnameVanAanvraag(uidK,aid){
 async function startVanAanvraag(uidK,aid){
   const a=await Store.get('dossiers/'+uidK+'/aanvragen/'+aid);if(!a)throw new Error('aanvraag niet gevonden of geen toegang');
   if(a.toewijzing&&a.toewijzing.status==='open'&&!a.plaat)throw new Error('nog geen wagen gekoppeld: registreer de betaling (dan gebeurt het vanzelf) of kies de wagen in het dossier');
-  if(!a.plaat&&a.categorie&&a.carId){try{const c=await Store.get('cars/'+a.carId);if(c&&c.plaat)a.plaat=c.plaat}catch(e){}}
+  if(!a.plaat&&a.carId){try{const c=await Store.get('cars/'+a.carId);if(c&&c.plaat)a.plaat=c.plaat}catch(e){}} // een online boeking kent de plaat van de wagen niet
   const k=a.klant||{},ken=String(a.plaat||'').toUpperCase();if(!ken)throw new Error('deze wagen heeft nog geen nummerplaat');
   if(!vehiclesCache.length)vehiclesCache=await Store.list('vehicles');
   const ref=uidK+'|'+aid,bedrijfsContract=!!(a.bedrijf||k.bedrijf);
