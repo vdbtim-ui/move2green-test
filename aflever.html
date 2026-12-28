@@ -1605,8 +1605,23 @@ document.addEventListener('change', e => {
     try {
       await bewaar(r, { status: res, beslistOp: new Date().toISOString(), door: currentStaff(), punten: G.punten, km: G.km, batterij: G.batterij, opm: G.opm, filiaal: r.filiaal || '', zonder: G.zonder || null, naarKlant: G.naarKlant || false }, tekst + (G.zonder ? ' (zonder volledige controle: ' + G.zonder + ')' : ''));
     } catch (e) { if (!r.oInn.length) throw e; }
+    await dossierNaControle(r, res, G);
     cache = null;
     toast([res === 'vrij' ? (G.naarKlant ? 'Klaar: terug naar de klant.' : 'Vrijgegeven voor verhuur.') : res === 'onderhoud' ? 'Wagen staat op onderhoud.' : 'Afgesloten.', ...let_op].join(' '), 4500);
+  }
+
+  /* het dossier weet dat de controle gebeurd is (of dat de huur doorloopt): zo sluit de keten */
+  async function dossierNaControle(r, res, G) {
+    const ref = (r.f && r.f.innameVan) || (r.afl && r.afl.aanvraag); if (!ref || r.demo) return;
+    try {
+      const [u, i] = String(ref).split('|'), pth = 'dossiers/' + u + '/aanvragen/' + i, a = await Store.get(pth);
+      if (!a || !a.teruggebrachtOp || a.retourControle || ['geannuleerd', 'geweigerd'].includes(a.status)) return;
+      const nu = new Date().toISOString();
+      if (G.naarKlant) a.teruggebrachtOp = null;
+      else a.retourControle = { op: nu, door: currentStaff(), res };
+      a.log = [...(a.log || []), { t: nu, x: G.naarKlant ? 'Wagen terug naar de klant: het contract loopt door' : 'Wagen nagekeken na inname: ' + (res === 'vrij' ? 'terug op voorraad' : res === 'onderhoud' ? 'naar onderhoud' : 'gecontroleerd') }];
+      await Store.set(pth, a);
+    } catch (e) { toast('Controle bewaard. Vink ze ook af in het dossier.', 4000); }
   }
 
   /* "+ Wagen afmelden": een wagen die ergens binnengebracht werd, nog zonder documenten */
@@ -2745,7 +2760,7 @@ async function ensureAflKm(f){const afl=await aflOfInname(f);if(!afl||cur.form!=
   const el=$('#kmAfl');if(el)el.innerHTML=kmAflText(f);try{await saveDoc('forms/'+f.id,f)}catch(e){}}
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='kmIn'&&cur&&cur.form){const el=$('#kmAfl');if(el)el.innerHTML=kmAflText(Object.assign({},cur.form,{auto:Object.assign({},cur.form.auto,{km:e.target.value})}))}});
 function copyFromAflever(f,afl){f.kmAflevering=String((afl.auto&&afl.auto.km)||'');f.aflDamageIds=(afl.damages||[]).map(d=>d.id);f.werkgever=clone(afl.werkgever);f.bestuurder=Object.assign({naam:'',adres:'',postcode:'',contact:'',tel:'',email:''},clone(afl.bestuurder));f.datumAflevering=afl.datum;f.linkedId=afl.id;if(afl.idDocs)f.idDocs=clone(afl.idDocs);if(afl.driverId)f.driverId=clone(afl.driverId);if(afl.idConsent)f.idConsent=true}
-async function createForm(kind){
+async function createForm(kind,extra,bron){
   const v=cur.vehicle;const f=blankForm(kind,v);
   const forms=(await Store.list('forms',['vid',v.id])).filter(x=>x.status==='afgerond').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   const last=forms[0];
@@ -2754,9 +2769,10 @@ async function createForm(kind){
   }
   if(kind==='inname'){
     f.datumInname=todayISO();
-    const afl=await findAflever(v);
+    const afl=bron||await findAflever(v);
     if(afl)copyFromAflever(f,afl);
   }
+  if(extra){if(extra.bestuurder&&!(f.bestuurder&&f.bestuurder.naam))Object.assign(f.bestuurder,extra.bestuurder);const{bestuurder,...rest}=extra;Object.assign(f,rest)}
   claimNew(f);logEntry(f,'aangemaakt');
   await saveDoc('forms/'+f.id,f);
   go('form',f.id);
@@ -3114,7 +3130,7 @@ async function finishForm(){
     f.status='concept';delete f.finishedAt;delete f.overdracht;delete f.beheerderAkkoord;f.log.pop();
     M2G_UI.melding(tekst,{titel:'Niet afgerond',soort:'fout'});try{await saveFormNow()}catch(_){};render();return}}
   if(f.aanvraag&&f.kind==='aflever'){try{const [u,i]=f.aanvraag.split('|'),pth='dossiers/'+u+'/aanvragen/'+i,a=await Store.get(pth);if(a&&a.status!=='afgesloten'){const km=+String(f.auto.km||'').replace(/\D/g,'')||null;const verkocht=a.formule==='verkoop';a.status=verkocht?'afgesloten':'actief';a.kmLevering=km;a.geleverdOp=a.geleverdOp||f.overdracht||new Date().toISOString();a.afleverForm=f.id;a.log=[...(a.log||[]),{t:new Date().toISOString(),x:'Wagen afgeleverd via het afleverformulier'+(km?' · '+km+' km':'')}];await Store.set(pth,a);toast('Aanvraag '+(a.nummer||'')+(verkocht?' is afgesloten: wagen verkocht en geleverd':' staat nu op "Contract loopt"'),3500)}}catch(e){toast('Afgerond, maar de aanvraag kon niet bijgewerkt worden',4000)}}
-  if(f.kind==='inname'&&!f.imported&&f.linkedId){try{const af=await Store.get('forms/'+f.linkedId),ref=af&&af.aanvraag;if(ref&&!isTest(f)&&!isTest(af)){const [u,i]=ref.split('|'),pth='dossiers/'+u+'/aanvragen/'+i,a=await Store.get(pth);
+  if(f.kind==='inname'&&!f.imported&&(f.linkedId||f.innameVan)){try{const af=f.linkedId?await Store.get('forms/'+f.linkedId):null,ref=f.innameVan||(af&&af.aanvraag);if(ref&&!isTest(f)&&!isTest(af)){const [u,i]=ref.split('|'),pth='dossiers/'+u+'/aanvragen/'+i,a=await Store.get(pth);
     // zonder deze stap blijft een huur op "lopend" staan en komt er nooit een eindafrekening
     const lang=!!a&&['rentright','renting','huurkoop'].includes(a.formule),eindBereikt=lang&&!!a.eind&&String(a.eind).slice(0,10)<=todayISO();
     if(a&&a.status==='actief'&&!a.teruggebrachtOp&&(a.formule==='kort'||eindBereikt||(a.formule==='maand'&&await M2G_UI.kies('Stopt de maandhuur van '+(a.nummer||'dit contract')+' met deze inname?',[{v:'ja',t:'Ja, de huur stopt'},{v:'nee',t:'Nee, de huur loopt door'}],{titel:'Einde van de huur?'})==='ja'))){
@@ -3474,6 +3490,8 @@ document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closes
   const ig=/^#(ingeleverd|nazicht)(?:=([^&]+))?$/.exec(location.hash||'');if(ig){history.replaceState(null,'',location.pathname);view={name:ig[1],arg:ig[2]?decodeURIComponent(ig[2]):''}}
   const st=/^#start=([^|]+)\|(.+)$/.exec(decodeURIComponent(location.hash||''));
   if(st){history.replaceState(null,'',location.pathname);try{await startVanAanvraag(st[1],st[2]);return}catch(e){toast('De aanvraag kon niet geopend worden: '+(e&&e.message||e),4000)}}
+  const inn=/^#inname=([^|]+)\|(.+)$/.exec(decodeURIComponent(location.hash||''));
+  if(inn){history.replaceState(null,'',location.pathname);try{await startInnameVanAanvraag(inn[1],inn[2]);return}catch(e){toast('De inname kon niet geopend worden: '+(e&&e.message||e),4000)}}
   const dl=/^#dealer=(.+)$/.exec(decodeURIComponent(location.hash||''));
   if(dl){history.replaceState(null,'',location.pathname);try{await startVanDealer(dl[1]);return}catch(e){toast('De levering kon niet geopend worden: '+(e&&e.message||e),5000)}}
   render();
@@ -3495,6 +3513,25 @@ async function startVanDealer(wid){
 /* testcontracten en -documenten veranderen nooit een echte wagen */
 function isTest(x){return !!(x&&(x.testaccount===true||x.testaccount==='true'||(x.demo&&String(x.demo)!=='false')))}
 /* levering starten vanuit een goedgekeurde aanvraag in Move2Green Offertes */
+/* inname vanuit het dossier: zelfde wagen en klant, en bij het afronden weet het dossier dat de wagen terug is */
+async function startInnameVanAanvraag(uidK,aid){
+  const a=await Store.get('dossiers/'+uidK+'/aanvragen/'+aid);if(!a)throw new Error('aanvraag niet gevonden of geen toegang');
+  if(!a.plaat&&a.carId){try{const c=await Store.get('cars/'+a.carId);if(c&&c.plaat)a.plaat=c.plaat}catch(e){}}
+  const k=a.klant||{},ken=String(a.plaat||'').toUpperCase();if(!ken)throw new Error('deze wagen heeft nog geen nummerplaat');
+  if(!vehiclesCache.length)vehiclesCache=await Store.list('vehicles');
+  let v=vehiclesCache.find(x=>normPlate(x.kenteken)===normPlate(ken))||await vehFromStock(ken);
+  if(!v){v={id:'v'+uid(),kenteken:ken,merk:'',type:a.wagen||'',km:'',damages:[],status:'verhuurd',updatedAt:Date.now()};await saveDoc('vehicles/'+v.id,v);vehiclesCache.push(v)}
+  v=(await Store.get('vehicles/'+v.id))||v;
+  const ref=uidK+'|'+aid,forms=(await Store.list('forms',['vid',v.id])).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
+  const open=forms.find(x=>x.kind==='inname'&&x.status!=='afgerond'&&(!x.innameVan||x.innameVan===ref));
+  if(open){if(!open.innameVan){open.innameVan=ref;if(!open.contract)open.contract=a.nummer||'';await saveDoc('forms/'+open.id,open)}toast('Innameformulier in opmaak geopend',3500);return go('form',open.id)}
+  const alle=(await Store.list('forms',['kind','aflever'])).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
+  const afl=alle.find(x=>x.aanvraag===ref&&x.status==='afgerond')||alle.find(x=>x.id===a.afleverForm)||null;
+  const extra={innameVan:ref,contract:a.nummer||''};
+  if(!(a.bedrijf||k.bedrijf))extra.bestuurder={naam:[k.voornaam,k.naam].filter(Boolean).join(' '),adres:k.straat||'',postcode:[k.postcode,k.gemeente].filter(Boolean).join(' '),tel:k.tel||'',email:k.email||''};
+  if(isTest(a)){extra.demo=true;extra.testaccount=!!a.testaccount}
+  cur={vehicle:v};return createForm('inname',extra,afl);
+}
 async function startVanAanvraag(uidK,aid){
   const a=await Store.get('dossiers/'+uidK+'/aanvragen/'+aid);if(!a)throw new Error('aanvraag niet gevonden of geen toegang');
   if(a.toewijzing&&a.toewijzing.status==='open'&&!a.plaat)throw new Error('nog geen wagen gekoppeld: registreer de betaling (dan gebeurt het vanzelf) of kies de wagen in het dossier');
