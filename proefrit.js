@@ -19,8 +19,7 @@
 
   const st = document.createElement('style');
   st.textContent = '.pr-warn{border:1.5px solid #E8731A;border-radius:16px;padding:14px 16px;background:light-dark(#FFF4EA,#2A1C10);color:var(--ink);margin:12px 0}.pr-warn h3{display:flex;gap:10px;align-items:flex-start;margin:0 0 8px;font-size:17px}.pr-warn p{margin:0;line-height:1.5}.pr-ic{color:#E8731A;flex:0 0 22px}' +
-    '.pr-wagen{display:block;border:1.5px solid #E8731A;border-radius:14px;padding:12px 14px;background:light-dark(#FFF4EA,#2A1C10);color:var(--ink);text-decoration:none}.pr-wagen b{display:flex;gap:8px;align-items:center;font-size:15px}.pr-wagen span{display:block;margin-top:4px;font-size:13.5px;line-height:1.45}.pr-wagen u{display:block;margin-top:6px;font-weight:600;font-size:13.5px}' +
-    '.pr-strook{display:flex;gap:12px;align-items:center;border:1.5px solid #E8731A;border-radius:18px;padding:11px 14px;margin:10px 0 0;background:light-dark(#FFF4EA,#2A1C10);color:var(--ink);text-decoration:none;font-size:14px;line-height:1.4}.pr-strook b{display:block}' +
+    '.pr-wagen{display:block;text-align:center;padding:4px 8px;font-size:13px;color:var(--mut);text-decoration:underline;text-underline-offset:3px}.pr-wagen:hover{color:var(--ink)}' +
     '.pr-vw h3{font-size:16px;margin:18px 0 6px}.pr-vw h3:first-child{margin-top:0}.pr-vw p{margin:0 0 8px;line-height:1.55}.pr-vw ul{margin:0 0 10px;padding-left:20px}.pr-vw li{margin:3px 0;line-height:1.45}' +
     '.pr-akk{display:flex;gap:12px;align-items:flex-start;margin:12px 0;cursor:pointer;line-height:1.45}.pr-akk input{width:22px;height:22px;min-height:22px;flex:0 0 22px;margin:1px 0 0}' +
     '.pr-sig{width:100%;height:180px;border:1.5px dashed #A4A7A6;border-radius:14px;background:#FBFAF8;touch-action:none;display:block}' +
@@ -41,8 +40,7 @@
       waarschuwing() + '<div class="pr-rij" style="margin:0 0 14px"><button type="button" class="btn q" data-pr="blanco">Blanco proefritovereenkomst (PDF)</button></div>' +
       '<div class="card pr-vw">' + artikelen() + '</div></div>';
   }
-  const wagenBlok = () => '<a class="pr-wagen" href="#proefritvoorwaarden"><b>' + DRIEHOEK + 'Proefrit? Lees dit eerst</b><span>Uw aansprakelijkheid is niet beperkt tot een vast bedrag, ook niet bij totaalverlies.</span><u>Algemene voorwaarden proefritten →</u></a>';
-  const strook = () => '<a class="pr-strook" href="#proefritvoorwaarden">' + DRIEHOEK + '<span><b>Proefrit? Lees vooraf de voorwaarden</b>Over uw aansprakelijkheid tijdens de rit →</span></a>';
+  const wagenBlok = () => '<a class="pr-wagen" href="#proefritvoorwaarden">Proefrit? Bekijk de voorwaarden</a>';
 
   /* ---------- tijd ---------- */
   const p2 = n => String(n).padStart(2, '0');
@@ -498,5 +496,5 @@
   }
 
   window.M2G_PROEFRIT_DLG = () => { venster(); lijst(); };
-  window.M2G_PROEF = { pagina, wagenBlok, strook, lijst: () => { venster(); lijst(); }, nieuw: o => { venster(); nieuw(o); }, taken, maakPdf, VW_VERSIE };
+  window.M2G_PROEF = { pagina, wagenBlok, lijst: () => { venster(); lijst(); }, nieuw: o => { venster(); nieuw(o); }, taken, maakPdf, VW_VERSIE };
 })();
