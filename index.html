@@ -2060,7 +2060,7 @@ const betaalWat=bp=>{const d=[bp.wb>0?'de waarborg van '+eur(bp.wb,0):'',bp.huur
 function betaalNu(a,admin){if(a.boeking&&a.boeking.online&&['aangevraagd','in_beoordeling','goedgekeurd'].includes(a.status))return '';const bp=betaalPlan(a);if(admin||a.betaald||a.opFactuur||strAangepast(a)||!(bp.totaal>0)||!(LANGT(a.formule)?['goedgekeurd']:['getekend','goedgekeurd']).includes(a.status))return '';
  const open=strOpen(a),deel=open<bp.totaal;if(!(open>0))return '';
  return `<div class="card pay-now" style="margin-top:16px"><span class="m-yes-b">${a.status==='goedgekeurd'?'✓ Contract getekend · goedgekeurd door Move2Green':'✓ Contract getekend'}</span><h3 style="margin:10px 0 4px">Betaal nu om je wagen vast te leggen</h3><p style="margin:0 0 12px">Schrijf <b>${eur(open)}</b> incl. btw over: ${deel?'de rest van '+eur(bp.totaal):betaalWat(bp)}. ${a.formule==='verkoop'?'Zodra je betaling binnen is en je wagen klaar staat, nodigen we je uit om je levering te kiezen.':'Zodra je betaling binnen is, kies je hier je ophaalmoment.'}</p>
- <div data-mijnbetaal="dossiers/${esc(a.uid)}/aanvragen/${esc(a.id)}"></div><dl class="kv">${S.set.iban?`<dt>Rekening</dt><dd><span class="ogm">${esc(S.set.iban)}</span> <button type="button" class="btn sm q" data-copy="${esc(S.set.iban)}">Kopiëren</button></dd><dt>Op naam van</dt><dd>${esc(S.set.rekeningNaam||'T-electro BV')}</dd>`:''}<dt>Bedrag</dt><dd><span class="ogm">${eur(open)}</span></dd><dt>Mededeling</dt><dd><span class="ogm">${payRef(a)}</span> <button type="button" class="btn sm q" data-copy="${esc(payRef(a))}">Kopiëren</button></dd></dl>
+ ${deel?'':`<div data-mijnbetaal="dossiers/${esc(a.uid)}/aanvragen/${esc(a.id)}"></div>`}<dl class="kv">${S.set.iban?`<dt>Rekening</dt><dd><span class="ogm">${esc(S.set.iban)}</span> <button type="button" class="btn sm q" data-copy="${esc(S.set.iban)}">Kopiëren</button></dd><dt>Op naam van</dt><dd>${esc(S.set.rekeningNaam||'T-electro BV')}</dd>`:''}<dt>Bedrag</dt><dd><span class="ogm">${eur(open)}</span></dd><dt>Mededeling</dt><dd><span class="ogm">${payRef(a)}</span> <button type="button" class="btn sm q" data-copy="${esc(payRef(a))}">Kopiëren</button></dd></dl>
  <p class="note" style="margin:10px 0 0">Gebruik zeker de gestructureerde mededeling, dan koppelen we je betaling meteen aan je contract.</p>${window.M2G_BETAAL_QR_BLOK?M2G_BETAAL_QR_BLOK({iban:S.set.iban,bic:S.set.bic,naam:S.set.rekeningNaam||'T-electro BV',bedrag:open,mededeling:payRef(a)}):''}</div>`}
 const SLOT_T=(()=>{const o=[];for(let m=9*60;m<17*60;m+=30)o.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));return o})();
 const okImg=b=>/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(b||'')?b:'';const dtu=x=>{try{return new Date(x).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return x||''}};
@@ -3554,7 +3554,7 @@ function strSub(a){const T=strTekenaars(a).filter(t=>t.rol!=='Move2Green'),st=a.
   ['Voertuig',gestopt?['Vrijgegeven','n']:strVrij(a)?['Terug op voorraad','n']:strTerug(a)?['Ingeleverd, na te kijken','w']:lev?['Afgeleverd','ok']:!a.carId||toewOpen(a)?['Niet toegewezen','n']:st==='goedgekeurd'?['Toegewezen','ok']:st==='getekend'?['Gereserveerd','w']:['Voorlopig toegewezen','n']],
   ['Contract',gestopt?['Geannuleerd','n']:strGewijzigd(a).length?['Vervangen: opnieuw','x']:T.every(t=>t.ok)?['Ondertekend','ok']:T.some(t=>t.ok)?['Gedeeltelijk ondertekend','w']:st==='voorstel'?['Verzonden','w']:['Concept','n']],
   [lang?'Eindgoedkeuring':'Bevestiging',st==='geweigerd'?['Geweigerd','x']:strNaGoed(a)||!lang&&a.boeking&&a.boeking.bevestigdOp?['Goedgekeurd','ok']:['Openstaand',st==='getekend'?'w':'n']],
-  ['Betaling',a.terugbetaald?['Terugbetaald','n']:gestopt?(a.betaald&&!a.geldAfgehandeld?['Terug te betalen','x']:['Niet van toepassing','n']):a.opFactuur?['Op factuur','ok']:strBetaaldOk(a)?['Voldaan','ok']:ontv>0&&open>0?['Gedeeltelijk betaald','w']:['Openstaand',strNaTeken(a)?'w':'n']],
+  ['Betaling',gestopt&&strManueel(a)>0?(a.geldBuitenTerug?['Verrekend','n']:['Terug te betalen','x']):a.terugbetaald?['Terugbetaald','n']:gestopt?(a.betaald&&!a.geldAfgehandeld?['Terug te betalen','x']:['Niet van toepassing','n']):a.opFactuur?['Op factuur','ok']:strBetaaldOk(a)?['Voldaan','ok']:ontv>0&&open>0?['Gedeeltelijk betaald','w']:['Openstaand',strNaTeken(a)?'w':'n']],
   ['Aflevering',lev?['Uitgevoerd','ok']:strIngepland(a)?['Ingepland','w']:['Niet ingepland','n']],
   ['Huurcontract',gestopt?['Geannuleerd','x']:a.stop?['Stopgezet','x']:strTerug(a)||st==='afgesloten'||st==='overgenomen'?['Beëindigd','n']:st==='actief'||st==='lopend'?['Actief','ok']:['In voorbereiding','n']]
  ]}
@@ -3617,6 +3617,8 @@ function strMeldingen(a){const L=[],st=a.status,start=a.start||'',lang=LANGT(a.f
  if(lang&&a.geleverdOp&&start&&strDag(a.geleverdOp)!==start&&!a.startAkkoord&&!a.migratie&&!a.bbt&&st==='actief')L.push({k:'datumna',t:'Afgeleverd op '+dnl(strDag(a.geleverdOp))+', maar het contract start op '+dnl(start)+'. Controleer de facturatie.'});
  if(strGeleverd(a)&&a.zonderHandtekening&&!a.handtekening&&!['geweigerd','geannuleerd'].includes(st))L.push({k:'zonder',t:'Geleverd zonder handtekening van de klant: laat nog tekenen.'});
  if(strGeleverd(a)&&st==='actief'&&(a.betalingen||(a.vrijstellingen||[]).some(v=>v.k==='betaling'))&&strOpen(a)>0)L.push({k:'onbetaald',t:'Geleverd, maar nog '+eur(strOpen(a))+' open.'});
+ if(strGeldVast(a)&&['geweigerd','geannuleerd'].includes(st))L.push({k:'terug',t:eur(strManueel(a))+' kwam binnen via overschrijving of cash: dat zit niet in de berekening van de terugbetalingen. Stort terug (min wat je inhoudt) of verreken, en vink het daarna af.'});
+ else if(!strGeleverd(a)&&!['geweigerd','geannuleerd'].includes(st)&&!a.betaald&&strManueel(a)>0&&strOpen(a)>0)L.push({k:'deel',t:'Deels betaald: '+eur(strManueel(a))+' ontvangen, nog '+eur(strOpen(a))+' open. Dit dossier vervalt niet vanzelf meer: volg de rest zelf op.'});
  return L}
 /* ----- handelingen ----- */
 function strStaf(){return ['beheerder','administratie',undefined,null].includes(window.M2G_ROL)}
@@ -3645,10 +3647,18 @@ async function strKeur(a){
  if(mis.length&&!await strUitzondering(a,mis,'Goedkeuren'))return false;
  await keurAanvraag(a);return true}
 /* registraties per onderdeel; wat al als 'betaald' stond, blijft eerst als ontvangen staan */
-function strBasis(a){return a.betalingen?{...a.betalingen}:a.betaald?Object.fromEntries(strPosten(a).map(p=>[p.k,{bedrag:p.bedrag,op:a.betaaldOp||'',hoe:'',door:''}])):{}}
+function strBasis(a){const B=a.betalingen?{...a.betalingen}:{};
+ if(a.betaald)for(const p of strPosten(a)){const x=B[p.k]||{};if(!x.vrij&&strR(x.bedrag)<p.bedrag)B[p.k]={...x,bedrag:p.bedrag,op:x.op||a.betaaldOp||'',hoe:x.hoe||'',door:x.door||''}}
+ return B}
+/* leeg = echt op nul: de databank voegt velden samen, een leeg object zou niets wissen */
+const strLeeg=()=>({bedrag:0,vrij:null,op:'',hoe:'',door:''});
+/* wat kantoor zelf als ontvangen registreerde (overschrijving, cash…): dat kent het betaalregister niet */
+function strManueel(a){return strR(Object.values(a.betalingen||{}).reduce((t,x)=>t+(x&&x.hoe&&!x.vrij?strR(x.bedrag):0),0))}
+function strGeldVast(a){return strManueel(a)>0&&!a.geldBuitenTerug}
 async function strGeld(a,betalingen,log){
  const open=strOpen({...a,betaald:false,betalingen}),klaar=betaalPlan(a).totaal>0&&open<=0;
- await strBewaar(a,{betalingen,betaald:klaar,betaaldOp:klaar?(a.betaaldOp||new Date().toISOString()):null,...(klaar&&!a.betaald&&strNaGoed(a)?withMail(a,'betaald'):{})},log+(klaar?' · alles ontvangen':' · nog open: '+eur(open)))}
+ const deels=!klaar&&Object.values(betalingen).some(x=>x&&strR(x.bedrag)>0); // deels betaald: nooit vanzelf laten vervallen
+ await strBewaar(a,{betalingen,betaald:klaar,betaaldOp:klaar?(a.betaaldOp||new Date().toISOString()):null,...(deels&&a.betaalVoor?{betaalVoor:null}:{}),...(klaar&&!a.betaald&&strNaGoed(a)?withMail(a,'betaald'):{})},log+(klaar?' · alles ontvangen':' · nog open: '+eur(open)))}
 async function strOntvangen(a,k){const p=strPosten(a).find(x=>x.k===k);if(!p||p.open<=0)return;
  const r=await M2G_UI.vraag({titel:p.naam+' ontvangen',tekst:'Nog open: '+eur(p.open)+'. Registreer enkel wat echt binnen is.',ok:'Registreren',velden:[{k:'b',label:'Bedrag (€)',type:'bedrag',waarde:p.open.toFixed(2).replace('.',',')},{k:'hoe',label:'Betaalwijze',type:'select',opties:['Overschrijving','Bancontact of kaart (online)','PayPal','Domiciliëring','Cash','Tegoed verrekend','Andere'],waarde:'Overschrijving'},{k:'d',label:'Datum',type:'date',waarde:today()}]});
  if(!r)return;const b=strR(r.b);if(!(b>0)){toast('Vul een bedrag in.','w');return}
@@ -3660,7 +3670,7 @@ async function strVrijstellen(a,k){const p=strPosten(a).find(x=>x.k===k);if(!p||
  await strGeld(a,B,p.naam+' vrijgesteld ('+eur(p.open)+'). Reden: '+r.r);toast('Vrijgesteld.')}
 async function strGeldTerug(a,k){const p=strPosten(a).find(x=>x.k===k);if(!p)return;const was=p.vrij?'vrijgesteld':eur(p.ontv)+' ontvangen';
  const r=await M2G_UI.vraag({titel:p.naam+': ongedaan maken',tekst:'Nu: '+was+'. Dit zet het terug op niet ontvangen; de oude waarde blijft in het logboek. Terugbetalen doe je apart.',ok:'Ongedaan maken',velden:[{k:'r',label:'Reden'}]});
- if(!r)return;const B=strBasis(a);B[k]={};
+ if(!r)return;const B=strBasis(a);B[k]=strLeeg();
  await strGeld(a,B,p.naam+': registratie ongedaan gemaakt (was '+was+'). Reden: '+r.r);toast('Ongedaan gemaakt.')}
 /* wezenlijke wijziging: link intrekken, handtekening vervalt (de getekende versie blijft in het archief) */
 async function strHerteken(a){const g=strGewijzigd(a);if(!g.length)return;const pad='dossiers/'+a.uid+'/aanvragen/'+a.id;
@@ -3668,8 +3678,9 @@ async function strHerteken(a){const g=strGewijzigd(a);if(!g.length)return;const 
  if(a.bedrijf){try{const L=await window.M2G_WEB.rpc('m2g_tekenverzoeken',{p_bedrijf:a.bedrijf})||[];for(const t of L)if(t.status==='open'&&(t.aanvragen||[]).includes(pad))await window.M2G_WEB.rpc('m2g_tekenverzoek_intrekken',{p_token:t.token,p_reden:'Contract gewijzigd'})}catch(e){console.warn('tekenlink',e&&e.message)}}
  // wat al ontvangen is, blijft staan; enkel het verschil komt open
  let geld={};const o=(a.voorstelTermen||{}).bedragen;
- if(a.betaald&&!a.betalingen&&o){const B={};for(const k of ['waarborg','voorschot','huur'])if(o[k]>0)B[k]={bedrag:o[k],op:a.betaaldOp||'',hoe:'',door:''};const open=strOpen({...a,betaald:false,betalingen:B});geld={betalingen:B,betaald:open<=0,...(open>0?{betaaldOp:null}:{})}}
- else if(a.betalingen){const open=strOpen({...a,betaald:false});geld={betaald:open<=0,...(open>0?{betaaldOp:null}:{})}}
+ if(a.betaald&&o){const B=a.betalingen?{...a.betalingen}:{};for(const k of ['waarborg','voorschot','huur'])if(o[k]>0){const x=B[k]||{};if(!x.vrij&&strR(x.bedrag)<o[k])B[k]={...x,bedrag:o[k],op:x.op||a.betaaldOp||'',hoe:x.hoe||'',door:x.door||''}}
+  const open=strOpen({...a,betaald:false,betalingen:B});geld={betalingen:B,betaald:open<=0,...(open>0?{betaaldOp:null}:{})}}
+ else if(!a.betaald&&a.betalingen){const open=strOpen({...a,betaald:false});geld={betaald:open<=0,...(open>0?{betaaldOp:null}:{})}}
  await strBewaar(a,{status:'in_beoordeling',handtekening:null,werkgeverTeken:null,goedgekeurdOp:null,voorstelTermen:null,contractOpnieuw:true,...geld},'Contract gewijzigd na ondertekening, opnieuw te tekenen: '+g.map(v=>v.l.toLowerCase()+' '+v.oud+' → '+v.nieuw).join(', '));
  toast('Kijk het contract na en stuur het opnieuw.')}
 document.addEventListener('click',async e=>{const t=e.target&&e.target.closest?e.target.closest('[data-strm]'):null;if(!t)return;e.preventDefault();e.stopPropagation();
@@ -3686,11 +3697,12 @@ document.addEventListener('click',async e=>{const t=e.target&&e.target.closest?e
   else if(w==='geldterug')await strGeldTerug(a,k);
   else if(w==='herteken')await strHerteken(a);
   else if(w==='gecontroleerd'){if(!await M2G_UI.bevestig('Bevestig dat de wagen nagekeken is (foto’s, schade, km). Ze komt daarna terug op voorraad en dit komt in het logboek.',{titel:'Wagen al gecontroleerd?',ok:'Ja, gecontroleerd'}))return;await strBewaar(a,{retourControle:{op:new Date().toISOString(),door:S.myName||'',res:'manueel'}},'Controle na inname manueel afgevinkt')}
+  else if(w==='buitenterug'){const b=strManueel(a);if(!await M2G_UI.bevestig('Bevestig dat '+eur(b)+' (ontvangen via overschrijving of cash) teruggestort of verrekend is. Dit komt in het logboek.',{titel:'Teruggestort of verrekend?',ok:'Ja, afvinken'}))return;await strBewaar(a,{geldBuitenTerug:{op:new Date().toISOString(),door:S.myName||'',bedrag:b}},'Buiten het betaalregister ontvangen bedrag ('+eur(b)+') teruggestort of verrekend')}
   else if(w==='datumok'){const lv=strDag(a.geleverdOp);await strBewaar(a,{startAkkoord:{op:new Date().toISOString(),door:S.myName||'',levering:lv,start:a.start}},'Leverdatum gecontroleerd: afgeleverd '+dnl(lv)+', contract start '+dnl(a.start))}
   render();
  }catch(err){M2G_UI.melding((err&&err.message)||String(err),{titel:'Niet gelukt',soort:'fout'})}
  finally{t.disabled=false}},true);
-window.M2G_STROOM={aangepast:strAangepast,stand:strStand,sub:strSub,voorwaarden:strVoorwaarden,meldingen:strMeldingen,posten:strPosten,tekenaars:strTekenaars,open:strOpen,betaaldOk:strBetaaldOk,gewijzigd:strGewijzigd,geleverd:strGeleverd,terug:strTerug,vrij:strVrij,wagenOk:strWagenOk,staf:strStaf};
+window.M2G_STROOM={manueel:strManueel,aangepast:strAangepast,stand:strStand,sub:strSub,voorwaarden:strVoorwaarden,meldingen:strMeldingen,posten:strPosten,tekenaars:strTekenaars,open:strOpen,betaaldOk:strBetaaldOk,gewijzigd:strGewijzigd,geleverd:strGeleverd,terug:strTerug,vrij:strVrij,wagenOk:strWagenOk,staf:strStaf};
 /* dezelfde stappen als aanvStappen (die niet aanpassen: rekencontrole), in woorden voor de klant */
 function klantStappen(a){const M={'Huurder interesse':'Aanvraag ontvangen','Koper interesse':'Aanvraag ontvangen'};
  if(LANGT(a.formule)){const H=strStand(a).H,ok=k=>H.find(x=>x.k===k).ok,L=[{n:'Aanvraag ontvangen',done:true},{n:'Contract klaar',done:ok('contract')},{n:'Contract getekend',done:ok('getekend')},{n:'Definitieve goedkeuring',done:ok('goed')},{n:'Betaald',done:ok('betaald')},{n:'Levering ingepland',done:ok('gepland')},{n:'Geleverd',done:ok('geleverd')}];
@@ -4506,6 +4518,7 @@ function bTaken(){
    if(bo&&a.betaald&&voorstelOpen(a))T.push([3,'Voorstel verstuurd: wacht op antwoord van de klant',per(a),btn('Openen',`data-adm="${ref}"`)]);
    else T.push([bo&&!a.betaald?2:1,bo?(a.betaald?(voorstelNee(a)?'Voorstel past niet: stel opnieuw voor':'Betaalde boeking bevestigen'):'Online boeking niet betaald (nog geen order)'):'Aanvraag beoordelen',per(a),btn('Openen',`data-adm="${ref}"`)])}
   if(['geannuleerd','geweigerd'].includes(a.status)&&a.boeking&&a.boeking.online&&a.betaald&&!a.terugbetaald&&!a.geldAfgehandeld)T.push([1,(a.status==='geweigerd'?'Geweigerd':'Geannuleerd')+' na betaling: terugstorten',per(a),btn('Openen',`data-adm="${ref}"`)]);
+  if(['geannuleerd','geweigerd'].includes(a.status)&&strGeldVast(a))T.push([1,'Terugstorten of verrekenen: '+eur(strManueel(a))+' ontvangen via overschrijving of cash',per(a),btn('Openen',`data-adm="${ref}"`)]);
   if(!pauze&&a.status==='getekend'&&LANGT(a.formule)){if(!strGewijzigd(a).length)T.push([1,'Getekend: geef de definitieve goedkeuring',per(a),btn('Openen',`data-adm="${ref}"`)])}
   else if(!pauze&&a.status==='getekend'&&!a.betaald)T.push([1,'Getekend: wacht op betaling (vink aan zodra ontvangen)',per(a),btn('Openen',`data-adm="${ref}"`)]);
   if(pauze)T.push([3,'In wacht: '+esc(a.inWacht.reden),per(a),btn('Openen',`data-adm="${ref}"`)]);
@@ -4639,7 +4652,7 @@ ${(window.M2G_CTX_KZ={S,F,eur,ontdubbel,carById,fotosOf,betaalPlan,periodeEinde,
 }
 function dossierView(a,admin){
  const k=a.klant||{},idx=FLOW.indexOf(a.status),sched=schedule(a);
- const tl=procBar(admin?aanvStappen(a):klantStappen(a),isStop(a)?'Contract stopgezet':['geweigerd','geannuleerd'].includes(a.status)?(vervallenAanvraag(a)?'Vervallen':STAT[a.status]):'')+`<p class="note" style="margin:6px 0 0">${esc(strAangepast(a)?(admin?'Gewijzigd: opnieuw tekenen':'Contract aangepast: je tekent opnieuw'):boekStatus(a)||(LANGT(a.formule)&&a.status==='goedgekeurd'&&!strBetaaldOk(a)?'Goedgekeurd, wacht op betaling':STAT[a.status]||a.status))}${a.boeking&&a.boeking.online&&['aangevraagd','in_beoordeling'].includes(a.status)&&!a.betaald&&!admin?' · <strong>jouw actie: nu betalen</strong>':''}${a.status==='voorstel'&&!admin?' · <strong>jouw actie: contract tekenen</strong>':''}${(LANGT(a.formule)?['goedgekeurd']:['getekend','goedgekeurd']).includes(a.status)&&!a.betaald&&!a.opFactuur&&!strAangepast(a)&&betaalPlan(a).totaal>0&&!admin?' · <strong>jouw actie: nu betalen</strong>':''}</p>`;
+ const tl=procBar(admin?aanvStappen(a):klantStappen(a),isStop(a)?'Contract stopgezet':['geweigerd','geannuleerd'].includes(a.status)?(vervallenAanvraag(a)?'Vervallen':STAT[a.status]):'')+`<p class="note" style="margin:6px 0 0">${esc(strAangepast(a)?(admin?'Gewijzigd: opnieuw tekenen':'Contract aangepast: je tekent opnieuw'):boekStatus(a)||(LANGT(a.formule)&&a.status==='goedgekeurd'&&!strBetaaldOk(a)?'Goedgekeurd, wacht op betaling':a.status==='goedgekeurd'&&a.levering&&a.levering.d?'Goedgekeurd, levering ingepland':STAT[a.status]||a.status))}${a.boeking&&a.boeking.online&&['aangevraagd','in_beoordeling'].includes(a.status)&&!a.betaald&&!admin?' · <strong>jouw actie: nu betalen</strong>':''}${a.status==='voorstel'&&!admin?' · <strong>jouw actie: contract tekenen</strong>':''}${(LANGT(a.formule)?['goedgekeurd']:['getekend','goedgekeurd']).includes(a.status)&&!a.betaald&&!a.opFactuur&&!strAangepast(a)&&betaalPlan(a).totaal>0&&!admin?' · <strong>jouw actie: nu betalen</strong>':''}</p>`;
  const wb=(a.waarborg||0)+(a.extraWaarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);
  const sign=a.status==='voorstel'&&!admin?`<div class="card" style="margin-top:16px;border-color:var(--y)"><h3>Contract tekenen</h3><p class="muted">Lees het contract hierboven. Teken met je vinger of muis en bevestig met je naam.</p><canvas class="sig" id="sig" width="800" height="200" aria-label="Handtekeningveld"></canvas><div style="display:flex;gap:8px;margin:8px 0 14px"><button class="btn sm q" id="sigClear">Wissen</button></div>
  <div class="fld"><label for="sigName">Volledige naam</label><input id="sigName" data-keep="1" value="${esc([k.voornaam,k.naam].join(' '))}"></div>
@@ -6766,8 +6779,10 @@ async function importBBT(txt){
  toast(n+' wagens geïmporteerd als inkoopdossier.'+(skip.length?' '+skip.length+' overgeslagen.':''));
  if(skip.length)await ask('Niet geïmporteerd',skip.join(' · ')+'. Controleer deze wagens in BBT of in je voorraad.','OK');
 }
+const GELD_VAST_TEKST=a=>'Voor '+(a.nummer||'deze aanvraag')+' is '+eur(strManueel(a))+' ontvangen via overschrijving of cash. Stort dat eerst terug of verreken het (vink het af in het dossier); daarna kan je ze verwijderen.';
 async function verwijderAanvraag(a){
   if(['actief','afgesloten'].includes(a.status)){await M2G_UI.melding('Een lopend of afgesloten contract blijft bewaard: dat hoort bij de historiek en de facturatie.');return}
+  if(strGeldVast(a)){if(await M2G_UI.bevestig(GELD_VAST_TEKST(a),{titel:'Eerst het geld',ok:'Open het dossier',annuleer:'Sluiten'})){S.adm=[a.uid,a.id];render()}return}
   if(['getekend','goedgekeurd'].includes(a.status)){
     const wat='Aanvraag '+(a.nummer||'')+(a.status==='getekend'?' is ondertekend':' is goedgekeurd')+'. Die kan je niet zomaar verwijderen.';
     if(!a.geleverdOp&&['beheerder',undefined,null].includes(window.M2G_ROL)&&window.M2G_ANNUL){
@@ -6779,6 +6794,7 @@ async function verwijderAanvraag(a){
   const vrij=await aanvraagWeg(a,r.reden);
   S.adm=null;toast(vrij?'Verwijderd. De wagen staat terug in voorraad.':'Verwijderd. Terugzetten kan via Prullenbak.');render()}
 async function aanvraagWeg(a,waarom){
+  if(strGeldVast(a))throw new Error(GELD_VAST_TEKST(a));
   if(window.M2G_LINKS_IN)await window.M2G_LINKS_IN(a);
   await koopLevWeg(a);
   const reden=(waarom||'').trim();
@@ -6792,6 +6808,7 @@ async function aanvraagWeg(a,waarom){
 window.M2G_AANVRAAG_WEG=aanvraagWeg;
 // vanaf de wagenfiche mag ook een getekend of lopend contract weg (bv. dubbel aangemaakt); o.houdt = BBT verhuurt de wagen nog
 window.M2G_CONTRACT_WEG=async(a,o={})=>{
+  if(strGeldVast(a))throw new Error(GELD_VAST_TEKST(a));
   if(window.M2G_LINKS_IN)await window.M2G_LINKS_IN(a);
   const reden=(o.reden||'').trim();
   await saveAanvraag(a,{status:'geannuleerd',geannuleerd:{op:new Date().toISOString(),door:S.myName||'',reden,wasStatus:a.status,wasBetaald:!!a.betaald}},'Verwijderd vanaf de wagenfiche'+(reden?': '+reden:'')+' (was '+(STAT[a.status]||a.status)+')');
@@ -11354,6 +11371,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     const d = venster('m2gAnn', 640, 'Bedragen berekenen…'), C = d.firstElementChild, k = a.klant || {};
     const start = a.start || k.start;
     let soort = o.soort || 'klant', V = null, beurt = 0, wacht = 0;
+    const buiten = window.M2G_STROOM ? M2G_STROOM.manueel(a) : 0; // zelf geregistreerd: kent de server niet
     const oud = (a.log || []).map(l => String(l.x || '')).reverse().find(x => /^BBT:.*(proforma|factuur)/i.test(x));
     C.innerHTML = `${kop('Boeking ' + (a.nummer || '') + ' annuleren', [klantNaam(a), a.wagen, start ? 'start ' + d8(start) + (k.uur ? ' om ' + k.uur : '') : ''].filter(Boolean).join(' · '))}
       <div class="fld" style="margin-top:12px"><label for="an_s">Wie of wat is de oorzaak?</label><select id="an_s">${SOORTEN.map(([v, t]) => `<option value="${v}" ${v === soort ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
@@ -11378,7 +11396,8 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
         ${+V.al_klaar > 0 ? `<p class="note" style="margin:6px 0 0">Van eerder staat al ${eur(V.al_klaar)} klaar om terug te betalen.</p>` : ''}
         ${V.tesla ? '<p class="note" style="margin:6px 0 0;color:#E8A13B">De huurder heeft al toegang tot de wagen. Die wordt na het annuleren automatisch ingetrokken; kijk dat na bij Wagens › Tesla.</p>' : ''}
         ${+V.te_factureren > 0 ? `<p class="note" style="margin:6px 0 0;color:#E8A13B">${eur(V.te_factureren)} van de kost is niet betaald: daarvoor komt er een taak voor een factuur.</p>` : ''}
-        ${V.manueel_betaald ? '<p class="note" style="margin:6px 0 0;color:#E8A13B">Deze boeking staat als betaald, maar er is geen betaling geregistreerd (cash of eigen overschrijving?). Terugbetalen doe je dan zelf; er komt een taak.</p>' : ''}</div>`;
+        ${buiten > 0 ? `<p class="note" style="margin:6px 0 0;color:#E8A13B">Volgens het dossier kwam er ${eur(buiten)} binnen via overschrijving of cash. Dat zit niet in deze berekening: stort dat zelf terug (min wat je inhoudt) of verreken het. Er blijft een taak staan tot je het afvinkt.</p>`
+          : V.manueel_betaald ? '<p class="note" style="margin:6px 0 0;color:#E8A13B">Deze boeking staat als betaald, maar er is geen betaling geregistreerd (cash of eigen overschrijving?). Terugbetalen doe je dan zelf; er komt een taak.</p>' : ''}</div>`;
     };
     async function bereken(zelf) {
       const n = ++beurt, kost = zelf ? M2G_UI.getal(q('#an_k').value) : null;
@@ -11658,7 +11677,8 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
     if (!V.ok) return melding(V.fout, { titel: 'Online annuleren kan niet', soort: 'let' });
     const R = [];
     if (V.start) R.push('Start: ' + dt(V.start) + '.');
-    if (V.manueel_betaald) R.push((+V.kosten > 0 ? 'Annulatiekost volgens artikel 16 van de voorwaarden: ' + eur(V.kosten) + '.' : 'Annuleren kost niets.') + ' Je betaling kijken we na; we nemen contact met je op over de terugbetaling.');
+    const buiten = window.M2G_STROOM ? M2G_STROOM.manueel(a) : 0;
+    if (V.manueel_betaald || buiten > 0) R.push((+V.kosten > 0 ? 'Annulatiekost volgens artikel 16 van de voorwaarden: ' + eur(V.kosten) + '.' : 'Annuleren kost niets.') + ' Je betaling kijken we na; we nemen contact met je op over de terugbetaling.');
     else if (+V.ontvangen <= 0 && +V.kosten <= 0) R.push('Annuleren kost niets. Je hebt nog niets betaald.');
     else R.push((V.gratis ? 'Annuleren is nu gratis.' : 'Annulatiekost volgens artikel 16 van de voorwaarden: ' + eur(V.kosten) + '.') + (+V.terug > 0 ? ' Je krijgt ' + eur(V.terug) + ' terug.' : ''));
     if (+V.te_factureren > 0) R.push('Daarvan is ' + eur(V.te_factureren) + ' nog niet betaald: daarvoor krijg je een factuur.');
@@ -15092,7 +15112,7 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
       contract: window.M2G_STROOM && M2G_STROOM.gewijzigd(a).length ? ['d2-w', 'Opnieuw tekenen'] : nogTeTekenen(a) ? ['d2-w', 'Nog te tekenen'] : ['aangevraagd', 'in_beoordeling'].includes(a.status) ? ['d2-n', 'Nog niet verstuurd'] : a.status === 'voorstel' ? ['d2-w', 'Wacht op handtekening'] : getekend(a) ? ['d2-ok', 'Ondertekend'] : ['actief', 'afgesloten', 'goedgekeurd'].includes(a.status) ? ['d2-w', 'Handtekening ontbreekt'] : ['d2-x', a.status === 'geannuleerd' ? 'Geannuleerd' : 'Niet weerhouden'],
       goed: window.M2G_STROOM && M2G_STROOM.gewijzigd(a).length ? ['d2-w', 'Na nieuwe handtekening'] : ['goedgekeurd', 'actief', 'afgesloten'].includes(a.status) ? ['d2-ok', 'Goedgekeurd'] : ['geweigerd', 'geannuleerd'].includes(a.status) ? ['d2-x', a.status === 'geannuleerd' ? 'Geannuleerd' : 'Niet weerhouden'] : ok < ctl.length ? ['d2-w', `Controles ${ok} van ${ctl.length}`] : ['d2-w', a.status === 'getekend' && LANG.includes(a.formule) ? 'Wacht op jouw goedkeuring' : a.status === 'getekend' && moet && !a.betaald ? 'Wacht op betaling' : 'In behandeling'],
       docs: ['geweigerd', 'geannuleerd'].includes(a.status) ? ['d2-n', 'Niet meer nodig'] : vroeg ? ['d2-n', 'Na goedkeuring'] : nd ? ['d2-x', nd === 1 ? '1 ontbrekend gegeven' : nd + ' ontbrekende gegevens'] : ['d2-ok', 'Volledig'],
-      bet: a.terugbetaald ? ['d2-n', 'Terugbetaald' + (a.terugbetaald.op ? ' op ' + d(a.terugbetaald.op) : '')] : a.betaald && a.geldAfgehandeld ? ['d2-n', 'Niets terug te betalen'] : a.betaald && a.geannuleerd && a.geannuleerd.annulatie ? ['d2-w', 'Terugbetaling staat klaar'] : !moet ? ['d2-n', 'Niets vooraf te betalen'] : a.betaald ? ['d2-ok', (a.betalingen && Object.values(a.betalingen).some(x => x && x.vrij) ? 'In orde' : 'Ontvangen') + (a.betaaldOp ? ' op ' + d(a.betaaldOp) : '')] : a.betalingen && window.M2G_STROOM && M2G_STROOM.open(a) < bp.totaal ? ['d2-w', 'Nog ' + eu(M2G_STROOM.open(a)) + ' open'] : ['d2-w', 'Nog niet ontvangen']
+      bet: ['geweigerd', 'geannuleerd'].includes(a.status) && window.M2G_STROOM && M2G_STROOM.manueel(a) > 0 ? (a.geldBuitenTerug ? ['d2-n', 'Verrekend'] : ['d2-w', eu(M2G_STROOM.manueel(a)) + ' terug te storten']) : ['geweigerd', 'geannuleerd'].includes(a.status) && !a.betaald && !a.terugbetaald ? ['d2-n', 'Niets betaald'] : a.terugbetaald ? ['d2-n', 'Terugbetaald' + (a.terugbetaald.op ? ' op ' + d(a.terugbetaald.op) : '')] : a.betaald && a.geldAfgehandeld ? ['d2-n', 'Niets terug te betalen'] : a.betaald && a.geannuleerd && a.geannuleerd.annulatie ? ['d2-w', 'Terugbetaling staat klaar'] : !moet ? ['d2-n', 'Niets vooraf te betalen'] : a.betaald ? ['d2-ok', (a.betalingen && Object.values(a.betalingen).some(x => x && x.vrij) ? 'In orde' : 'Ontvangen') + (a.betaaldOp ? ' op ' + d(a.betaaldOp) : '')] : a.betalingen && window.M2G_STROOM && M2G_STROOM.open(a) < bp.totaal ? ['d2-w', 'Nog ' + eu(M2G_STROOM.open(a)) + ' open'] : ['d2-w', 'Nog niet ontvangen']
     };
   }
 
@@ -15215,7 +15235,8 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">B behaald op ${e(d(k.rbsinds))
       : m.k === 'datumna' ? `<button type="button" class="d2-btn" data-strm="datumok" data-ref="${R}">Gecontroleerd</button>`
       : m.k === 'datum' ? '<button type="button" class="d2-btn m-str-go" data-d2tab="aflever">Aflevering openen</button>'
       : m.k === 'zonder' ? '<button type="button" class="d2-btn m-str-go" data-d2tab="contract">Contract openen</button>'
-      : m.k === 'onbetaald' ? '<button type="button" class="d2-btn m-str-go" data-d2tab="betaling">Betalingen openen</button>' : '';
+      : m.k === 'terug' ? `<button type="button" class="d2-btn" data-strm="buitenterug" data-ref="${R}">Teruggestort of verrekend</button>`
+      : m.k === 'onbetaald' || m.k === 'deel' ? '<button type="button" class="d2-btn m-str-go" data-d2tab="betaling">Betalingen openen</button>' : '';
     return `<div class="m-str-let">${ico('alert', 'd2-w')}<span>${e(m.t)}</span>${k}</div>`;
   }
   /* bovenaan in het dossier: de volgende stap met zijn knop; wat al in de knoppenrij stond, staat er maar één keer */
@@ -15318,7 +15339,7 @@ ${auto.status && !heeft ? `<span class="d2-cap">${e(auto.tekst || '')}</span>` :
     const gestopt = !!(window.M2G_STOP && window.M2G_STOP.is(a));
     const gew = !!(window.M2G_STROOM && M2G_STROOM.gewijzigd(a).length);
     const openBet = !gestopt && a.status === 'goedgekeurd' && ['rentright', 'renting', 'huurkoop'].includes(a.formule) && window.M2G_STROOM && !M2G_STROOM.betaaldOk(a);
-    const st = gestopt ? 'Stopgezet' : gew ? 'Gewijzigd: opnieuw tekenen' : openBet ? 'Goedgekeurd, wacht op betaling' : (C.STAT && C.STAT[a.status]) || a.status;
+    const st = gestopt ? 'Stopgezet' : gew ? 'Gewijzigd: opnieuw tekenen' : openBet ? 'Goedgekeurd, wacht op betaling' : a.status === 'goedgekeurd' && a.levering && a.levering.d ? 'Goedgekeurd, levering ingepland' : (C.STAT && C.STAT[a.status]) || a.status;
     const stKl = (gew || openBet) && !gestopt ? 'd2-w' : ['goedgekeurd', 'actief'].includes(a.status) ? 'd2-ok' : gestopt || ['geweigerd', 'geannuleerd'].includes(a.status) ? 'd2-x' : a.status === 'afgesloten' ? 'd2-n' : 'd2-w';
     const wagen = C.ontdubbel ? C.ontdubbel(a.wagen) : a.wagen;
     const form = (C.F && C.F[a.formule] && C.F[a.formule].n) || a.formule || '';
@@ -16045,7 +16066,7 @@ html.m2g-kz #m2gApp>section.wrap:has(>.kz2){padding-top:0!important}
       const nogOpen = window.M2G_STROOM ? M2G_STROOM.open(a) : bp.totaal;
       const teBetalen = !a.betaald && !a.opFactuur && bp.totaal > 0 && nogOpen > 0 && !(window.M2G_STROOM && M2G_STROOM.aangepast(a)) && (['rentright', 'renting', 'huurkoop'].includes(a.formule) ? ['goedgekeurd'] : ['getekend', 'goedgekeurd']).includes(a.status) && !(a.boeking && a.boeking.online);
       const rest = a.betaalVoor ? Math.round((new Date(a.betaalVoor + 'T12:00:00') - new Date().setHours(12, 0, 0, 0)) / 864e5) : null;
-      const betaal = teBetalen ? `<aside class="kz2-betaal" aria-label="Te betalen"><span class="kz2-betaal-k">Te betalen</span><b class="kz2-betaal-b">${e(eu(nogOpen))}</b><span class="kz2-betaal-s">incl. btw</span>${a.betaalVoor ? `<p>Betaal uiterlijk op <b>${e(d(a.betaalVoor))}</b>${rest > 1 ? ' (nog ' + rest + ' dagen)' : rest === 1 ? ' (nog 1 dag)' : rest === 0 ? ' (vandaag)' : ''}. Anders vervalt je aanvraag.</p>` : ''}<div data-mijnbetaal="dossiers/${e(a.uid)}/aanvragen/${e(a.id)}"></div><a class="kz2-dl q" href="#kz2meer-${e(a.id)}" data-kz2meer="${e(a.id)}">Overschrijven: zie de gegevens</a></aside>` : '';
+      const betaal = teBetalen ? `<aside class="kz2-betaal" aria-label="Te betalen"><span class="kz2-betaal-k">Te betalen</span><b class="kz2-betaal-b">${e(eu(nogOpen))}</b><span class="kz2-betaal-s">incl. btw</span>${a.betaalVoor ? `<p>Betaal uiterlijk op <b>${e(d(a.betaalVoor))}</b>${rest > 1 ? ' (nog ' + rest + ' dagen)' : rest === 1 ? ' (nog 1 dag)' : rest === 0 ? ' (vandaag)' : ''}. Anders vervalt je aanvraag.</p>` : ''}${nogOpen < bp.totaal ? '' : '<div data-mijnbetaal="dossiers/' + e(a.uid) + '/aanvragen/' + e(a.id) + '"></div>'}<a class="kz2-dl q" href="#kz2meer-${e(a.id)}" data-kz2meer="${e(a.id)}">Overschrijven: zie de gegevens</a></aside>` : '';
       const voorstel = v ? `<div class="kz2-voorstel"><b>Move2Green stelt een ander moment voor</b><p class="kz2-vm">${e(momentTekst(v.d, v.uur))}${v.eind && v.eind !== v.d ? ` <span>(tot en met ${e(d(v.eind))})</span>` : ''}</p>${v.tekst ? `<p>${e(v.tekst)}</p>` : ''}<p class="kz2-sub">Jij koos ${e(momentTekst(a.start || (a.klant || {}).start, (a.klant || {}).uur))}.</p><div class="kz2-k"><button type="button" class="kz2-dl" data-boekantw="${e(a.id)}|1">Akkoord</button><button type="button" class="kz2-dl q" data-boekantw="${e(a.id)}|0">Past niet</button></div></div>` : '';
       const docKnop = CX().docNog && CX().docNog(a) ? `<div class="kz2-act" data-docnodig>${LET}<span><b>Jouw actie:</b> laad je identiteitskaart en rijbewijs op.<br><a class="kz2-dl" style="margin-top:10px" href="#documenten-${e(a.id)}">Documenten opladen</a></span></div>` : '';
       const stappen = onderweg && !a.migratie ? `<div class="kz2-weg">${procBar(klantStappen(a), ['geweigerd', 'geannuleerd'].includes(a.status) ? st : '')}${v ? voorstel : ac && !teBetalen ? `<div class="kz2-act">${LET}<span><b>Jouw actie:</b> ${e(ac)}</span></div>` : watNu(a) ? `<p class="kz2-nu"><b>Wat nu?</b> ${e(watNu(a))}</p>` : ''}</div>` : '';
@@ -30894,7 +30915,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="d75758a6a492";
+<script>window.M2G_VERSIE="8d61ddec4168";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
