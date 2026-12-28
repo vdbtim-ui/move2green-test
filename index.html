@@ -502,7 +502,9 @@ window.M2G_WEB = (() => {
   const docSnap = (path, row) => ({ id: path.split('/').pop(), ref: { path }, exists: !!row, data: () => row ? heel(path, clone(row.data)) : undefined });
   const qSnap = rows => { const docs = rows.map(r => docSnap(r.path, r)); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false } }; };
   const luisteraars = new Set();
-  const opnieuw = () => { for (const l of luisteraars) l(); };
+  // na een schrijfactie één keer verversen: meerdere schrijfacties vlak na elkaar worden gebundeld (hoogstens 3 s uitstel)
+  let herT = null, herSinds = 0;
+  const opnieuw = () => { const nu = Date.now(); if (!herT) herSinds = nu; else if (nu - herSinds > 2600) return; clearTimeout(herT); herT = setTimeout(() => { herT = null; for (const l of luisteraars) l('schrijf'); }, 400); };
   /* verversen: elke 30 s (gespreid), nooit twee keer tegelijk, en niet zolang het tabblad verborgen is.
      Een scherm dat 5 minuten niet aangeraakt is, haalt nog maar om de 5 minuten op; bij de eerste beweging meteen. */
   const RUST = window.M2G_RUST_MS || 5 * 60 * 1000;
@@ -516,7 +518,7 @@ window.M2G_WEB = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { actie = Date.now(); wakker(); } });
     ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(t => addEventListener(t, () => { const was = stil(); actie = Date.now(); if (was) wakker(); }, { capture: true, passive: true }));
   }
-  function poll(fire) { let stop = false, laatst = '', bezig = false, toen = 0; const run = async (geforceerd) => { if (stop || bezig) return; if (document.hidden && geforceerd !== true) return; bezig = true; toen = Date.now(); try { await fire(h => { if (h === laatst) return false; laatst = h; return true; }); } finally { bezig = false; } };
+  function poll(fire) { let stop = false, laatst = '', bezig = false, toen = 0, nog = false; const run = async (geforceerd) => { if (stop) return; if (bezig) { if (geforceerd === 'schrijf') nog = true; return; } if (document.hidden && geforceerd !== true) return; bezig = true; toen = Date.now(); try { await fire(h => { if (h === laatst) return false; laatst = h; return true; }); } finally { bezig = false; if (nog) { nog = false; run('schrijf'); } } };
     run(true); let iv = null; const tik = () => { if (!(stil() && Date.now() - toen < RUST)) run(); }; const t0 = setTimeout(() => { tik(); iv = setInterval(tik, 30000); }, 5000 + Math.random() * 25000);
     luisteraars.add(run); return () => { stop = true; clearTimeout(t0); clearInterval(iv); luisteraars.delete(run); }; }
   const nieuwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -1245,7 +1247,7 @@ async function put(col,obj){obj.updated=new Date().toISOString();
  render();if(db){try{await db.collection(col).doc(obj.id).set(JSON.parse(JSON.stringify(obj)))}catch(e){toast('Opslaan mislukt: '+(e.message||e.code||e),'w')}}else lsSave()}
 async function del(col,id){S[col]=S[col].filter(x=>x.id!==id);render();if(db){try{await db.collection(col).doc(id).delete()}catch(e){toast('Verwijderen mislukt','w')}}else lsSave()}
 function listen(col){db.collection(col).onSnapshot(sn=>{const rows=sn.docs.map(d=>({...d.data(),id:d.data().id||d.id}));
- if(col==='fotos'){S.fotos={};rows.forEach(r=>S.fotos[r.id]=r)}else S[col]=rows;render()},e=>status('Opslag: fout bij lezen','off'))}
+ if(col==='fotos'){S.fotos={};rows.forEach(r=>S.fotos[r.id]=r)}else S[col]=rows;if(col==='offertes'){window.M2G_OFFERTES_KLAAR=true;setTimeout(()=>window.M2G_SYNCBEZET&&window.M2G_SYNCBEZET(),600)}render()},e=>status('Opslag: fout bij lezen','off'))}
 (async()=>{lsLoad();render();
  const timer=setTimeout(()=>{if(mode==='wacht'){mode='lokaal';status('Niet verbonden: alleen in deze browser bewaard','off');render()}},12000);
  try{db=await window.claude?.use('db')}catch(e){db=null}
@@ -2152,7 +2154,7 @@ function calc(car,opt){if(!S.eng)return null;try{return S.eng.calc(car&&car._ref
  db.collection('stopzettingen').onSnapshot(q=>{S.stops={};for(const d of q.docs)S.stops[d.id]=d.data();render()},()=>{});
  db.collection('planning').onSnapshot(q=>{S.plan=q.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
  db.collection('boekingen').onSnapshot(q=>{S.boek=q.docs.map(d=>({id:d.id,...d.data()}));S.boekLoaded=true;syncBezet();render()},()=>{});
- db.collection('bewegingen').orderBy('geregistreerd','desc').limit(100).onSnapshot(q=>{S.mvLog=q.docs.map(d=>d.data());render()},()=>{});const subs={};db.collection('dossiers').onSnapshot(s=>{S.dosLijst=s.docs.map(d=>d.id);setTimeout(syncVeh,0);for(const d of s.docs){(S.dos=S.dos||{})[d.id]=d.data()||{};if(subs[d.id])continue;subs[d.id]=db.collection('dossiers/'+d.id+'/aanvragen').onSnapshot(q=>{S.all[d.id]=q.docs.map(x=>({id:x.id,uid:d.id,...x.data()}));render();setTimeout(syncVeh,0);setTimeout(autoMails,1500);setTimeout(binnenAuto,1800);setTimeout(koopLevSync,1200);setTimeout(rrAuto,2500)},()=>{});db.collection('dossiers/'+d.id+'/interesse').onSnapshot(q=>{(S.hkfInt=S.hkfInt||{})[d.id]=q.docs.map(x=>({id:x.id,...x.data()}));hkfSync();render()},()=>{});db.collection('dossiers/'+d.id+'/huurkoop').onSnapshot(q=>{(S.hkfKlant=S.hkfKlant||{})[d.id]=q.docs.map(x=>({id:x.id,...x.data()}));hkfSync()},()=>{});db.collection('dossiers/'+d.id+'/inlevering').onSnapshot(q=>{S.inlev=S.inlev||{};for(const x of q.docs)S.inlev[x.id]={...x.data(),uid:d.id};hkAuto();render()},()=>{})}},()=>{})}
+ db.collection('bewegingen').orderBy('geregistreerd','desc').limit(100).onSnapshot(q=>{S.mvLog=q.docs.map(d=>d.data());render()},()=>{});const subs={};db.collection('dossiers').onSnapshot(s=>{S.dosLijst=s.docs.map(d=>d.id);setTimeout(syncVeh,0);for(const d of s.docs){(S.dos=S.dos||{})[d.id]=d.data()||{};if(subs[d.id])continue;subs[d.id]=db.collection('dossiers/'+d.id+'/aanvragen').onSnapshot(q=>{S.all[d.id]=q.docs.map(x=>({id:x.id,uid:d.id,...x.data()}));render();setTimeout(syncVeh,0);setTimeout(syncBezet,1000);setTimeout(autoMails,1500);setTimeout(binnenAuto,1800);setTimeout(koopLevSync,1200);setTimeout(rrAuto,2500)},()=>{});db.collection('dossiers/'+d.id+'/interesse').onSnapshot(q=>{(S.hkfInt=S.hkfInt||{})[d.id]=q.docs.map(x=>({id:x.id,...x.data()}));hkfSync();render()},()=>{});db.collection('dossiers/'+d.id+'/huurkoop').onSnapshot(q=>{(S.hkfKlant=S.hkfKlant||{})[d.id]=q.docs.map(x=>({id:x.id,...x.data()}));hkfSync()},()=>{});db.collection('dossiers/'+d.id+'/inlevering').onSnapshot(q=>{S.inlev=S.inlev||{};for(const x of q.docs)S.inlev[x.id]={...x.data(),uid:d.id};hkAuto();render()},()=>{})}},()=>{})}
 })();
 /* koppeling met Aflever & inname: status van het voertuig stuurt voorraad en website */
 const plaatKey=p=>String(p||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -5068,13 +5070,16 @@ function dubbelBlok(a,c,st){
  return `<div class="m-dubbel" role="alert"><p class="m-dub-kop">Let op: deze wagen is al vastgelegd</p>
  <p>${esc(label(c))}${c.plaat?' · '+esc(c.plaat):''} staat in dit dossier van ${dnl(st)} tot ${dnl(tot)}. Dat overlapt met:</p>${cf.map(rij).join('')}
  <div class="m-dub-acts">${mag?`<button type="button" class="btn p sm" data-cw="${esc(a.uid+'|'+a.id)}">Andere wagen of datum kiezen</button>`:''}<button type="button" class="btn q sm" data-agwagen="${esc(a.carId)}|${esc(st)}">Toon in agenda</button></div></div>${ookBlok}`}
+// vergelijken los van de volgorde van de velden: de databank geeft ze in een andere volgorde terug
+const zelfdeData=(a,b)=>{const s=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);return s(a)===s(b)};
 // publieke bezetting op de wagen (zonder persoonsgegevens) bijhouden, zodat de website en de klant ze zien
 let bzBusy=false;
+window.M2G_SYNCBEZET=()=>syncBezet();
 async function syncBezet(){
- if(bzBusy||!S.owner||S.carsLoaded!==true||!S.boekLoaded)return;bzBusy=true;
+ if(bzBusy||!S.owner||S.carsLoaded!==true||!S.boekLoaded||!window.M2G_OFFERTES_KLAAR||!(S.dosLijst&&S.dosLijst.every(id=>S.all[id])))return;bzBusy=true;
  try{const all=bezettingen().filter(x=>!M2G_TEST(x.a||x.off||x.b)),t=today();
   for(const c of S.cars){const v=all.filter(x=>x.carId===c.id&&x.tot>=t&&x.soort!=='optie').map(x=>({van:x.van,tot:x.tot,soort:x.soort==='onderhoud'||x.soort==='blokkering'?'bezet':x.soort==='optie'?'optie':'bezet'})).sort((a,b)=>a.van.localeCompare(b.van));
-   if(JSON.stringify(v)!==JSON.stringify(c.bezet||[]))await db.doc('cars/'+c.id).update({bezet:v})}}
+   if(!zelfdeData(v,c.bezet||[])){await db.doc('cars/'+c.id).update({bezet:v});c.bezet=v}}}
  catch(e){}finally{bzBusy=false}
 }
 // voor de website/klant: is de wagen vrij in deze periode? (op basis van de publieke bezetting)
@@ -5561,7 +5566,7 @@ function hkPubDoc(d){const o={};for(const k of HK_PUB)if(d[k]!==undefined&&d[k]!
  o.webR={};for(const n of HK_TERM){const r=hkReken(d,n);if(r)o.webR[n]={n,huur:r.huur,koper:r.koper,voorschot:r.voorschot,korting:r.korting,pct:r.pct,plafond:!!r.plafond}}o.webOk=hkGo(d).ok;return JSON.parse(JSON.stringify(o))}
 let dwBusy=false;async function syncDealsWeb(){if(!S.realOwner||!S.dealsWebLoaded||!S.dealsLoaded||dwBusy||!S.eng)return;dwBusy=true;
  try{const want={};for(const d of (S.deals||[]))if(hkWeb(d))want[d.id]=hkPubDoc(d);
-  for(const [id,doc] of Object.entries(want))if(JSON.stringify(S.dealsWeb[id])!==JSON.stringify(doc)){await db.doc('dealsWeb/'+id).set(doc);S.dealsWeb[id]=doc}
+  for(const [id,doc] of Object.entries(want))if(!zelfdeData(S.dealsWeb[id],doc)){await db.doc('dealsWeb/'+id).set(doc);S.dealsWeb[id]=doc}
   for(const id of Object.keys(S.dealsWeb))if(!want[id]){await db.doc('dealsWeb/'+id).delete();delete S.dealsWeb[id]}}catch(e){}finally{dwBusy=false}}
 function hkStappen(d){const st=hkSt(d),C=d.check||{},o=['aanbod','koper','tehuur','match','lopend','afgerond'].indexOf(st);
  return [{n:'Koper interesse',done:o>=1},{n:'Voorschot betaald',done:o>=2},{n:'Huurder interesse',done:o>=3},{n:'Contract getekend',done:!!C.contract||o>=4},{n:'Waarborg betaald',done:!!C.waarborg||o>=4},{n:'Verhuur loopt',done:o>=5},{n:'Geleverd aan koper',done:o>=5}]}
@@ -31085,7 +31090,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="29ebbf752dc5";
+<script>window.M2G_VERSIE="1096142e2b65";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
