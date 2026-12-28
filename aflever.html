@@ -807,7 +807,7 @@ async function klantModus(id, code, pub) {
     }, () => { }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   };
   /* "ik ben de bestuurder": identiteitskaart en rijbewijs toevoegen; dat blijft openstaan, ook na de nakijktijd */
-  const bstHTML = () => !nieuw || f.kind !== 'aflever' || manueel || !f.id || f.status !== 'afgerond' ? '' : `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Ben jij de bestuurder?</div>
+  const bstHTML = () => !nieuw || f.kind !== 'aflever' || manueel || !f.id || f.status !== 'afgerond' || f.verkoop ? '' : `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Ben jij de bestuurder?</div>
       <p style="margin:4px 0 10px">Voeg je identiteitskaart en rijbewijs toe. Dat hoeft niet meteen, dit blijft openstaan.</p>
       <button class="btn" type="button" id="klBst" style="width:100%;min-height:48px;font-weight:700">Identiteitskaart en rijbewijs toevoegen</button></section>`;
   const bstBind = () => {
@@ -910,7 +910,7 @@ async function klantModus(id, code, pub) {
       <p class="muted" style="margin-top:0">${esc(titel)} van Move2Green${f.contract ? ' · contract ' + esc(f.contract) : ''}</p>
       <h2 style="margin:0 0 4px">${esc(String(a.type || '').toLowerCase().startsWith(String(a.merk || '').toLowerCase()) && a.type ? a.type : [a.merk, a.type].filter(Boolean).join(' '))}</h2>
       <p style="margin:0 0 6px"><span class="plate">${esc(a.kenteken || '—')}</span> ${f.datum || f.datumInname ? ' · ' + fmtD(f.datum || f.datumInname) : ''}${a.km ? ' · ' + esc(a.km) + ' km' : ''}</p>
-      <p class="muted" style="margin:0">${[b.naam ? 'Bestuurder: ' + esc(b.naam) : f.ontvanger && (f.ontvanger.voornaam || f.ontvanger.naam) ? 'Ontvangen door: ' + esc([f.ontvanger.voornaam, f.ontvanger.naam].filter(Boolean).join(' ')) : '', w.bedrijf && w.bedrijf !== b.naam ? esc(w.bedrijf) : ''].filter(Boolean).join(' · ')}</p>
+      <p class="muted" style="margin:0">${[b.naam ? (f.verkoop ? 'Koper: ' : 'Bestuurder: ') + esc(b.naam) : f.ontvanger && (f.ontvanger.voornaam || f.ontvanger.naam) ? 'Ontvangen door: ' + esc([f.ontvanger.voornaam, f.ontvanger.naam].filter(Boolean).join(' ')) : '', w.bedrijf && w.bedrijf !== b.naam ? esc(w.bedrijf) : ''].filter(Boolean).join(' · ')}</p>
       <p style="margin:12px 0 0"><button class="btn" type="button" id="klPdf">Document als PDF</button></p></div>${manueel ? '<div style="border-radius:14px;padding:14px 16px;margin-top:14px;background:#fff6e0;border:1px solid #f3d9a6"><b>Je naam klopte niet met ons dossier.</b><div class="muted">Kijk de wagen na, voeg foto\'s of opmerkingen toe en teken. Move2Green kijkt je gegevens na.</div></div>' : ''}${vensterHTML()}
       <section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Schade <span class="muted" style="font-size:13px">${D.length ? 'tik op een schade om de foto\'s groot te bekijken' : 'geen schade genoteerd'}</span></div>
         <div class="schade"><div class="sch-left"><div id="dcols">${damageColumns(D, ns)}</div></div><div class="sch-right">${carHTML(D, ns, true)}${legendHTML()}</div></div></section>
@@ -1127,6 +1127,7 @@ document.addEventListener('click', async e => {
 });
 /* wijze van levering uit het contract overnemen */
 function leverVanContract(f, a) {
+  if (a && a.formule) f.verkoop = a.formule === 'verkoop';
   const lv = (a && a.prijsAfspraak || {}).levering;
   if (!f.leveringWijze && lv && (lv.adres || (lv.prijs != null && lv.prijs !== ''))) { f.leveringWijze = 'locatie'; if (lv.adres) f.leveringAdres = lv.adres; }
 }
@@ -1849,7 +1850,7 @@ async function renderHome(app){
      dh.innerHTML=hits.length?'<h3 class="sec">Documenten ('+hits.length+')</h3><div class="list" style="margin-bottom:14px">'+hits.map(formItem).join('')+'</div>':''}
     const list=vehiclesCache.filter(v=>!q||[v.kenteken,v.merk,v.type,v.huurder].join(' ').toLowerCase().includes(q));
     g.innerHTML=list.length?list.map(v=>swipeWrap(`<button class="vcard" data-go="vehicle" data-arg="${esc(v.id)}">
-      <div class="row" style="justify-content:space-between"><span class="plate">${esc(v.kenteken||'—')}</span>${(window.M2G_RETOUR_BADGE&&window.M2G_RETOUR_BADGE(v))||(v.status==='verhuurd'?'<span class="badge b-rent">Verhuurd</span>':v.status==='apart'?'<span class="badge b-rent" style="background:#fff1d6;color:#7a5b00">Apart</span>':'<span class="badge b-free">Beschikbaar</span>')}</div>
+      <div class="row" style="justify-content:space-between"><span class="plate">${esc(v.kenteken||'—')}</span>${(window.M2G_RETOUR_BADGE&&window.M2G_RETOUR_BADGE(v))||(v.status==='verhuurd'?'<span class="badge b-rent">'+(v.verkocht?'Verkocht':'Verhuurd')+'</span>':v.status==='apart'?'<span class="badge b-rent" style="background:#fff1d6;color:#7a5b00">Apart</span>':'<span class="badge b-free">Beschikbaar</span>')}</div>
       <div><b>${esc(v.merk||'')}</b> ${esc(v.type||'')}</div>
       <div class="muted" style="font-size:14px">${(v.damages||[]).length} schade(s)${v.km?' · '+esc(v.km)+' km':''}${v.status==='verhuurd'&&v.huurder?' · '+esc(v.huurder):''}</div></button>`,'vehicle',v.id)).join('')
       :`<div class="empty" style="grid-column:1/-1">${vehiclesCache.length?'Geen resultaten.':'Nog geen voertuigen. Tik op “+ Voertuig” om te starten.'}</div>`};
@@ -1906,6 +1907,7 @@ async function smartOpen(v){
   const concept=open[0];
   if(concept){toast((concept.kind==='aflever'?'Afleverformulier':'Innameformulier')+' in opmaak verder geopend',3500);return go('form',concept.id)}
   cur={vehicle:v};
+  if(v.status==='verhuurd'&&v.verkocht){toast('Deze wagen is verkocht en geleverd'+(v.huurder?' aan '+v.huurder:''),4000);return go('vehicle',v.id)}
   if(v.status==='verhuurd'){toast('Auto is verhuurd'+(v.huurder?' aan '+v.huurder:'')+' → innameformulier gestart',4000);return createForm('inname')}
   toast('Nieuw afleverformulier – bestaande schades zijn overgenomen',4000);return createForm('aflever');
 }
@@ -2370,11 +2372,11 @@ function biBlok(f){const b=f.bestuurderInfo;if(!b)return '';const l=(k,v)=>v?`<s
   const wanneer=b.bij==='achteraf'?'achteraf toegevoegd':b.bij==='overdracht'?'bij de overdracht':'bijgewerkt';
   return `<div class="m2g-bi" style="border:1px solid #cfe3cf;background:#f3faf3;border-radius:10px;padding:10px 12px;margin:6px 0 10px;font-size:13px;line-height:1.7"><div style="font-weight:700;margin-bottom:2px">Gecontroleerde bestuurder, uit Bestuurders (${wanneer}${b.op?' op '+fmtDT(new Date(b.op).getTime()):''})</div>${regels}</div>`}
 function idHTML(f,L){
-  const docs=f.idDocs||{},di=f.driverId||{};const w=idWarnings(f.driverId);
+  const docs=f.idDocs||{},di=f.driverId||{};const w=idWaarsch(f);
   const line=(k,v)=>v?`<span><span class="muted">${k}:</span> <b>${esc(v)}</b></span>`:'';
   const info=[line('Naam',di.idNaam||di.rbNaam),line('Geboren',fmtD(di.geboortedatum)),line('Nationaliteit',di.nationaliteit),line('ID-kaart nr',di.idNr),line('ID geldig tot',fmtD(di.idGeldig)),line('Rijbewijs nr',di.rbNr),line('Rijbewijs geldig tot',fmtD(di.rbGeldig)),line('Categorieën',(di.categorieen||[]).join(', ')),line('Cat. B geldig tot',fmtD(di.catBGeldig))].filter(Boolean).join(' · ');
-  return `<div class="sub" style="margin-top:0">🪪 Identiteitskaart & rijbewijs bestuurder</div>${biBlok(f)}
-  <div class="agrid">${IDSLOTS.map(([k,l])=>{const p=docs[k];return `<div class="aslot">${p?`<button type="button" class="aimg" data-idslot="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button>`:(L?'<div class="aempty">–</div>':`<label class="aempty">🪪<input type="file" accept="image/*" data-idin="${k}"></label>`)}<span>${l}</span></div>`}).join('')}</div>
+  return `<div class="sub" style="margin-top:0">${f.verkoop?'🪪 Identiteitskaart koper':'🪪 Identiteitskaart & rijbewijs bestuurder'}</div>${biBlok(f)}
+  <div class="agrid">${idSlotsVoor(f).map(([k,l])=>{const p=docs[k];return `<div class="aslot">${p?`<button type="button" class="aimg" data-idslot="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button>`:(L?'<div class="aempty">–</div>':`<label class="aempty">🪪<input type="file" accept="image/*" data-idin="${k}"></label>`)}<span>${l}</span></div>`}).join('')}</div>
   ${L?(info?`<div style="font-size:13px;margin-top:8px;line-height:1.7">${info}</div>`:''):idVelden(f)}
   ${w.length?`<div style="background:#fdecea;color:#8a2b20;border-radius:8px;padding:8px 10px;font-size:13px;margin-top:8px"><b>⚠︎ Let op:</b> ${w.map(esc).join(' · ')}</div>`:''}
   <div style="margin-top:6px">${bx('idConsent','Klant gaf uitdrukkelijk toestemming om een kopie van de identiteitskaart te bewaren',f)}</div>
@@ -2382,11 +2384,15 @@ function idHTML(f,L){
 }
 const IDVELD=[['idNr','Nummer identiteitskaart','text','idnr'],['idGeldig','Identiteitskaart geldig tot','date','idgeldig'],['rbNr','Rijbewijsnummer','text','rbnr'],['rbGeldig','Rijbewijs geldig tot','date','rbgeldig']];
 const IDFOTO={idv:'idvoor',ida:'idachter',rbv:'rbvoor',rba:'rbachter'};
+/* bij een verkoop enkel de identiteitskaart: de koper neemt zijn eigen wagen mee */
+const idVeldenVoor=f=>f&&f.verkoop?IDVELD.filter(x=>!/^rb/.test(x[0])):IDVELD;
+const idSlotsVoor=f=>f&&f.verkoop?IDSLOTS.filter(x=>!/^rb/.test(x[0])):IDSLOTS;
+const idWaarsch=f=>idWarnings(f&&f.driverId).filter(x=>!(f&&f.verkoop&&/rijbewijs|categorie/i.test(x)));
 function idVelden(f){const di=f.driverId||{},kd=f.klantDocs,dl=f.aanvraag&&f.kind==='aflever'&&!f.bestuurderCheck;
-  const mf=dl&&kd?IDSLOTS.filter(([k])=>!kd[IDFOTO[k]]&&!(f.idDocs||{})[k]).map(x=>x[1].toLowerCase()):[];
-  const leeg=IDVELD.filter(([k])=>!String(di[k]||'').trim());
+  const mf=dl&&kd?idSlotsVoor(f).filter(([k])=>!kd[IDFOTO[k]]&&!(f.idDocs||{})[k]).map(x=>x[1].toLowerCase()):[];
+  const leeg=idVeldenVoor(f).filter(([k])=>!String(di[k]||'').trim());
   return `<div style="margin-top:10px">${f.bestuurderCheck&&!f.bestuurderInfo?`<div style="background:#eef6ee;color:#1b4d1b;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px">Gekozen bestuurder: <b>${esc(f.bestuurderCheck.naam||'')}</b> (gecontroleerd). Identiteitskaart en rijbewijs komen bij het afronden uit Bestuurders.</div>`:''}${dl&&(leeg.length||mf.length)?`<div style="background:#fff4d6;color:#5b4300;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px"><b>Nog op te nemen bij deze levering</b> (ontbreekt in het klantdossier)${leeg.length?': '+leeg.map(x=>x[1].toLowerCase()).join(', '):''}${mf.length?(leeg.length?'; foto ':': foto ')+mf.join(', '):''}. Wat je hier invult, komt na het afronden automatisch in de klantfiche.</div>`:''}
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">${IDVELD.map(([k,l,t,kk])=>{const v=String(di[k]||'');const mis=dl&&!v.trim();const gekend=kd&&kd[kk]&&kd[kk]===v;
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">${idVeldenVoor(f).map(([k,l,t,kk])=>{const v=String(di[k]||'');const mis=dl&&!v.trim();const gekend=kd&&kd[kk]&&kd[kk]===v;
    return `<label style="display:flex;flex-direction:column;gap:3px;font-size:13px"><span>${l}${mis?' <b style="color:#c62828">· ontbreekt</b>':gekend?' <span class="muted">· uit klantdossier</span>':''}</span><input type="${t}" data-din="${k}" value="${esc(v)}" ${t==='text'?'autocomplete="off" autocapitalize="characters"':''} style="min-height:42px;border-radius:8px;border:1.5px solid ${mis?'#c62828':'#d0d5dd'};padding:6px 10px;font-size:15px"></label>`}).join('')}</div>
   ${[di.geboortedatum?'Geboren '+fmtD(di.geboortedatum):'',di.nationaliteit||'',(di.categorieen||[]).length?'Categorieën '+di.categorieen.join(', '):''].filter(Boolean).length?`<div class="muted" style="font-size:12.5px;margin-top:6px">${esc([di.geboortedatum?'Geboren '+fmtD(di.geboortedatum):'',di.nationaliteit||'',(di.categorieen||[]).length?'Categorieën '+di.categorieen.join(', '):''].filter(Boolean).join(' · '))}</div>`:''}</div>`}
 function refreshId(){const el=$('#iddocs');if(el&&cur.form){el.innerHTML=idHTML(cur.form,cur.form.status==='afgerond');hydrateImgs(el)}}
@@ -2427,7 +2433,7 @@ async function idFlow(slot,file){
   else if(nm&&!f.bestuurder.naam)f.bestuurder.naam=nm;
   if(!r&&!fout&&(slot==='idv'||slot==='rbv'))toast(Store.sample?'Gegevens niet herkend – de foto is wel bewaard':'Automatisch lezen werkt hier niet ('+Store.sampleWhy+')',4000);
   await saveFormNow();const y=window.scrollY;await render();window.scrollTo(0,y);
-  const w=idWarnings(f.driverId);if(w.length)toast('⚠︎ '+w.join(' · '),6000);else if(r)toast('Gegevens overgenomen',2500);
+  const w=idWaarsch(f);if(w.length)toast('⚠︎ '+w.join(' · '),6000);else if(r)toast('Gegevens overgenomen',2500);
 }
 /* ID en rijbewijs: de scanner neemt zelf de foto zodra de kaart scherp in het kader staat (scan.js). Lukt de camera niet, dan neem of kies je de foto zoals vroeger. */
 async function idScan(slot){
@@ -2707,14 +2713,14 @@ async function renderVehicle(app,id){
   app.innerHTML=topbar(`<span class="plate">${esc(v.kenteken)}</span> ${esc(v.merk||'')} ${esc(v.type||'')}`,backBtn('home'),`<button class="btn" data-act="editVehicle">Bewerken</button>`)+`
   <div class="wrap">
     <div class="card">
-      <div class="row" style="justify-content:space-between"><div>${window.M2G_RETOUR_BADGE&&window.M2G_RETOUR_BADGE(v)?window.M2G_RETOUR_BADGE(v)+' <button type="button" class="btn" data-go="nazicht" data-arg="'+esc(normPlate(v.kenteken))+'">Beoordelen</button> ':''}${v.status==='verhuurd'?'<span class="badge b-rent">Verhuurd</span>'+(v.huurder?' aan <b>'+esc(v.huurder)+'</b>':''):'<span class="badge b-free">Beschikbaar</span>'} ${v.km?'<span class="muted">· '+esc(v.km)+' km</span>':''}</div></div>
+      <div class="row" style="justify-content:space-between"><div>${window.M2G_RETOUR_BADGE&&window.M2G_RETOUR_BADGE(v)?window.M2G_RETOUR_BADGE(v)+' <button type="button" class="btn" data-go="nazicht" data-arg="'+esc(normPlate(v.kenteken))+'">Beoordelen</button> ':''}${v.status==='verhuurd'?'<span class="badge b-rent">'+(v.verkocht?'Verkocht':'Verhuurd')+'</span>'+(v.huurder?' aan <b>'+esc(v.huurder)+'</b>':''):'<span class="badge b-free">Beschikbaar</span>'} ${v.km?'<span class="muted">· '+esc(v.km)+' km</span>':''}</div></div>
       ${(()=>{const afl=v.status==='verhuurd'?(forms.find(x=>x.id===v.currentAflever)||forms.find(x=>x.kind==='aflever'&&x.status==='afgerond')):null;let h='';
-        if(afl)h+=`<div class="litem" style="margin-top:10px;background:#f4f7ff"><span style="font-size:20px">🚗</span><div class="grow"><b>Lopende verhuur</b> · ${esc(afl.bestuurder?.naam||afl.werkgever?.bedrijf||'')}<div class="muted" style="font-size:13px">Afgeleverd op ${fmtD(afl.datum)}</div></div><button class="btn" data-go="form" data-arg="${esc(afl.id)}">Afleverformulier bekijken</button></div>`;
+        if(afl)h+=`<div class="litem" style="margin-top:10px;background:#f4f7ff"><span style="font-size:20px">🚗</span><div class="grow"><b>${v.verkocht?'Verkocht en geleverd':'Lopende verhuur'}</b> · ${esc(afl.bestuurder?.naam||afl.werkgever?.bedrijf||'')}<div class="muted" style="font-size:13px">Afgeleverd op ${fmtD(afl.datum)}</div></div><button class="btn" data-go="form" data-arg="${esc(afl.id)}">Afleverformulier bekijken</button></div>`;
         if(concept)h+=`<div class="litem" style="margin-top:10px;background:#fff8e1"><span style="font-size:20px">📝</span><div class="grow"><b>${concept.kind==='aflever'?'Afleverformulier':'Innameformulier'} in opmaak</b> · ${esc(concept.bestuurder?.naam||'(nog geen naam)')}<div class="muted" style="font-size:13px">Gestart ${fmtDT(concept.createdAt)}</div></div><button class="btn dark" data-go="form" data-arg="${esc(concept.id)}">Verder invullen</button></div>`;
         return h})()}
       <div class="actions">
         <button class="btn ${v.status!=='verhuurd'&&!concept?'primary':''}" data-act="newForm" data-kind="aflever">+ Afleverformulier</button>
-        <button class="btn ${v.status==='verhuurd'&&!concept?'primary':''}" data-act="newForm" data-kind="inname">+ Innameformulier</button>
+        <button class="btn ${v.status==='verhuurd'&&!v.verkocht&&!concept?'primary':''}" data-act="newForm" data-kind="inname">+ Innameformulier</button>
       </div>
     </div>
     ${forms.filter(f=>f.status!=='afgerond').length>1?anomalyBox([[v.id,forms.filter(f=>f.status!=='afgerond')]],{[v.id]:v}):''}
@@ -2795,7 +2801,7 @@ function damageColumns(damages,formId){
   return `<div class="muted" style="font-size:13px;color:#222">Vermeld hieronder de nummers van de beschadigde</div><div class="scols"><div><div class="ch">Kras</div>${col('kras')}</div><div><div class="ch">Deuk</div>${col('deuk')}</div><div><div class="ch">Overige</div>${col('overige')}</div></div>`
 }
 function sigHTML(s,which,locked,none){
-  if(which==='driver'&&none&&!(s&&s.img))return `<button type="button" class="sigbox" ${locked?'disabled':`data-act="sig" data-which="driver"`} style="color:#8a2b20;background:#fff6f5"><b>Niet ondertekend door bestuurder</b><span class="who">${esc(none.reason||'')}${none.note?' – '+esc(none.note):''} · ${fmtDT(none.at)}</span>${locked?'':'<span class="who muted">Tik om toch te laten tekenen</span>'}</button>`;
+  if(which==='driver'&&none&&!(s&&s.img))return `<button type="button" class="sigbox" ${locked?'disabled':`data-act="sig" data-which="driver"`} style="color:#8a2b20;background:#fff6f5"><b>Niet ondertekend door ${cur&&cur.form&&cur.form.verkoop?'koper':'bestuurder'}</b><span class="who">${esc(none.reason||'')}${none.note?' – '+esc(none.note):''} · ${fmtDT(none.at)}</span>${locked?'':'<span class="who muted">Tik om toch te laten tekenen</span>'}</button>`;
   return `<button type="button" class="sigbox" ${locked?'disabled':`data-act="sig" data-which="${which}"`}>${s&&s.img?`<img src="${s.img}" alt="handtekening"><span class="who">${esc(s.name||'')} · ${fmtDT(s.at)}</span>`:(locked?'(niet ondertekend)':'✍︎ Tik om te ondertekenen')}</button>`
 }
 const SLOTS=[['voor','Voorzijde'],['achter','Achterzijde'],['links','Linkerzijde'],['rechts','Rechterzijde'],['dashboard','Dashboard (km + laadniveau)'],['intvoor','Interieur voor'],['intachter','Interieur achter'],['koffer','Kofferbak']];
@@ -2871,13 +2877,13 @@ async function renderForm(app,id){
   <div class="sheet ${L?'locked':''}" id="sheet">
     <div class="shead"><h1>${isA?'afleverformulier':'Innameformulier'}<small>Officieel ${isA?'afleverpunt':'innamepunt'}</small></h1><img src="${LOGO}" alt="Move2Green"></div>
     <section class="box deel"><span class="deel-l">DEEL I</span>
-      <p class="intro">Graag door de verantwoordelijke ${isA?'afleverlocatie':'innamelocatie'} in laten vullen en door jou, als bestuurder van de auto, te ondertekenen.</p>
+      <p class="intro">Graag door de verantwoordelijke ${isA?'afleverlocatie':'innamelocatie'} in laten vullen en door jou, als ${f.verkoop?'koper':'bestuurder'} van de auto, te ondertekenen.</p>
       ${!isA&&!L&&!f.bestuurder.naam?`<div class="row" style="margin:-2px 0 8px"><button type="button" class="btn dark" style="min-height:36px;padding:5px 12px;font-size:14px" data-act="copyAfl">⤵︎ Gegevens overnemen van het afleverformulier</button></div>`:''}
       ${!isA&&f.linkedId?`<div class="row" style="margin:-2px 0 8px"><button type="button" class="btn" style="min-height:36px;padding:5px 12px;font-size:14px" data-go="form" data-arg="${esc(f.linkedId)}">📄 Afleverformulier van deze huur bekijken</button></div>`:''}
       ${L?'':`<div class="row" style="margin:-2px 0 8px"><label class="btn filebtn" style="min-height:36px;padding:5px 12px;font-size:14px">📷 Klantgegevens inlezen van foto<input type="file" accept="image/*" data-custin="1"></label><span class="muted" style="font-size:12px">bv. foto van het klantenscherm op de computer</span></div>`}
       <div class="cols2">
         <div><div class="sub">Gegevens werkgever</div>${lnI('Bedrijf','werkgever.bedrijf',f)}${lnI('Adres','werkgever.adres',f)}${lnI('Postcode en plaats','werkgever.postcode',f)}${lnI('Contactpersoon','werkgever.contact',f)}${lnI('Telefoonnummer','werkgever.tel',f,'type="tel"')}</div>
-        <div><div class="sub">Gegevens bestuurder</div>${lnI('Naam','bestuurder.naam',f)}${lnI('Adres','bestuurder.adres',f)}${lnI('Postcode en plaats','bestuurder.postcode',f)}${lnI('Contactpersoon','bestuurder.contact',f)}${lnI('Telefoonnummer','bestuurder.tel',f,'type="tel"')}${lnI('E-mail','bestuurder.email',f,'type="email" autocapitalize="off"')}</div>
+        <div><div class="sub">${f.verkoop?'Gegevens koper':'Gegevens bestuurder'}</div>${lnI('Naam','bestuurder.naam',f)}${lnI('Adres','bestuurder.adres',f)}${lnI('Postcode en plaats','bestuurder.postcode',f)}${lnI('Contactpersoon','bestuurder.contact',f)}${lnI('Telefoonnummer','bestuurder.tel',f,'type="tel"')}${lnI('E-mail','bestuurder.email',f,'type="email" autocapitalize="off"')}</div>
         <div><div class="sub" style="margin-top:14px">Gegevens auto</div>
           <div class="ln split"><span>Kenteken</span><input data-k="auto.kenteken" value="${esc(f.auto.kenteken)}" style="text-transform:uppercase"><span>Kilometerstand</span><input data-k="auto.km" id="kmIn" inputmode="numeric" value="${esc(f.auto.km)}">${!L?'<label class="btn filebtn" style="min-height:30px;padding:2px 9px;margin-bottom:2px" title="Foto van dashboard: km-stand lezen">📷<input type="file" accept="image/*" data-odoin="1"></label>':''}</div>
           ${f.kind==='inname'?'<div class="muted" id="kmAfl" style="font-size:13px;margin:2px 0 6px">'+kmAflText(f)+'</div>':''}
@@ -2921,7 +2927,7 @@ async function renderForm(app,id){
     ${(f.mails||[]).length?`<div class="muted" style="font-size:12px;margin-top:10px">${f.mails.map(m=>`📧 Gemaild ${fmtDT(m.at)} naar ${esc(m.to.concat(m.cc||[]).join(', '))}`).join('<br>')}</div>`:''}
     ${f.kind==='inname'?`<label class="box" style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;cursor:pointer;${f.apart?'border-color:#e5a29a;background:#fff6f5':''}"><input type="checkbox" data-apart="1" ${f.apart?'checked':''} ${L?'disabled':''} style="width:22px;height:22px;margin-top:2px"><span><b>Niet terug in voorraad: apart zetten</b><br><span class="muted">Bij het afronden gaat de wagen niet automatisch terug online voor korte termijnhuur, maar naar "Apart" in de voorraad (bv. herstelling, verkoop, controle).</span></span></label>`:''}
     <div class="sigs">
-      <div><div id="sig-driver">${f.imported&&!(f.sigDriver&&f.sigDriver.img)?paperSigHTML(f,'driver'):sigHTML(f.sigDriver,'driver',L,f.sigDriverNone)}</div><button type="button" class="btn" style="min-height:40px;padding:4px 12px;font-size:14px;margin-top:6px;width:100%" data-act="klantlink">🔗 ${f.sigDriver&&f.sigDriver.img?'Link voor de klant (inkijken)':'Klant laten tekenen via een link'}</button><div class="siglbl">Handtekening namens bestuurder</div>
+      <div><div id="sig-driver">${f.imported&&!(f.sigDriver&&f.sigDriver.img)?paperSigHTML(f,'driver'):sigHTML(f.sigDriver,'driver',L,f.sigDriverNone)}</div><button type="button" class="btn" style="min-height:40px;padding:4px 12px;font-size:14px;margin-top:6px;width:100%" data-act="klantlink">🔗 ${f.sigDriver&&f.sigDriver.img?'Link voor de klant (inkijken)':'Klant laten tekenen via een link'}</button><div class="siglbl">${f.verkoop?'Handtekening koper':'Handtekening namens bestuurder'}</div>
         ${!L&&!f.imported?`<button type="button" class="btn" style="min-height:40px;padding:4px 12px;font-size:14px;margin-top:6px;width:100%;border-color:#e5a29a;color:#8a2b20" data-act="noSig">✋ ${f.sigDriverNone?'Reden wijzigen (klant tekent niet)':'Klant kan niet tekenen (bv. niet aanwezig)'}</button>`:''}</div>
       <div><div id="sig-staff">${f.imported&&!(f.sigStaff&&f.sigStaff.img)?paperSigHTML(f,'staff'):sigHTML(f.sigStaff,'staff',L)}</div><div class="siglbl">Handtekening namens ${isA?'afleverlocatie':'innamelocatie'}</div></div>
     </div>
@@ -3034,9 +3040,23 @@ async function betaalOpen(f){
 }
 function betaalMelding(f){betaalOpen(f).then(c=>{const el=$('#sig-driver');if(!c||!el||!cur||!cur.form||cur.form.id!==f.id||el.querySelector('.m2g-nietbetaald'))return;
   el.insertAdjacentHTML('beforeend','<div class="m2g-nietbetaald" style="background:#fdecea;color:#8a2b20;border-radius:8px;padding:8px 10px;font-size:13px;margin-top:6px;text-align:left"><b>Nog niet betaald.</b> De klant kan pas tekenen als de betaling binnen is. Al de rest kan je wel invullen.</div>')})}
+/* verkoop: de wagen vertrekt pas als de volledige prijs binnen is (zelfde vraag als bij "Start met levering") */
+async function verkoopPrijsOk(f){
+  if(!f||f.kind!=='aflever'||!f.aanvraag||f.status==='afgerond'||f.oefen||f.imported)return true;
+  let a=null,pth='';try{const [u,i]=f.aanvraag.split('|');pth='dossiers/'+u+'/aanvragen/'+i;a=await Store.get(pth)}catch(e){}
+  if(!a)return true;
+  f.verkoop=a.formule==='verkoop';
+  if(!f.verkoop||a.prijsOntvangen||a.afleverUitzondering||f.beheerderAkkoord)return true;
+  const prijs=(+a.prijsIncl||Math.round((+a.prijs||0)*121)/100).toLocaleString('nl-BE',{minimumFractionDigits:2,maximumFractionDigits:2});
+  if(!await M2G_UI.bevestig('Is de volledige prijs van € '+prijs+' incl. btw ontvangen? Zonder betaling mag de wagen niet vertrekken.',{titel:'Betaling nakijken',ok:'Ja, ontvangen',annuleer:'Nog niet'})){
+    if(m2gIsBeheerder())return beheerderDoor(f,'De volledige prijs van € '+prijs+' is nog niet ontvangen.');
+    M2G_UI.melding('De volledige prijs is nog niet ontvangen. De koper tekent en vertrekt pas na de betaling.',{titel:'Nog niet betaald',soort:'fout'});return false}
+  const t=new Date().toISOString(),door=currentStaff();a.prijsOntvangen={op:t,door};a.log=[...(a.log||[]),{t,x:'Volledige prijs ontvangen (nagekeken bij het afleveren) · '+door}];
+  try{await Store.set(pth,a)}catch(e){M2G_UI.melding('De betaling kon niet bewaard worden: '+(e&&e.message||e),{titel:'Niet bewaard',soort:'fout'});return false}
+  return true}
 async function openSig(which){
   const f=cur.form;
-  if(which==='driver'){const c=await betaalOpen(f);
+  if(which==='driver'){if(!await verkoopPrijsOk(f))return;const c=await betaalOpen(f);
     if(c){const uitleg=c.reden+'\n\nDe klant kan nog niet tekenen. Je kan het document wel verder klaarzetten.';
       if(!m2gIsBeheerder()){M2G_UI.melding(uitleg,{titel:'Nog niet betaald',soort:'fout'});return}
       const r=await M2G_UI.invoer(uitleg+'\n\nAls beheerder kan je een uitzondering toestaan. Dit wordt gelogd.','',{titel:'Nog niet betaald',label:'Reden van de uitzondering',hint:'bv. betaling op rekening van de leasingmaatschappij',ok:'Uitzondering toestaan'});
@@ -3049,7 +3069,7 @@ async function openSig(which){
 function sigModal(which){
   const f=cur.form;const prev=which==='driver'?f.sigDriver:f.sigStaff;
   const defName=prev?.name||(which==='driver'?f.bestuurder.naam:currentStaff())||'';
-  const b=openModal(`<h3>Handtekening ${which==='driver'?'namens bestuurder':cur.form&&cur.form.kind==='aflever'?'namens afleverlocatie':'namens innamelocatie'}</h3>
+  const b=openModal(`<h3>Handtekening ${which==='driver'?(f.verkoop?'koper':'namens bestuurder'):cur.form&&cur.form.kind==='aflever'?'namens afleverlocatie':'namens innamelocatie'}</h3>
   ${which==='driver'&&f.kind==='aflever'?(()=>{const o=f.ontvanger||{},d=String(prev?.name||f.bestuurder.naam||'').trim().split(/\s+/);return `<div style="display:flex;gap:8px;flex-wrap:wrap"><div class="field" style="flex:1 1 130px"><label>Voornaam</label><input id="svn" value="${esc(o.voornaam||(d.length>1?d[0]:''))}" autocomplete="off"></div><div class="field" style="flex:1 1 130px"><label>Naam</label><input id="sn" value="${esc(o.naam||(d.length>1?d.slice(1).join(' '):d[0]||''))}" autocomplete="off"></div></div>`})():`<div class="field"><label>Naam ondertekenaar</label><input id="sn" value="${esc(defName)}"></div>`}
   <canvas id="sigC"></canvas><div class="hint">Teken met je vinger of Apple Pencil in het vak.</div>
   ${which==='driver'?'<button type="button" class="btn" style="width:100%;margin-top:10px;border-color:#e5a29a;color:#8a2b20" data-a="nosig">✋ Klant kan niet tekenen (bv. niet aanwezig, levering op adres)</button>':''}
@@ -3097,6 +3117,7 @@ async function vraagOverdracht(f){
 async function finishForm(){
   const f=cur.form;
   delete f.beheerderAkkoord;
+  if(!await verkoopPrijsOk(f))return;
   if(f.kind==='aflever'&&window.M2G_WEB){try{
     for(let ronde=0;ronde<4;ronde++){
       const c=await window.M2G_WEB.rpc('m2g_aflever_check',{p_form:f});
@@ -3114,10 +3135,10 @@ async function finishForm(){
       try{await window.M2G_WEB.rpc('m2g_aflever_uitzondering',{p_aanvraag:c.aanvraag,p_reden:r})}catch(e){M2G_UI.melding('Uitzondering lukte niet: '+e.message);return}
     }
   }catch(e){}}
-  if(f.kind==='aflever'&&f.aanvraag&&!f.bestuurderCheck){const di=f.driverId||{};const leeg=IDVELD.filter(([k])=>!String(di[k]||'').trim()).map(x=>x[1].toLowerCase());
-    if(leeg.length&&!f.beheerderAkkoord){if(await beheerderKan()){if(!(await beheerderDoor(f,'Nog niet ingevuld: '+leeg.join(', ')+'.')))return}else{M2G_UI.melding('Vul nog in bij “Identiteitskaart & rijbewijs”: '+leeg.join(', ')+'.\n\nNeem ze over van de documenten van de klant (of fotografeer ze, dan worden ze automatisch gelezen). Ze komen daarna in de klantfiche.',{titel:'Gegevens klant ontbreken',soort:'fout'});const el=$('#iddocs');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});return}}
-    const w=idWarnings(di).filter(x=>/verlopen/i.test(x));if(w.length){if(await beheerderKan()){if(!(await verlopenDoor(f,w.join(' · '))))return}else{M2G_UI.melding(w.join('\n')+'\n\nMet een verlopen document kan de wagen niet meegegeven worden.',{titel:'Afleveren niet mogelijk',soort:'fout'});return}}}
-  const miss=[];if(f.kind==='inname'&&!f.filiaal)miss.push('filiaal waar de wagen staat');if(!f.bestuurder.naam)miss.push('naam bestuurder');if(!f.sigDriver&&!f.sigDriverNone)miss.push('handtekening bestuurder (of “Bestuurder tekent niet”)');if(!f.sigStaff)miss.push('handtekening '+(f.kind==='aflever'?'afleverlocatie':'innamelocatie'));if(!Object.keys(f.around||{}).length)miss.push('rondom-foto\'s');
+  if(f.kind==='aflever'&&f.aanvraag&&!f.bestuurderCheck){const di=f.driverId||{};const leeg=idVeldenVoor(f).filter(([k])=>!String(di[k]||'').trim()).map(x=>x[1].toLowerCase());
+    if(leeg.length&&!f.beheerderAkkoord){if(await beheerderKan()){if(!(await beheerderDoor(f,'Nog niet ingevuld: '+leeg.join(', ')+'.')))return}else{M2G_UI.melding('Vul nog in bij “'+(f.verkoop?'Identiteitskaart koper':'Identiteitskaart & rijbewijs')+'”: '+leeg.join(', ')+'.\n\nNeem ze over van de documenten van de '+(f.verkoop?'koper':'klant')+' (of fotografeer ze, dan worden ze automatisch gelezen). Ze komen daarna in de klantfiche.',{titel:'Gegevens klant ontbreken',soort:'fout'});const el=$('#iddocs');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});return}}
+    const w=idWaarsch(f).filter(x=>/verlopen/i.test(x));if(w.length){if(await beheerderKan()){if(!(await verlopenDoor(f,w.join(' · '))))return}else{M2G_UI.melding(w.join('\n')+'\n\nMet een verlopen document kan de wagen niet meegegeven worden.',{titel:'Afleveren niet mogelijk',soort:'fout'});return}}}
+  const miss=[];if(f.kind==='inname'&&!f.filiaal)miss.push('filiaal waar de wagen staat');if(!f.bestuurder.naam)miss.push(f.verkoop?'naam koper':'naam bestuurder');if(!f.sigDriver&&!f.sigDriverNone)miss.push(f.verkoop?'handtekening koper (of “Koper tekent niet”)':'handtekening bestuurder (of “Bestuurder tekent niet”)');if(!f.sigStaff)miss.push('handtekening '+(f.kind==='aflever'?'afleverlocatie':'innamelocatie'));if(!Object.keys(f.around||{}).length)miss.push('rondom-foto\'s');
   const isAf=f.kind==='aflever',vn=isAf&&!f.dealerLev&&await M2G_VENSTER();
   if(isAf&&!(f.ontvanger&&f.ontvanger.voornaam&&f.ontvanger.naam))miss.push('wie de wagen ontvangt (voornaam en naam)');
   const zin=vn?' De klant krijgt daarna '+(f.leveringWijze==='locatie'?'12':'3')+' uur om het document na te kijken en te bevestigen; daarover wordt een mail klaargezet.':'';
@@ -3146,8 +3167,8 @@ async function finishForm(){
     for(const d of v.damages||[])if(!ids.has(d.id))v.repairLog.push({zone:d.zone,kind:d.kind,note:d.note||'',at:Date.now(),formId:f.id});
     v.damages=mergeAddenda(f.damages);
     if(f.auto.km)v.km=f.auto.km;if(f.auto.merk)v.merk=f.auto.merk;if(f.auto.type)v.type=f.auto.type;if(f.auto.kenteken)v.kenteken=f.auto.kenteken.toUpperCase();
-    if(f.kind==='aflever'){v.status='verhuurd';v.currentAflever=f.id;v.huurder=f.bestuurder.naam||f.werkgever.bedrijf||''}
-    else{v.status=f.apart?'apart':'beschikbaar';v.currentAflever=null;v.huurder=''}
+    if(f.kind==='aflever'){v.status='verhuurd';v.currentAflever=f.id;v.huurder=f.bestuurder.naam||f.werkgever.bedrijf||'';v.verkocht=!!f.verkoop}
+    else{v.status=f.apart?'apart':'beschikbaar';v.currentAflever=null;v.huurder='';v.verkocht=false}
     v.updatedAt=Date.now();await saveDoc('vehicles/'+v.id,v);
   }
   if(vn){try{const sv=await Store.get('forms/'+f.id);if(sv&&sv.klantTot){f.klantTot=sv.klantTot}}catch(e){}}
@@ -3178,14 +3199,14 @@ function mailBody(f){
   const dmg=[...f.damages].sort((a,b)=>a.zone-b.zone);
   return `<p>Beste ${esc(f.bestuurder.naam||f.werkgever.contact||'klant')},</p>
 <p>Hierbij het verslag${f.volgnummer?' (documentnummer <b>'+esc(f.volgnummer)+'</b>)':''} van de ${isA?'aflevering':'inname'} van het voertuig <b>${esc((f.auto.kenteken||'').toUpperCase())}</b> (${esc([f.auto.merk,f.auto.type].filter(Boolean).join(' '))}) op ${isA?fmtD(f.datum):fmtD(f.datumInname)} bij ${esc(f.punt.naam)}, ${esc(f.punt.adres)}, ${esc(f.punt.plaats)}.</p>
-<h3>Gegevens</h3><table>${row('Bestuurder',f.bestuurder.naam)}${row('Adres',[f.bestuurder.adres,f.bestuurder.postcode].filter(Boolean).join(', '))}${row('Telefoon',f.bestuurder.tel)}${row('Werkgever',f.werkgever.bedrijf)}${row('Kenteken',(f.auto.kenteken||'').toUpperCase())}${!isA&&kmN(f.kmAflevering)!=null?row('Km-stand bij aflevering',kmFmt(kmN(f.kmAflevering))):''}${row(isA?'Kilometerstand':'Km-stand bij inname',f.auto.km?kmFmt(kmN(f.auto.km)):'')}${!isA&&kmN(f.kmAflevering)!=null&&kmN(f.auto.km)!=null&&kmN(f.auto.km)>=kmN(f.kmAflevering)?row('Gereden kilometers',kmFmt(kmN(f.auto.km)-kmN(f.kmAflevering))):''}${!isA?row('Datum aflevering',fmtD(f.datumAflevering)):''}</table>
+<h3>Gegevens</h3><table>${row(f.verkoop?'Koper':'Bestuurder',f.bestuurder.naam)}${row('Adres',[f.bestuurder.adres,f.bestuurder.postcode].filter(Boolean).join(', '))}${row('Telefoon',f.bestuurder.tel)}${row('Werkgever',f.werkgever.bedrijf)}${row('Kenteken',(f.auto.kenteken||'').toUpperCase())}${!isA&&kmN(f.kmAflevering)!=null?row('Km-stand bij aflevering',kmFmt(kmN(f.kmAflevering))):''}${row(isA?'Kilometerstand':'Km-stand bij inname',f.auto.km?kmFmt(kmN(f.auto.km)):'')}${!isA&&kmN(f.kmAflevering)!=null&&kmN(f.auto.km)!=null&&kmN(f.auto.km)>=kmN(f.kmAflevering)?row('Gereden kilometers',kmFmt(kmN(f.auto.km)-kmN(f.kmAflevering))):''}${!isA?row('Datum aflevering',fmtD(f.datumAflevering)):''}</table>
 <h3>Staat van de auto</h3><table>${[s.inw,s.uitw,s.brandstof,s.sleutels,s.tech,s.int,s.overige,s.opm].some(Boolean)||s.laadkabels?'':'<tr><td>Niet ingevuld</td></tr>'}${row('Inwendige staat',lab[s.inw])}${row('Uitwendige staat',lab[s.uitw])}${row('Brandstof / laadniveau',s.brandstof)}${row('Aantal sleutels',s.sleutels)}${row('Laadkabels',s.laadkabels?('ja'+(s.laadkabelsAantal?' ('+s.laadkabelsAantal+')':'')):'')}${row('Technische gebreken',s.tech==='ja'?'ja – '+(s.techNote||''):s.tech==='nee'?'nee':'')}${row('Interieur beschadigd',s.int==='ja'?'ja – '+(s.intNote||''):s.int==='nee'?'nee':'')}${row('Overige',s.overige)}${row('Opmerkingen',s.opm)}</table>
 ${!isA?(()=>{const nl=claimList(f),ns=newSet(f),old=dmg.filter(d=>!ns.has(d.id)),tot=claimTotal(nl),anyB=nl.some(d=>d.claim&&d.claim.bedrag);
   return `<h3 style="color:#b42318">Nieuwe schade vastgesteld bij de inname (${nl.length})</h3>${nl.length?`<p>De volgende schade was <b>niet aanwezig bij de aflevering</b>${f.datumAflevering?' op '+fmtD(f.datumAflevering):''} en werd vastgesteld bij de inname.${anyB?' Deze schade wordt aan u aangerekend.':''}</p>
 <table><tr><td><b>Zone</b></td><td><b>Soort</b></td><td><b>Omschrijving</b></td>${anyB?'<td><b>Bedrag</b></td>':''}</tr>${nl.map(d=>`<tr><td>${d.zone}</td><td>${KIND[d.kind]}${d.ernst?' ('+ERNST[d.ernst].toLowerCase()+')':''}${d.parentId?' – bijkomende schade op een plek met bestaande schade':''}</td><td>${esc(d.note||'')}</td>${anyB?`<td>${d.claim&&d.claim.bedrag?eur(d.claim.bedrag):''}</td>`:''}</tr>`).join('')}</table>${anyB?`<p><b>Totaal: ${eur(tot)}</b></p>`:''}`:'<p>Er werd bij de inname <b>geen nieuwe schade</b> vastgesteld ten opzichte van de aflevering.</p>'}
 <h3>Reeds gekende schade bij de aflevering (${old.length})</h3>${old.length?`<p>Deze schade was al aanwezig bij de aflevering en wordt u niet aangerekend.</p><table><tr><td><b>Zone</b></td><td><b>Soort</b></td><td><b>Omschrijving</b></td></tr>${old.map(d=>`<tr><td>${d.zone}</td><td>${KIND[d.kind]}</td><td>${esc(d.note||'')}</td></tr>`).join('')}</table>`:'<p>Geen.</p>'}`})():`<h3>Vastgestelde schade (${dmg.length})</h3>${dmg.length?`<table><tr><td><b>Zone</b></td><td><b>Soort</b></td><td><b>Omschrijving</b></td><td></td></tr>${dmg.map(d=>`<tr><td>${d.zone}</td><td>${KIND[d.kind]}</td><td>${esc(d.note||'')}</td><td>${d.formId===f.id?'<b>nieuw</b>':'reeds gekend'}</td></tr>`).join('')}</table>`:'<p>Geen schade genoteerd.</p>'}`}
 <p>Rondom-foto's: ${Object.keys(f.around||{}).length+(f.aroundExtra||[]).length} foto('s)${(()=>{const nv=(f.aroundVideos||[]).length+(f.damages||[]).reduce((a,d)=>a+(d.videos||[]).length,0);return nv?' en '+nv+' video(\'s)':''})()} bewaard in ons dossier.<br>
-Handtekening bestuurder: ${f.sigDriver&&f.sigDriver.img?'ondertekend ('+esc(f.sigDriver.name||'')+', '+fmtDT(f.sigDriver.at)+')':f.sigDriverNone?'niet ondertekend – '+esc(f.sigDriverNone.reason):'niet ondertekend'}<br>
+Handtekening ${f.verkoop?'koper':'bestuurder'}: ${f.sigDriver&&f.sigDriver.img?'ondertekend ('+esc(f.sigDriver.name||'')+', '+fmtDT(f.sigDriver.at)+')':f.sigDriverNone?'niet ondertekend – '+esc(f.sigDriverNone.reason):'niet ondertekend'}<br>
 Handtekening ${esc(f.punt.naam)}: ${f.sigStaff&&f.sigStaff.img?'ondertekend ('+esc(f.sigStaff.name||'')+')':'niet ondertekend'}</p>
 ${!isA?`<p><b>Belangrijk – eerste vaststelling.</b> ${esc(SETTINGS.disclaimerInname||DEFAULT_DISCLAIMER)}</p>`:''}
 <p>Met vriendelijke groeten,<br>${esc(f.sigStaff?.name||currentStaff()||'')}${(f.sigStaff?.name||currentStaff())?'<br>':''}Move2Green – T-electro bv<br>Hooistraat 128, 9070 Heusden<br>+32 498 54 65 06 · info@move2green.be · www.move2green.be</p>`;
@@ -3286,11 +3307,11 @@ async function buildPdf(f,opt={}){
   if(f.kind==='aflever'){const kb=f.klantBevestigd,o=f.ontvanger||{};doc.setFont('helvetica','normal');doc.setFontSize(7.5);
     if(!(f.sigDriver&&f.sigDriver.img)&&(o.voornaam||o.naam))doc.text(fit('Ontvangen door: '+[o.voornaam,o.naam].filter(Boolean).join(' '),255),30,H-168);
     if(kb)doc.text(fit(kb.via==='beheerder'?'Afgevinkt door Move2Green op '+fmtDT(kb.at)+', niet door de klant zelf':'Door de klant bevestigd op '+fmtDT(kb.at),255),30,H-158)}
-  if(!(f.sigDriver&&f.sigDriver.img)&&f.sigDriverNone){const n=f.sigDriverNone;doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(140,40,30);doc.text('Niet ondertekend door bestuurder',30,H-122);
+  if(!(f.sigDriver&&f.sigDriver.img)&&f.sigDriverNone){const n=f.sigDriverNone;doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(140,40,30);doc.text('Niet ondertekend door '+(f.verkoop?'koper':'bestuurder'),30,H-122);
     doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text(fit(n.reason+(n.note?' – '+n.note:''),255),30,H-112);doc.setFontSize(7);doc.setTextColor(60,60,60);doc.text(fmtDT(n.at),29,H-82);doc.setTextColor(15,20,40)}
   if(f.kind==='inname'){doc.setFont('helvetica','bold');doc.setFontSize(6.8);doc.setTextColor(50,50,50);
     doc.text('Eerste vaststelling – geen bindende of volledige vaststelling van schade. Later vastgestelde schade kan alsnog worden aangerekend.',30,H-166);
-    doc.setFont('helvetica','normal');doc.text('Een handtekening van de huurder/bestuurder is niet vereist voor de geldigheid van dit formulier of het aanrekenen van schade. Zie pagina 2.',30,H-158);doc.setTextColor(15,20,40)}
+    doc.setFont('helvetica','normal');doc.text(f.verkoop?'Een handtekening van de koper is niet vereist voor de geldigheid van dit formulier. Zie pagina 2.':'Een handtekening van de huurder/bestuurder is niet vereist voor de geldigheid van dit formulier of het aanrekenen van schade. Zie pagina 2.',30,H-158);doc.setTextColor(15,20,40)}
   // appendix
   const withPhotos=f.damages.filter(d=>(d.photos||[]).length);
   const aroundList=[...SLOTS.filter(([k])=>f.around&&f.around[k]).map(([k,l])=>({p:f.around[k],cap:l+' · '+phTime(f.around[k])})),...(f.aroundExtra||[]).map((p,i)=>({p,cap:'Extra '+(i+1)+' · '+phTime(p)}))];
@@ -3299,7 +3320,7 @@ async function buildPdf(f,opt={}){
     doc.text('Bijlage schade – '+(a.kenteken||'').toUpperCase()+' – '+(f.kind==='aflever'?'aflevering '+fmtD(f.datum):'inname '+fmtD(f.datumInname)),40,y);y+=22;
     if(f.kind==='inname'){doc.setFontSize(10);doc.setTextColor(15,20,40);doc.text('Belangrijk – eerste vaststelling',40,y);y+=13;doc.setFont('helvetica','normal');doc.setFontSize(9);
       const dl=doc.splitTextToSize(SETTINGS.disclaimerInname||DEFAULT_DISCLAIMER,515);doc.setDrawColor(200);doc.rect(34,y-12,527,dl.length*11.5+10);doc.text(dl,40,y);y+=dl.length*11.5+18;
-      if(!(f.sigDriver&&f.sigDriver.img)&&f.sigDriverNone){doc.setFont('helvetica','bold');doc.text('Niet ondertekend door bestuurder: ',40,y);doc.setFont('helvetica','normal');doc.text(fit(f.sigDriverNone.reason+(f.sigDriverNone.note?' – '+f.sigDriverNone.note:'')+' ('+fmtDT(f.sigDriverNone.at)+')',330),205,y);y+=18}
+      if(!(f.sigDriver&&f.sigDriver.img)&&f.sigDriverNone){doc.setFont('helvetica','bold');doc.text('Niet ondertekend door '+(f.verkoop?'koper':'bestuurder')+': ',40,y);doc.setFont('helvetica','normal');doc.text(fit(f.sigDriverNone.reason+(f.sigDriverNone.note?' – '+f.sigDriverNone.note:'')+' ('+fmtDT(f.sigDriverNone.at)+')',330),205,y);y+=18}
       if(kmN(f.kmAflevering)!=null){const k0=kmN(f.kmAflevering),k1=kmN(a.km);doc.setFont('helvetica','bold');doc.text('Kilometerstand: ',40,y);doc.setFont('helvetica','normal');
         doc.text('aflevering '+(f.datumAflevering?fmtD(f.datumAflevering)+' ':'')+kmFmt(k0)+'  →  inname '+(f.datumInname?fmtD(f.datumInname)+' ':'')+(k1!=null?kmFmt(k1):'?')+(k1!=null&&k1>=k0?'  =  '+kmFmt(k1-k0)+' gereden':''),118,y);y+=18}
       if(afl){doc.setFont('helvetica','italic');doc.setFontSize(8.5);doc.setTextColor(80,80,80);doc.text('Het afleverformulier van '+fmtD(afl.datum)+' zit achteraan in deze PDF, ter vergelijking.',40,y);y+=16;doc.setFontSize(9);doc.setTextColor(15,20,40)}
@@ -3427,7 +3448,7 @@ document.addEventListener('click',async e=>{
   if(act==='applyTariff'){const f=cur.form;let n=0;for(const d of claimList(f)){const c=d.claim=d.claim||{status:'te'};if((c.bedrag===undefined||c.bedrag==='')&&tariff(d)){c.bedrag=tariff(d);if(c.status==='te')c.status='begroot';c.at=Date.now();n++}}if(n){logEntry(f,'tarieven toegepast op '+n+' schade(s)');await saveClaim(f)}toast(n?n+' bedrag(en) ingevuld volgens tarieflijst':'Geen lege bedragen met een tarief');return}
   if(act==='takeOver'){const f=cur.form;f.handledBy=Store.uid||null;f.handledByName=currentStaff();logEntry(f,'in behandeling genomen');await saveFormNow();const y=window.scrollY;await render();window.scrollTo(0,y);toast('Je hebt dit formulier in behandeling genomen');return}
   if(act==='noSig'){const f=cur.form;const cu=f.sigDriverNone||{};
-    const b=openModal(`<h3>Bestuurder tekent niet</h3><p class="muted" style="margin-top:0">Dit wordt op het formulier en de PDF vermeld. Het formulier blijft geldig zonder handtekening van de bestuurder.</p>
+    const b=openModal(`<h3>${f.verkoop?'Koper':'Bestuurder'} tekent niet</h3><p class="muted" style="margin-top:0">Dit wordt op het formulier en de PDF vermeld. Het formulier blijft geldig zonder handtekening van de bestuurder.</p>
      <div class="field"><label>Reden</label><select id="nsr">${(NOSIG_REASONS[f.kind]||NOSIG_REASONS.inname).map(r=>`<option ${r===cu.reason?'selected':''}>${esc(r)}</option>`).join('')}</select></div>
      <div class="field"><label>Toelichting (optioneel)</label><input id="nsn" value="${esc(cu.note||'')}" placeholder="bv. sleutels in brievenbus om 19u30"></div>
      <div class="mfoot">${f.sigDriverNone?'<button class="btn danger left" data-a="clear">Weghalen</button>':''}<button class="btn" data-a="no">Annuleren</button><button class="btn primary" data-a="ok">Bevestigen</button></div>`);
@@ -3447,7 +3468,7 @@ document.addEventListener('click',async e=>{
   if(act==='saveSettings'){SETTINGS={puntNaam:$('#s1').value.trim(),puntAdres:$('#s2').value.trim(),puntPlaats:$('#s3').value.trim(),medewerker:'',medewerkers:$('#s4').value.split('\n').map(x=>x.trim()).filter(Boolean),disclaimerInname:$('#s5').value.trim()||DEFAULT_DISCLAIMER,mailKantoor:$('#s6').value.trim()||'rent@move2green.be'};SETTINGS.betaDetect=$('#s7').checked;SETTINGS.pdfAflBij=$('#s8').checked;SETTINGS.tarieven={};document.querySelectorAll('[data-tar]').forEach(i=>{const [k,e]=i.dataset.tar.split('.');const v=parseFloat(i.value.replace(',','.'));(SETTINGS.tarieven[k]=SETTINGS.tarieven[k]||{})[e]=v>0?v:''});await saveDoc('afleverSettings/main',SETTINGS);toast('Instellingen opgeslagen');return go('home')}
 });
 document.addEventListener('change',async e=>{
-  const t0=e.target;if(t0&&t0.dataset&&t0.dataset.din&&cur&&cur.form){const f=cur.form,di=f.driverId=f.driverId||{};let v=String(t0.value||'').trim();if(t0.type==='text')v=v.toUpperCase().replace(/\s+/g,' ');di[t0.dataset.din]=v;di.at=Date.now();logEntry(f,'gegevens identiteitskaart/rijbewijs aangepast');try{await saveFormNow()}catch(_){};refreshId();const w=idWarnings(di);if(w.length)toast('⚠︎ '+w.join(' · '),6000);return}
+  const t0=e.target;if(t0&&t0.dataset&&t0.dataset.din&&cur&&cur.form){const f=cur.form,di=f.driverId=f.driverId||{};let v=String(t0.value||'').trim();if(t0.type==='text')v=v.toUpperCase().replace(/\s+/g,' ');di[t0.dataset.din]=v;di.at=Date.now();logEntry(f,'gegevens identiteitskaart/rijbewijs aangepast');try{await saveFormNow()}catch(_){};refreshId();const w=idWaarsch(f);if(w.length)toast('⚠︎ '+w.join(' · '),6000);return}
   const t=e.target;if(!t||t.type!=='file')return;
   if(t.id==='impIn'){const fs=[...t.files];t.value='';if(fs.length)importFlow(fs);return}
   if(t.id==='plateIn'){const fl=t.files[0];t.value='';if(fl)scanPlateFlow(fl);return}
