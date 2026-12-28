@@ -1771,7 +1771,7 @@ function ovRRPagina(x,nr,c){const d=x.d,J=d.jaren,T=d.tot||{},L=+d.looptijd||60,
    <div class="rrbars">${J.map(j=>`<div><span style="height:${Math.round((j.prijs||0)/mx*100)}%" class="a"></span><span style="height:${Math.round((j.joker||0)/mx*100)}%" class="b"></span><i>J${j.jaar}</i></div>`).join('')}</div><div class="pn" style="margin:2mm 0 0">Per maand, excl. btw. Grijs: zonder beloning · groen: met beloning.</div></div>
    <div><div class="rrbig"><div class="lb">Totaal over ${L} maanden</div><div class="rrv">${winst?`<span>${eur(T.zonder)}</span><b>${eur(T.met)}</b></div><div class="rrs">Je bespaart ${eur(T.korting)}</div>`:`<b>${eur(T.zonder)}</b></div>`}</div>
    ${winst?`<div class="bx" style="margin-top:4mm"><h2 style="margin:0 0 2mm">Zo verdien je je beloning</h2><ul class="rrc">${VW_OFF.map(v=>`<li>${v}</li>`).join('')}</ul><p style="margin:2mm 0 0;font-size:9pt;color:#5E5A55">We kijken na afloop van maand ${wanneer}. Elk contractjaar begint opnieuw: een boete in maand 13 telt niet meer voor jaar 1.</p></div>`:''}</div></div>
-  <div class="rrf">${L>12?`<div><b>Minimum 12 maanden</b><span>Daarna rij je verder zolang je wilt, tot ${L} maanden.</span></div><div><b>Maandelijks opzegbaar na 12 maanden</b><span>Zonder opzegtermijn en zonder kosten.</span></div>`:`<div><b>Looptijd ${L} maanden</b><span>Een vaste looptijd van een jaar.</span></div>`}${koop?`<div><b>Koopoptie op het einde</b><span>Je neemt de wagen over voor ${optie} excl. btw.</span></div>`:`<div><b>All-in</b><span>Verzekering, onderhoud, banden en taksen inbegrepen.</span></div>`}</div>
+  <div class="rrf">${L>12?`<div><b>Minimum 12 maanden</b><span>Daarna rij je verder zolang je wilt, tot ${L} maanden.</span></div><div><b>Maandelijks opzegbaar na 12 maanden</b><span>Zonder opzegtermijn en zonder kosten.</span></div>`:`<div><b>Looptijd ${L} maanden</b><span>Een vaste looptijd van een jaar.</span></div>`}${koop?`<div><b>Koopoptie op het einde</b><span>Je kan de wagen overnemen voor ${optie} excl. btw.</span></div>`:`<div><b>All-in</b><span>Verzekering, onderhoud, banden en taksen inbegrepen.</span></div>`}</div>
   <div class="pn" style="margin-top:4mm">Berekend met dezelfde gegevens als deze offerte, voor een looptijd van ${L} maanden.${c.v&&d.inbreng?' Met een voorschot van '+eur(d.inbreng)+' excl. btw.':''}${winst?' De besparing geldt als je elk jaar alle voorwaarden haalt.':''} Bedragen in euro, excl. btw.</div>
   ${c.foot(nr)}</div>`}
 
@@ -2319,7 +2319,7 @@ async function stuurOutlook(a,m){const via=await stuurMail(a.uid,m);
 let autoBusy=false;
 async function autoMails(){ // als het platform bij Move2Green open staat: nieuwe mails vanzelf versturen (instelling)
  if(autoBusy||!S.owner||!S.set.autoMail)return;autoBusy=true;let n=0;
- try{for(const a of allAanvragen())for(const m of (a.mails||[])){if(m.status!=='klaar'||!m.aan||m.fout)continue;if(!['nieuw','ontvangen'].includes(m.type)&&S.set.autoMail!=='alle')continue;
+ try{for(const a of allAanvragen())for(const m of (a.mails||[])){if(m.status!=='klaar'||!m.aan||m.fout||m.zelf)continue;if(!['nieuw','ontvangen'].includes(m.type)&&S.set.autoMail!=='alle')continue;
   try{await stuurOutlook(a,m);n++}catch(e){const nm=(a.mails||[]).map(x=>x.id===m.id?{...x,fout:String(e&&e.message||e)}:x);await saveAanvraag(a,{mails:nm});a.mails=nm;break}}}
  finally{autoBusy=false;if(n)toast(n+' mail'+(n>1?'s':'')+' automatisch verstuurd.')}}
 
@@ -3218,7 +3218,7 @@ function vWagen(id){
  return `<a href="#aanbod" class="m-back">← Terug naar het aanbod</a>
  <div class="m-detail"><div class="m-left">
  ${fotos.length?(()=>{const G=(c.fotos||[]).length?fotoVolgorde(c):fotos,gi=Math.min((S.gal||{})[c.id]||0,G.length-1),cat=f=>fcatOf(c,f);return `<div class="m-gal"><img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(G[gi])}" alt="${esc(label(c)+(cat(G[gi])?' – '+cat(G[gi]):''))}" class="m-main${isMF(G[gi])?' fit':''}">${!fotosOf(c).length&&c.fotoWeb?'<span class="m-gcount">Foto ter illustratie</span>':''}${G.length>1?`<button type="button" class="m-gnav l" data-gal="${esc(c.id)}|${(gi-1+G.length)%G.length}" aria-label="Vorige foto">‹</button><button type="button" class="m-gnav r" data-gal="${esc(c.id)}|${(gi+1)%G.length}" aria-label="Volgende foto">›</button><span class="m-gcount">${gi+1} / ${G.length}${cat(G[gi])?' · '+esc(cat(G[gi])):''}</span>`:''}</div>${G.length>1?`<div class="m-thumbs m-gthumbs">${G.map((f,i)=>`<button type="button" class="${i===gi?'on':''}" data-gal="${esc(c.id)}|${i}" aria-label="${esc(cat(f)||'Foto '+(i+1))}"><img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(f)}" alt=""></button>`).join('')}</div>`:''}`})():slot(c,'Hoofdfoto '+label(c),'aspect-ratio:16/10;border-radius:24px')}
- <section class="card m-about"><h2>Over deze wagen</h2><div class="m-specgrid">${specs.map(s=>`<div><div class="note">${s[0]}</div><strong>${esc(s[1])}</strong></div>`).join('')}</div>${window.M2G_KN?window.M2G_KN.tegels(c.kenmerken):''}${window.M2G_UITRUSTING?window.M2G_UITRUSTING.publiek(c.pluspunten,CHECK):''}
+ <section class="card m-about"><h2>Over deze wagen</h2><div class="m-specgrid">${specs.map(s=>`<div><div class="note">${s[0]}</div><strong>${esc(s[1])}</strong></div>`).join('')}</div>${carPassKnop(c.carPassUrl)}${window.M2G_KN?window.M2G_KN.tegels(c.kenmerken):''}${window.M2G_UITRUSTING?window.M2G_UITRUSTING.publiek(c.pluspunten,CHECK):''}
  ${c.beschrijving&&!/^Overgenomen|^Huurwagen/.test(c.beschrijving)?`<p style="white-space:pre-wrap;margin:0">${esc(c.beschrijving)}</p>`:''}
  ${window.M2G_KN?window.M2G_KN.publiek(c,g.f,CHECK,g.f==='rentright'&&g.rrBasis==='huurkoop'):''}
  ${window.M2G_PK?window.M2G_PK.regel(g,SHIELD):(g.f!=='verkoop'?`<div class="m-fr">${SHIELD}<span>Eigen risico (franchise) bij een ongeval in fout: <strong>€ ${esc(S.set.franchise)}</strong> per schadegeval.</span></div>`:'')}</section></div>
@@ -3916,13 +3916,13 @@ ${a.formule==='verkoop'?'Eigendomsoverdracht bij volledige betaling.':`Start: ${
 ${prijs}.${a.formule!=='verkoop'&&a.formule!=='kort'?' Facturatie maandelijks vooraf, per domiciliëring of overschrijving.':''}${tk}${jr}${jrPk}
 ${a.km?`Inbegrepen: ${fmt(a.km,0)} km per jaar. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:a.kmMaand?`Inbegrepen: ${fmt(a.kmMaand,0)} km per maand. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:''}${a.banden?`
 Banden: ${String(a.banden).toLowerCase()}, inbegrepen in de prijs.`:''}
-${a.formule==='huurkoop'?(x=>'Op het einde van de looptijd neemt de klant de wagen over tegen de afgesproken restwaarde'+(x?' van '+eur(x)+' excl. btw ('+eur(inc(x))+' incl. 21% btw)':'')+'.')(overnameBedrag(a)):''}${window.M2G_LEVERING&&M2G_LEVERING.contractRegel(a)?'\n'+M2G_LEVERING.contractRegel(a):''}
+${a.formule==='huurkoop'?(x=>'Aankoopoptie: '+(x?eur(x)+' excl. btw ('+eur(inc(x))+' incl. 21% btw)':'het bedrag uit de offerte')+'. Het is de bedoeling dat de klant de wagen op het einde van de looptijd daarvoor overneemt, maar hij is daartoe niet verplicht. Neemt hij niet over, dan brengt hij de wagen terug.')(overnameBedrag(a)):''}${window.M2G_LEVERING&&M2G_LEVERING.contractRegel(a)?'\n'+M2G_LEVERING.contractRegel(a):''}
 
 ${a.formule==='verkoop'?`4. BETALING
 ${vs?`Voorschot: ${eur(vs,0)}. Saldo: ${eur(Math.max(0,(+a.prijsIncl||0)-vs),0)}.`:`De volledige prijs: ${eur(a.prijsIncl,2)} incl. btw.`}${wb?` Waarborg: ${eur(wb,0)}.`:''} Te betalen vóór de levering${s.iban?' op '+s.iban:''} met mededeling ${payRef(a)}.
 
 5. VOORWAARDEN`:`4. WAARBORG EN VOORSCHOT
-Waarborg: ${eur(wb,0)}.${vs?` Voorschot: ${eur(vs,0)}.`:''} Te betalen vóór de levering${s.iban?' op '+s.iban:''} met mededeling ${payRef(a)}.
+${wb||vs?`Waarborg: ${eur(wb,0)}.${vs?` Voorschot: ${eur(vs,0)}.`:''} Te betalen vóór de levering${s.iban?' op '+s.iban:''} met mededeling ${payRef(a)}.`:'Geen waarborg of voorschot.'}
 
 5. VERZEKERING
 De wagen is verzekerd in omnium, BA, rechtsbijstand en bijstand. ${a.pakket&&window.M2G_PK?window.M2G_PK.contract(a):`Eigen risico bij een ongeval in fout: € ${(+String(a.franchise||s.franchise||'').replace(/\./g,'').replace(',','.')||4000).toLocaleString('nl-BE')}.${a.franchiseDiefstal?' Bij brand en diefstal: € '+(+a.franchiseDiefstal).toLocaleString('nl-BE')+'.':''}${a.franchiseTotalLoss?' Bij total loss in fout: € '+(+a.franchiseTotalLoss).toLocaleString('nl-BE')+'.':''}`}
@@ -4510,7 +4510,7 @@ function koopBlok(a){
  const rest=overnameBedrag(a);
  const lt=+a.looptijd||(a.formule==='huurkoop'?36:60),st=a.start||(a.klant||{}).start,einde=st?addMonths(st,lt):null,nu=st?Math.max(0,Math.min(lt,monthsBetween(st,today())+1)):0,pct=lt?Math.round(nu/lt*100):0;
  return `<div class="card" style="margin-top:16px;border:2px solid #37B63F"><h3 style="margin:0 0 4px">${a.formule==='huurkoop'?'Jouw huurkoop':'Jouw koopoptie'}</h3>
- <p class="note" style="margin:0 0 12px">${a.formule==='huurkoop'?'Op het einde van je huurkoop neem je de wagen over tegen het afgesproken overnamebedrag.':'Op het einde van je RentRight-contract kan je deze wagen kopen tegen het afgesproken overnamebedrag.'}</p>
+ <p class="note" style="margin:0 0 12px">${a.formule==='huurkoop'?'Op het einde van je huurkoop kan je de wagen overnemen tegen het afgesproken overnamebedrag. Dat is de opzet, maar je bent niet verplicht.':'Op het einde van je RentRight-contract kan je deze wagen kopen tegen het afgesproken overnamebedrag.'}</p>
  <div class="kpis"><div class="kpi">Overnamebedrag<b>${rest?eur(rest):'volgens je offerte'}</b><span class="note">${rest?'excl. btw · '+eur(inc(rest))+' incl. btw':'vraag het bedrag op via de chat'}</span></div>
  <div class="kpi">Einde contract<b>${einde?dnl(einde):'–'}</b><span class="note">na ${lt} maanden</span></div>
  <div class="kpi">Nu<b>maand ${nu}</b><span class="note">van ${lt}</span></div></div>
@@ -4638,6 +4638,7 @@ function mailFor(a,type,x={}){
  const k=a.klant||{},nm=k.voornaam||[k.voornaam,k.naam].join(' ')||'klant',wb=(a.waarborg||0)+(a.extraWaarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);
  const sig='\n\nMet vriendelijke groeten,\nMove2Green\ninfo@move2green.be · 0498 54 65 06';
  const T={
+  geweigerd:['Over je aanvraag '+a.nummer,`Beste ${nm},\n\nBedankt voor je aanvraag ${a.nummer} voor de ${ontdubbel(a.wagen)}. Helaas kunnen wij voor nu niet aan je vraag voldoen.\n\nZoek je iets anders of heb je vragen? Laat het ons gerust weten, we denken graag mee.`],
   nieuw:['Nieuwe aanvraag '+a.nummer+': '+[k.voornaam,k.naam].join(' ')+' · '+a.wagen,`Nieuwe aanvraag in het platform, te beoordelen.\n\nKlant: ${[k.voornaam,k.naam].join(' ')}${k.bedrijf?' ('+k.bedrijf+(k.btw?', btw '+k.btw:'')+')':''}\nE-mail: ${k.email||''} · tel. ${k.tel||''}\nWagen: ${a.wagen}${a.plaat?' ('+a.plaat+')':''}${a.pakket&&window.M2G_PK?'\nEigen risico: '+window.M2G_PK.kort(a):''}${a.aanHuis?'\nLevering aan huis gevraagd: '+a.aanHuis.adres:''}\nFormule: ${F[a.formule]?.n||''}${a.periode?' · '+a.periode:a.looptijd?' · '+a.looptijd+' maanden'+(a.km?' · '+a.km+' km/jaar':''):''}\nPrijs: ${a.formule==='verkoop'?eur(a.prijsIncl,0)+' incl. btw':eur(a.prijs)+' excl. btw per '+(a.eenheid||'maand')}\nGewenste start: ${a.klant?.start?dnl(a.klant.start)+(a.klant.uur?' om '+a.klant.uur:''):'–'}${a.webOfferte?'\nOfferte van de website: '+a.webOfferte:''}\n\nOpen Beheer → Aanvragen om te beoordelen en goed te keuren of te weigeren.`],
   ontvangen:['We ontvingen je aanvraag '+a.nummer,`Beste ${nm},\n\nBedankt voor je aanvraag voor de ${a.wagen} (${F[a.formule]?.n}). We bekijken ze persoonlijk en laten zo snel mogelijk iets weten. Je volgt alles in je klantzone.\n\n— Samenvatting —\n${samenvTekst(a)}`],
   contract:['Je contract staat klaar om te tekenen',`Beste ${nm},\n\nJe contract ${a.nummer} voor de ${a.wagen} staat klaar in je klantzone. Lees het rustig na en teken online.${LANGT(a.formule)?' Daarna keuren we je dossier definitief goed en krijg je de betaalgegevens.':''}${a.extraWaarborg||a.extraVoorschot?`\n\nNa controle vragen we een waarborg van ${eur(wb,0)}${vs?' en een voorschot van '+eur(vs,0):''}.`:''}${LANGT(a.formule)&&docOpen(a)?DOC_MAILZIN:''}`],
@@ -4653,7 +4654,7 @@ function mailFor(a,type,x={}){
   motivatie:['Goed bezig met je RentRight!',`Beste ${nm},\n\nEven een tussenstand voor je ${a.wagen}: ${x.tekst} Haal je de voorwaarden tot maand ${x.maand}, dan betaal je vanaf maand ${x.maand+1} ${eur(x.nieuw)} in plaats van ${eur(x.std)} per maand. Zo verder!`],
   verjaardag:['Je RentRight-contract wordt binnenkort een jaar ouder',`Beste ${nm},\n\nOp ${dnl(x.vj)} start contractjaar ${x.jaar} van je RentRight voor de ${a.wagen}. Je nieuwe maandprijs wordt ${eur(x.prijs)} excl. btw. Rond die datum bekijken we ook je beloning voor het voorbije jaar.`]
  };
- const [o,t]=T[type];const intern=type==='nieuw';return {id:uid(),type,t:new Date().toISOString(),aan:intern?(S.set.mailIntern||'info@move2green.be'):(k.email||''),intern,onderwerp:o,tekst:intern?t:t+sig,status:'klaar',bijlagen:x.bijlage||[]};
+ const [o,t]=T[type];const intern=type==='nieuw';return {id:uid(),type,t:new Date().toISOString(),aan:intern?(S.set.mailIntern||'info@move2green.be'):(k.email||''),intern,onderwerp:o,tekst:intern?t:t+sig,status:'klaar',bijlagen:x.bijlage||[],...(type==='geweigerd'?{zelf:true}:{})}; /* zelf: concept, vertrekt nooit vanzelf */
 }
 function wijzDiff(a){const k=a.klant||{},z=a.klantZag||{start:k.start||'',vroeg:'',xw:0,prijs:a.prijs},nu={start:a.start||k.start||'',vroeg:a.vroegsteLevering||'',xw:+a.extraWaarborg||0,prijs:a.prijs},V=[];
  const vr=nu.vroeg&&k.start&&nu.vroeg>k.start;if(nu.vroeg!==z.vroeg&&(vr||z.vroeg))V.push({l:'Ophaaldatum',oud:z.vroeg?'vanaf '+dnl(z.vroeg):'jouw voorkeur '+dnl(k.start),nieuw:'vanaf '+dnl(nu.vroeg)});
@@ -4667,13 +4668,23 @@ function wijzDiff(a){const k=a.klant||{},z=a.klantZag||{start:k.start||'',vroeg:
 function wijzStdTekst(V){return V.some(v=>v.l==='Ophaaldatum')?'Spijtig genoeg kunnen we de wagen niet leveren op de door jou voorgestelde datum. Wij stellen de volgende datum voor:':'We hebben iets aangepast in je aanvraag:'}
 async function keurAanvraag(a,mailT,logT,extra){const sg=giftsList().filter(g=>g.moment==='start'&&(!g.formules||!g.formules.length||g.formules.includes(a.formule))).map(g=>g.id);await saveAanvraag(a,{status:'goedgekeurd',goedgekeurdOp:new Date().toISOString(),gifts:sg,...withMail(a,mailT||'goedgekeurd'),...(extra||{})},logT||'Definitief goedgekeurd door Move2Green');await zetPlaat(a); /* websiteaanvraag: de klant kent geen plaat */try{const k=a.klant||{};const ex=k.email?await db.collection('klanten').where('email','==',k.email).limit(1).get():null;if(!ex||ex.empty){const kid=uid();await db.doc('klanten/'+kid).set({id:kid,bedrijf:k.bedrijf||[k.voornaam,k.naam].join(' '),btw:k.btw||'',straat:k.straat||'',postcode:k.postcode||'',gemeente:k.gemeente||'',voornaam:k.voornaam||'',naam:k.naam||'',email:k.email||'',tel:k.tel||'',bron:'Website '+(a.nummer||''),updated:new Date().toISOString()})}}catch(e){}const c=M2G_TEST(a)||(a.categorie&&a.categorie.id)?null:carById(a.carId);if(c&&a.formule!=='verkoop'){const s=schedule(a);await db.doc('cars/'+c.id).update({status:'gereserveerd',bezetTot:s.length?addMonths(s[s.length-1].d,a.formule==='kort'?0:1):null})}if(c&&a.formule==='verkoop')await db.doc('cars/'+c.id).update({status:'gereserveerd',gepubliceerd:false});toast(M2G_TEST(a)?'Goedgekeurd (test: de echte wagen blijft zoals hij is).':a.categorie&&a.categorie.id?(toewOpen(a)?'Goedgekeurd. De wagen wordt gekoppeld na betaling.':'Goedgekeurd.'):'Goedgekeurd. Wagen gereserveerd.')}
 const withMail=(a,type,x)=>({mails:[...(a.mails||[]),mailFor(a,type,x)]});
-const MT={betaald:'Betaling ontvangen',wijziging:'Wijziging aanvraag',nieuw:'Nieuwe aanvraag (intern)',ontvangen:'Aanvraag ontvangen',contract:'Contract klaar',goedgekeurd:'Goedgekeurd + betaling',herinnering:'Betalingsherinnering',uitgave:'Uitgifte',inname:'Inname',beloning:'Beloning',motivatie:'Aanmoediging',melding:'Melding',verjaardag:'Verjaardag RentRight',werkgever:'Ondertekening werkgever',leveruitnodiging:'Uitnodiging levering'};
+/* Car-Pass: een professionele verkoper moet de link in elke online verkoopadvertentie van een tweedehandswagen zetten */
+window.M2G_CARPASS=v=>{let u=String(v||'').trim();if(!u)return '';u=u.replace(/^http:\/\//i,'https://');if(!/^https:\/\//i.test(u))u='https://'+u;try{const x=new URL(u);return /(^|\.)car-pass\.be$/i.test(x.hostname)&&x.pathname.length>3?x.href:null}catch(e){return null}};
+const carPassNodig=(c,verkoop,reg)=>!!verkoop&&!(window.M2G_FICTIEF&&window.M2G_FICTIEF(c))&&(!!(reg||(c.eersteInschrijving&&c.eersteInschrijving!=='Nieuw'))||+c.km>500);
+window.M2G_CARPASS_NODIG=carPassNodig;
+const carPassTeKoop=c=>!!(((c.formules||{}).verkoop&&+c.verkoopprijsIncl>0)||(c.formules||{}).huurkorting);
+const carPassMist=c=>carPassNodig(c,carPassTeKoop(c))&&!window.M2G_CARPASS(c.carPassUrl);
+const carPassKnop=v=>{const u=window.M2G_CARPASS(v);return u?`<p data-carpass style="margin:12px 0 0;display:flex;flex-direction:column;align-items:flex-start;gap:6px"><a class="btn q sm" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Car-Pass bekijken</a> <span class="note">Kilometer- en onderhoudshistoriek op car-pass.be</span></p>`:''};
+const zonderWeiger=a=>(a.mails||[]).filter(m=>!(m.type==='geweigerd'&&m.status!=='verzonden'));
+function weigerBlok(a){const m=a.status==='geweigerd'&&(a.mails||[]).find(x=>x.type==='geweigerd'&&x.status!=='verzonden');if(!m)return '';const ids=esc(a.uid)+'|'+esc(a.id)+'|'+esc(m.id);
+ return `<div class="card" data-weiger style="margin:0 0 12px;padding:14px 16px"><strong>Mail aan de klant staat klaar als concept</strong><p class="note" style="margin:4px 0 8px">${m.aan?'Aan '+esc(m.aan)+'. Ze vertrekt pas als jij op Versturen klikt.':'Er is geen e-mailadres ingevuld. Kopieer de tekst.'}</p><details><summary>Tekst bekijken</summary><div class="mailt" style="margin-top:8px">${esc(m.onderwerp)}\n\n${esc(m.tekst)}</div></details><div class="row" style="margin-top:10px">${m.aan?`<button type="button" class="btn sm p" data-mout="${ids}">Versturen</button><a class="btn sm q" href="mailto:${encodeURIComponent(m.aan)}?subject=${encodeURIComponent(m.onderwerp)}&body=${encodeURIComponent(m.tekst)}">E-mail openen</a>`:''}<button type="button" class="btn sm q" data-mcopy="${ids}">Tekst kopiëren</button><button type="button" class="btn sm k" data-msent="${ids}">Markeer als verzonden</button></div></div>`}
+const MT={geweigerd:'Niet weerhouden',betaald:'Betaling ontvangen',wijziging:'Wijziging aanvraag',nieuw:'Nieuwe aanvraag (intern)',ontvangen:'Aanvraag ontvangen',contract:'Contract klaar',goedgekeurd:'Goedgekeurd + betaling',herinnering:'Betalingsherinnering',uitgave:'Uitgifte',inname:'Inname',beloning:'Beloning',motivatie:'Aanmoediging',melding:'Melding',verjaardag:'Verjaardag RentRight',werkgever:'Ondertekening werkgever',leveruitnodiging:'Uitnodiging levering'};
 function bMails(){
  const all=allAanvragen().flatMap(a=>(a.mails||[]).map(m=>({m,a}))).sort((x,y)=>(x.m.status==='klaar'?0:1)-(y.m.status==='klaar'?0:1)||y.m.t.localeCompare(x.m.t));
- const open=all.filter(x=>x.m.status==='klaar').length;
+ const open=all.filter(x=>x.m.status==='klaar').length,samen=all.filter(x=>x.m.status==='klaar'&&x.m.aan&&!x.m.zelf).length;
  return `<p class="note" style="max-width:52em">Bij elke stap maakt het programma de juiste mail klaar. Verstuur ze met één klik (op de website gaat dat vanuit info@; in testmodus komt elke mail enkel bij info@ aan), of open ze in je mailprogramma en markeer ze daarna als verzonden. ${S.set.autoMail?'<strong>Automatisch versturen staat aan</strong> ('+(S.set.autoMail==='alle'?'alle mails':'nieuwe aanvragen en bevestigingen')+'): zolang het platform bij jullie open staat, gaan die mails vanzelf weg.':'Automatisch versturen zet je aan bij Instellingen.'}</p>
- <div class="m-chips"><span class="m-tag ${open?'warn':'ok'}">${open} te versturen</span>${open?'<button class="btn sm p" data-mall="1">Alles versturen</button>':''}</div>
- ${all.slice(0,80).map(({m,a})=>`<details class="card" style="margin-bottom:10px;padding:16px 20px" ${m.status==='klaar'?'open':''}><summary style="cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="m-tag ${m.status==='klaar'?'warn':'ok'}">${m.status==='klaar'?'Te versturen':'Verzonden '+dnl((m.verzondenOp||'').slice(0,10))}</span><strong>${esc(m.onderwerp)}</strong><span class="note">${esc(MT[m.type]||m.type)} · ${esc([a.klant?.voornaam,a.klant?.naam].join(' '))} · ${esc(m.aan||'geen e-mailadres')}</span></summary>
+ <div class="m-chips"><span class="m-tag ${open?'warn':'ok'}">${open} te versturen</span>${samen?'<button class="btn sm p" data-mall="1">Alles versturen</button>':''}</div>
+ ${all.slice(0,80).map(({m,a})=>`<details class="card" style="margin-bottom:10px;padding:16px 20px" ${m.status==='klaar'?'open':''}><summary style="cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="m-tag ${m.status==='klaar'?'warn':'ok'}">${m.status==='klaar'?(m.zelf?'Concept, jij verstuurt':'Te versturen'):'Verzonden '+dnl((m.verzondenOp||'').slice(0,10))}</span><strong>${esc(m.onderwerp)}</strong><span class="note">${esc(MT[m.type]||m.type)} · ${esc([a.klant?.voornaam,a.klant?.naam].join(' '))} · ${esc(m.aan||'geen e-mailadres')}</span></summary>
  <div class="mailt" style="margin-top:10px">${esc(m.tekst)}</div>${(m.bijlagen||[]).length?`<p class="note">Bijlagen om mee te sturen: ${m.bijlagen.map((b,i)=>`<a href="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(b)}" target="_blank" rel="noopener">bijlage ${i+1} openen</a>`).join(' · ')}</p>`:''}${m.fout?`<p class="m-errtxt" style="margin:8px 0 0">Automatisch versturen mislukte: ${esc(m.fout)}</p>`:''}<div class="row" style="margin-top:10px">${m.aan&&m.status==='klaar'?`<button class="btn sm p" data-mout="${esc(a.uid)}|${esc(a.id)}|${esc(m.id)}">Versturen</button>`:''}${m.aan?`<a class="btn sm q" href="mailto:${encodeURIComponent(m.aan)}?subject=${encodeURIComponent(m.onderwerp)}&body=${encodeURIComponent(m.tekst)}">E-mail openen</a>`:''}<button class="btn sm q" data-mcopy="${esc(a.uid)}|${esc(a.id)}|${esc(m.id)}">Tekst kopiëren</button>${m.status==='klaar'?`<button class="btn sm k" data-msent="${esc(a.uid)}|${esc(a.id)}|${esc(m.id)}">Markeer als verzonden</button>`:''}</div></details>`).join('')||'<div class="empty">Nog geen mails.</div>'}`;
 }
 
@@ -4713,7 +4724,7 @@ function dossierView(a,admin){
  ${sign}
  ${rrKlant(a)}${koopBlok(a)}
  ${!admin&&a.formule!=='rentright'&&(a.incidenten||[]).length?`<div class="card" style="margin-top:16px"><h3>Meldingen op je contract</h3>${incList(a,false)}</div>`:''}
- ${!admin&&(a.mails||[]).length?`<div class="card" style="margin-top:16px"><h3>Berichten van Move2Green</h3>${a.mails.slice().reverse().map(m=>`<details style="margin-bottom:8px"><summary><strong>${esc(m.onderwerp)}</strong> <span class="note">· ${dnl(m.t.slice(0,10))}</span></summary><div class="mailt" style="margin-top:8px">${esc(m.tekst)}</div>${(m.bijlagen||[]).map((b,i)=>`<a href="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(b)}" target="_blank" rel="noopener">Bijlage ${i+1}</a> `).join('')}</details>`).join('')}</div>`:''}
+ ${!admin&&(a.mails||[]).some(m=>!m.zelf||m.status==='verzonden')?`<div class="card" style="margin-top:16px"><h3>Berichten van Move2Green</h3>${a.mails.filter(m=>!m.zelf||m.status==='verzonden').reverse().map(m=>`<details style="margin-bottom:8px"><summary><strong>${esc(m.onderwerp)}</strong> <span class="note">· ${dnl(m.t.slice(0,10))}</span></summary><div class="mailt" style="margin-top:8px">${esc(m.tekst)}</div>${(m.bijlagen||[]).map((b,i)=>`<a href="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(b)}" target="_blank" rel="noopener">Bijlage ${i+1}</a> `).join('')}</details>`).join('')}</div>`:''}
  ${(a.pv||[]).length?`<div class="card" style="margin-top:16px"><h3>Inname- en uitgiftedocumenten</h3>${a.pv.map(p=>`<details style="margin-bottom:8px"><summary><strong>${p.type==='inname'?'Inname':'Uitgave'}</strong> · ${dnl(p.op.slice(0,10))} · ${fmt(+p.km,0)} km</summary><div class="contract" style="margin-top:8px">${esc(pvText(p))}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${(p.fotos||[]).map(f=>`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(f)}" alt="Schadefoto" style="height:64px;border-radius:6px">`).join('')}</div></details>`).join('')}</div>`:''}
  ${sched.length&&(a.status==='actief'||a.status==='goedgekeurd'||admin)?`<div class="card" style="margin-top:16px"><h3>Facturatieschema</h3><div class="scroll" style="max-height:320px"><table class="stack"><thead><tr><th>Datum</th><th>Omschrijving</th><th class="num">Excl. btw</th><th class="num">Incl. btw</th></tr></thead><tbody>${sched.map(r=>`<tr><td>${dnl(r.d)}</td><td>${r.x}</td><td class="num">${eur(r.b)}</td><td class="num">${eur(inc(r.b))}</td></tr>`).join('')}</tbody></table></div></div>`:''}`;
 }
@@ -4777,7 +4788,7 @@ offerte:{intro:'Wat een klant op de website doorloopt, tot de aanvraag bij jou b
  [{k:'kt',t:'Korte termijn',c:'n',d:'Dag, weekend, week (7 dagen, 1.500 km) en maand. Tarieven uit het Excel-blad Korte termijn, met de aanpassingen uit de Moeder-Excel.'},
   {k:'rent',t:'Renting',c:'n',d:'Operationele renting all-in: wagen komt terug op het einde. Maandprijs uit Hoofdblad D23, met de rente van 5%.'},
   {k:'rr',t:'RentRight',c:'n',d:'Huurprijs die elk jaar daalt, met een RentRight-beloning voor goed rijden. Met of zonder koopoptie. Prijzen per jaar uit het blad Huurberekening Jaarlijks Dalend.'},
-  {k:'hk',t:'Huurkoop',c:'n',d:'Lineaire afbetaling met restwaarde (Hoofdblad R23 en R11). De klant neemt de wagen op het einde over. Hier geldt de 25%-aankoopoptie niet.'},
+  {k:'hk',t:'Huurkoop',c:'n',d:'Lineaire afbetaling met restwaarde (Hoofdblad R23 en R11). De klant kan de wagen op het einde overnemen (dat is de opzet). Hier geldt de 25%-aankoopoptie niet.'},
   {k:'kopen',t:'Kopen',c:'n',d:'Rechtstreeks kopen, of Kopen met huurkorting: de wagen wordt eerst 3 tot 12 maanden verhuurd en die huur gaat als korting naar de koper.'}],
  [{k:'prijs',t:'Prijs uit je Excel',s:'Live berekend per wagen',w:600,c:'k',d:'Elke prijs wordt op het moment zelf berekend met je Excel-rekenmodel: looptijd, km, voorschot en risicoprofiel van de klant tellen mee.'}],
  [{k:'gegevens',t:'Gegevens en identiteit',s:'Klant vult zelf in',c:'n',d:'Naam, adres, contact en een kopie van de identiteitskaart (vertrouwelijk). Het rijksregisternummer wordt nooit uitgelezen.'}],
@@ -5185,7 +5196,9 @@ function edPubliceer(c){
  ${ok(form.length>0,'Formules gekozen',form.map(k=>F[k].n).join(', '))}
  ${ok(!!foto,foto?((c.fotoBron!=='model'||!S.mf[mfKey(c)])&&(c.fotos||[]).length?(c.fotos.length+" eigen foto"+(c.fotos.length===1?'':"'s")):'Universele foto van dit type'):'Nog geen foto','')}
  ${ok(c.status!=='inkoop','Status: '+esc(CSTAT[c.status]||c.status),c.status==='inkoop'?'wordt bij publiceren "in voorraad"':'')}
+ ${carPassNodig(c,carPassTeKoop(c))?ok(!!window.M2G_CARPASS(c.carPassUrl),'Car-Pass-link',window.M2G_CARPASS(c.carPassUrl)?'':'verplicht om een tweedehandswagen te koop te zetten'):''}
  </ul>
+ <div class="fld"><label for="edCp">Car-Pass-link</label><input id="edCp" type="url" inputmode="url" data-keep="1" autocomplete="off" placeholder="https://… van car-pass.be" value="${esc(c.carPassUrl||'')}"><div class="hint">Op car-pass.be maak je die aan voor een wagen die te koop staat. Ze komt in de advertentie.</div></div>
  ${c.gepubliceerd?'<p><span class="m-tag ok">Staat online</span></p>':''}
  <div style="display:flex;flex-direction:column;gap:10px">${c.gepubliceerd?'<button class="btn q" data-edpub="0">Offline halen</button>':`<button class="btn p" data-edpub="1" ${kan?'':'disabled'}>${c.status==='inkoop'?'In voorraad zetten en publiceren':'Publiceren op de website'}</button>`}<button class="btn q" data-edpub="keep">${c.gepubliceerd?'Sluiten':'Opslaan zonder te publiceren'}</button></div>
  ${!foto&&kan?'<p class="hint">Zonder foto toont de website een grijs vak. Je kunt ook later nog foto\'s toevoegen.</p>':''}</div></div>
@@ -5375,7 +5388,7 @@ function vHkDeal(id){
  <div class="m-g2" style="margin-top:14px;align-items:start"><div>${f?`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(f)}" alt="${esc(hkNaam(d))}" class="m-main${isMF(f)?' fit':''}">`:slot(d,'Foto','aspect-ratio:16/10;border-radius:24px')}
   ${(d.fotos||[]).length>1?`<div class="hk-thumbs">${d.fotos.slice(1,7).map(x=>`<img src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${esc(x)}" alt="" loading="lazy">`).join('')}</div>`:''}
   <h1 style="margin:14px 0 2px;font:600 32px 'Space Grotesk',sans-serif">${esc(d.merk)} ${esc(d.model)}</h1>${d.uitvoering?`<div class="note">${esc(d.uitvoering)}</div>`:''}
-  <div class="hk-spec">${spec.map(([a,b])=>`<div><span class="note">${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>${window.M2G_KN?window.M2G_KN.tegels(d.kenmerken):''}${d.opties?`<p style="margin:10px 0 0">${esc(d.opties)}</p>`:''}
+  <div class="hk-spec">${spec.map(([a,b])=>`<div><span class="note">${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>${carPassKnop(d.carPassUrl||(carById(d.carId)||{}).carPassUrl)}${window.M2G_KN?window.M2G_KN.tegels(d.kenmerken):''}${d.opties?`<p style="margin:10px 0 0">${esc(d.opties)}</p>`:''}
   ${S.owner?`<p class="msg" style="margin-top:12px">Intern · ${esc(HK_ST[st])} · <a href="#beheer" data-btab="huurkorting">naar Beheer</a></p>`:''}</div>
  <div class="m-pricebox">${st==='aanbod'?`<span class="m-lb">Hoeveel korting wilt u?</span><div class="m-terms hk-terms">${HK_TERM.map(t=>`<button type="button" class="m-term ${t===n?'on':''}" data-hkn="${esc(id)}|${t}">${(x=>x?'<b>−'+eur(inc(x.korting),0)+'</b>':t)(hkReken(d,t))}<span>${t} mnd</span></button>`).join('')}</div>
   ${r?`${(mc=>mc&&mc.b>=2?`<div style="margin-top:10px">${mcBar(mc,true)}</div>`:'')(marktcheck(d))}<div class="hk-bar"><div class="hk-bar-n"><span>Startprijs</span><s>${eur(inc(P),0)}</s></div><div class="hk-track"><div class="hk-fill" style="width:${pctW}%"></div></div><div class="hk-bar-k"><span>Uw prijs na ${n} maanden</span><b>${eur(inc(r.koper),0)}</b></div><div class="hk-save">U bespaart ${eur(inc(r.korting),0)} · prijzen incl. btw</div></div>
@@ -5529,8 +5542,8 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 window.M2G_BEKIJK=bekijkWagen;
 document.addEventListener('click',e=>{if(e.target.closest('#asKlant')){e.preventDefault();zetKlantweergave(true)}else if(e.target.closest('#exitKlant')){e.preventDefault();zetKlantweergave(false);location.hash='#beheer'}});
 /* openbare kopie van een deal: geen prijs van de verkoper, geen marge, geen namen of contactgegevens */
-const HK_PUB=['merk','model','uitvoering','staat','km','eersteInschrijving','kleur','vermogenKw','pk','batterijKwh','bereikKm','aandrijving','opties','fotos','status','online','startVanaf','kmMaand','extraKm','kmTerug','waarborg','franchise','marktprijsIncl','flow','wachtDagen','kenmerken'];
-function hkPubDoc(d){const o={};for(const k of HK_PUB)if(d[k]!==undefined&&d[k]!==null&&d[k]!=='')o[k]=d[k];o.startprijsIncl=Math.round(hkNp(d)*1.21*100)/100;const k=d.koper||{};if(k.termijn)o.koper={termijn:+k.termijn};
+const HK_PUB=['merk','model','uitvoering','staat','km','eersteInschrijving','kleur','vermogenKw','pk','batterijKwh','bereikKm','aandrijving','opties','fotos','status','online','startVanaf','kmMaand','extraKm','kmTerug','waarborg','franchise','marktprijsIncl','flow','wachtDagen','kenmerken','carPassUrl'];
+function hkPubDoc(d){const o={};for(const k of HK_PUB)if(d[k]!==undefined&&d[k]!==null&&d[k]!=='')o[k]=d[k];if(!o.carPassUrl){const cp=(carById(d.carId)||{}).carPassUrl;if(cp)o.carPassUrl=cp}o.startprijsIncl=Math.round(hkNp(d)*1.21*100)/100;const k=d.koper||{};if(k.termijn)o.koper={termijn:+k.termijn};
  o.webR={};for(const n of HK_TERM){const r=hkReken(d,n);if(r)o.webR[n]={n,huur:r.huur,koper:r.koper,voorschot:r.voorschot,korting:r.korting,pct:r.pct,plafond:!!r.plafond}}o.webOk=hkGo(d).ok;return JSON.parse(JSON.stringify(o))}
 let dwBusy=false;async function syncDealsWeb(){if(!S.realOwner||!S.dealsWebLoaded||!S.dealsLoaded||dwBusy||!S.eng)return;dwBusy=true;
  try{const want={};for(const d of (S.deals||[]))if(hkWeb(d))want[d.id]=hkPubDoc(d);
@@ -6202,7 +6215,7 @@ function admDlg(){
  if(a.boeking&&a.boeking.online&&a.betaald&&['aangevraagd','in_beoordeling'].includes(a.status))acts.unshift(`<button class="btn ${voorstelOpen(a)?'q':'p'}" data-boekok="${esc(a.uid+'|'+a.id)}">${voorstelOpen(a)?'Eerste keuze bevestigen':'Boeking bevestigen'}</button>`,`<button class="btn q" data-boekvoorstel="${esc(a.uid+'|'+a.id)}">${voorstelOpen(a)?'Ander voorstel sturen':'Ander moment voorstellen'}</button>`);
  if(a.boeking&&a.boeking.online&&['aangevraagd','in_beoordeling'].includes(a.status))for(let i=acts.length-1;i>=0;i--)if(/data-act="(beoordeel|voorstel)"/.test(acts[i]))acts.splice(i,1);
  window.M2G_CTX={STAT,F,eur,docMissing,docRest,docVroeg,docNog,betaalPlan,payRef,carById,fotosOf,ontdubbel,btwCheck,S,toast,saveAanvraag,render};
- return M2G_ADMDLG(a,{acts,lock,lockSt,chk,kt:KT(a.formule),payRef:payRef(a),bewerk:['beheerder','administratie',undefined,null].includes(window.M2G_ROL),conf:(window.M2G_STOP?window.M2G_STOP.kaart(a):'')+((()=>{const st=a.start||k.start;return dubbelBlok(a,c,st)})()||''),wijz:(()=>{const {V}=wijzDiff(a),w=a.wijziging;if(!V.length&&!w)return '';return `<div class="card" style="margin:0 0 14px;border-color:${V.length?'#FBC719':'#37B63F'}"><h3 style="margin:0 0 6px">Wijzigingen voor de klant</h3>${w?`<p class="note" style="margin:0 0 6px">Laatst doorgestuurd op ${dnl(w.op.slice(0,10))}: ${w.bevestigd?'<span class="m-tag ok">bevestigd door de klant op '+dnl(w.bevestigd.slice(0,10))+'</span>':'<span class="m-tag warn">wacht op bevestiging van de klant</span>'}</p>`:''}
+ return M2G_ADMDLG(a,{acts,lock,lockSt,chk,kt:KT(a.formule),payRef:payRef(a),bewerk:['beheerder','administratie',undefined,null].includes(window.M2G_ROL),conf:weigerBlok(a)+(window.M2G_STOP?window.M2G_STOP.kaart(a):'')+((()=>{const st=a.start||k.start;return dubbelBlok(a,c,st)})()||''),wijz:(()=>{const {V}=wijzDiff(a),w=a.wijziging;if(!V.length&&!w)return '';return `<div class="card" style="margin:0 0 14px;border-color:${V.length?'#FBC719':'#37B63F'}"><h3 style="margin:0 0 6px">Wijzigingen voor de klant</h3>${w?`<p class="note" style="margin:0 0 6px">Laatst doorgestuurd op ${dnl(w.op.slice(0,10))}: ${w.bevestigd?'<span class="m-tag ok">bevestigd door de klant op '+dnl(w.bevestigd.slice(0,10))+'</span>':'<span class="m-tag warn">wacht op bevestiging van de klant</span>'}</p>`:''}
  ${V.length?`<ul style="margin:0 0 8px;padding-left:18px">${V.map(v=>`<li><b>${esc(v.l)}</b>: ${esc(v.oud)} → <b>${esc(v.nieuw)}</b></li>`).join('')}</ul><div class="fld"><label for="wz_t">Tekst voor de klant</label><textarea id="wz_t" data-keep="1" rows="2">${esc(wijzStdTekst(V))}</textarea></div><button class="btn p" data-wijz="1">Wijziging doorsturen naar de klant</button>`:''}</div>`})(),kbo:k.btw&&btwCheck(k.btw).be?`<p style="margin:0 0 10px"><a class="btn sm q" href="${esc(kboLink(btwCheck(k.btw).nr))}" target="_blank" rel="noopener">Bekijk ${esc(btwCheck(k.btw).fmt)} in de KBO</a><br><span class="hint">Kijk naar "Status" (moet Actief zijn) en "Rechtstoestand" (Normale toestand; anders staat er bv. faillissement of gerechtelijke reorganisatie).</span></p>`:'',betaalTekst:(b=>(KT(a.formule)?'Betaling ontvangen: '+eur(b.totaal)+' (waarborg + '+b.tekst+')':'Waarborg en voorschot ontvangen')+' · '+payRef(a))(betaalPlan(a)),klantView:dossierView(a,true)});
 }
 async function schadeData(a){const k=a.klant||{},c=carById(a.carId)||{};let bst=null;
@@ -6509,7 +6522,7 @@ app.addEventListener('click',async e=>{
   catch(e){const dt=$('#samenvD');if(dt)dt.open=true;document.body.classList.add('m-print');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('m-print'),500)},50)}
   finally{t.disabled=false;t.textContent=ot}return}
  if(d.mout){const [u,id,mid]=d.mout.split('|'),a=(S.all[u]||[]).find(x=>x.id===id),m=a&&(a.mails||[]).find(x=>x.id===mid);if(!m)return;t.disabled=true;t.textContent='Versturen…';try{await stuurOutlook(a,m);toast('Verstuurd via Outlook naar '+m.aan+'.')}catch(e){toast('Versturen via Outlook lukte niet: '+(e&&e.message||e)+'. Gebruik "E-mail openen".','w');t.disabled=false;t.textContent='Versturen via Outlook'}render();return}
- if(d.mall){t.disabled=true;let n=0,f=0;for(const a of allAanvragen())for(const m of (a.mails||[]).filter(x=>x.status==='klaar'&&x.aan)){try{await stuurOutlook(a,m);n++}catch(e){f++;if(f===1)toast('Versturen: '+(e&&e.message||e),'w')}}toast(n+' verstuurd'+(f?', '+f+' niet gelukt':'')+'.');render();return}
+ if(d.mall){t.disabled=true;let n=0,f=0;for(const a of allAanvragen())for(const m of (a.mails||[]).filter(x=>x.status==='klaar'&&x.aan&&!x.zelf)){try{await stuurOutlook(a,m);n++}catch(e){f++;if(f===1)toast('Versturen: '+(e&&e.message||e),'w')}}toast(n+' verstuurd'+(f?', '+f+' niet gelukt':'')+'.');render();return}
  if(d.mfdel){if(await ask('Standaardfoto weghalen?',/^(?!merk--).+--/.test(d.mfdel)?'Wagens in deze kleur tonen dan de gewone foto van het type.':d.mfdel.startsWith('fam_')?'Uitvoeringen van dit model zonder andere foto tonen dan een grijs vak.':'Wagens van dit type zonder eigen foto\'s tonen dan de voorbeeldfoto van het model of een grijs vak.','Weghalen',true)){await db.doc('modelfotos/'+d.mfdel).delete();if(S.mf)delete S.mf[d.mfdel];if(!/^(?!merk--).+--/.test(d.mfdel))try{await db.doc('fotos/'+d.mfdel).delete()}catch(x){}toast('Standaardfoto weggehaald.')}render();return}
  if(d.offo){window.M2G_openOfferte&&window.M2G_openOfferte(d.offo);return}
  if(d.offb){window.M2G_OFFB_LIJST&&window.M2G_OFFB_LIJST();return}
@@ -6521,9 +6534,9 @@ app.addEventListener('click',async e=>{
  if(d.edgo&&S.edit){e.preventDefault&&e.preventDefault();const n=+d.edgo,cur=S.edStep||1;if(n===cur)return;
   if(cur===1&&n>1){if(!(await saveCar(true)))return;if(n===3&&!(S.edit.fotos||[]).length&&!fotosOf(S.edit)[0]){S.edStep=2;render();return}}
   S.edStep=n;S.xl=null;render();const dl=app.querySelector('.m-dlg');if(dl)dl.scrollTop=0;return}
- if(d.edpub&&S.edit){const c=S.edit;try{if(d.edpub==='1'){const u={gepubliceerd:true,fotos:c.fotos||[],fotoCat:c.fotoCat||{}};if(!c.gepubliceerd)u.gepubliceerdOp=new Date().toISOString();if(c.status==='inkoop')u.status='voorraad';await db.doc('cars/'+c.id).update(u);toast(label(c)+' staat online.');S.edit=null;S.edStep=1}
+ if(d.edpub&&S.edit){const c=S.edit;const cpv=document.getElementById('edCp');if(cpv&&d.edpub!=='0'){const v=window.M2G_CARPASS(cpv.value);if(v===null){toast('Dit is geen link van car-pass.be.','w');cpv.focus();return}c.carPassUrl=v}try{if(d.edpub==='1'){if(carPassMist(c)){toast('Vul eerst de Car-Pass-link in.','w');if(cpv)cpv.focus();return}const u={gepubliceerd:true,fotos:c.fotos||[],fotoCat:c.fotoCat||{},carPassUrl:c.carPassUrl||''};if(!c.gepubliceerd)u.gepubliceerdOp=new Date().toISOString();if(c.status==='inkoop')u.status='voorraad';await db.doc('cars/'+c.id).update(u);toast(label(c)+' staat online.');S.edit=null;S.edStep=1}
   else if(d.edpub==='0'){await db.doc('cars/'+c.id).update({gepubliceerd:false});S.edit={...c,gepubliceerd:false};toast('Offline gehaald.')}
-  else{await db.doc('cars/'+c.id).update({fotos:c.fotos||[]});S.edit=null;S.edStep=1;toast('Opgeslagen.')}}catch(err){toast('Opslaan mislukt.','w')}render();return}
+  else{await db.doc('cars/'+c.id).update({fotos:c.fotos||[],carPassUrl:c.carPassUrl||''});S.edit=null;S.edStep=1;toast('Opgeslagen.')}}catch(err){toast('Opslaan mislukt.','w')}render();return}
  if(d.gofld){e.preventDefault();const f=$('#e_'+d.gofld)||app.querySelector('[data-err="'+d.gofld+'"]');if(f){f.scrollIntoView({behavior:'smooth',block:'center'});if(f.focus)setTimeout(()=>f.focus(),300)}return}
  if(d.agm!==undefined){const n=+d.agm;if(n===0){const tt=today();S.ag.van=addDays(tt,-((wdOf(tt)+6)%7))}else S.ag.van=addDays(S.ag.van,n*(S.ag.dagen>45?30:S.ag.dagen>20?28:14));render();return}
  if(d.agz){S.ag.dagen=+d.agz;render();return}
@@ -6682,6 +6695,7 @@ app.addEventListener('input',e=>{
  if(d.e&&S.edit){S.edit[d.e]=t.value;if(d.e==='kortBasis')S.edit._kortGetikt=1;if(d.e==='merk'){const l=$('#lModel');if(l&&S.eng)l.innerHTML=S.eng.models.filter(m=>m.merk===t.value).map(m=>`<option value="${esc(m.model)}">`).join('')}return}
 });
 app.addEventListener('change',async e=>{
+ if(e.target.id==='edCp'&&S.edit){const v=window.M2G_CARPASS(e.target.value);if(v!==null)S.edit.carPassUrl=v;else toast('Dit is geen link van car-pass.be.','w');return}
  if(e.target.dataset&&e.target.dataset.hkgar){S.hkGar={...(S.hkGar||{}),[e.target.dataset.hkgar]:e.target.checked};render();return}
  if(e.target.dataset&&e.target.dataset.hkkgar&&S.hkK){S.hkK.garantie=e.target.checked;return}
  if(e.target.dataset&&e.target.dataset.hkchk){const [id,k]=e.target.dataset.hkchk.split('|'),x=(S.deals||[]).find(y=>y.id===id);if(x){try{await db.doc('deals/'+id).update({check:{...(x.check||{}),[k]:e.target.checked}})}catch(err){toast('Opslaan mislukt.','w')}}return}
@@ -6761,7 +6775,7 @@ app.addEventListener('change',async e=>{
    else if(t.checked&&k==='verkoop'&&!fictief(c)&&!(+c.verkoopprijsIncl>0))fout='Vul eerst de verkoopprijs incl. btw in bij Bewerken.';
    if(fout){t.checked=!t.checked;toast(fout);return}
    try{await db.doc('cars/'+cid).update({formules:f});c.formules=f;toast(VF_N[k]+(t.checked?' staat aan.':' staat uit.'))}catch(err){t.checked=!t.checked;toast('Opslaan mislukt.')}return}
- if(d.pub){try{const kv=t.checked&&carById(d.pub)?window.M2G_KORTVAST(carById(d.pub)):null;await db.doc('cars/'+d.pub).update({gepubliceerd:t.checked,...(t.checked?{gepubliceerdOp:new Date().toISOString()}:{}),...(kv||{})});toast(t.checked?'Wagen staat online.':'Wagen staat offline.')}catch(err){toast('Opslaan mislukt.')}}
+ if(d.pub){if(t.checked&&carById(d.pub)&&carPassMist(carById(d.pub))){t.checked=false;toast('Eerst de Car-Pass-link invullen (Online zetten).','w');return}try{const kv=t.checked&&carById(d.pub)?window.M2G_KORTVAST(carById(d.pub)):null;await db.doc('cars/'+d.pub).update({gepubliceerd:t.checked,...(t.checked?{gepubliceerdOp:new Date().toISOString()}:{}),...(kv||{})});toast(t.checked?'Wagen staat online.':'Wagen staat offline.')}catch(err){toast('Opslaan mislukt.')}}
  if(S.adm){const [u,id2]=S.adm;const a=(S.all[u]||[]).find(x=>x.id===id2);if(!a)return;
   if(d.chk){await saveAanvraag(a,{check:{...(a.check||{}),[d.chk]:t.checked}})}
   if(d.a){const v=t.type==='checkbox'?t.checked:t.type==='number'?+t.value||0:t.value;
@@ -7084,8 +7098,8 @@ async function admAct(act){
   if(act==='beoordeel')await saveAanvraag(a,{status:'in_beoordeling'},'Beoordeling gestart');
   if(act==='voorstel'){if(window.M2G_BEDRIJF_TEKEN&&((S.dos||{})[u]||{}).type==='bedrijf'){window.M2G_BEDRIJF_TEKEN(a);return}if(window.M2G_PRIVE_VOORBEELD){window.M2G_PRIVE_VOORBEELD(a,async()=>{try{if(window.M2G_TEKEN&&M2G_TEKEN.magSturen()){await M2G_TEKEN.naarKlant(a)}else{await voorstelKlaar(a,true);toast('Contract staat klaar in de klantzone.')}}catch(e){if(/Could not find the function/.test(e&&e.message||'')){await voorstelKlaar(a,true);toast('Contract staat klaar in de klantzone.')}else M2G_UI.melding('Versturen lukte niet: '+(e&&e.message||e))}render()});return}await voorstelKlaar(a,true);toast('Contract staat klaar in de klantzone.')}
   if(act==='herinner'){await saveAanvraag(a,withMail(a,'herinnering'),'Betalingsherinnering klaargezet');toast('Herinnering staat klaar in Klantcommunicatie.')}
-  if(act==='weiger'){if(a.betaald&&window.M2G_ANNUL){window.M2G_ANNUL.annuleer(a,{soort:'geweigerd'});return}if(!await ask('Niet weerhouden?','De aanvraag wordt afgesloten. Je kunt ze later terugzetten naar beoordeling.','Niet weerhouden',true))return;await saveAanvraag(a,{status:'geweigerd'},'Niet weerhouden')}
-  if(act==='herneem')await saveAanvraag(a,{status:'in_beoordeling'},'Teruggezet naar beoordeling');
+  if(act==='weiger'){if(a.betaald&&window.M2G_ANNUL){window.M2G_ANNUL.annuleer(a,{soort:'geweigerd'});return}if(!await ask('Niet weerhouden?','De aanvraag wordt afgesloten. De mail aan de klant staat daarna klaar als concept, die verstuur je zelf. Je kunt de aanvraag later terugzetten naar beoordeling.','Niet weerhouden',true))return;await saveAanvraag(a,{status:'geweigerd',mails:[...zonderWeiger(a),mailFor(a,'geweigerd')]},'Niet weerhouden · mail als concept klaargezet');toast('Niet weerhouden. De mail staat als concept klaar.')}
+  if(act==='herneem')await saveAanvraag(a,{status:'in_beoordeling',...((a.mails||[]).length?{mails:zonderWeiger(a)}:{})},'Teruggezet naar beoordeling');
  if(act==='verwijder'){await verwijderAanvraag(a);return}
  if(act==='annuleer'){if(window.M2G_ANNUL)window.M2G_ANNUL.annuleer(a);return}
   if(act==='keur'){if(!await strKeur(a))return}
@@ -27199,7 +27213,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     const f = c.formules || {}, k = advertentieVan(c), mijn = catVan(c.id), d = dealVan(c.id), b = bbt(c), s = sleutel(c);
     st.id = id; st.extra = new Set(); st.klaar = null; st.fout = '';
     st.vink = { kort: mijn ? mijn.kort !== false : !!f.kort, maand: mijn ? !!mijn.maand : !!f.maand, huurkorting: !!f.huurkorting || !!(d && d.status === 'aanbod' && d.online !== false), rentright: !!f.rentright, renting: !!f.renting, huurkoop: !!f.huurkoop, verkoop: !!f.verkoop };
-    st.v = { cat: +c.catalogusprijs || (+b.nieuw >= 5000 ? Math.round(+b.nieuw) : ''), onze: +c.onzePrijs || '', reg: (c.eersteInschrijving && c.eersteInschrijving !== 'Nieuw' ? c.eersteInschrijving : '') || (b.reg || ''), verkoop: +c.verkoopprijsIncl || (d && +d.startprijsIncl) || '', markt: (d && +d.marktprijsIncl) || '' };
+    st.v = { cat: +c.catalogusprijs || (+b.nieuw >= 5000 ? Math.round(+b.nieuw) : ''), onze: +c.onzePrijs || '', reg: (c.eersteInschrijving && c.eersteInschrijving !== 'Nieuw' ? c.eersteInschrijving : '') || (b.reg || ''), verkoop: +c.verkoopprijsIncl || (d && +d.startprijsIncl) || '', markt: (d && +d.marktprijsIncl) || '', carpass: c.carPassUrl || '' };
     st.fsel = new Set(); st.prul = null; st.dl = null; st.fotoStap = '';
     prulLaad(c);
     st.ad = { ...kleurStart(c), titel: k ? k.naam : s.naam, oms: k ? (k.omschrijving || '') : (c.beschrijving || ''), foto: (k && (k.fotos || [])[0]) || ((fotoKeuzes(c)[0] || {}).id || ''), wb: k && k.waarborg != null ? k.waarborg : '' };
@@ -27368,6 +27382,11 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     if ((n.huur || n.hk) && !st.v.reg && +c.km > 500) L.push('datum eerste inschrijving (wagen is niet nieuw)');
     if (st.v.reg && !/^(19|20)\d\d-\d\d-\d\d$/.test(st.v.reg)) L.push('datum eerste inschrijving');
     if (st.v.reg && st.v.reg > vandaag()) L.push('datum eerste inschrijving (ligt in de toekomst)');
+    if (n.vk || n.hk) {
+      const cp = window.M2G_CARPASS(st.v.carpass);
+      if (cp === null) L.push('geldige Car-Pass-link (van car-pass.be)');
+      else if (!cp && window.M2G_CARPASS_NODIG(c, true, st.v.reg)) L.push('Car-Pass-link');
+    }
     return L;
   }
 
@@ -27473,7 +27492,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     }).join('');
   }
   function veld(f, label_, extra, type) {
-    return `<div class="fld"><label>${label_}</label><input data-f="${f}" type="${type || 'number'}"${type === 'date' ? '' : ' inputmode="decimal" min="0" step="1"'} value="${esc(st.v[f])}">${extra || ''}</div>`;
+    return `<div class="fld"><label>${label_}</label><input data-f="${f}" type="${type || 'number'}"${type === 'date' ? '' : type === 'url' ? ' inputmode="url" autocomplete="off" placeholder="https://… van car-pass.be"' : ' inputmode="decimal" min="0" step="1"'} value="${esc(st.v[f])}">${extra || ''}</div>`;
   }
   function prijsTabel(c) {
     const R = prijsRijen(c), n = nodig(c);
@@ -27490,6 +27509,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       ${n.huur || n.hk ? veld('onze', 'Onze prijs excl. btw <span class="ob-n">(alleen voor jou)</span>', h('onze')) : ''}
       ${n.huur || n.hk ? veld('reg', 'Eerste inschrijving' + (+c.km > 500 ? '' : ' <span class="ob-n">(leeg = nieuw)</span>'), '', 'date') : ''}
       ${n.vk || n.hk ? veld('verkoop', 'Verkoopprijs incl. btw <span class="ob-n">(wat de klant betaalt)</span>', h('verkoop')) : ''}
+      ${n.vk || n.hk ? veld('carpass', 'Car-Pass-link <span class="ob-n">(verplicht bij een tweedehandswagen)</span>', '<span class="ob-n">Op car-pass.be maak je die aan voor een wagen die te koop staat.</span>', 'url') : ''}
       ${n.hk ? veld('markt', 'Marktprijs incl. btw <span class="ob-n">(vergelijkbare wagens)</span>') : ''}
       </div><div data-prijzen>${prijsTabel(c)}</div></div>`;
   }
@@ -27558,6 +27578,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       L.push('• ' + naam + ': ' + eur(r.prijs * 1.21) + per + ' incl. btw (' + eur(r.prijs) + ' excl.)' + (r.naam.startsWith('RentRight') && r.sub ? ', ' + r.sub : ''));
     });
     if (kleurRegel()) L.push('', kleurRegel());
+    const cp = window.M2G_CARPASS(st.v.carpass); if (cp && (n.vk || n.hk)) L.push('', 'Car-Pass: ' + cp);
     if (st.ad.oms) L.push('', st.ad.oms);
     const O = knRegel(c); if (O) L.push('', 'Opties: ' + O);
     const P = punten(c); if (P.length) L.push('', 'Uitrusting:', ...P.slice(0, 14).map(t => '• ' + t));
@@ -27591,6 +27612,8 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       const namen = FORM().filter(([k]) => aan(c, k)).map(x => x[1]);
       const patch = { formules, ...kleurPatch(c) };
       if (aan(c, 'verkoop') || aan(c, 'huurkorting')) patch.verkoopprijsIncl = Math.round(getal(st.v.verkoop));
+      const cp = window.M2G_CARPASS(st.v.carpass);
+      if (cp !== null && cp !== (c.carPassUrl || '')) patch.carPassUrl = cp;
       if (!n.advert && st.ad.oms) patch.beschrijving = st.ad.oms;
       // een eigen foto komt vooraan; een standaardfoto telt niet als foto van deze wagen (enkel voor de website, 'ter illustratie')
       if (n.los && st.ad.foto) {
@@ -27627,7 +27650,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
         hkOk = !!(g && g.ok);
         const x = { ...(d0 || {}), ...basis, carId: c.id, staat: +c.km > 100 || (st.v.reg && st.v.reg !== 'Nieuw') ? 'Tweedehands' : 'Nieuw', kleur: c.kleur || '',
           fotos: [...new Set([st.ad.foto, ...fotoIds(c)].filter(Boolean))], ...(Object.keys(c.kenmerken || {}).length ? { kenmerken: c.kenmerken } : {}), ...(KN() && KN().heeftDagen(c.wachtDagen) ? { wachtDagen: +c.wachtDagen } : {}), verkBedrijf: 'Move2Green (eigen voorraad)', eigen: true, flow: 2, bron: (d0 || {}).bron || 'voorraad',
-          aangebodenOp: (d0 || {}).aangebodenOp || nu, gewijzigd: nu };
+          carPassUrl: window.M2G_CARPASS(st.v.carpass) || '', aangebodenOp: (d0 || {}).aangebodenOp || nu, gewijzigd: nu };
         delete x.id;
         const vrij = !d0 || ['aangeboden', 'aanbod'].includes(d0.status);
         if (vrij) { x.status = online && hkOk ? 'aanbod' : (online ? 'aangeboden' : (d0 || {}).status || 'aangeboden'); x.online = online ? hkOk : d0 ? d0.online : false; }
@@ -30331,6 +30354,10 @@ html:not(.m2g-shell) .slot{min-height:44px}
     const { k, U } = gekozen(it), c = CH.find(x => x.k === ch) || {}, L = [U.kop, '', U.tekst];
     if (U.regels.length) L.push('', ...U.regels);
     if (!['verkoop', 'koper', 'koop', 'hk'].includes(k) && U.punten.length) L.push('', 'Inbegrepen: ' + inbegrepen(k === 'huurkoop').join(', ').toLowerCase() + '. Laden is niet inbegrepen.');
+    // tweedehandswagen te koop: de Car-Pass-link hoort in elke online advertentie
+    const bron = k === 'verkoop' ? it.c : (k === 'koper' && it.d ? (it.d.carPassUrl ? it.d : (S().cars || []).find(x => x.id === it.d.carId)) : null);
+    const cp = window.M2G_CARPASS && window.M2G_CARPASS((bron || {}).carPassUrl);
+    if (cp) L.push('', 'Car-Pass: ' + cp);
     L.push('', c.bio ? U.cta + ': link in bio · move2green.be' : U.cta + ': ' + link(it, ch));
     L.push('Move2Green · Hooistraat 128, Destelbergen · 0498 54 65 06');
     if (U.groot) L.push('Prijzen incl. btw, onder voorbehoud van beschikbaarheid en goedkeuring. Voorwaarden op de website.');
@@ -31041,7 +31068,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="4fe0cfd2c447";
+<script>window.M2G_VERSIE="c1f4f5ca7443";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
