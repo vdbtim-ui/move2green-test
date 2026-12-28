@@ -17598,7 +17598,14 @@ button[data-ic][hidden]{display:none!important}`;
   /* ---------- beheer ---------- */
   /* alle klanten (fiches uit BBT en platform), met hun account als dat er is (zelfde e-mail, maar één fiche met dat adres) */
   const zonderAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let tekenNieuw = false; // databank kan documenten klaarzetten voor klanten zonder account
   async function tekenKlanten() {
+    try {
+      const L = (await W().rpc('m2g_teken_klanten')) || [];
+      tekenNieuw = true;
+      return L.map(f => ({ v: f.uid ? 'u:' + f.uid : 'f:' + f.fiche, uid: f.uid || '', fiche: f.fiche || null, naam: f.naam, email: String(f.email || '').trim().toLowerCase(), lopend: +f.lopend || 0, btw: '', soort: f.soort }))
+        .sort((x, y) => String(x.naam).localeCompare(String(y.naam), 'nl', { sensitivity: 'base' }));
+    } catch (e) { if (!(e && (e.code === 'PGRST202' || /could not find the function/i.test(e.message || '')))) throw e; tekenNieuw = false; }
     const [F, A] = await Promise.all([W().rpc('m2g_klanten', { p_tab: 'alle' }), W().rpc('m2g_accounts').catch(() => [])]);
     const lijst = (F && F.lijst) || [], acc = (A || []).filter(a => a.rol === 'klant'), mail = s => String(s || '').trim().toLowerCase();
     const aantal = new Map(); lijst.forEach(f => { const m = mail(f.email); if (m) aantal.set(m, (aantal.get(m) || 0) + 1); });
@@ -17608,7 +17615,7 @@ button[data-ic][hidden]{display:none!important}`;
     acc.filter(a => !gebruikt.has(a.id)).forEach(a => K.push({ v: 'u:' + a.id, uid: a.id, naam: a.bedrijf || a.naam || a.email, email: mail(a.email), lopend: 0, btw: '', soort: 'account' }));
     return K.sort((x, y) => String(x.naam).localeCompare(String(y.naam), 'nl', { sensitivity: 'base' }));
   }
-  const klantOptie = k => `<option value="${esc(k.v)}">${esc(k.naam + (k.email && k.email !== String(k.naam).toLowerCase() ? ' · ' + k.email : '') + (k.lopend ? ' · ' + k.lopend + (k.lopend > 1 ? ' contracten' : ' contract') : '') + (k.uid ? '' : k.ander ? ' · ander account' : ' · geen account'))}</option>`;
+  const klantOptie = k => `<option value="${esc(k.v)}">${esc(k.naam + (k.email && k.email !== String(k.naam).toLowerCase() ? ' · ' + k.email : '') + (k.lopend ? ' · ' + k.lopend + (k.lopend > 1 ? ' contracten' : ' contract') : '') + (k.uid ? '' : k.ander ? ' · ander account' : ' · geen account'))}</option>`; // wacht op account: zie toonInfo
   function klantOpties(K, q) {
     const w = zonderAccent(q).split(/\s+/).filter(Boolean);
     const T = w.length ? K.filter(k => { const h = zonderAccent(k.naam + ' ' + k.email + ' ' + k.btw), nr = zonderAccent(k.btw).replace(/[^a-z0-9]/g, ''); return w.every(x => h.includes(x) || (/\d{3}/.test(x) && nr.includes(x.replace(/[^a-z0-9]/g, '')))); }) : K;
@@ -17629,12 +17636,13 @@ button[data-ic][hidden]{display:none!important}`;
       if (!k) { el.innerHTML = ''; return; }
       el.innerHTML = k.uid ? 'Heeft een account: het document staat meteen in zijn portaal.'
         : k.ander ? 'Er is al een account, maar onder een ander of gedeeld e-mailadres. Kies dat account onder “Met account”.'
-        : '<b>Nog geen account</b>, dus een document kan nog niet in zijn portaal. Nodig eerst uit (liefst wie tekent). <button type="button" class="btn q sm" data-nodig style="margin-top:6px">Uitnodigen</button>';
+        : (tekenNieuw ? '<b>Nog geen account</b>: je kunt het document al klaarzetten. Het wacht en staat in zijn portaal zodra hij een account heeft.' : '<b>Nog geen account</b>, dus een document kan nog niet in zijn portaal. Nodig eerst uit (liefst wie tekent).') + (k.email ? ' <button type="button" class="btn q sm" data-nodig style="margin-top:6px">Uitnodigen</button>' : ' Er staat nog geen e-mailadres op zijn fiche: vul dat eerst in onder Klanten.');
     };
     const beslis = () => L.filter(t => t.soort === 'borderel' && t.status === 'getekend');
+    const stat = t => t.wacht && ['klaar', 'gelezen', 'tegenvoorstel'].includes(t.status) ? `<span style="display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;${KL.w}">Wacht op account</span>` : pil(t.status, t.teken_vereist);
     const teken = () => {
       const B = beslis();
-      const lijst = rows => rows.length ? `<div class="ka-wrap"><table class="ka-t"><thead><tr><th>Datum</th><th>Klant</th><th>Soort</th><th>Titel</th><th>Status</th><th>Getekend</th></tr></thead><tbody>${rows.map(t => `<tr data-r="${t.id}" style="cursor:pointer"><td style="white-space:nowrap">${dt(t.aangemaakt)}</td><td>${esc(t.naam || t.klant)}</td><td>${esc(SOORT[t.soort] || t.soort)}</td><td>${esc(t.titel)}</td><td>${pil(t.status, t.teken_vereist)}</td><td>${t.getekend_op ? dt(t.getekend_op) : '–'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Niets.</p>';
+      const lijst = rows => rows.length ? `<div class="ka-wrap"><table class="ka-t"><thead><tr><th>Datum</th><th>Klant</th><th>Soort</th><th>Titel</th><th>Status</th><th>Getekend</th></tr></thead><tbody>${rows.map(t => `<tr data-r="${t.id}" style="cursor:pointer"><td style="white-space:nowrap">${dt(t.aangemaakt)}</td><td>${esc(t.naam || t.klant)}</td><td>${esc(SOORT[t.soort] || t.soort)}</td><td>${esc(t.titel)}</td><td>${stat(t)}</td><td>${t.getekend_op ? dt(t.getekend_op) : '–'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Niets.</p>';
       C.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div><h3 style="margin:0">Tekenbak</h3><p class="note" style="margin:2px 0 0">Documenten die klanten in hun portaal lezen en tekenen, en aankoopborderellen. Bij elk nieuw document krijgt de klant een mail "Er staat een bericht klaar".</p></div>
         <div style="display:flex;gap:6px"><button class="btn q sm" type="button" data-xls>Excel</button><button class="btn q sm" type="button" data-x>Sluiten</button></div></div>
         <div class="vl-tabs" style="display:flex;gap:6px;margin:14px 0;flex-wrap:wrap">${[['beslis', 'Te beslissen (' + B.length + ')'], ['alle', 'Alle documenten (' + L.length + ')'], ['nieuw', 'Nieuw document klaarzetten']].map(([k, l]) => `<button type="button" class="btn sm ${tab === k ? 'p' : 'q'}" data-tab="${k}">${l}</button>`).join('')}</div>
@@ -17658,7 +17666,8 @@ button[data-ic][hidden]{display:none!important}`;
       const dd = dlg('m2gTekBD', 820), D = dd.firstElementChild;
       const bord = t.soort === 'borderel' && t.status === 'getekend', g = t.gegevens || {};
       D.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><div><span class="note">${esc(SOORT[t.soort] || t.soort)} · ${esc(t.naam || t.klant)} · ${dt(t.aangemaakt)}</span><h3 style="margin:2px 0 0">${esc(t.titel)}</h3></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
-        <div style="margin:10px 0">${pil(t.status, t.teken_vereist)}</div>
+        <div style="margin:10px 0">${stat(t)}</div>
+        ${t.wacht && ['klaar', 'gelezen', 'tegenvoorstel'].includes(t.status) ? `<p class="note" style="margin:0 0 10px">De klant heeft ${t.account_nu ? 'intussen een account' : 'nog geen account'}${t.klant ? ' (' + esc(t.klant) + ')' : ''}. ${t.account_nu ? '<button type="button" class="btn p sm" data-koppel style="margin-left:6px">Nu in zijn portaal zetten</button>' : t.klant ? '<button type="button" class="btn q sm" data-nodig style="margin-left:6px">Uitnodigen</button>' : ''}</p>` : ''}
         <div style="white-space:pre-line;background:#fafbf8;color:#110F0D;border:1px solid #e4e8df;border-radius:12px;padding:14px;font-size:14px;max-height:40vh;overflow:auto">${esc(t.inhoud)}</div>
         ${t.iban ? `<p style="margin:10px 0 0"><b>Rekeningnummer voor de uitbetaling:</b> ${esc(t.iban)}</p>` : ''}
         ${t.getekend_op ? `<p class="note" style="margin:10px 0 0">Getekend door <b>${esc(t.teken_naam)}</b> op ${dt(t.getekend_op)} · controlecode ${esc(String(t.hash || '').slice(0, 16))}</p>${t.handtekening ? `<img src="${esc(t.handtekening)}" alt="Handtekening" style="max-width:240px;display:block;margin-top:6px;border-radius:8px;background:#fff">` : ''}` : ''}
@@ -17670,7 +17679,9 @@ button[data-ic][hidden]{display:none!important}`;
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.x !== undefined) { dd.remove(); return; }
         try {
-          if (b.dataset.in !== undefined) { const r = await M2G_UI.invoer('Waarom trek je dit document in?', ''); if (!r) return; await W().rpc('m2g_teken_intrekken', { p_id: t.id, p_reden: r }); }
+          if (b.dataset.nodig !== undefined) { window.M2G_KLANT_UITNODIGEN && window.M2G_KLANT_UITNODIGEN({ email: t.klant }); return; }
+          if (b.dataset.koppel !== undefined) { if (!(await M2G_UI.bevestig(`"${t.titel}" in het portaal van ${t.naam || t.klant} zetten? De klant krijgt een mail.`, { ok: 'Ja' }))) return; if (!(await W().rpc('m2g_teken_koppel', { p_id: t.id }))) { M2G_UI.melding('Er is nog geen bevestigd account voor deze klant.'); return; } }
+          else if (b.dataset.in !== undefined) { const r = await M2G_UI.invoer('Waarom trek je dit document in?', ''); if (!r) return; await W().rpc('m2g_teken_intrekken', { p_id: t.id, p_reden: r }); }
           else if (b.dataset.bd) { const a = b.dataset.bd, p = D.querySelector('#bdP').value, tx = D.querySelector('#bdT').value.trim();
             const vraag = a === 'aanvaard' ? `Aankoop aanvaarden${p ? ' aan € ' + p : ''}? De klant krijgt een bericht.` : a === 'prijs' ? `Tegenvoorstel van € ${p} sturen? De klant moet het opnieuw tekenen.` : 'Borderel niet aanvaarden? De klant krijgt je toelichting.';
             if (!(await M2G_UI.bevestig(vraag, { ok: 'Ja' }))) return;
@@ -17691,10 +17702,11 @@ button[data-ic][hidden]{display:none!important}`;
         const k = C.querySelector('#tnK').value, s = C.querySelector('#tnS').value, ti = C.querySelector('#tnT').value.trim(), inh = C.querySelector('#tnI').value, v = C.querySelector('#tnV').checked;
         const kl = K.find(x => x.v === k);
         if (!kl) { M2G_UI.melding('Kies een klant.'); return; }
-        if (!kl.uid) { M2G_UI.melding(kl.ander ? 'Kies het account van deze klant onder “Met account”.' : 'Deze klant heeft nog geen account. Stuur eerst de uitnodiging (onder de naam).'); return; }
-        if (!(await M2G_UI.bevestig(`"${ti}" klaarzetten voor ${kl.naam}${kl.email ? ' (' + kl.email + ')' : ''}? De klant krijgt een mail dat er een bericht klaarstaat.`, { ok: 'Klaarzetten' }))) return;
+        if (!kl.uid && !tekenNieuw) { M2G_UI.melding(kl.ander ? 'Kies het account van deze klant onder “Met account”.' : 'Deze klant heeft nog geen account. Stuur eerst de uitnodiging (onder de naam).'); return; }
+        const wie = kl.naam + (kl.email ? ' (' + kl.email + ')' : '');
+        if (!(await M2G_UI.bevestig(kl.uid ? `"${ti}" klaarzetten voor ${wie}? De klant krijgt een mail dat er een bericht klaarstaat.` : `"${ti}" klaarzetten voor ${wie}? Er is nog geen account: het document wacht, en er gaat nu geen mail.`, { ok: 'Klaarzetten' }))) return;
         b.disabled = true;
-        try { await W().rpc('m2g_teken_klaarzetten', { p_klant: kl.uid, p_soort: s, p_titel: ti, p_inhoud: inh, p_teken: v, p_aanvraag: null }); await laad(); tab = 'alle'; teken(); M2G_UI.melding('Klaargezet. De klant ziet het in zijn portaal en krijgt een mail.', { soort: 'ok' }); }
+        try { await W().rpc('m2g_teken_klaarzetten', { p_klant: kl.uid || null, p_soort: s, p_titel: ti, p_inhoud: inh, p_teken: v, p_aanvraag: null, ...(tekenNieuw && kl.fiche ? { p_fiche: kl.fiche, p_email: kl.email || null } : {}) }); await laad(); tab = 'alle'; teken(); M2G_UI.melding(kl.uid ? 'Klaargezet. De klant ziet het in zijn portaal en krijgt een mail.' : 'Klaargezet. Het wacht tot de klant een account heeft.', { soort: 'ok' }); }
         catch (x) { b.disabled = false; fout(x); }
       }
     });
@@ -30882,7 +30894,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="e83ccc63e79b";
+<script>window.M2G_VERSIE="d75758a6a492";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
