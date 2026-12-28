@@ -2167,7 +2167,7 @@ async function syncVeh(){
   if(v.status==='verhuurd'&&lopend&&lopend.formule==='kort'){if(c.sync!=='Afgeleverd voor korte termijn (dag, weekend of week): blijft online, de agenda toont de bezetting')await db.doc('cars/'+c.id).update({km,sync:'Afgeleverd voor korte termijn (dag, weekend of week): blijft online, de agenda toont de bezetting'})}
   else if(v.status==='verhuurd'&&['voorraad','gereserveerd'].includes(c.status)){if(await nogZo())await db.doc('cars/'+c.id).update({status:'verhuurd',gepubliceerd:false,km,sync:'Afgeleverd via Aflever & inname'})}
   else if(v.status==='apart'&&!['apart','onderhoud','onbeschikbaar','verkocht','archief'].includes(c.status)){if(await nogZo())await db.doc('cars/'+c.id).update({status:'apart',gepubliceerd:false,bezetTot:null,km,sync:'Apart gezet bij inname (niet terug in voorraad)'})}
-  else if(v.status==='beschikbaar'&&['verhuurd','gereserveerd'].includes(c.status)&&S.dealsLoaded&&!hkVast(c)&&S.dosLijst&&S.dosLijst.every(id=>S.all[id])&&!allAanvragen().some(a=>a.carId===c.id&&!M2G_TEST(a)&&['getekend','goedgekeurd','actief','lopend'].includes(a.status)&&!(a.teruggebrachtOp&&(a.retourControle||a.afrekening))&&a.formule!=='verkoop')){const u={status:'voorraad',bezetTot:null,km,sync:'Ingenomen via Aflever & inname'};if(S.eng&&c.onzePrijs){try{u.prijzen=S.eng.summary({...c,km});u.berekendOp=new Date().toISOString()}catch(e){}}u.gepubliceerd=!!(u.prijzen||c.prijzen)&&!zwaarFout({...c,prijzen:u.prijzen||c.prijzen});if(await nogZo())await db.doc('cars/'+c.id).update(u)}
+  else if(v.status==='beschikbaar'&&['verhuurd','gereserveerd'].includes(c.status)&&(+v.innameOp||0)>cT&&S.dealsLoaded&&!hkVast(c)&&S.dosLijst&&S.dosLijst.every(id=>S.all[id])&&!allAanvragen().some(a=>a.carId===c.id&&!M2G_TEST(a)&&['getekend','goedgekeurd','actief','lopend'].includes(a.status)&&!(a.teruggebrachtOp&&(a.retourControle||a.afrekening))&&a.formule!=='verkoop')){const u={status:'voorraad',bezetTot:null,km,sync:'Ingenomen via Aflever & inname'};if(S.eng&&c.onzePrijs){try{u.prijzen=S.eng.summary({...c,km});u.berekendOp=new Date().toISOString()}catch(e){}}u.gepubliceerd=!!(u.prijzen||c.prijzen)&&!zwaarFout({...c,prijzen:u.prijzen||c.prijzen});if(await nogZo())await db.doc('cars/'+c.id).update(u)}
   else if(v.status==='beschikbaar'&&c.status==='voorraad'&&+v.km>(+c.km||0))await db.doc('cars/'+c.id).update({km:+v.km});
  }}catch(e){}finally{syncBusy=false}
 }
@@ -9065,7 +9065,7 @@ render();
         if (b.dataset.w === 'klaar' && c.plaat) try {
           const pn = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), db = await window.claude.use('db'), q = await db.collection('vehicles').get();
           const vf = q.docs.find(x => pn(x.data().kenteken) === pn(c.plaat) && x.data().status === 'apart');
-          if (vf) await db.doc('vehicles/' + vf.id).update({ status: 'beschikbaar', currentAflever: null, huurder: '', updatedAt: Date.now() });
+          if (vf) await db.doc('vehicles/' + vf.id).update({ status: 'beschikbaar', currentAflever: null, huurder: '', innameOp: Date.now(), updatedAt: Date.now() });
         } catch (e) { console.warn('voertuigfiche', e); }
         window.toast && window.toast(b.dataset.w === 'klaar' ? (r.gepubliceerd ? 'Klaargezet: de wagen staat terug online.' : 'Klaargezet. Hij komt online zodra Move2Green de prijzen berekende.') : 'Opgeslagen.');
         try { W().st.persCars = await W().rpc('m2g_personeel_cars'); } catch (e) { } d.remove(); }
@@ -31069,7 +31069,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="db19c876faf4";
+<script>window.M2G_VERSIE="a91f3cfca117";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

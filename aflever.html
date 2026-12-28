@@ -1865,6 +1865,8 @@ function formItem(f){
 
 /* ---------- PLATE RECOGNITION ---------- */
 const normPlate=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+// moment van de echte inname: enkel dat zet een wagen terug in voorraad (een latere bewaaractie niet)
+const innameTijd=dat=>(!dat||dat>=new Date().toLocaleDateString('sv-SE'))?Date.now():(Date.parse(dat+'T23:59:59')||Date.now());
 async function readPlate(file){
   if(!(await Store.initSample()))return null;
   try{const c=await fileToCanvas(file,1600);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));
@@ -1993,7 +1995,7 @@ async function swDelete(type,id,w){
     const ok=await ask(`${f.kind==='aflever'?'Afleverformulier':'Innameformulier'} ${(f.auto?.kenteken||'').toUpperCase()} ${f.bestuurder?.naam?'van '+f.bestuurder.naam+' ':''}(${fmtD(f.kind==='aflever'?f.datum:f.datumInname)}) definitief verwijderen?${f.status==='afgerond'?' Het verdwijnt uit de historiek.':''}${isRent?' De auto wordt dan weer als beschikbaar gemarkeerd.':''} De schadestaat van de auto blijft ongewijzigd.`,'Verwijderen',true);
     if(!ok){swClose(w);return}
     await Store.del('forms/'+id);
-    if(isRent){v.status='beschikbaar';v.currentAflever=null;v.huurder='';v.updatedAt=Date.now();await saveDoc('vehicles/'+v.id,v)}
+    if(isRent){v.status='beschikbaar';v.currentAflever=null;v.huurder='';v.innameOp=Date.now();v.updatedAt=Date.now();await saveDoc('vehicles/'+v.id,v)}
     toast('Formulier verwijderd');return render()}
   if(type==='vehicle'){const v=await Store.get('vehicles/'+id);if(!v){swClose(w);return render()}
     const forms=await Store.list('forms',['vid',id]);
@@ -2347,7 +2349,7 @@ async function saveImported(x,d,dmg,img,B,vl){
     if(d.km&&kmGetal(d.km)>=(kmGetal(v.km)||0))v.km=d.km;   // een oud formulier zet de teller nooit terug
     if(d.merk)v.merk=d.merk;if(d.type)v.type=d.type;
     if(d.kind==='aflever'){v.status='verhuurd';v.currentAflever=f.id;v.huurder=d.bnaam||d.wbed||''}
-    else if(d.datumInname){v.status='beschikbaar';v.currentAflever=null;v.huurder=''}
+    else if(d.datumInname){v.status='beschikbaar';v.currentAflever=null;v.huurder='';v.innameOp=Math.max(+v.innameOp||0,innameTijd(d.datumInname))}
     v.updatedAt=Date.now();await saveDoc('vehicles/'+v.id,v)}
   if(fout)toast(fout+' foto(\'s) konden niet bewaard worden',5000);
 }
@@ -3172,7 +3174,7 @@ async function finishForm(){
     v.damages=mergeAddenda(f.damages);
     if(f.auto.km)v.km=f.auto.km;if(f.auto.merk)v.merk=f.auto.merk;if(f.auto.type)v.type=f.auto.type;if(f.auto.kenteken)v.kenteken=f.auto.kenteken.toUpperCase();
     if(f.kind==='aflever'){v.status='verhuurd';v.currentAflever=f.id;v.huurder=f.bestuurder.naam||f.werkgever.bedrijf||'';v.verkocht=!!f.verkoop}
-    else{v.status=f.apart?'apart':'beschikbaar';v.currentAflever=null;v.huurder='';v.verkocht=false}
+    else{v.status=f.apart?'apart':'beschikbaar';v.currentAflever=null;v.huurder='';v.verkocht=false;v.innameOp=Math.max(+v.innameOp||0,innameTijd(f.datumInname))}
     v.updatedAt=Date.now();await saveDoc('vehicles/'+v.id,v);
   }
   if(vn){try{const sv=await Store.get('forms/'+f.id);if(sv&&sv.klantTot){f.klantTot=sv.klantTot}}catch(e){}}
