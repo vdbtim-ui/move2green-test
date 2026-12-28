@@ -3212,7 +3212,7 @@ function vWagen(id){
  `<div class="m-dark"><span class="m-dk">${g.f==='verkoop'?'Prijs':g.f==='kort'||g.f==='maand'?'Uw prijs, all-in':g.f==='rentright'?'Uw maandprijs in jaar 1':g.f==='huurkoop'?'Uw maandprijs':'Uw maandprijs, all-in'}</span>
  <div class="m-sb" style="justify-content:flex-start;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="m-big">${g.f==='verkoop'?eur(vk(+c.verkoopprijsIncl),0):eur(wp(q.prijs))}</span><span class="m-dk">${g.f==='verkoop'?btwT():'/ '+esc(q.eenheid.replace(' (jaar 1)',''))+' '+btwT()}</span></div>
  ${g.f!=='verkoop'?`<span class="m-dk">${W_BTW.in?eur(q.prijs)+' excl. btw':eur(inc(q.prijs))+' incl. btw'}</span>`:`<span class="m-dk">${W_BTW.in?eur(+c.verkoopprijsIncl/1.21,0)+' excl. btw':eur(+c.verkoopprijsIncl,0)+' incl. btw'}</span>`}${yrs}
- ${(R=>R.length?`<div style="margin-top:6px">${R.map(r=>`<div class="m-drow"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>`:'')(q.rows.concat(g.f==='maand'&&q.totaal&&parseInt(g.maandLt)>=3&&(parseInt(g.maandLt)<=3||g.bw==='ineens')?[['Na 5% korting (in één keer)',eur(q.totaal*0.95)]]:[]))}</div>`+(g.f==='renting'&&q.r&&q.r.tco&&typeof q.r.tco.t1==='number'&&/^ja/i.test(String(q.r.tco.toon||''))?`<div class="m-tco"><span class="m-lb">Kost voor uw bedrijf (TCO), per maand</span>
+ ${(R=>R.length?`<div style="margin-top:6px">${R.map(r=>`<div class="m-drow"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>`:'')(q.rows.concat(g.f==='maand'&&q.totaal&&parseInt(g.maandLt)>=3&&(parseInt(g.maandLt)<=3||g.bw==='ineens')?[['Na 5% korting (in één keer)',eur(q.totaal*0.95).replace(/ /g,'\u00a0')]]:[]))}</div>`+(g.f==='renting'&&q.r&&q.r.tco&&typeof q.r.tco.t1==='number'&&/^ja/i.test(String(q.r.tco.toon||''))?`<div class="m-tco"><span class="m-lb">Kost voor uw bedrijf (TCO), per maand</span>
  <div class="m-drow"><span>TCO 1 · de pure kost</span><strong>${eur(q.r.tco.t1)}</strong></div><div class="m-drow"><span>TCO 2 · met verworpen uitgaven</span><strong>${eur(q.r.tco.t2)}</strong></div><div class="m-drow m-tco3"><span>TCO 3 · netto na belasting</span><strong>${eur(q.r.tco.t3)}</strong></div>
  <p class="note" style="margin:6px 0 0">${esc(q.r.tco.voetnoot||'Indicatief, per maand, excl. btw.')}${q.r.tco.jaar?' Contractjaar '+esc(q.r.tco.jaar)+'.':''}</p></div>`:'');
  return `<a href="#aanbod" class="m-back">← Terug naar het aanbod</a>
@@ -5196,7 +5196,7 @@ function edPubliceer(c){
  ${ok(form.length>0,'Formules gekozen',form.map(k=>F[k].n).join(', '))}
  ${ok(!!foto,foto?((c.fotoBron!=='model'||!S.mf[mfKey(c)])&&(c.fotos||[]).length?(c.fotos.length+" eigen foto"+(c.fotos.length===1?'':"'s")):'Universele foto van dit type'):'Nog geen foto','')}
  ${ok(c.status!=='inkoop','Status: '+esc(CSTAT[c.status]||c.status),c.status==='inkoop'?'wordt bij publiceren "in voorraad"':'')}
- ${carPassNodig(c,carPassTeKoop(c))?ok(!!window.M2G_CARPASS(c.carPassUrl),'Car-Pass-link',window.M2G_CARPASS(c.carPassUrl)?'':'verplicht om een tweedehandswagen te koop te zetten'):''}
+ ${carPassNodig(c,carPassTeKoop(c))?ok(!!window.M2G_CARPASS(c.carPassUrl),'Car-Pass-link',window.M2G_CARPASS(c.carPassUrl)?'':'verplicht om een tweedehandswagen te koop te zetten').replace('<li ','<li data-cpregel '):''}
  </ul>
  <div class="fld"><label for="edCp">Car-Pass-link</label><input id="edCp" type="url" inputmode="url" data-keep="1" autocomplete="off" placeholder="https://… van car-pass.be" value="${esc(c.carPassUrl||'')}"><div class="hint">Op car-pass.be maak je die aan voor een wagen die te koop staat. Ze komt in de advertentie.</div></div>
  ${c.gepubliceerd?'<p><span class="m-tag ok">Staat online</span></p>':''}
@@ -6694,6 +6694,7 @@ app.addEventListener('input',e=>{
  if((d.rrk||d.rrr)&&S.rrSel){const id=S.rrSel[1],j=d.rrk||d.rrr;S.rrDraft[id][j][d.rrk?'extraKorting':'reden']=t.value;return}
  if(d.e&&S.edit){S.edit[d.e]=t.value;if(d.e==='kortBasis')S.edit._kortGetikt=1;if(d.e==='merk'){const l=$('#lModel');if(l&&S.eng)l.innerHTML=S.eng.models.filter(m=>m.merk===t.value).map(m=>`<option value="${esc(m.model)}">`).join('')}return}
 });
+app.addEventListener('input',e=>{if(e.target.id!=='edCp')return;const li=app.querySelector('[data-cpregel]');if(!li)return;const g=!!window.M2G_CARPASS(e.target.value),v=li.firstElementChild,h=li.querySelector('.hint');v.textContent=g?'✓':'✕';v.style.color=g?'#23862B':'#c62828';if(h)h.style.visibility=g?'hidden':'visible'});
 app.addEventListener('change',async e=>{
  if(e.target.id==='edCp'&&S.edit){const v=window.M2G_CARPASS(e.target.value);if(v!==null)S.edit.carPassUrl=v;else toast('Dit is geen link van car-pass.be.','w');return}
  if(e.target.dataset&&e.target.dataset.hkgar){S.hkGar={...(S.hkGar||{}),[e.target.dataset.hkgar]:e.target.checked};render();return}
@@ -31068,7 +31069,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="27e6ad37dc13";
+<script>window.M2G_VERSIE="db19c876faf4";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
