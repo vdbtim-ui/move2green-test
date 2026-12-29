@@ -18916,20 +18916,47 @@ button[data-ic][hidden]{display:none!important}`;
   const telVerdacht = t => /^04/.test(telLink(t)) && telLink(t).length !== 10;
   const veld = (l, naam) => { const m = String(l.tekst || '').match(new RegExp('(?:^|\\n)\\s*' + naam + ':[ \\t]*([^\\n]*)', 'i')); return m ? m[1].trim() : ''; };
   const btwVan = l => { let n = veld(l, 'BTW-nummer').replace(/\D/g, ''); if (n.length === 9) n = '0' + n; return n.length === 10 ? n : ''; };
+  /* modellen die een klant in een gewone mail noemt; het eerste in de tekst telt */
+  const Hfd = x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+  const MODELLEN = [
+    [/\bID\.?\s?Buzz\s+Cargo\b/i, () => 'VW ID. Buzz Cargo'], [/\bID\.?\s?Buzz\b/i, () => 'VW ID. Buzz'], [/\bID\.?\s?([3457])(?!\d|[.,]\d)/i, m => 'VW ID.' + m[1]],
+    [/\bcupra\s+born\b|\b(?:de|een)\s+born\b/i, () => 'Cupra Born'], [/\b(formentor|tavascan|terramar)\b/i, m => 'Cupra ' + Hfd(m[1])],
+    [/\bpolestar\s?([2-5])\b/i, m => 'Polestar ' + m[1]], [/\b(?:tesla\s+)?model\s?([3ysx])\b/i, m => 'Tesla Model ' + m[1].toUpperCase()],
+    [/(?<![\p{L}\d])[eë]-?C([34])(?![\p{L}\d])/iu, m => 'Citroën ë-C' + m[1]], [/\bQ([468])\s+e-?tron\b/i, m => 'Audi Q' + m[1] + ' e-tron'], [/\be-?tron\b/i, () => 'Audi e-tron'],
+    [/\bBMW\s+(i[X]?[1-7]?)\b/, m => 'BMW ' + m[1]], [/\b(iX[13]?)\b/, m => 'BMW ' + m[1]], [/\bEQ([ABES])\b/i, m => 'Mercedes EQ' + m[1].toUpperCase()], [/\be-?(vito|sprinter)\b/i, m => 'Mercedes e' + Hfd(m[1])],
+    [/\b(enyaq|elroq)\b/i, m => 'Skoda ' + Hfd(m[1])], [/\bEV([369])\b/, m => 'Kia EV' + m[1]], [/\bioniq\s?([56])\b/i, m => 'Hyundai Ioniq ' + m[1]],
+    [/\b(EX30|EX40|EX90|XC40|C40)\b/i, m => 'Volvo ' + m[1].toUpperCase()], [/(?<![\p{L}\d])e-(208|2008|308)(?![\p{L}\d])/iu, m => 'Peugeot e-' + m[1]],
+    [/\bm[eé]gane\b/i, () => 'Renault Megane'], [/\batto\s?3\b/i, () => 'BYD Atto 3'], [/\bMG4\b/i, () => 'MG4'], [/\bmach-?e\b/i, () => 'Ford Mustang Mach-E'], [/\btaycan\b/i, () => 'Porsche Taycan']
+  ];
+  const modelIn = t => {
+    let beste = null;
+    for (const [re, naam] of MODELLEN) { const m = String(t || '').match(re); if (m && (!beste || m.index < beste.i)) beste = { i: m.index, t: naam(m) }; }
+    return beste ? beste.t : '';
+  };
   const wagenVan = l => {
     const w = (l.contact || {}).wagen;
     if (w && (w.model || w.merk)) return [w.merk && !String(w.model || '').toLowerCase().startsWith(String(w.merk).toLowerCase()) ? w.merk : '', w.model].filter(Boolean).join(' ');
     const m = String(l.tekst || '').match(/\/voertuigen\/([a-z0-9-]+)/i);
-    return m ? m[1].split('-').filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ') : '';
+    if (m) return m[1].split('-').filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ');
+    return l.bron === 'Rechtstreeks' ? modelIn(l.onderwerp) || modelIn(l.tekst) : '';
   };
   /* prijs en km zoals in de advertentie van de klant (AutoScout24 stuurt soms 'NaN') */
   const getal = s => { const n = +String(s ?? '').replace(/[^\d]/g, ''); return n > 0 ? n : 0; };
   const advertentie = l => { const w = ((l || {}).contact || {}).wagen || {}, p = getal(w.prijs), km = getal(w.km); return [p && '€ ' + p.toLocaleString('nl-BE'), km && km.toLocaleString('nl-BE') + ' km'].filter(Boolean).join(' · '); };
-  const netNaam = s => { s = String(s || '').replace(/\s+/g, ' ').trim().replace(/(\p{L}{2,})\.(?=\s)/gu, '$1'); return s && s === s.toLowerCase() ? s.replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()) : s; };
+  const netNaam = s => {
+    s = String(s || '').replace(/\s+/g, ' ').trim().replace(/(\p{L}{2,})\.(?=\s)/gu, '$1');
+    const om = s.match(/^([\p{L}'’ -]{2,30}), ?([\p{L}'’-]{2,20})$/u);
+    if (om && !/^(bv|nv|bvba|vof|srl|sa|inc|ltd)$/i.test(om[2])) s = om[2] + ' ' + om[1];
+    return s && s === s.toLowerCase() ? s.replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()) : s;
+  };
+  const ondertekend = l => {
+    const m = String(l.tekst || '').match(/(?:^|\n)\s*(?:mvg|met vriendelijke groet(?:en)?|vriendelijke groet(?:en)?|groet(?:en|jes)|kind regards|best regards|cordialement|bien à vous)[ \t,.!]*\n\s*([^\n]{3,40})/i), n = m ? m[1].trim() : '';
+    return /^\p{Lu}[\p{L}'’.-]+(?:\s+(?:van|de|den|der|te|ten|le|la|du))*(?:\s+\p{Lu}[\p{L}'’.-]+){1,2}$/u.test(n) ? n : '';
+  };
   const naamVan = l => {
     const k = l.contact || {};
     if (l.soort === 'financiering') { const n = String(l.van_naam || '').trim(); if (n && !n.includes('@')) return n; const d = ((String(l.van || l.van_naam || '').split('@')[1] || 'bank').split('.').slice(-2)[0]); return d.length <= 4 ? d.toUpperCase() : d.charAt(0).toUpperCase() + d.slice(1); }
-    return netNaam(k.naam || (l.bron === 'AutoScout24' ? '' : l.van_naam)) || k.tel || k.email || 'Onbekende afzender';
+    return netNaam(k.naam || (l.bron === 'AutoScout24' ? '' : l.van_naam)) || (l.bron === 'Rechtstreeks' && ondertekend(l)) || k.tel || k.email || 'Onbekende afzender';
   };
   const tijd = l => new Date(l.ontvangen || l.aangemaakt || 0);
   const oproep = l => l.bron === 'AutoScout24' && /(beantwoord\w*|gemiste)( een| de)? oproep|oproep die u heeft ontvangen/i.test((l.onderwerp || '') + ' ' + String(l.tekst || '').slice(0, 800));
@@ -18991,7 +19018,9 @@ button[data-ic][hidden]{display:none!important}`;
     if (l.soort === 'financiering') return /(bereikbaarheid|nieuwsbrief|newsletter|eindejaar|vakantie|gesloten|openingsuren|webinar)/i.test(l.onderwerp || '') ? 'info' : 'bank';
     if (oproep(l)) return 'tel';
     if (autoMatch(l)) return 'match';
-    const s = klantTekst(l);
+    const s = klantTekst(l), v = (l.contact || {}).vraag;
+    if (v === 'huur' || (v === 'offerte' && /huur|huren|verhuur|location|rental/i.test((l.onderwerp || '') + ' ' + s))) return 'huren';
+    if (v === 'koop') return 'kopen';
     if (l.bron !== 'AutoScout24' && /\b(laadkaart|factuur|facturatie|betaling|domiciliëring|schade|ongeval|aanrijding|pech|lekke band|sleutel|keuring|onderhoudsbeurt)\b|bij de aankoop van mijn|waarborg terug/i.test(s)) return 'service';
     if (/\b(huur|huren|hurende|gehuurd|huurwagen|verhuur|verhuren|vervangwagen|korte termijn|location|louer|overbrugging|overbruggen)\b|operationele?\s+leas\w*|leas\w*\s+voor\s+\S+\s+maanden|in afwachting|als aanloop|tijdelijke? (?:wagen|auto|voertuig|oplossing)|\bheb\w*\b[^.?!]{0,40}\bbesteld\b/i.test(s)) return 'huren';
     if (l.bron === 'AutoScout24' || /\b(kopen|koop|aankoop|aankoopbon|bestelbon|prijs|overname|inruil|proefrit|testrit|beschikbaar|disponible|acheter|achat)\b|à la recherche|op zoek naar (?:een|de)\b|meer info betreft/i.test(s)) return 'kopen';
@@ -19015,6 +19044,8 @@ button[data-ic][hidden]{display:none!important}`;
     const alle = MND.join('|');
     for (const m of t.matchAll(/(^|[^\d\/.-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d\/-])/g)) if (!/^(24\/7|7\/7)$/.test(m[2] + '/' + m[3])) voeg(+m[2], +m[3], +m[4] || 0, na(m.index + m[1].length) ? 3 : 1);
     for (const m of t.matchAll(/\b(\d{1,2})[.-](\d{1,2})[.-](\d{4})\b/g)) voeg(+m[1], +m[2], +m[3], na(m.index) ? 3 : 1);
+    /* "van 8 tot 26 april": de start is de eerste dag, met de maand van de tweede */
+    for (const m of t.matchAll(new RegExp('(?<![\\d\\/.])(\\d{1,2})\\s*(?:e|er|ste|de)?\\s*(?:tot(?:\\s+en\\s+met)?|t\\.?e\\.?m\\.?|-|–|au|to)\\s*\\d{1,2}\\s+(' + alle + ')(?![a-zé])(?:\\s+(\\d{4}))?', 'gi'))) voeg(+m[1], mndNr(m[2]), +m[3] || 0, 3);
     for (const m of t.matchAll(new RegExp('\\b(\\d{1,2})\\s*(?:e|er|ste|de)?\\s+(' + alle + ')(?![a-zé])(?:\\s+(\\d{4}))?', 'gi'))) voeg(+m[1], mndNr(m[2]), +m[3] || 0, na(m.index) ? 3 : 1);
     for (const m of t.matchAll(new RegExp('(?:^|[\\s(])(in|vanaf|begin|maand|à partir de|en)\\s+(' + alle + ')(?![a-zé])(?:\\s+(\\d{4}))?', 'gi'))) voeg(1, mndNr(m[2]), +m[3] || 0, /vanaf|begin|partir/i.test(m[1]) ? 2 : 0);
     const b = kand.sort((a, c) => c.r - a.r || a.x - c.x)[0];
@@ -19068,7 +19099,11 @@ button[data-ic][hidden]{display:none!important}`;
     const cats = items.map(soortVraag), cat = soortKeuze || CATRANG.find(c => cats.includes(c)) || 'vraag';
     const contact = {};
     for (const l of items) for (const [f, x] of Object.entries(l.contact || {})) if (x && f !== 'wagen') contact[f] = x;
-    const metWagen = [...items].reverse().find(l => wagenVan(l));
+    /* een wagen uit een formulier of advertentie (met chassis) gaat voor op een naam uit een gewone mail */
+    /* noemt een nieuwere mail een ander model ("doe toch maar de e-C4"), dan telt dat */
+    const rev = [...items].reverse(), vast = rev.find(l => { const w = (l.contact || {}).wagen; return (w && (w.model || w.merk)) || /\/voertuigen\//i.test(l.tekst || ''); }), nieuwste = rev.find(l => wagenVan(l));
+    const kaal = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''), kern = x => kaal(x.replace(/^(vw|volkswagen|cupra|tesla|citro\S+|audi|bmw|mercedes|skoda|kia|hyundai|volvo|peugeot|renault|byd|ford|porsche)\s+/i, ''));
+    const metWagen = vast && (!nieuwste || nieuwste === vast || kaal(wagenVan(vast)).includes(kern(wagenVan(nieuwste)))) ? vast : nieuwste;
     const g = {
       id: Math.min(...items.map(l => l.id)), items, laatste, eerste, logs, status, cat, soort: eerste.soort, contact,
       naam: naamVan([...items].reverse().find(l => (l.contact || {}).naam) || laatste), bedrijf: [...items].reverse().map(l => veld(l, 'Bedrijf')).find(Boolean) || '',
@@ -19124,6 +19159,11 @@ button[data-ic][hidden]{display:none!important}`;
     const ouder = new Map();
     const vind = k => { while (ouder.get(k) !== k) { ouder.set(k, ouder.get(ouder.get(k))); k = ouder.get(k); } return k; };
     const eerste = L.map(l => { const s = sleutels(l); s.forEach(k => ouder.has(k) || ouder.set(k, k)); s.slice(1).forEach(k => ouder.set(vind(k), vind(s[0]))); return s[0]; });
+    /* wie via het formulier vroeg en daarna mailt van een ander adres (bv. van het werk): samen bij exact dezelfde voor- en familienaam */
+    const volNaam = l => { const n = netNaam((l.contact || {}).naam || (l.bron === 'AutoScout24' ? '' : l.van_naam) || (l.bron === 'Rechtstreeks' ? ondertekend(l) : '')).toLowerCase(); return /^\p{L}{2,}[\p{L}'’ -]* \p{L}{2,}/u.test(n) ? n : ''; };
+    const opNaam = new Map();
+    L.forEach((l, i) => { const n = l.soort === 'lead' && volNaam(l); if (!n) return; const v = opNaam.get(n); if (!v) return opNaam.set(n, [{ l, i }]); v.push({ l, i }); });
+    for (const v of opNaam.values()) for (const a of v) if (a.l.bron === 'Rechtstreeks') for (const b of v) if (Math.abs(tijd(a.l) - tijd(b.l)) < 60 * DAG) ouder.set(vind(eerste[b.i]), vind(eerste[a.i]));
     const M = new Map();
     L.forEach((l, i) => { const k = vind(eerste[i]) + (l.soort === 'financiering' ? '|f' : ''); (M.get(k) || M.set(k, []).get(k)).push(l); });
     const G = [...M.values()].map(items => maakGesprek(items, K));
@@ -19169,6 +19209,8 @@ button[data-ic][hidden]{display:none!important}`;
 .ld-chip.service,.ld-chip.oranje{background:var(--warn);color:var(--warnk)}.ld-chip.rood{background:rgba(229,83,75,.16);color:light-dark(#B3261E,#ff8a7e)}
 .ld-chip.klant{background:light-dark(#110F0D,#EAE7E4);color:light-dark(#fff,#110F0D)}
 .ld-wg{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 90px}
+.ld-over{margin:0;font-size:13.5px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.ld-scheiding{margin:8px 4px 0;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
 .ld-tekst{margin:0;font-size:13px;line-height:1.4;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 #m2gLeads{padding:2vh 10px;overflow:hidden}
 #m2gLeads>.card.ld-app{width:min(1180px,100%);height:96vh;max-height:96vh;padding:0;overflow:hidden;display:flex;flex-direction:column}
@@ -19199,6 +19241,7 @@ button[data-ic][hidden]{display:none!important}`;
 .ld-link:disabled{opacity:.5;cursor:default}
 .ld-klant{display:flex;gap:8px;align-items:center;justify-content:space-between;width:100%;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:600 13.5px Inter,system-ui,sans-serif;cursor:pointer;text-align:left}
 .ld-voorraad{margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:12px;font-size:13.5px}
+.ld-vraag{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:0 4px 10px rgba(0,0,0,.08)}
 .ld-geg summary{cursor:pointer;font-weight:600;font-size:13.5px}.ld-geg[open] summary{margin-bottom:8px}
 .ld-info{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 8px;font-size:13.5px}.ld-info dt{color:var(--mut)}.ld-info dd{margin:0;overflow-wrap:anywhere}
 .ld-draad{display:flex;flex-direction:column;gap:8px}
@@ -19231,12 +19274,23 @@ button[data-ic][hidden]{display:none!important}`;
   const klantChip = g => !g.klant ? '' : +g.klant.lopend > 0 ? '<span class="ld-chip klant">Klant</span>' : '<span class="ld-chip klant">Gekend</span>';
   const statusChip = g => g.bak === 'doen' ? '' : `<span class="ld-chip">${g.bak === 'wacht' && g.opvolg ? 'Opvolgen ' + kortDatum(vanYmd(g.opvolg)) : g.bak === 'oud' ? 'Prullenmand' : ST[g.status]}</span>`;
   /* één regel in de lijst (ook gebruikt in het Werkoverzicht) */
+  const perMail = g => g.items.some(l => l.bron === 'Rechtstreeks');
+  const bronNaam = b => b === 'Rechtstreeks' ? 'per mail' : b;
+  /* waarover gaat het: wagen, periode en km; bij een gewone mail zonder die gegevens het onderwerp */
+  const waarover = g => {
+    if (!['huren', 'kopen', 'vraag'].includes(g.cat)) return '';
+    const h = g.cat === 'huren' ? huurInfo(g) : null, meer = h ? [h.wanneer, h.km].filter(Boolean) : [];
+    if (!meer.length && !perMail(g)) return '';
+    const delen = [g.wagen, ...meer].filter(Boolean);
+    if (!delen.length) delen.push(String(g.laatste.onderwerp || '').replace(/^\s*(?:(?:re|fw|fwd|antw|aw)\s*:\s*)+/i, '').trim());
+    return delen.filter(Boolean).join(' · ');
+  };
   const kaart = (g, gekozen) => {
-    const [wk, wt] = wacht(g), kleur = g.bak !== 'doen' ? '' : g.score >= 50 ? ' spoed' : g.score >= 30 ? ' let' : '', r = g.redenen[0];
+    const [wk, wt] = wacht(g), kleur = g.bak !== 'doen' ? '' : g.score >= 50 ? ' spoed' : g.score >= 30 ? ' let' : '', r = g.redenen[0], over = waarover(g);
     return `<article class="ld-k${kleur}${gekozen === g.id ? ' kies' : ''}" data-l="${g.id}">
       <div class="ld-r1"><button type="button" class="ld-naam">${esc(g.naam)}</button><span class="ld-tijd ${wk}">${esc(wt)}</span></div>
-      <div class="ld-top"><span class="ld-chip ${g.cat}">${CAT[g.cat]}</span>${klantChip(g)}${r ? `<span class="ld-chip ${r.k}">${esc(r.t)}</span>` : ''}${statusChip(g)}${g.bij ? `<span class="ld-chip">bij ${esc(g.bij.naam)}</span>` : ''}<span class="ld-wg">${esc(g.wagen)}</span></div>
-      <p class="ld-tekst">${esc(kort(g.laatste))}</p>
+      <div class="ld-top"><span class="ld-chip ${g.cat}">${CAT[g.cat]}</span>${perMail(g) ? '<span class="ld-chip">per mail</span>' : ''}${klantChip(g)}${r ? `<span class="ld-chip ${r.k}">${esc(r.t)}</span>` : ''}${statusChip(g)}${g.bij ? `<span class="ld-chip">bij ${esc(g.bij.naam)}</span>` : ''}<span class="ld-wg">${over ? '' : esc(g.wagen)}</span></div>
+      ${over ? `<p class="ld-over">${esc(over)}</p>` : ''}<p class="ld-tekst">${esc(kort(g.laatste))}</p>
     </article>`;
   };
 
@@ -19257,11 +19311,26 @@ button[data-ic][hidden]{display:none!important}`;
   const huurInfo = g => {
     const B = g.items.map(l => ({ t: klantTekst(l), d: dagStart(tijd(l)), l })), t = B.map(b => b.t).join('\n'), M = MND.join('|');
     const sig = B.map(b => signalen(b.l, b.d));
-    const start = B.map(b => startDatum(b.t, b.d)).find(Boolean) || null;
-    const e = t.match(new RegExp('(?:tot en met|\\bt\\.?e\\.?m\\.?|\\btot\\b|jusqu[’\']au|eindig\\w*(?:\\s+op)?)\\s+(eind\\s+(?:' + M + ')|\\d{1,2}[\\/.]\\d{1,2}(?:[\\/.]\\d{2,4})?|\\d{1,2}\\s+(?:' + M + ')(?:\\s+\\d{4})?)', 'i'));
-    const du = t.match(new RegExp('(?:\\bvoor|gedurende|periode van|looptijd van|pendant|\\bpour)\\s+(?:een\\s+(?:huur)?periode\\s+van\\s+|ongeveer\\s+|circa\\s+|±\\s*)?' + AANTAL + '\\s*(?:(?:a|à|-|tot|of)\\s*' + AANTAL + '\\s*)?(maand(?:en)?|mois|weken|week|semaines?|dagen|dag|jours?|jaar|ans?)(?![a-z])', 'i'));
+    const REEKS = new RegExp('(?<![\\d\\/.])(\\d{1,2})(?:\\s*(?:e|ste|de|er))?(?:\\s+(' + M + '))?\\s*(?:tot(?:\\s+en\\s+met)?|t\\.?e\\.?m\\.?|-|–|au|to)\\s*(\\d{1,2})\\s+(' + M + ')(?![a-zé])(?:\\s+(\\d{4}))?', 'i');
+    const TOT = new RegExp('(?:tot en met|\\bt\\.?e\\.?m\\.?|\\btot\\b|jusqu[’\']au|eindig\\w*(?:\\s+op)?)\\s+(eind\\s+(?:' + M + ')|\\d{1,2}[\\/.]\\d{1,2}(?:[\\/.]\\d{2,4})?|\\d{1,2}\\s+(?:' + M + ')(?:\\s+\\d{4})?)', 'i');
+    const DUUR = new RegExp('(?:\\bvoor|gedurende|periode van|looptijd van|pendant|\\bpour)\\s+(?:een\\s+(?:huur)?periode\\s+van\\s+)?(?:ongeveer\\s+|circa\\s+|±\\s*|\\+\\s?\\/?\\s?-\\s*)?' + AANTAL + '\\s*(?:(?:a|à|-|tot|of)\\s*' + AANTAL + '\\s*)?(maand(?:en)?|mois|weken|week|semaines?|dagen|dag|jours?|jaar|ans?)(?![a-z])', 'i');
+    /* een nieuwer bericht met zelf een volledige periode vervangt wat eerder gevraagd werd ("toch 2 maanden vanaf 31/12") */
+    let reeks = null, vol = null;
+    for (const b of [...B].reverse()) {
+      const r = b.t.match(REEKS);
+      if (r) {
+        const m1 = mndNr(r[2] || r[4]), m2 = mndNr(r[4]), j = r[5] ? +r[5] : b.d.getFullYear() + (new Date(b.d.getFullYear(), m2 - 1, +r[3]) < b.d - 7 * DAG ? 1 : 0);
+        const van = new Date(m1 > m2 ? j - 1 : j, m1 - 1, +r[1]), tot = new Date(j, m2 - 1, +r[3]);
+        if (+r[1] >= 1 && +r[1] <= 31 && +r[3] <= 31 && van <= tot) { reeks = { van, tot }; vol = b; break; }
+      }
+      if (startDatum(b.t, b.d) && (DUUR.test(b.t) || TOT.test(b.t))) { vol = b; break; }
+    }
+    const P = vol ? [vol] : B, pt = vol ? vol.t : t, nieuwst = [...B].reverse().map(b => b.t).join('\n');
+    const start = reeks ? reeks.van : P.map(b => startDatum(b.t, b.d)).find(Boolean) || null;
+    const e = !reeks && pt.match(TOT);
+    const du = pt.match(DUUR);
     const paar = t.match(new RegExp('\\b(' + M + ')\\s*\\/\\s*(' + M + ')(?:\\s+(\\d{4}))?', 'i'));
-    const km = t.match(/(\d{1,3}(?:[. ]?\d{3})+|\d+)\s*km\s*(?:\/|per|a|pro|p\/)?\s*(maand|mnd|jaar|mois|an)\b/i);
+    const km = nieuwst.match(/(\d{1,3}(?:[. ]?\d{3})+|\d+)\s*km\s*(?:\/|per|a|pro|p\/)?\s*(maand|mnd|jaar|mois|an)\b/i);
     const einde = e && (/^eind/i.test(e[1]) ? null : startDatum('vanaf ' + e[1], start || vandaag()));
     let maanden = 0, duur = '';
     if (du) {
@@ -19269,13 +19338,14 @@ button[data-ic][hidden]{display:none!important}`;
       const soort = /^maand|^mois/.test(eh) ? ['maand', 'maanden', 1] : /^jaar|^an/.test(eh) ? ['jaar', 'jaar', 12] : /^we|^sem/.test(eh) ? ['week', 'weken', 1 / 4.3] : ['dag', 'dagen', 1 / 30];
       maanden = hoog * soort[2]; duur = du[1].toLowerCase() + (du[2] ? ' à ' + du[2].toLowerCase() : '') + ' ' + (hoog === 1 && !du[2] ? soort[0] : soort[1]);
     } else if (start && (einde || e)) maanden = Math.max(.5, ((einde || startDatum('vanaf ' + e[1].replace(/^eind\s+/i, ''), start) || start) - start) / (30 * DAG));
-    const eindTekst = e ? (einde ? datumTekst(einde) : e[1].toLowerCase()) : '';
+    if (reeks) { duur = ''; maanden = Math.max(.5, (reeks.tot - reeks.van) / (30 * DAG)); }
+    const eindTekst = reeks ? datumTekst(reeks.tot) : e ? (einde ? datumTekst(einde) : e[1].toLowerCase()) : '';
     const dringend = sig.some(x => x.dringend), feest = /feestdagen|fêtes/i.test(t);
     const wanneer = start && eindTekst ? 'van ' + datumTekst(start) + ' tot ' + eindTekst
       : start ? 'vanaf ' + datumTekst(start) + (duur ? ', voor ' + duur : '') + (eindTekst ? ' tot ' + eindTekst : '')
         : [duur && 'voor ' + duur, paar ? 'rond ' + paar[0].toLowerCase() : feest ? 'rond de feestdagen' : dringend ? 'zo snel mogelijk' : ''].filter(Boolean).join(', ');
     return {
-      wanneer, heeftStart: !!(start || paar || feest || dringend), heeftEinde: !!(e || du), maanden,
+      wanneer, heeftStart: !!(start || paar || feest || dringend), heeftEinde: !!(e || du || reeks), maanden,
       km: km ? km[1] + ' km per ' + (/jaar|^an/i.test(km[2]) ? 'jaar' : 'maand') : '', wachtOpOns: sig.some(x => x.wachtOpOns), tekst: t
     };
   };
@@ -19485,7 +19555,8 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
         <div class="ld-wie"><b>${esc(g.naam)}</b><span>${esc([g.bedrijf, g.wagen].filter(Boolean).join(' · ') || g.contact.email || '')}</span></div>
         ${tel ? `<a class="ld-rond" data-bel href="tel:${esc(tel)}" aria-label="Bel ${esc(k.tel)}" title="Bel ${esc(k.tel)}">${I.tel}</a>` : ''}${wa ? `<a class="ld-rond" href="https://wa.me/${wa}" target="_blank" rel="noopener" aria-label="WhatsApp" title="WhatsApp">${I.chat}</a>` : ''}<button type="button" class="ld-rond" data-boek aria-label="Bezoek inboeken" title="Bezoek inboeken">${I.cal}</button><button type="button" class="ld-rond" data-collega aria-label="Vraag een collega" title="Vraag een collega">${I.team}</button></div>
       <div class="ld-scroll">
-        <div class="ld-top"><span class="ld-chip ${g.cat}">${CAT[g.cat]}</span>${g.bronnen.filter(b => b !== 'Leasing en financiering').map(b => `<span class="ld-chip">${esc(b)}</span>`).join('')}${g.redenen.map(r => `<span class="ld-chip ${r.k}">${esc(r.t)}</span>`).join('')}${statusChip(g)}</div>
+        <div class="ld-top"><span class="ld-chip ${g.cat}">${CAT[g.cat]}</span>${g.bronnen.filter(b => b !== 'Leasing en financiering').map(b => `<span class="ld-chip">${esc(bronNaam(b))}</span>`).join('')}${g.redenen.map(r => `<span class="ld-chip ${r.k}">${esc(r.t)}</span>`).join('')}${statusChip(g)}</div>
+        ${waarover(g) ? `<p class="ld-voorraad ld-vraag"><b>${g.cat === 'huren' ? 'Huuraanvraag' : g.cat === 'kopen' ? 'Koopvraag' : 'Vraag'}:</b> ${esc(waarover(g))}</p>` : ''}
         ${g.klant ? `<button type="button" class="ld-klant" data-klant><span>${+g.klant.lopend > 0 ? 'Bestaande klant: ' + esc(g.klant.naam || '') + ' · ' + (+g.klant.lopend === 1 ? '1 lopend contract' : (+g.klant.lopend) + ' lopende contracten') : 'Staat al in je klanten: ' + esc(g.klant.naam || '')}</span><span aria-hidden="true">›</span></button>` : ''}
         ${g.bij ? `<p class="ld-voorraad">Hoort bij de aanvraag van <b>${esc(g.bij.naam)}</b> (zelfde ondernemingsnummer).</p>` : ''}
         ${g.cat === 'bank' ? '<p class="ld-voorraad">Bericht van een bank of leasingmaatschappij. Meestal is antwoorden niet nodig: tik op ‘Behandeld’ als het verwerkt is.</p>' : ''}
@@ -19533,7 +19604,7 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
     requestAnimationFrame(() => {
       groei();
       const sc = vak.querySelector('.ld-scroll'), vb = vak.querySelector('[data-voorstel]'), bel = [...vak.querySelectorAll('.ld-draad > .ld-bel:not(.uit)')].pop();
-      if (open && sc && bel && vb.getBoundingClientRect().top - sc.getBoundingClientRect().top > sc.clientHeight * .6) sc.scrollTop += bel.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8;
+      if (open && sc && bel && vb.getBoundingClientRect().top - sc.getBoundingClientRect().top > sc.clientHeight * .6) sc.scrollTop += bel.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8 - ((sc.querySelector('.ld-vraag') || {}).offsetHeight || 0);
     });
     ond.oninput = tx.oninput = () => { eigen = true; onthoud(); links(); meta(); groei(); };
     const toonVoorstel = () => { $('[data-voorstel]').hidden = false; $('[data-schrijf]')?.remove(); groei(); };
@@ -19657,14 +19728,15 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     const laad = async () => { try { G = await laadAlles(); } catch (e) { B.className = 'ld-body breed'; B.innerHTML = '<p>Laden lukte niet: ' + esc(e.message || e) + '</p>'; return false; } return true; };
     const zoekTekst = g => [g.naam, g.bedrijf, g.btw, g.wagen, g.contact.email, g.contact.tel, g.klant && g.klant.naam, ...g.items.map(l => [l.onderwerp, l.tekst, l.van].join(' '))].join(' ').toLowerCase();
     const basis = () => G.filter(g => zoek ? zoekTekst(g).includes(zoek) : g.bak === tab);
-    const lijst = () => basis().filter(g => !cat || g.cat === cat).sort(opVolgorde());
+    const geenKlant = g => ['bank', 'info', 'auto'].includes(g.cat);
+    const lijst = () => { const L = basis().filter(g => !cat || g.cat === cat).sort(opVolgorde()); return cat ? L : [...L.filter(g => !geenKlant(g)), ...L.filter(geenKlant)]; };
     const tabs = () => { d.querySelector('[data-tabs]').innerHTML = TABS.map(([k, t]) => `<button type="button" class="btn sm ${tab === k ? 'p' : 'q'}" data-tab="${k}">${t}${k === 'cijfers' ? '' : ' (' + G.filter(g => g.bak === k).length + ')'}</button>`).join(''); };
     const lijstHtml = () => {
       zicht = lijst();
       const b = basis(), cats = CATRANG.filter(k => b.some(g => g.cat === k)); if (cat && !cats.includes(cat)) cats.push(cat);
       const keus = (v, t) => `<option value="${v}"${volg === v ? ' selected' : ''}>${t}</option>`;
       return `<div class="m-sorteer"><label>Sorteren <select data-volgorde aria-label="Sorteren">${keus('', tab === 'doen' ? 'Belangrijkste eerst' : 'Nieuwste eerst')}${tab === 'doen' ? keus('nieuw', 'Nieuwste eerst') : ''}${keus('oud', 'Oudste eerst')}</select></label></div>${cats.length > 1 || cat ? `<div class="ld-filter">${[['', 'Alles'], ...cats.map(k => [k, CAT[k]])].map(([k, t]) => `<button type="button" class="ld-chip ${k}" data-cat="${k}" aria-pressed="${cat === k}">${t} ${b.filter(g => !k || g.cat === k).length}</button>`).join('')}</div>` : ''}
-        ${zicht.map(g => kaart(g, gekozen)).join('') || `<p class="note" style="margin:6px 4px">${zoek ? 'Niets gevonden.' : tab === 'doen' ? 'Alles is bij. Niets te doen.' : 'Hier staat nog niets.'}</p>`}
+        ${zicht.map((g, i) => (!cat && geenKlant(g) && i && !geenKlant(zicht[i - 1]) ? '<p class="ld-scheiding">Geen klantvraag: bank, partners, automatisch</p>' : '') + kaart(g, gekozen)).join('') || `<p class="note" style="margin:6px 4px">${zoek ? 'Niets gevonden.' : tab === 'doen' ? 'Alles is bij. Niets te doen.' : 'Hier staat nog niets.'}</p>`}
         ${tab === 'oud' && !zoek ? '<p class="note" style="margin:6px 4px;font-size:12px">Afgehandeld en 30 dagen stil. Alles blijft bewaard; wissen na 6 maanden staat niet aan.</p>' : ''}`;
     };
     const tekenLijst = () => { const L = B.querySelector('[data-lijst]'); if (L) L.innerHTML = lijstHtml(); };
@@ -32255,7 +32327,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="d6e1ee1c58db";
+<script>window.M2G_VERSIE="31f6f55552ae";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
