@@ -19651,16 +19651,19 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     document.body.appendChild(d);
     const app = d.firstElementChild, B = d.querySelector('[data-body]');
     let G = [], tab = o.tab || 'doen', cat = o.cat || (o.soort === 'financiering' ? 'bank' : ''), zoek = '', zicht = [], gekozen = null, gewijzigd = false;
+    let volg = ''; try { volg = localStorage.getItem('m2gLeadVolgorde') || ''; } catch (e) { }
+    const opVolgorde = () => volg === 'oud' ? (a, b) => a.laatsteT - b.laatsteT : volg === 'nieuw' ? (a, b) => b.laatsteT - a.laatsteT : tab === 'doen' && !zoek ? opScore : (a, b) => b.laatsteT - a.laatsteT;
     const sluit = () => { d.remove(); if (gewijzigd && o.na) o.na(); };
     const laad = async () => { try { G = await laadAlles(); } catch (e) { B.className = 'ld-body breed'; B.innerHTML = '<p>Laden lukte niet: ' + esc(e.message || e) + '</p>'; return false; } return true; };
     const zoekTekst = g => [g.naam, g.bedrijf, g.btw, g.wagen, g.contact.email, g.contact.tel, g.klant && g.klant.naam, ...g.items.map(l => [l.onderwerp, l.tekst, l.van].join(' '))].join(' ').toLowerCase();
     const basis = () => G.filter(g => zoek ? zoekTekst(g).includes(zoek) : g.bak === tab);
-    const lijst = () => basis().filter(g => !cat || g.cat === cat).sort(tab === 'doen' && !zoek ? opScore : (a, b) => b.laatsteT - a.laatsteT);
+    const lijst = () => basis().filter(g => !cat || g.cat === cat).sort(opVolgorde());
     const tabs = () => { d.querySelector('[data-tabs]').innerHTML = TABS.map(([k, t]) => `<button type="button" class="btn sm ${tab === k ? 'p' : 'q'}" data-tab="${k}">${t}${k === 'cijfers' ? '' : ' (' + G.filter(g => g.bak === k).length + ')'}</button>`).join(''); };
     const lijstHtml = () => {
       zicht = lijst();
       const b = basis(), cats = CATRANG.filter(k => b.some(g => g.cat === k)); if (cat && !cats.includes(cat)) cats.push(cat);
-      return `${cats.length > 1 || cat ? `<div class="ld-filter">${[['', 'Alles'], ...cats.map(k => [k, CAT[k]])].map(([k, t]) => `<button type="button" class="ld-chip ${k}" data-cat="${k}" aria-pressed="${cat === k}">${t} ${b.filter(g => !k || g.cat === k).length}</button>`).join('')}</div>` : ''}
+      const keus = (v, t) => `<option value="${v}"${volg === v ? ' selected' : ''}>${t}</option>`;
+      return `<div class="m-sorteer"><label>Sorteren <select data-volgorde aria-label="Sorteren">${keus('', tab === 'doen' ? 'Belangrijkste eerst' : 'Nieuwste eerst')}${tab === 'doen' ? keus('nieuw', 'Nieuwste eerst') : ''}${keus('oud', 'Oudste eerst')}</select></label></div>${cats.length > 1 || cat ? `<div class="ld-filter">${[['', 'Alles'], ...cats.map(k => [k, CAT[k]])].map(([k, t]) => `<button type="button" class="ld-chip ${k}" data-cat="${k}" aria-pressed="${cat === k}">${t} ${b.filter(g => !k || g.cat === k).length}</button>`).join('')}</div>` : ''}
         ${zicht.map(g => kaart(g, gekozen)).join('') || `<p class="note" style="margin:6px 4px">${zoek ? 'Niets gevonden.' : tab === 'doen' ? 'Alles is bij. Niets te doen.' : 'Hier staat nog niets.'}</p>`}
         ${tab === 'oud' && !zoek ? '<p class="note" style="margin:6px 4px;font-size:12px">Afgehandeld en 30 dagen stil. Alles blijft bewaard; wissen na 6 maanden staat niet aan.</p>' : ''}`;
     };
@@ -19688,6 +19691,11 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       tekenLijst();
       const rij = B.querySelector('.ld-k.kies'); if (rij && !smal()) rij.scrollIntoView({ block: 'nearest' });
     };
+    d.addEventListener('change', e => {
+      if (!e.target.matches('[data-volgorde]')) return;
+      volg = e.target.value; try { localStorage.setItem('m2gLeadVolgorde', volg); } catch (x) { }
+      tekenLijst();
+    });
     const teken = () => {
       tabs();
       if (tab === 'cijfers') { app.classList.remove('open'); B.className = 'ld-body breed'; B.innerHTML = cijfersHtml(G); return; }
@@ -30419,12 +30427,24 @@ html:not(.m2g-shell) .slot{min-height:44px}
     if (L.length && Date.now() - C.at > VERS) laadForms();
     for (const g of M.values()) if (g.bid && g.rijen.some(a => !a.handtekening && teTekenen(a))) { const c = C.tek.get(g.bid); if (!c || Date.now() - c.at > VERS) laadTek(g.bid); }
     const actie = g => g.rijen.some(a => (!a.handtekening && teTekenen(a)) || stAflever(a).k === 'let' || stBetaling(a).k === 'let') ? 1 : 0;
-    groepen = [...M.values()].sort((a, b) => actie(b) - actie(a) || a.naam.localeCompare(b.naam, 'nl'));
-    for (const g of groepen) g.rijen.sort((a, b) => String(a.plaat || '').localeCompare(String(b.plaat || '')));
+    let volg = ''; try { volg = localStorage.getItem('m2gContractVolgorde') || ''; } catch (e) { }
+    const begin = a => String(a.start || '').slice(0, 10);
+    const eersteStart = g => g.rijen.map(begin).filter(Boolean).sort()[0] || '';
+    const laatsteStart = g => g.rijen.map(begin).filter(Boolean).sort().pop() || '';
+    const opNaam = (a, b) => a.naam.localeCompare(b.naam, 'nl');
+    groepen = [...M.values()].sort(
+      volg === 'naam' ? opNaam
+      : volg === 'oud' ? (a, b) => (eersteStart(a) || '9').localeCompare(eersteStart(b) || '9') || opNaam(a, b)
+      : volg === 'nieuw' ? (a, b) => laatsteStart(b).localeCompare(laatsteStart(a)) || opNaam(a, b)
+      : (a, b) => actie(b) - actie(a) || opNaam(a, b));
+    for (const g of groepen) g.rijen.sort((a, b) => (volg === 'oud' ? (begin(a) || '9').localeCompare(begin(b) || '9') : volg === 'nieuw' ? begin(b).localeCompare(begin(a)) : 0)
+      || String(a.plaat || '').localeCompare(String(b.plaat || '')));
+    const keus = (v, t) => `<option value="${v}"${volg === v ? ' selected' : ''}>${t}</option>`;
     const q = S.lcZoek || '';
     setTimeout(() => { const el = document.getElementById('lcLijst'); if (el) filter(el, S.lcZoek || ''); }, 0);
     return `${CSS}<div id="lcLijst">
       <div class="lc-top"><input type="search" id="lcZoek" data-keep="1" autocomplete="off" placeholder="Zoek bedrijf, plaat of contract" aria-label="Zoek in lopende contracten" value="${e(q)}"><button type="button" class="btn q" data-lcexcel>Excel</button></div>
+      <div class="m-sorteer"><label>Sorteren <select id="lcSort" aria-label="Sorteren">${keus('', 'Actie nodig eerst')}${keus('naam', 'Naam A → Z')}${keus('oud', 'Start: oudste eerst')}${keus('nieuw', 'Start: nieuwste eerst')}</select></label></div>
       ${C.fout ? `<p class="note" role="alert">${e(C.fout)}</p>` : ''}
       ${window.M2G_TEKEN_KAART ? window.M2G_TEKEN_KAART(alle) : ''}
       ${groepen.map(g => `<section class="card lc-grp"><div class="lc-gk"><div><h3>${e(g.naam)}</h3><span class="note">${g.rijen.length} ${g.rijen.length === 1 ? 'wagen' : 'wagens'}${g.contact && g.contact !== g.naam ? ' · contact ' + e(g.contact) : ''}</span></div></div>${g.rijen.map(a => rij(a, g)).join('')}</section>`).join('') || '<p class="muted">Nog geen lopende contracten.</p>'}
@@ -30444,6 +30464,11 @@ html:not(.m2g-shell) .slot{min-height:44px}
   }
 
   document.addEventListener('input', e => { if (e.target && e.target.id === 'lcZoek' && X) { X.S.lcZoek = e.target.value; filter(document.getElementById('lcLijst'), e.target.value); } });
+  document.addEventListener('change', e => {
+    if (!e.target || e.target.id !== 'lcSort') return;
+    try { localStorage.setItem('m2gContractVolgorde', e.target.value); } catch (x) { }
+    herteken();
+  });
   document.addEventListener('click', e => {
     const t = e.target.closest && e.target.closest('[data-lcexcel]'); if (!t) return;
     e.preventDefault(); excel();
@@ -32064,7 +32089,173 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="da0b45267037";
+<script>
+/* Beheer: lijsten sorteren (vraag Tim 29/12: "kunnen ordenen van oud naar nieuw").
+   Boven elke lijst staat "Sorteren" (ook op de gsm, waar de kolomtitels niet te zien zijn); op de pc kan je ook op een titel klikken.
+   De keuze wordt per lijst op dit toestel onthouden. Er verandert niets aan de gegevens, enkel de volgorde op het scherm. */
+(function () {
+  'use strict';
+  if (window.M2G_SORTEER) return;
+  const KEY = 'm2gSorteer';
+  let keuzes = {};
+  try { keuzes = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { keuzes = {}; }
+  const onthoud = () => { try { localStorage.setItem(KEY, JSON.stringify(keuzes)); } catch (e) { } };
+  const schoon = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const VAST = /^(termijn|huurjaar|jaar|lijn|maand|klant betaalt|zonder beloning|excl\. btw|eerst verhuurd)/i; // prijs- en rekentabellen houden hun volgorde
+  const VERGELIJK = /^(nu|nieuw) \(|km per jaar/i; // "nu tegenover nieuw"-berekeningen ook
+  const NIET_IN = '.m-xl, .ob-kr, .m-kvt, .page, .pdfmode, .simoff-in, .vl-wrap';
+  const LIJSTEN = '#m2gApp table, #v-offertes table, #v-klanten table, .m-dlg table';
+  const BEHEER = /^#(beheer|offertes|klanten)$/;
+  const RICHTING = { datum: [['oudste eerst', 1], ['nieuwste eerst', -1]], getal: [['laag → hoog', 1], ['hoog → laag', -1]], tekst: [['A → Z', 1], ['Z → A', -1]] };
+  const letters = new Intl.Collator('nl', { numeric: true, sensitivity: 'base' });
+  let volgnr = 0;
+
+  // de eerste regel van een cel, of de gekozen waarde van een keuzelijst
+  function celTekst(td) {
+    if (!td) return '';
+    const sel = td.querySelector('select');
+    if (sel) return schoon(sel.selectedOptions[0] && sel.selectedOptions[0].textContent);
+    return String(td.innerText || td.textContent || '').split(/[\n\t]/).map(schoon).find(Boolean) || '';
+  }
+  function waarde(t) {
+    let m;
+    if (!t || /^[-–—]+$/.test(t)) return null;
+    if ((m = t.match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/))) return { t, soort: 'datum', v: Date.UTC(+m[1], m[2] - 1, +m[3], +m[4] || 0, +m[5] || 0) };
+    if ((m = t.match(/(?:^|[^\d/])(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)(?:\D{1,5}(\d{1,2})[:u](\d{2}))?/))) return { t, soort: 'datum', v: Date.UTC(m[3].length === 2 ? 2000 + +m[3] : +m[3], m[2] - 1, +m[1], +m[4] || 0, +m[5] || 0) };
+    if ((m = t.match(/^(?:[a-z]{2,3}\.? )?(\d{1,2})\/(\d{1,2})(?:,? (\d{1,2})[:u](\d{2}))?$/i))) {
+      // zonder jaartal: het jaar dat het dichtst bij vandaag ligt (30/12 komt vóór 02/01)
+      const nu = Date.now(), jaar = new Date().getFullYear(), half = 183 * 86400000;
+      let v = Date.UTC(jaar, m[2] - 1, +m[1], +m[3] || 0, +m[4] || 0);
+      if (v - nu > half) v = Date.UTC(jaar - 1, m[2] - 1, +m[1], +m[3] || 0, +m[4] || 0);
+      else if (nu - v > half) v = Date.UTC(jaar + 1, m[2] - 1, +m[1], +m[3] || 0, +m[4] || 0);
+      return { t, soort: 'datum', v };
+    }
+    const n = t.replace(/^(vanaf|±|\+)\s*/i, '').replace(/€|%|\bkm\b|\/\s*(mnd|maand|dag|week)\b|\b(excl|incl)\.?(\s*btw)?|\s/gi, '');
+    if (/^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/.test(n)) return { t, soort: 'getal', v: parseFloat(n.replace(/\./g, '').replace(',', '.')) };
+    return { t, soort: 'tekst', v: 0 };
+  }
+
+  // wat er te sorteren valt in een tabel; null = deze tabel blijft zoals ze is
+  function lees(tabel) {
+    if (tabel.closest(NIET_IN) || !tabel.tHead || tabel.tHead.rows.length !== 1 || tabel.tBodies.length !== 1) return null;
+    const koppen = [...tabel.tHead.rows[0].cells];
+    if (koppen.length < 2 || tabel.querySelector('th[data-sort], tbody [rowspan]')) return null;
+    const titels = koppen.map(th => schoon(th.textContent).replace(/[▲▼]/g, ''));
+    const eerste = titels.find(Boolean) || '';
+    if (!eerste || VAST.test(eerste) || titels.some(t => VERGELIJK.test(t))) return null;
+    // invulschermen (tabellen met tekstvakken) blijven staan zoals ze zijn
+    if (tabel.querySelector('tbody input:not([type=checkbox]):not([type=radio]):not([type=hidden]), tbody textarea')) return null;
+    // lege eerste titel: ofwel een kolom met aanvinkvakjes of foto's, ofwel rij-namen van een vergelijking die zo moeten blijven
+    if (!titels[0] && [...tabel.tBodies[0].rows].some(tr => tr.cells[0] && tr.cells[0].colSpan === 1 && schoon(tr.cells[0].textContent) && !tr.cells[0].querySelector('input, img, svg, button'))) return null;
+    const groepen = [], voet = [];
+    for (const tr of tabel.tBodies[0].rows) {
+      const c = tr.cells;
+      // een brede rij hoort bij de rij erboven (detail); staat ze bovenaan, dan is de tabel ingedeeld in blokken
+      if (c.length === 1 && c[0].colSpan > 1) { if (!groepen.length) return null; (voet.length ? voet : groepen[groepen.length - 1]).push(tr); continue; }
+      if (c.length && c[0].tagName === 'TH') return null;
+      if (/^(totaal|som)\b/i.test(schoon(c[0] && c[0].textContent))) { voet.push(tr); continue; }
+      groepen.push([tr]);
+    }
+    if (groepen.length < 2) return null;
+    const rijen = groepen.map(g => {
+      if (g[0].m2gPlek == null) g[0].m2gPlek = ++volgnr; // de oorspronkelijke volgorde, voor "Standaard"
+      return { g, w: titels.map((_, i) => waarde(celTekst(g[0].cells[i]))) };
+    });
+    const kolommen = titels.map((titel, i) => {
+      if (!titel || /^acties?$/i.test(titel)) return null;
+      const w = rijen.map(r => r.w[i]).filter(Boolean);
+      if (!w.length || new Set(w.map(x => x.t)).size < 2) return null;
+      const d = w.filter(x => x.soort === 'datum').length, n = w.filter(x => x.soort === 'getal').length;
+      return { i, titel, soort: d >= w.length * 0.6 ? 'datum' : n >= w.length * 0.7 ? 'getal' : 'tekst' };
+    }).filter(Boolean);
+    if (!kolommen.length) return null;
+    const blad = tabel.closest('.m-dlg, .view');
+    const key = (blad ? blad.id || 'venster' : (window.M2G_S && window.M2G_S.btab) || '') + '|' + titels.join('~');
+    return { key, rijen, voet, kolommen };
+  }
+
+  function vergelijk(kol, richting) {
+    return (a, b) => {
+      const x = a.w[kol.i], y = b.w[kol.i];
+      const leegX = !x || (kol.soort !== 'tekst' && x.soort !== kol.soort), leegY = !y || (kol.soort !== 'tekst' && y.soort !== kol.soort);
+      if (leegX || leegY) return leegX - leegY; // lege vakjes altijd onderaan
+      return richting * (kol.soort === 'tekst' ? letters.compare(x.t, y.t) : x.v - y.v);
+    };
+  }
+
+  function balk(tabel, info, kol, k) {
+    const ouder = tabel.parentElement, anker = ouder && ouder.matches('.scroll, .ka-wrap, .wp-wrap') ? ouder : tabel;
+    let b = anker.previousElementSibling && anker.previousElementSibling.classList.contains('m-sorteer') ? anker.previousElementSibling : null;
+    if (info.rijen.length < 3) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.className = 'm-sorteer'; anker.parentNode.insertBefore(b, anker); }
+    b.m2gTabel = tabel;
+    const kols = info.kolommen.slice().sort((x, y) => (y.soort === 'datum') - (x.soort === 'datum'));
+    const html = '<label>Sorteren <select aria-label="Sorteren"><option value="">Standaard</option>' +
+      kols.map(c => RICHTING[c.soort].map(([l, r]) => `<option value="${r}|${esc(c.titel)}">${esc(c.titel)}: ${l}</option>`).join('')).join('') + '</select></label>';
+    if (b.m2gHtml !== html) { b.innerHTML = html; b.m2gHtml = html; }
+    const sel = b.querySelector('select'), v = kol ? k.r + '|' + kol.titel : '';
+    if (sel.value !== v) sel.value = v;
+  }
+
+  function zet(tabel, info) {
+    const k = keuzes[info.key];
+    const kol = k && info.kolommen.find(c => c.titel === k.t);
+    const volgorde = info.rijen.slice().sort((a, b) => a.g[0].m2gPlek - b.g[0].m2gPlek);
+    if (kol) volgorde.sort(vergelijk(kol, k.r));
+    const doel = volgorde.flatMap(r => r.g).concat(info.voet), tb = tabel.tBodies[0], nu = tb.rows;
+    if (doel.some((tr, i) => nu[i] !== tr)) doel.forEach(tr => tb.appendChild(tr));
+    [...tabel.tHead.rows[0].cells].forEach((th, i) => {
+      const c = info.kolommen.find(x => x.i === i);
+      if (c) { th.dataset.m2gs = c.titel; th.title = 'Sorteren op ' + c.titel; } else delete th.dataset.m2gs;
+      th.dataset.m2gr = kol && kol.i === i ? String(k.r) : '';
+    });
+    balk(tabel, info, kol, k);
+  }
+
+  function alles() {
+    if (!BEHEER.test(location.hash)) return;
+    document.querySelectorAll(LIJSTEN).forEach(t => {
+      try { const info = lees(t); if (info) zet(t, info); } catch (e) { console.warn('sorteren', e); }
+    });
+  }
+
+  document.addEventListener('change', e => {
+    const b = e.target.closest && e.target.closest('.m-sorteer');
+    if (!b || !b.m2gTabel) return;
+    const info = lees(b.m2gTabel); if (!info) return;
+    const v = e.target.value, i = v.indexOf('|');
+    if (v) keuzes[info.key] = { r: +v.slice(0, i), t: v.slice(i + 1) }; else delete keuzes[info.key];
+    onthoud(); alles();
+  });
+  document.addEventListener('click', e => {
+    const th = e.target.closest && e.target.closest('th[data-m2gs]');
+    if (!th || e.target.closest('input, select, button, a, label')) return;
+    const info = lees(th.closest('table')); if (!info) return;
+    const t = th.dataset.m2gs, k = keuzes[info.key];
+    if (!k || k.t !== t) keuzes[info.key] = { t, r: 1 };
+    else if (k.r === 1) keuzes[info.key] = { t, r: -1 };
+    else delete keuzes[info.key];
+    onthoud(); alles();
+  });
+
+  const css = document.createElement('style');
+  css.textContent = '.m-sorteer{display:flex;justify-content:flex-end;margin:0 0 8px}.m-sorteer label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mut)}' +
+    '.m-sorteer select{width:auto;max-width:100%;font-size:14px}th[data-m2gs]{cursor:pointer;user-select:none}' +
+    'th[data-m2gr="1"]::after{content:" ▲";font-size:10px}th[data-m2gr="-1"]::after{content:" ▼";font-size:10px}' +
+    '@media (max-width:600px){.m-sorteer label{width:100%}.m-sorteer select{flex:1;min-height:44px!important;font-size:16px}}@media print{.m-sorteer{display:none}}';
+  document.head.appendChild(css);
+
+  let wacht = 0;
+  const plan = () => { if (!wacht) wacht = setTimeout(() => { wacht = 0; alles(); }, 150); };
+  // enkel opnieuw kijken als er iets met een tabel gebeurde (niet bij elke klok of teller op de pagina)
+  const raaktTabel = m => (m.target.closest && m.target.closest('table')) || [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('table, tbody, tr') || n.querySelector('table')));
+  const start = () => { new MutationObserver(lijst => { if (BEHEER.test(location.hash) && lijst.some(raaktTabel)) plan(); }).observe(document.body, { childList: true, subtree: true }); addEventListener('hashchange', plan); plan(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  window.M2G_SORTEER = { alles, waarde };
+})();
+</script>
+<script>window.M2G_VERSIE="d6e1ee1c58db";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
