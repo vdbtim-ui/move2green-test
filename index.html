@@ -24929,8 +24929,8 @@ Move2Green
 
 /* Korte verhuur zonder tussenkomst.
    Beheer › Vloot › Tesla › Verhuurtoegang: aan/uit, gekozen wagens, moment, tijden, vestigingen en de lijst met toegangen.
-   Klantportaal: een vak "Toegang tot je huurwagen" met een knop voor een nieuwe rijcode.
-   De rijcode en de uitnodigingslink komen nooit op het scherm en worden nergens bewaard. */
+   Klantportaal: een vak "Toegang tot je huurwagen". Toegang gaat via de Tesla-app, zonder rijcode.
+   De uitnodigingslink komt nooit op het scherm en wordt nergens bewaard. */
 (function () {
   const W = () => window.M2G_WEB;
   const TZ = 'Europe/Brussels';
@@ -24982,8 +24982,8 @@ Move2Green
     const getal = (k, l, v, stap, min, max) => `<label>${l}<input type="number" inputmode="numeric" data-i="${k}" value="${esc(v)}" step="${stap}" min="${min}" max="${max}"></label>`;
     return `<div class="hu-kaart"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
         <div><b>Automatische toegang</b> ${I.aan ? pil('Aan', '#37B63F') : pil('Uit', '#8A8F98')}
-          <p class="note" style="margin:4px 0 0;max-width:640px">Staat dit aan, dan krijgt de huurder van een gekozen wagen na betaling vanzelf de Tesla-uitnodiging en een rijcode per mail. Op het einde wordt de toegang ingetrokken en de locatie één keer nagekeken.</p>
-          ${D.test ? '<p class="note" style="margin:4px 0 0;color:#E8A13B">Testmodus mail: alle mails, ook die met de rijcode, gaan naar info@move2green.be en niet naar de klant.</p>' : ''}</div>
+          <p class="note" style="margin:4px 0 0;max-width:640px">Staat dit aan, dan krijgt de huurder van een gekozen wagen na betaling vanzelf de Tesla-uitnodiging per mail. Op het einde wordt de toegang ingetrokken en de locatie één keer nagekeken.</p>
+          ${D.test ? '<p class="note" style="margin:4px 0 0;color:#E8A13B">Testmodus mail: alle mails, ook die met de toegangslink, gaan naar info@move2green.be en niet naar de klant.</p>' : ''}</div>
         <button type="button" class="btn ${I.aan ? 'q' : 'p'} sm" data-aan="${I.aan ? '' : '1'}">${I.aan ? 'Uitzetten' : 'Aanzetten'}</button></div></div>
       <details class="hu-kaart"${kies.size ? '' : ' open'}><summary><b>Instellingen</b> <span class="note">${kies.size} wagen(s) gekozen</span></summary>
         <div class="note" style="margin-top:10px">Wagens met automatische toegang</div>
@@ -25006,13 +25006,13 @@ Move2Green
     const [t, k] = STATUS[x.status] || [x.status, '#8A8F98'], w = wagens.find(w => w.vin === x.vin) || {};
     const knop = (a, tekst, cls) => `<button type="button" class="btn q sm ${cls || ''}" data-h="${a}" data-id="${x.id}"${BEZIG ? ' disabled' : ''}>${BEZIG === a + x.id ? 'Bezig…' : tekst}</button>`;
     const acties = ['wacht', 'klaar', 'fout'].includes(x.status) ? knop('nu', 'Nu toegang geven') + knop('stop', 'Niet automatisch')
-      : x.status === 'actief' ? knop('code', 'Nieuwe rijcode') + knop('stop', 'Toegang intrekken', 'rood') : x.status === 'afgelopen' ? knop('locatie', 'Locatie nakijken') : '';
+      : x.status === 'actief' ? knop('stop', 'Toegang intrekken', 'rood') : x.status === 'afgelopen' ? knop('locatie', 'Locatie nakijken') : '';
     const cel = (l, v) => `<td data-l="${l}"><span class="hu-v">${v}</span></td>`;
     return `<tr>${cel('Wagen', `<b>${esc(x.plaat || w.plaat || '')}</b><span class="ts-sub">${esc(x.wagen || w.naam || '')}</span>`)}
       ${cel('Huurder', `${esc(x.naam || '')}<span class="ts-sub">${esc(x.email || '')}</span>`)}
       ${cel('Periode', `${esc(moment(x.start))}<span class="ts-sub">tot ${x.doorlopend ? 'contract stopt' : esc(moment(x.eind))}</span>`)}
       ${cel('Status', `${pil(t, k)}<span class="ts-sub">${esc(x.fout && ['fout', 'actief', 'klaar'].includes(x.status) ? x.fout : x.reden)}</span>${locatieTxt(x)}
-        <details class="hu-log"><summary>Verloop${x.code_aantal ? ' · ' + x.code_aantal + ' code(s) gemaild' : ''}</summary>${(x.log || []).slice(-10).map(l => esc(moment(l.t) + ' – ' + l.x)).join('<br>')}</details>`)}
+        <details class="hu-log"><summary>Verloop</summary>${(x.log || []).slice(-10).map(l => esc(moment(l.t) + ' – ' + l.x)).join('<br>')}</details>`)}
       ${cel('Actie', `<span class="hu-acties">${acties}</span>`)}</tr>`;
   }
   async function beheer(el) {
@@ -25033,7 +25033,7 @@ Move2Green
       const aan = e.target.closest('[data-aan]');
       if (aan) {
         const nieuw = !!aan.dataset.aan;
-        if (nieuw && !await M2G_UI.bevestig('Voor de gekozen wagens krijgt een huurder na betaling automatisch toegang tot de wagen en een rijcode per mail. Op het einde wordt de toegang vanzelf ingetrokken.' + (D.test ? '\nDe mail staat in testmodus: alles gaat naar info@move2green.be.' : '\nDe mails gaan rechtstreeks naar de klant.'), { titel: 'Automatische toegang aanzetten?', ok: 'Aanzetten' })) return;
+        if (nieuw && !await M2G_UI.bevestig('Voor de gekozen wagens krijgt een huurder na betaling automatisch toegang tot de wagen via de Tesla-app. Op het einde wordt de toegang vanzelf ingetrokken.' + (D.test ? '\nDe mail staat in testmodus: alles gaat naar info@move2green.be.' : '\nDe mails gaan rechtstreeks naar de klant.'), { titel: 'Automatische toegang aanzetten?', ok: 'Aanzetten' })) return;
         try { await W().rpc('m2g_huur_instel_zet', { p: { aan: nieuw } }); } catch (x) { M2G_UI.melding(x.message || String(x), { soort: 'fout' }); }
         return herteken(true);
       }
@@ -25056,14 +25056,13 @@ Move2Green
       const b = e.target.closest('[data-h]'); if (!b || BEZIG || !D) return;
       const a = b.dataset.h, id = +b.dataset.id, x = (D.lijst || []).find(y => +y.id === id); if (!x) return;
       const VRAAG = {
-        nu: `Nu toegang geven aan ${x.naam || x.email} voor ${x.plaat}? Er gaat een uitnodiging en een nieuwe rijcode naar de wagen en per mail.`,
+        nu: `Nu toegang geven aan ${x.naam || x.email} voor ${x.plaat}? De huurder krijgt een Tesla-uitnodiging per mail.`,
         stop: x.status === 'actief' ? `De toegang van ${x.naam || x.email} tot ${x.plaat} nu intrekken?` : `Voor deze huur geen automatische toegang geven?`,
-        code: `Een nieuwe rijcode in ${x.plaat} zetten en mailen naar ${x.email}? De oude werkt daarna niet meer.`,
         locatie: `De plaats van ${x.plaat} nu één keer opvragen bij Tesla?`
       }[a];
       if (!await M2G_UI.bevestig(VRAAG, { titel: 'Verhuurtoegang', ok: 'Ja' })) return;
       BEZIG = a + id; await herteken(false);
-      try { const j = await server(a, id); if (j.test && (a === 'nu' || a === 'code')) M2G_UI.melding('Gelukt. De mail ging in testmodus naar info@move2green.be.', { soort: 'ok' }); }
+      try { const j = await server(a, id); if (j.test && a === 'nu') M2G_UI.melding('Gelukt. De mail ging in testmodus naar info@move2green.be.', { soort: 'ok' }); }
       catch (er) { M2G_UI.melding(er.message, { titel: 'Niet gelukt', soort: 'fout' }); }
       BEZIG = ''; await herteken(true);
     });
@@ -25081,7 +25080,7 @@ Move2Green
     : 'Je ontvangt de toegang per mail.';
   const kaartHtml = L => `<div class="card" style="margin:0 0 14px;border-left:4px solid #37B63F"><h3 style="margin:0 0 6px">Toegang tot je huurwagen</h3>${L.map(x => `<div style="padding:8px 0;border-top:1px solid var(--line,#E4E1DC)">
       <b>${esc(x.wagen || 'Wagen')}${x.plaat ? ' · ' + esc(x.plaat) : ''}</b><div style="margin-top:4px">${esc(uitleg(x))}</div>
-      ${x.status === 'actief' ? `<p class="note" style="margin:6px 0">De rijcode staat in je mail. Kwijt? Vraag een nieuwe aan (maximaal drie per dag).</p><button type="button" class="btn q sm" data-nieuwecode="${x.id}">Nieuwe rijcode naar mijn e-mail</button>` : ''}</div>`).join('')}
+      ${x.status === 'actief' ? `<p class="note" style="margin:6px 0">De link voor de toegang staat in je mail. Open hem op de gsm met de Tesla-app. Lukt het niet? Bel of WhatsApp ons op +32 498 54 65 06.</p>` : ''}</div>`).join('')}
     <p class="note" style="margin:8px 0 0">Breng de wagen terug op een van onze vestigingen. Na het einde controleren we één keer of hij daar staat.</p></div>`;
   async function klantKaart() {
     const app = document.getElementById('m2gApp'); if (!app) return;
@@ -25102,16 +25101,6 @@ Move2Green
     if (nav && el.previousElementSibling !== nav) app.insertBefore(el, nav.nextSibling);
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   }
-  document.addEventListener('click', async e => {
-    const b = e.target.closest && e.target.closest('[data-nieuwecode]'); if (!b) return;
-    e.preventDefault();
-    if (window.M2G_ALS_KLANT) return M2G_UI.melding('Je bekijkt het portaal van een klant: hier kan je niets versturen.');
-    if (!await M2G_UI.bevestig('Een nieuwe rijcode in de wagen zetten en naar je e-mail sturen? De oude werkt daarna niet meer.', { titel: 'Nieuwe rijcode', ok: 'Ja, stuur ze' })) return;
-    b.disabled = true; b.textContent = 'Bezig… (kan een halve minuut duren)';
-    try { await server('code', +b.dataset.nieuwecode); await M2G_UI.melding('De nieuwe rijcode is onderweg naar je e-mail.', { soort: 'ok' }); }
-    catch (er) { await M2G_UI.melding(er.message, { soort: 'let' }); }
-    b.disabled = false; b.textContent = 'Nieuwe rijcode naar mijn e-mail';
-  });
   let wacht = 0;
   const plan = () => { clearTimeout(wacht); wacht = setTimeout(() => klantKaart().catch(() => { }), 400); };
   const init = () => { const app = document.getElementById('m2gApp'); if (!app) return; new MutationObserver(plan).observe(app, { childList: true }); new MutationObserver(plan).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); plan(); };
@@ -32075,7 +32064,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="593884201485";
+<script>window.M2G_VERSIE="da0b45267037";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
