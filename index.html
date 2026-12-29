@@ -11607,7 +11607,7 @@ render();
   /* ---- klantzone: betalingen, facturen en tickets ---- */
   const bed = n => +n < 0 ? 'Je krijgt ' + eur(-n) + ' terug' : eur(n), lijnBed = n => (+n < 0 ? '− ' : '') + eur(Math.abs(n));
   const kpil = p => +p.bedrag < 0 && ['naar_bbt', 'in_bbt', 'bbt_fout'].includes(p.status) ? pil({ v: ['Wordt verwerkt', '#1D4E89', '#E6EEF8'] }, 'v') : pil(KST, p.status);
-  const KST = { ...HST, terugbetalen: ['We betalen je terug', '#B26A00', '#FFF4E0'], kennisgeving: ['Kennisgeving', '#1D4E89', '#E6EEF8'], betwist: ['Betwist: we bekijken het', '#B26A00', '#FFF4E0'], mislukt: ['Betaling niet gelukt', '#B3261E', '#FDECEA'], naar_bbt: ['Wordt gefactureerd', '#1D4E89', '#E6EEF8'], in_bbt: ['Wordt gefactureerd', '#1D4E89', '#E6EEF8'], bbt_fout: ['Wordt gefactureerd', '#1D4E89', '#E6EEF8'], opvolgen: ['In behandeling', '#6A3FB0', '#F0EAFB'], dubbel: ['In behandeling', '#6A3FB0', '#F0EAFB'] };
+  const KST = { ...HST, terugbetalen: ['We betalen je terug', '#B26A00', '#FFF4E0'], kennisgeving: ['Kennisgeving', '#1D4E89', '#E6EEF8'], betwist: ['Betwist: we bekijken het', '#B26A00', '#FFF4E0'], mislukt: ['Betaling niet gelukt', '#B3261E', '#FDECEA'], naar_bbt: ['Wordt gefactureerd', '#1D4E89', '#E6EEF8'], in_bbt: ['Wordt gefactureerd', '#1D4E89', '#E6EEF8'], bbt_fout: ['Wordt gefactureerd', '#1D4E89', '#E6EEF8'], opvolgen: ['In behandeling', '#6A3FB0', '#F0EAFB'], dubbel: ['In behandeling', '#6A3FB0', '#F0EAFB'], deels: ['Deels betaald', '#B26A00', '#FFF4E0'] };
   const OPEN = ['kennisgeving', 'betaallink', 'domiciliering', 'betwist', 'mislukt', 'terugbetalen', 'naar_bbt', 'in_bbt', 'bbt_fout', 'opvolgen', 'dubbel', 'klaar'];
   function betwistDlg(p, klaar) {
     const d = dlgEl('m2gBetw', 480), C = d.firstElementChild;
@@ -11658,7 +11658,7 @@ render();
       ${L.map(l => rij(`<span><b>${esc(l.titel)}</b><br><span class="note">${eur(l.bedrag)} · ${dnl(l.op)}</span></span>`, l.url ? `<a class="btn p sm" target="_blank" rel="noopener" href="${esc(l.url)}">Betalen ›</a>` : pil(LST, l.state))).join('')}
       ${!m && !PO.length && !L.length ? '<p class="note" style="margin:0">Je hebt niets openstaan.</p>' : ''}</div>
       ${(BF || []).length ? `<h2 style="margin-top:22px">Mijn facturen</h2><div class="card" style="overflow:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Factuurnummer</th><th style="text-align:left">Datum</th><th style="text-align:right">Bedrag</th><th style="text-align:left">Status</th></tr></thead><tbody>
-        ${BF.map(f => `<tr style="border-top:1px solid var(--line,#EAE7E4)"><td><b>${esc(f.nummer)}</b> <button class="btn q sm" type="button" data-kpdf="${esc(f.nummer)}">PDF</button></td><td>${dnl(f.datum)}</td><td style="text-align:right;white-space:nowrap">${eur(f.bedrag)}</td><td>${f.gecrediteerd ? pil(KST, 'kwijtgescholden').replace('Kwijtgescholden', 'Gecrediteerd') : f.betaald ? pil(KST, 'betaald') : '<span class="note">Openstaand of in verwerking</span>'}</td></tr>`).join('')}</tbody></table>
+        ${BF.map(f => `<tr style="border-top:1px solid var(--line,#EAE7E4)"><td><b>${esc(f.nummer)}</b> <button class="btn q sm" type="button" data-kpdf="${esc(f.nummer)}">PDF</button></td><td>${dnl(f.datum)}</td><td style="text-align:right;white-space:nowrap">${eur(f.bedrag)}</td><td>${f.gecrediteerd ? pil(KST, 'kwijtgescholden').replace('Kwijtgescholden', 'Gecrediteerd') : f.betaald ? pil(KST, 'betaald') : f.deels ? pil(KST, 'deels') : '<span class="note">Openstaand of in verwerking</span>'}</td></tr>`).join('')}</tbody></table>
         <p class="note" style="margin:8px 0 0">Vraag over een factuur? Klik hieronder op Nieuw ticket.</p></div>` : ''}
       <h2 style="margin-top:22px">Mijn tickets</h2><div class="card">
         <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span class="note">Een vraag over een factuur, boete, je wagen of je contract? Maak een ticket aan: je krijgt een nummer en we antwoorden hier.</span><button class="btn p sm" type="button" data-tnew="1">+ Nieuw ticket</button></div>
@@ -20527,7 +20527,9 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     const eigen = new Set(); // wagens met een eigen "terug"-punt: de dubbele melding van de vlootcontrole laten we weg
     for (const a of L) {
       if (a.teruggebrachtOp) {
-        if (ACTIEF.includes(a.status) || (a.stop && !a.afrekening && !a.demo)) P.push({ k: 'afrekenen|' + refVan(a), ernst: 'grijs', cat: 'Afrekenen', titel: a.stop ? `Stopgezet, wagen terug sinds ${d8(a.teruggebrachtOp)}: eindafrekening en waarborg nog afwerken` : `Binnen sinds ${d8(a.teruggebrachtOp)}: eindafrekening nog op te maken`, kort: 'Eindafrekening open', a, plaat: toonPlaat(plaatVan(a)), wagen: wagenVan(a), klant: klantVan(a), nr: a.nummer, wanneer: ymd(a.teruggebrachtOp) });
+        // 7 dagen terug en nog geen eindafrekening: rood (zelfde regel als de controle elk uur)
+        const teLaat = !a.afrekening && a.formule !== 'verkoop' && !a.demo && !a.test && ymd(a.teruggebrachtOp) <= plusD(t, -7);
+        if (ACTIEF.includes(a.status) || (a.stop && !a.afrekening && !a.demo)) P.push({ k: 'afrekenen|' + refVan(a), ernst: teLaat ? 'rood' : 'grijs', cat: 'Afrekenen', titel: teLaat ? `Terug sinds ${d8(a.teruggebrachtOp)} (${Math.round((new Date(t + 'T12:00:00Z') - new Date(ymd(a.teruggebrachtOp) + 'T12:00:00Z')) / 864e5)} dagen): eindafrekening nog niet opgemaakt` : a.stop ? `Stopgezet, wagen terug sinds ${d8(a.teruggebrachtOp)}: eindafrekening en waarborg nog afwerken` : `Binnen sinds ${d8(a.teruggebrachtOp)}: eindafrekening nog op te maken`, kort: teLaat ? 'Eindafrekening te laat' : 'Eindafrekening open', a, plaat: toonPlaat(plaatVan(a)), wagen: wagenVan(a), klant: klantVan(a), nr: a.nummer, wanneer: ymd(a.teruggebrachtOp) });
         continue;
       }
       if (a.boeking && a.boeking.online && !a.betaald && !a.demo && ['aangevraagd', 'in_beoordeling'].includes(a.status)) {
@@ -32070,7 +32072,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="d01423833a40";
+<script>window.M2G_VERSIE="b7fdabf6638c";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
