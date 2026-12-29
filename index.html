@@ -1343,7 +1343,7 @@ body:has(.om-dlg) #ovDlg{z-index:80} /* de vraag 'Toch maken?' boven het venster
 </style>
 <section class="view" id="v-offerte">
 <div class="dbar"><a class="btn q sm" href="#offertes">← Alle offertes</a><span id="dSt"></span><span style="flex:1"></span>
-<button class="btn q sm" id="dEdit" type="button">Bewerken</button><button class="btn q sm" id="dDup" type="button">Dupliceren</button><button class="btn q sm" id="dKopie" type="button">Kopie met wijzigingen</button><button class="btn q sm" id="dMail" type="button">Mail opstellen</button><button class="btn q sm" id="dSent" type="button">Markeer als verzonden</button><button class="btn k sm" id="dSign" type="button">Klant laat tekenen</button><button class="btn q sm" id="dSignM" type="button">Tekenen voor Move2Green</button><button class="btn p sm" id="dPdf" type="button">PDF downloaden</button><button class="btn q sm" id="dOmzet" type="button">Omzetten</button><button class="btn q sm" id="dDel" type="button">Verwijderen</button></div>
+<button class="btn q sm" id="dEdit" type="button">Bewerken</button><button class="btn q sm" id="dDup" type="button">Dupliceren</button><button class="btn q sm" id="dKopie" type="button">Kopie met wijzigingen</button><button class="btn q sm" id="dMail" type="button">Mail opstellen</button><button class="btn q sm" id="dSent" type="button">Markeer als verzonden</button><button class="btn k sm" id="dSign" type="button">Klant laat tekenen</button><button class="btn q sm" id="dSignM" type="button">Tekenen voor Move2Green</button><button class="btn q sm" id="dPrint" type="button">Afdrukken</button><button class="btn p sm" id="dPdf" type="button">PDF downloaden</button><button class="btn q sm" id="dOmzet" type="button">Omzetten</button><button class="btn q sm" id="dDel" type="button">Verwijderen</button></div>
 <div id="dMsg"></div>
 <div id="opv"></div><div class="paperwrap" id="pw"><div class="papers" id="papers"></div></div>
 </section>
@@ -2128,6 +2128,14 @@ window.M2G_htmlPdf=async(html,name)=>{if(!window.html2pdf)await loadScript('http
   const blob=await html2pdf().set({margin:0,image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy']}}).from(box).outputPdf('blob');
   if(downloads)await downloads.save({filename:name,data:blob});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}toast('PDF bewaard')}finally{wrap.remove();try{window.scrollTo(sx,sy)}catch(e){}}};
 /* ---------- PDF ---------- */
+/* offerte meteen op de printer: dezelfde bladzijden als de pdf */
+async function offPrint(id){const o=S.offertes.find(x=>x.id===id);if(!o)return;const doel=window.M2G_PRINT.start();
+ try{const stijlen=[...document.querySelectorAll('style,link[rel="stylesheet"]')].map(n=>n.outerHTML).join('')+'<style>.pdfmode .page{break-after:page;break-inside:avoid;box-shadow:none!important;margin:0!important}.pdfmode .page:last-child{break-after:auto}</style>';
+  const titel=`Offerte ${o.nr} ${(o.klant?.bedrijf||'').replace(/[^\p{L}\p{N} _.-]/gu,'')}`.replace(/\s+/g,' ').trim();
+  await doel.toon(window.M2G_PRINT.blad(titel,`<div class="pdfmode" style="width:210mm">${quote(o)}</div>`,{zonderKop:true,marge:'0',stijlen}))}
+ catch(e){doel.weg();toast('Afdrukken lukte niet'+(e&&e.message?': '+e.message:''),'w')}}
+window.M2G_OFF_PRINT=offPrint;
+$('#dPrint').onclick=()=>offPrint(cur);
 $('#dPdf').onclick=async()=>{let o=S.offertes.find(x=>x.id===cur);const b=$('#dPdf');
  if(ovHeeft(o.klant)&&!o.handtekening&&window.M2G_UI&&M2G_UI.kies){const keus=await M2G_UI.kies('Welke PDF wil je?',[{t:'Met klantgegevens',v:'met',sub:ovKN(o.klant)},{t:'Zonder klantgegevens',v:'zonder',sub:'Zonder naam, adres, contactgegevens en persoonlijke boodschap'}],{titel:'PDF downloaden'});if(!keus)return;if(keus==='zonder')o=ovZonder(o)}
  b.disabled=true;b.textContent='PDF maken…';
@@ -2540,7 +2548,17 @@ async function nfWis(ids){const L=ids.map(i=>S.offertes.find(x=>x.id===i)).filte
   const tekst=(een?'Offerte '+(L[0].nr||'')+' gaat':'Deze '+L.length+' offertes gaan')+' naar de prullenbak. Je kan '+(een?'ze':'ze')+' 30 dagen terugzetten.'+(get?' Let op: '+(een?'deze offerte is':get+' ervan '+(get===1?'is':'zijn'))+' al ondertekend.':'');
   if(!await ask(een?'Offerte verwijderen?':'Offertes verwijderen?',tekst,'Verwijderen',true))return false;
   for(const o of L){nfSel.delete(o.id);await del('offertes',o.id)}toast(een?'Offerte naar de prullenbak':L.length+' offertes naar de prullenbak');return true}
-function nfLijstKnoppen(){const box=$('#olist');if(!box)return;const mag=nfMagWissen(),ids=new Set([...box.querySelectorAll('[data-sel]')].map(x=>x.dataset.sel));for(const i of [...nfSel])if(!ids.has(i))nfSel.delete(i);
+function nfIconen(o){const IC=window.M2G_CI_IC;if(!IC)return '';const h=o.handtekening,op=h&&(h.ts||h.op);
+  const teken=h?{k:'ok',t:'Getekend'+(h.naam?' door '+h.naam:'')+(op?' op '+fdt(op):'')}:o.status==='verzonden'?{k:'let',t:'Wacht op de handtekening van de klant'}:{k:'',t:'Nog niet getekend'};
+  const mail=o.verzonden?{k:'ok',t:'Offerte verstuurd op '+fdt(o.verzonden)}:{k:'',t:'Offerte nog niet verstuurd'};
+  const k=(st,ic,attr,soort)=>`<button type="button" class="ci-k${st.k?' ci-'+st.k:''}" data-ci="${soort}" ${attr} title="${esc(st.t)}" aria-label="${esc(st.t)}">${ic}</button>`;
+  return `<span class="ci-rij" role="group" aria-label="Snelknoppen offerte ${esc(o.nr||'')}">${k(mail,IC.mail,`data-omail="${esc(o.id)}"`,'mail')}${k({k:'',t:'Offerte afdrukken'},IC.print,`data-oprint="${esc(o.id)}"`,'print')}${k(teken,IC.pen,`data-oopen="${esc(o.id)}"`,'teken')}</span>`}
+function nfLijstKnoppen(){const box=$('#olist');if(!box)return;box.querySelectorAll('tr[data-id]').forEach(tr=>{const o=S.offertes.find(x=>x.id===tr.dataset.id),td=tr.querySelector('.nf-acts');if(o&&td&&!td.querySelector('.ci-rij'))td.insertAdjacentHTML('afterbegin',nfIconen(o))});
+  const naarOfferte=id=>{cur=id;location.hash='offerte';go('offerte')};
+  box.querySelectorAll('[data-oprint]').forEach(b=>b.onclick=e=>{e.stopPropagation();window.M2G_OFF_PRINT&&window.M2G_OFF_PRINT(b.dataset.oprint)});
+  box.querySelectorAll('[data-omail]').forEach(b=>b.onclick=e=>{e.stopPropagation();naarOfferte(b.dataset.omail);const m=$('#dMail');m&&m.click()});
+  box.querySelectorAll('[data-oopen]').forEach(b=>b.onclick=e=>{e.stopPropagation();naarOfferte(b.dataset.oopen)});
+  const mag=nfMagWissen(),ids=new Set([...box.querySelectorAll('[data-sel]')].map(x=>x.dataset.sel));for(const i of [...nfSel])if(!ids.has(i))nfSel.delete(i);
   box.querySelectorAll('.nf-sel input,.nf-acts button').forEach(el=>{el.addEventListener('click',e=>e.stopPropagation());el.addEventListener('keydown',e=>e.stopPropagation())});
   box.querySelectorAll('.nf-sel').forEach(el=>el.addEventListener('click',e=>e.stopPropagation()));
   box.querySelectorAll('[data-dup]').forEach(b=>b.onclick=e=>{e.stopPropagation();nfDupliceer(b.dataset.dup)});
@@ -7271,7 +7289,7 @@ function bAanvragen(){
  return `<p class="note" style="margin:0 0 10px">Ondertekende contracten staan in <button type="button" class="btn q sm" data-bt="contracten">Lopende contracten (${n})</button>. Veeg een aanvraag opzij om ze te verwijderen.</p><div class="scroll"><table class="stack"><thead><tr><th>Datum</th><th>Klant</th><th>Wagen</th><th>Formule</th><th class="num">Prijs</th><th>Status</th><th></th></tr></thead><tbody>
  ${L.map(a=>`<tr><td>${dnl((a.aangemaakt||'').slice(0,10))}</td><td>${esc([a.klant?.voornaam,a.klant?.naam].join(' '))}${M2G_TEST(a)?' <span class="m-tag warn">TEST</span>':''}${a.klant?.bedrijf?'<br><span class="muted">'+esc(a.klant.bedrijf)+'</span>':''}${a.nummer?'<br><span class="muted">'+esc(a.nummer)+'</span>':''}</td><td>${esc(ontdubbel(a.wagen))}</td><td>${F[a.formule]?.n||''}${window.M2G_PK&&a.pakket?'<br>'+window.M2G_PK.badge(a):''}</td><td class="num">${a.formule==='verkoop'?eur(a.prijsIncl,0):eur(a.prijs,0)}</td><td><span class="m-tag ${['aangevraagd','getekend'].includes(a.status)?'warn':a.status==='geweigerd'?'bad':'ok'}">${esc(isStop(a)?'Stopgezet':STAT[a.status]||a.status)}</span>${['getekend','goedgekeurd'].includes(a.status)&&betaalPlan(a).totaal>0?(a.betaald?'<br><span class="m-tag ok">Betaald</span>':'<br><span class="m-tag warn">Wacht op betaling</span>'):''}${a.wijziging&&!a.wijziging.bevestigd?'<br><span class="m-tag warn">Wijziging niet bevestigd</span>':''}${a.boeking&&a.boeking.online&&['aangevraagd','in_beoordeling'].includes(a.status)?(a.betaald?'<br><span class="m-tag warn">Betaald · te bevestigen</span>':'<br><span class="m-tag warn">Niet betaald · nog geen order</span>'):''}${a.bbt?'<br><span class="note">BBT '+esc(a.bbt.klantnr)+(a.bbt.proforma?' · PF '+esc(a.bbt.proforma.nr):'')+'</span>':''}${docAlarm(a)?'<br><span class="m-tag bad">Documenten onvolledig</span>':''}</td><td><button class="btn sm q" data-adm="${esc(a.uid)}|${esc(a.id)}">Openen</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">Nog geen aanvragen.</td></tr>'}</tbody></table></div>`;
 }
-function bContracten(){return window.M2G_LOPENDE?window.M2G_LOPENDE(allAanvragen(),{schedule,dnl,eur,esc,F,STAT,ontdubbel,betaalPlan,today,S}):'<p class="note">Laden…</p>'}
+function bContracten(){return window.M2G_LOPENDE?window.M2G_LOPENDE(allAanvragen(),{schedule,dnl,eur,esc,F,STAT,ontdubbel,betaalPlan,today,S,docRest,docVroeg}):'<p class="note">Laden…</p>'}
 function bInst(){return '<div class="card" style="max-width:760px;margin-bottom:14px"><h3>Meten en adverteren</h3><p class="note" style="margin:-4px 0 10px">Je socialmedialinks en je Google-, Meta- en TikTok-nummers staan nu bij Socials &amp; advertenties.</p><button type="button" class="btn sm q" data-naarsocials="1">Openen</button></div>'+bInstKern()}
 function bInstKern(){
  const s=S.set;
@@ -16266,6 +16284,7 @@ window.M2G_MERK={watermerk:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAlgAAA
   const KEUS = {};
   const standaard = a => ['aangevraagd', 'in_beoordeling'].includes(a.status) ? 'controle' : a.status === 'voorstel' ? 'contract' : a.status === 'getekend' ? 'betaling' : a.status === 'goedgekeurd' ? 'aflever' : 'klant';
   const tab = a => KEUS[a.uid + '|' + a.id] || standaard(a);
+  document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-d2open]'); if (t && t.dataset.adm) KEUS[t.dataset.adm] = t.dataset.d2open; }, true);
   const plan = a => { try { return CX().betaalPlan(a); } catch (_) { return { totaal: 0 }; } };
 
   /* configuratie zoals op de offerte: km, looptijd, aankoopoptie, laadpaal, levering */
@@ -16583,7 +16602,7 @@ ${auto.status && !heeft ? `<span class="d2-cap">${e(auto.tekst || '')}</span>` :
     const cfgTitel = LANG.includes(a.formule) ? 'Leaseconfiguratie' : a.formule === 'verkoop' ? 'Aankoop' : 'Huurconfiguratie';
 
     return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Dossier ${e(a.nummer || '')}"><div class="card d2-dlg" data-d2ref="${e(ref)}">
-<div class="d2-top"><span class="d2-cap">Dossier ${e(a.nummer || '')}</span><button class="d2-btn" id="admClose">Sluiten</button></div>
+<div class="d2-top"><span class="d2-cap">Dossier ${e(a.nummer || '')}</span>${window.M2G_CONTRACT_ICONEN ? window.M2G_CONTRACT_ICONEN(a, { dossier: true }) : ''}<button class="d2-btn" id="admClose">Sluiten</button></div>
 ${o.conf || ''}
 ${window.M2G_BEV_BANNER ? window.M2G_BEV_BANNER(a) : ''}
 ${window.M2G_BOEK_BANNER ? window.M2G_BOEK_BANNER(a) : ''}
@@ -30474,6 +30493,45 @@ html:not(.m2g-shell) .slot{min-height:44px}
   }, true);
 })();
 </script><script>
+/* Afdrukken: meteen het afdrukvenster van de computer of gsm, met hetzelfde briefhoofd als de pdf's */
+(() => {
+  const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const logo = () => { const i = document.querySelector('header img, img.logo'); return i ? i.src : ''; };
+  function blad(titel, binnen, o = {}) {
+    const kop = o.zonderKop ? '' : `<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #37B63F;padding-bottom:10px;margin-bottom:18px">${logo() ? `<img src="${esc(logo())}" alt="Move2Green" style="height:38px">` : '<b>Move2Green</b>'}<div style="text-align:right;font-size:9pt;color:#444">Move2Green (T-electro B.V.)<br>Hooistraat 128, 9070 Destelbergen<br>BTW BE 0738.830.390<br>info@move2green.be · 0498 54 65 06</div></div><h1 style="font-size:17pt;margin:0 0 14px;color:#111">${esc(titel)}</h1>`;
+    return `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><title>${esc(titel)}</title>${o.stijlen || ''}<style>@page{size:A4;margin:${o.marge || '14mm 15mm'}}html,body{background:#fff!important;color:#111!important;margin:0!important;padding:0!important;color-scheme:light;min-height:0!important}body{font:10.5pt/1.5 Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${kop}${binnen}</body></html>`;
+  }
+  /* start() meteen bij de klik oproepen (anders blokkeert de gsm het venster), daarna toon(html) */
+  function start() {
+    let w = null, f = null;
+    if (ios()) {
+      try { w = window.open('', '_blank'); if (w) w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Afdrukken</title><p style="font:17px sans-serif;padding:24px">Even geduld…</p>'); }
+      catch (e) { w = null; }
+    }
+    if (!w) {
+      document.getElementById('m2gPrintFrame')?.remove();
+      f = document.createElement('iframe'); f.id = 'm2gPrintFrame'; f.title = 'Afdrukken'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+      f.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0'; document.body.appendChild(f);
+    }
+    const win = () => w || f.contentWindow;
+    const weg = () => { try { w && w.close(); f && f.remove(); } catch (e) { } };
+    return {
+      weg,
+      async toon(html) {
+        const d = win().document; d.open(); d.write(html); d.close();
+        await Promise.race([Promise.all([...d.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))), new Promise(r => setTimeout(r, 4000))]);
+        try { await Promise.race([d.fonts.ready, new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
+        await new Promise(r => setTimeout(r, 200));
+        try { win().focus(); win().print(); }
+        catch (e) { weg(); window.M2G_UI && M2G_UI.melding('Afdrukken lukte niet. Download de pdf en druk die af.', { soort: 'fout' }); }
+      }
+    };
+  }
+  window.M2G_PRINT = { blad, start };
+})();
+</script>
+<script>
 /* Lopende contracten: alles van één klant samen (handtekening, aflevering, inname, betaling), met zoeken en Excel */
 (() => {
   const W = () => window.M2G_WEB;
@@ -30557,13 +30615,71 @@ html:not(.m2g-shell) .slot{min-height:44px}
     return `<div class="${k} lc-uit">${binnen}</div>`;
   }
 
+  /* ---------- snelknoppen: documenten, stand, nummer, mail, afdrukken, handtekening ---------- */
+  const veilig = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const svg = d => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    bijlage: svg('<path d="m21 11-8.6 8.6a5.3 5.3 0 0 1-7.5-7.5l9-9a3.5 3.5 0 0 1 5 5l-9 9a1.8 1.8 0 0 1-2.5-2.5L15 6"/>'),
+    mail: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>'),
+    print: svg('<path d="M7 9V3.5h10V9"/><path d="M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17"/><path d="M7 14h10v6.5H7z"/>'),
+    pen: svg('<path d="M3 21h18"/><path d="M14.5 4.5a2.1 2.1 0 0 1 3 3L8.5 16.5 4.5 17.5l1-4z"/>')
+  };
+  window.M2G_CI_IC = IC;
+  const uur = s => s ? new Date(s).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' }) : '';
+  function stMail(a) {
+    const M = (a.mails || []).filter(m => m.type === 'contract'), v = M.filter(m => m.status === 'verzonden');
+    if (v.length) { const op = v.map(m => m.verzondenOp || '').sort().pop(); return { k: 'ok', t: 'Contract gemaild' + (op ? ' op ' + uur(op) : '') }; }
+    if (openLinks(a).length) return { k: 'ok', t: 'Ondertekenlink verstuurd' };
+    if (M.length) return { k: 'let', t: 'Mail staat klaar, nog niet verstuurd' };
+    return { k: '', t: 'Contract nog niet gemaild' };
+  }
+  function stTeken(a) {
+    const h = a.handtekening;
+    if (h) return { k: 'ok', t: 'Getekend' + (h.naam ? ' door ' + h.naam : '') + (h.op ? ' op ' + uur(h.op) : '') };
+    const s = stHandtekening(a);
+    return s.k === 'let' ? { k: 'let', t: s.t === 'Wacht op klant' ? 'Wacht op de handtekening van de klant' : 'Nog niet getekend' } : { k: '', t: 'Niet digitaal getekend' };
+  }
+  function stDocs(a) {
+    const C2 = window.M2G_CTX || {}, rest = (X && X.docRest) || C2.docRest, vroeg = (X && X.docVroeg) || C2.docVroeg;
+    if (vroeg && vroeg(a)) return { k: '', t: 'Documenten vragen we na de goedkeuring' };
+    if (a.formule === 'verkoop' || !rest) return { k: '', t: 'Documenten openen' };
+    const n = rest(a).length;
+    return n ? { k: 'let', t: n === 1 ? 'Documenten: 1 gegeven ontbreekt' : 'Documenten: ' + n + ' gegevens ontbreken' } : { k: 'ok', t: 'Documenten volledig' };
+  }
+  function iconen(a, opts = {}) {
+    const r = ref(a), d = !!opts.dossier, doc = stDocs(a), mail = stMail(a), tek = stTeken(a), open = [];
+    if (tek.k === 'let') open.push('handtekening');
+    if (doc.k === 'let') open.push('documenten');
+    if (!d) { if (a.plaat && stAflever(a).k === 'let') open.push('aflevering'); if (stBetaling(a).k === 'let') open.push('betaling'); }
+    const stip = open.length ? { k: 'let', t: 'Nog te doen: ' + open.join(', ') } : tek.k === 'ok' ? { k: 'ok', t: 'Getekend, niets open' } : { k: '', t: 'Geen open punten' };
+    const naar = tab => d ? `data-d2tab="${tab}"` : `data-adm="${veilig(r)}" data-d2open="${tab}"`;
+    const knop = (st, inhoud, attr, soort) => `<button type="button" class="ci-k${st.k ? ' ci-' + st.k : ''}" data-ci="${soort}" ${attr} title="${veilig(st.t)}" aria-label="${veilig(st.t)}">${inhoud}</button>`;
+    return `<span class="ci-rij" role="group" aria-label="Snelknoppen contract ${veilig(a.nummer || '')}">${knop(doc, IC.bijlage, naar('docs'), 'docs')}<span class="ci-stip${stip.k ? ' ci-' + stip.k : ''}" role="img" title="${veilig(stip.t)}" aria-label="${veilig(stip.t)}"></span>${d ? '' : `<button type="button" class="ci-nr" data-adm="${veilig(r)}" title="Contract openen">${veilig(a.nummer || 'geen nummer')}</button>`}${knop(mail, IC.mail, naar('contract'), 'mail')}${knop({ k: '', t: 'Contract afdrukken' }, IC.print, `data-lcprint="${veilig(pad(a))}"`, 'print')}${knop(tek, IC.pen, naar('contract'), 'teken')}</span>`;
+  }
+  const CI_CSS = `.ci-rij{display:inline-flex;align-items:center;gap:2px;flex-wrap:wrap;max-width:100%;padding:2px 4px;border:1px solid var(--line);border-radius:999px;vertical-align:middle}
+.ci-rij .ci-k{display:inline-flex;align-items:center;justify-content:center;width:36px;height:34px;min-height:34px;min-width:0;margin:0;padding:0;border:0;border-radius:999px;background:transparent;color:var(--mut);cursor:pointer;box-shadow:none}
+.ci-rij .ci-k:hover{background:rgba(127,127,127,.16)}.ci-rij .ci-k:focus-visible{outline:2px solid #37B63F;outline-offset:1px}
+.ci-rij .ci-k.ci-ok{color:#2E9E37;background:rgba(55,182,63,.16)}.ci-rij .ci-k.ci-let{color:#D98A1F;background:rgba(232,161,59,.18)}
+.ci-stip{width:12px;height:12px;border-radius:50%;border:2px solid var(--mut);margin:0 6px;flex:none;box-sizing:border-box}.ci-stip.ci-ok{border-color:#37B63F;background:#37B63F}.ci-stip.ci-let{border-color:#E8A13B;background:#E8A13B}
+.ci-rij .ci-nr{border:0;background:transparent;color:var(--ink);font:700 13px Inter,sans-serif;margin:0;padding:0 6px;min-height:34px;cursor:pointer;white-space:nowrap;box-shadow:none}
+.lc-ci{margin-top:6px}
+.d2-top .ci-rij{margin-left:auto;margin-right:8px}
+@media(max-width:600px){.d2-top{flex-wrap:wrap;row-gap:8px}.d2-top .ci-rij{order:3;margin:0;width:100%;justify-content:space-between;box-sizing:border-box}.d2-top .d2-cap{flex:1}}`;
+  if (!document.getElementById('m2gCiCss')) { const st = document.createElement('style'); st.id = 'm2gCiCss'; st.textContent = CI_CSS; document.head.appendChild(st); }
+  window.M2G_CONTRACT_ICONEN = (a, opts) => { try { return a && a.uid && a.id ? iconen(a, opts) : ''; } catch (e) { return ''; } };
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-lcprint]'); if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    window.M2G_PRINT_CONTRACT && window.M2G_PRINT_CONTRACT(t.dataset.lcprint);
+  }, true);
+
   function rij(a, g) {
     const e = X.esc, F = X.F, r = ref(a), h = stHandtekening(a), af = stAflever(a), inn = stInname(a), bet = stBetaling(a);
     const wie = persoon(a), eind = einde(a), start = dm(a.start);
-    const meta = [a.nummer, (window.M2G_FNAAM && window.M2G_FNAAM(a)) || (F[a.formule] && F[a.formule].n), +a.prijs && a.formule !== 'verkoop' ? X.eur(a.prijs) + (a.formule === 'kort' ? '' : ' per maand') : '', start ? 'van ' + start : '', eind && eind !== start ? 'tot ' + eind : '', wie && wie !== g.naam && wie !== g.contact ? wie : ''].filter(Boolean).join(' · ');
+    const meta = [(window.M2G_FNAAM && window.M2G_FNAAM(a)) || (F[a.formule] && F[a.formule].n), +a.prijs && a.formule !== 'verkoop' ? X.eur(a.prijs) + (a.formule === 'kort' ? '' : ' per maand') : '', start ? 'van ' + start : '', eind && eind !== start ? 'tot ' + eind : '', wie && wie !== g.naam && wie !== g.contact ? wie : ''].filter(Boolean).join(' · ');
     const zoek = norm([g.naam, wie, a.nummer, a.wagen, a.plaat, plaatN(a.plaat), a.bbtNummer].filter(Boolean).join(' '));
     return `<div class="lc-rij" data-zoek="${e(zoek)}">
-      <div class="lc-kop"><div><b>${e(X.ontdubbel(a.wagen))}</b>${a.plaat ? ` <span class="lc-plaat">${e(a.plaat)}</span>` : ''}${a.status !== 'actief' ? ` <span class="m-tag warn">${e(X.STAT[a.status] || a.status)}</span>` : ''}<div class="note">${e(meta)}</div>${a.pakket && window.M2G_PK ? window.M2G_PK.badge(a) : ''}</div>
+      <div class="lc-kop"><div><b>${e(X.ontdubbel(a.wagen))}</b>${a.plaat ? ` <span class="lc-plaat">${e(a.plaat)}</span>` : ''}${a.status !== 'actief' ? ` <span class="m-tag warn">${e(X.STAT[a.status] || a.status)}</span>` : ''}<div class="note">${e(meta)}</div>${a.pakket && window.M2G_PK ? window.M2G_PK.badge(a) : ''}<div class="lc-ci">${iconen(a)}</div></div>
         <div class="lc-knop">${window.M2G_BEV_CHIP ? window.M2G_BEV_CHIP(a).replace(/^<br>/, '') : ''}<button type="button" class="btn sm q" data-adm="${e(r)}">Contract openen</button></div></div>
       <div class="lc-tegels">
         ${tegel('Handtekening', h, { adm: r })}
@@ -30938,14 +31054,15 @@ html:not(.m2g-shell) .slot{min-height:44px}
   // na tekenen (ter plaatse of door de klant) meteen de nieuwe stand tonen
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || !C.ov) return; if (C.terPlaatse) { C.terPlaatse = false; W() && W().ververs && W().ververs(); } C.at = 0; if (document.getElementById('tkKaart') || document.querySelector('.tk-balk')) laad(true); });
 
-  /* ---------- het getekende contract als pdf, met ondertekeningsbewijs ---------- */
-  async function pdf(a) {
+  /* ---------- het contract als pdf (met ondertekeningsbewijs) of op de printer ---------- */
+  async function contractBlad(a) {
+    const getekend = !!a.handtekening;
     let rijen = [];
-    try { rijen = (await W().rpc('m2g_tekenarchief', { p_pad: pad(a) })) || []; } catch (e) { if (!/Could not find the function/.test(e.message || '')) throw e; }
+    if (getekend) { try { rijen = (await W().rpc('m2g_tekenarchief', { p_pad: pad(a) })) || []; } catch (e) { if (!/Could not find the function/.test(e.message || '')) throw e; } }
     const k = rijen.filter(r => r.wie === 'klant').pop(), w = rijen.filter(r => r.wie === 'werkgever').pop(), h = a.handtekening || {};
-    const tekst = (k && k.contract) || a.contract || '';
+    let tekst = (k && k.contract) || a.contract || '';
+    if (!getekend && (!tekst || (window.M2G_STROOM && M2G_STROOM.gewijzigd(a).length)) && window.M2G_VOORSTEL_DATA) { try { tekst = window.M2G_VOORSTEL_DATA(a).tekst || tekst; } catch (e) { } }
     if (!tekst) throw new Error('Er is geen contracttekst bewaard bij dit dossier.');
-    if (!window.M2G_MAAKPDF) throw new Error('De pdf kon niet gemaakt worden. Herlaad de pagina en probeer opnieuw.');
     const alinea = tekst.split('\n').map(l => l.trim() ? `<div style="page-break-inside:avoid;white-space:pre-wrap">${esc(l)}</div>` : '<div style="height:7px"></div>').join('');
     const beeld = src => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(src || '') ? `<img src="${src}" style="display:block;max-width:100%;max-height:90px;margin:6px 0">` : '<div style="height:60px"></div>';
     const vak = (titel, naam, functie, src, op) => `<div style="flex:1 1 40%;border:1px solid #ddd;border-radius:8px;padding:10px"><b>${titel}</b>${beeld(src)}<div>${esc([naam, functie].filter(Boolean).join(', '))}</div><div style="color:#555;font-size:9.5pt">${esc(op ? dm(op) : '')}</div></div>`;
@@ -30958,11 +31075,24 @@ html:not(.m2g-shell) .slot{min-height:44px}
     }).join('');
     const binnen = `<div style="font-size:10pt">${alinea}</div>
       <div style="page-break-inside:avoid;margin-top:16px"><div style="display:flex;gap:12px;flex-wrap:wrap">${vak('Voor akkoord, de klant', klantSig && klantSig.naam, klantSig && klantSig.functie, klantSig && klantSig.beeld, klantSig && klantSig.ondertekend_op)}${vak('Voor Move2Green', ms.naam, ms.functie, ms.beeld, ms.op)}${w ? vak('Voor akkoord, de werkgever', w.naam, w.functie, w.beeld, w.ondertekend_op) : ''}</div></div>
-      <div style="page-break-inside:avoid;margin-top:16px"><b>Ondertekeningsbewijs</b>${bewijs}</div>`;
-    const naamBestand = ('Ondertekend contract ' + (a.nummer || '') + ' ' + wie(a)).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
-    await window.M2G_MAAKPDF('Ondertekend contract ' + (a.nummer || ''), binnen, naamBestand);
+      ${bewijs ? `<div style="page-break-inside:avoid;margin-top:16px"><b>Ondertekeningsbewijs</b>${bewijs}</div>` : getekend ? '' : '<p style="margin-top:14px;color:#8a5a00"><b>Nog niet ondertekend.</b></p>'}`;
+    const titel = (getekend ? 'Ondertekend contract ' : 'Contract ') + (a.nummer || '');
+    const bestand = (titel + ' ' + wie(a)).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
+    return { titel, binnen, bestand };
+  }
+  async function pdf(a) {
+    if (!window.M2G_MAAKPDF) throw new Error('De pdf kon niet gemaakt worden. Herlaad de pagina en probeer opnieuw.');
+    const b = await contractBlad(a);
+    await window.M2G_MAAKPDF(b.titel, b.binnen, b.bestand);
     toast('Pdf gedownload.');
   }
+  window.M2G_PRINT_CONTRACT = async p => {
+    const a = vind(p);
+    if (!a) { meld('Dit contract is niet meer geladen. Herlaad de pagina.'); return; }
+    const doel = window.M2G_PRINT.start();
+    try { const b = await contractBlad(a); await doel.toon(window.M2G_PRINT.blad(b.titel, `<div style="font-size:10pt">${b.binnen}</div>`)); }
+    catch (e) { doel.weg(); meld(e.message || String(e)); }
+  };
 
   // vanuit "PDF nakijken en naar klant sturen": contract klaarzetten en mailen met de persoonlijke link
   async function naarKlant(a) {
@@ -32441,7 +32571,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="dc393c850992";
+<script>window.M2G_VERSIE="ca60fb27d012";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
