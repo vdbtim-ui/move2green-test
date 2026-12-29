@@ -8751,6 +8751,11 @@ render();
           <div style="display:flex;gap:6px;flex-wrap:wrap"><input data-btw aria-label="Btw- of ondernemingsnummer" placeholder="Btw- of ondernemingsnummer" value="${esc(o.btw || '')}" style="flex:1 1 200px;min-width:0"><button type="button" class="btn p sm" data-zoek>Controleer</button></div>
           <p class="note" data-info role="status" style="margin:8px 0 0">${esc(o.naam || '')}</p>
           <div class="scan-links" data-links></div>
+          <div data-stap hidden style="margin:10px 0 0;padding:12px;border:1.5px solid #37B63F;border-radius:12px;background:rgba(55,182,63,.08)">
+            <b>Nog geen score: daarvoor is de jaarrekening nodig</b>
+            <p class="note" style="margin:4px 0 10px">Tik hierboven op “Jaarrekeningen (Nationale Bank)” en download de pdf’s (liefst 3 jaar). Kies ze daarna hier: de score verschijnt vanzelf.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p sm" data-kiespdf>Jaarrekeningen kiezen (pdf)</button><button type="button" class="btn q sm" data-geenjr>Eenmanszaak (geen jaarrekening)</button></div>
+          </div>
           <div class="scan-rij" style="margin:10px 0 0">${keuze('scanToestand', 'Rechtstoestand volgens de KBO', 'data-toestand', TOESTAND)}
           ${veld('scanOpgericht', 'Opgericht in (jaar, volgens de KBO)', 'data-f="opgericht" inputmode="numeric" placeholder="bv. 2019"')}</div>
         </div>
@@ -8822,6 +8827,7 @@ render();
         ${punten}
         ${r.details.length ? `<h5 style="margin:12px 0 0">Kengetallen</h5><table class="scan-tab"><tbody>${r.details.map(([n, w, u]) => `<tr><td>${esc(n)}<br><span class="note">${esc(u)}</span></td><td>${esc(w)}</td></tr>`).join('')}</tbody></table>` : ''}`;
       q('[data-bewaar]').disabled = r.score == null || fout.length > 0 || !nr();
+      q('[data-stap]').hidden = !(S.gezocht && r.score == null);
       q('[data-bewaarinfo]').textContent = '';
     };
     const historiek = async () => {
@@ -8848,8 +8854,9 @@ render();
         const a = adresDelen(j.straat);
         if (a.straat && j.postcode) q('[data-adres]').textContent = 'Zoek in de KBO op adres met: postcode ' + j.postcode + ' · straat ' + a.straat + (a.nr ? ' · nummer ' + a.nr : '') + '.';
       }
-      toon(); historiek();
+      S.gezocht = true; toon(); historiek();
     };
+    const naar = sel => { const el = q(sel); if (el) el.scrollIntoView({ behavior: 'smooth', block: sel === '[data-uitslag]' ? 'start' : 'center' }); };
     const vulIn = (c, jaar, vorig) => {
       const toon_ = n => isGetal(n) ? n.toLocaleString('nl-BE', { maximumFractionDigits: 2 }) : '';
       d.querySelectorAll('[data-c]').forEach(i => { i.value = toon_(c[i.dataset.c]); });
@@ -8883,7 +8890,7 @@ render();
         const m = rest.find(y => y.u && y.u.gevonden);
         if (m) { vulIn(m.u.cijfers, m.u.boekjaar, m.u.vorig); S.pdfNummer = m.u.nummer; S.bron = 'pdf'; S.jaren = {}; }
         info.textContent = (m ? 'Maar ' + m.u.gevonden + ' cijfers gevonden in de pdf. ' : 'Geen cijfers gevonden in de pdf. ') + 'Vul de rest zelf in.';
-        toon(); return;
+        toon(); naar('[data-pdfinfo]'); return;
       }
       // alle pdf's moeten van hetzelfde bedrijf zijn
       const nummers = [...new Set(uit.map(u => u.nummer).filter(Boolean))], eigen = nr();
@@ -8901,7 +8908,7 @@ render();
         : bij.length + ' jaarrekeningen gelezen (' + bij.map(u => u.boekjaar || '?').join(', ') + ')')
         + '. Vergelijk ze even met de pdf.' + (rest.length ? ' ' + rest.length + ' pdf kon ik niet lezen.' : '') + (vreemd ? ' ' + vreemd + ' pdf is van een ander bedrijf en telt niet mee.' : '');
       if (top.nummer && !nr()) { q('[data-btw]').value = 'BE' + top.nummer; controleer(); }
-      toon();
+      toon(); naar(S.r && S.r.score != null ? '[data-uitslag]' : '[data-pdfinfo]');
     };
     const bewaar = async () => {
       const r = S.r, knop = q('[data-bewaar]'), info = q('[data-bewaarinfo]'); if (!r || r.score == null) return;
@@ -8924,6 +8931,8 @@ render();
     d.addEventListener('click', e => {
       if (e.target === d || e.target.closest('[data-x]')) { sluit(); return; }
       if (e.target.closest('[data-zoek]')) { controleer(); return; }
+      if (e.target.closest('[data-kiespdf]')) { q('[data-pdf]').click(); return; }
+      if (e.target.closest('[data-geenjr]')) { const c = q('[data-f="geenJaarrekening"]'); c.checked = true; toon(); naar('[data-uitslag]'); return; }
       if (e.target.closest('[data-bewaar]')) bewaar();
     });
     d.addEventListener('input', e => {
@@ -32932,7 +32941,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="5123ca7aa2d9";
+<script>window.M2G_VERSIE="e937cf96b9fa";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
