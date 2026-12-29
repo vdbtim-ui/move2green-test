@@ -9087,12 +9087,25 @@ render();
   // fotohandtekening in de chat: een contactkaart, en de foto bij antwoorden van Tim zelf (de assistent blijft 'Assistent')
   const TIM_FOTO = 'handtekening/tim.png', vanTim = d => /^tim\b/i.test(String(d || ''));
   const timKaart = () => `<div class="sig"><img class="f" src="${TIM_FOTO}" alt="Tim Van den Bussche" width="64" height="64"><div><div class="sn">Tim Van den Bussche</div><div class="sr">CEO &amp; Founder · Move2Green</div><div class="sb"><img src="handtekening/imacar.png" alt="" width="20" height="20"><span>In partnership with Imacar Group<br>since 2022</span></div><div class="sk"><a href="tel:+32498546506">Bel</a><a href="https://wa.me/32498546506" target="_blank" rel="noopener noreferrer">WhatsApp</a></div></div></div>`;
+  // een gesprek dat Move2Green voor dit account startte, verschijnt vanzelf in de chat
+  let PORTAAL_UID = null;
+  async function portaalGesprek() {
+    try {
+      const s0 = await metTijd(W().sb.auth.getSession(), 4000, null), uid = (s0 && s0.data && s0.data.session && s0.data.session.user && s0.data.session.user.id) || null;
+      if (GESPREK && GESPREK.uid && GESPREK.uid !== uid) { GESPREK = null; STAND = { status: 'nieuw', berichten: [] }; localStorage.removeItem('m2gGesprek'); badge(); }
+      if (!uid || uid === PORTAAL_UID) return; PORTAAL_UID = uid;
+      const r = await rpc('m2g_mijn_gesprek', {});
+      if (r && r.id && r.code && (!GESPREK || GESPREK.id !== r.id || GESPREK.code !== r.code)) {
+        GESPREK = { id: r.id, code: r.code, uid }; localStorage.setItem('m2gGesprek', JSON.stringify(GESPREK)); await poll();
+      }
+    } catch (e) { }
+  }
   async function chatCall(body, opnieuw) {
     let tok = W().KEY;
     try { const r0 = await metTijd(W().sb.auth.getSession(), 2500, null); const se = r0 && r0.data && r0.data.session; if (se && se.access_token && (!se.expires_at || se.expires_at * 1000 > Date.now() + 30000)) tok = se.access_token; } catch (e) { }
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), 45000);
     let r;
-    try { r = await fetch(W().SB + '/functions/v1/m2g-chat', { method: 'POST', signal: ac.signal, headers: { apikey: W().KEY, authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ ...gesprek(), pagina: location.hash, ...(body.tekst && typeof window.chatCtx === 'function' ? { site: (() => { try { return String(window.chatCtx()).slice(0, 9000); } catch (e) { return ''; } })() } : {}), ...body }) }); }
+    try { r = await fetch(W().SB + '/functions/v1/m2g-chat', { method: 'POST', signal: ac.signal, headers: { apikey: W().KEY, authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ id: gesprek().id, code: gesprek().code, pagina: location.hash, ...(body.tekst && typeof window.chatCtx === 'function' ? { site: (() => { try { return String(window.chatCtx()).slice(0, 9000); } catch (e) { return ''; } })() } : {}), ...body }) }); }
     catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Het antwoord duurt te lang.' : 'Geen verbinding met de chat.'); }
     finally { clearTimeout(to); }
     const j = await r.json().catch(() => ({}));
@@ -9200,6 +9213,51 @@ render();
     };
     setTimeout(() => box.querySelector('#ofT')?.focus(), 30);
   }
+  // persoonlijke chatlink: link en code apart, Tim verstuurt zelf
+  const waNummer = t => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('0')) d = '32' + d.slice(1); return d.length >= 10 ? d : ''; };
+  window.M2G_CHATLINK = async function (box, k, opties) {
+    const o = opties || {};
+    box.innerHTML = '<p class="note" style="margin:10px 0 0">Link klaarmaken…</p>';
+    let r;
+    try { r = await rpc('m2g_chat_uitnodigen', { p_gesprek: k.gesprek || null, p_naam: k.naam || null, p_email: k.email || null, p_uid: k.uid || null }); }
+    catch (e) { box.innerHTML = `<p class="note" style="margin:10px 0 0">Niet gelukt: ${esc(e.message || e)}</p>`; return null; }
+    const link = BASIS + 'chat.html#' + r.token, code = String(r.code), vn = String(k.naam || '').trim().split(/\s+/)[0] || '';
+    const groet = 'Hallo' + (vn && !vn.includes('@') ? ' ' + vn : '') + ',';
+    const mail = `${groet}\n\nJe kan met ons chatten in je persoonlijke chatvenster:\n${link}\n\nJe code van 6 cijfers krijg je apart. De link werkt 1 keer en blijft 14 dagen geldig.\n\nGroeten,\nTim · Move2Green`;
+    const tel = waNummer(k.tel);
+    box.innerHTML = `<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px">
+      <p style="margin:0 0 2px"><b>${o.zonderMail ? 'Link staat in je mail' : 'Persoonlijke link klaar'}</b></p>
+      <p class="note" style="margin:0 0 8px">${o.zonderMail ? 'Stuur de code apart, niet in dezelfde mail.' : 'Jij verstuurt zelf. Stuur de code apart, niet in dezelfde mail.'}${r.account ? ' Hij heeft een account: het gesprek staat ook in zijn portaal.' : ''}</p>
+      <p style="margin:0 0 10px;font:700 26px/1.2 Inter,system-ui,sans-serif;letter-spacing:.2em" data-code>${esc(code.slice(0, 3))} ${esc(code.slice(3))}</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${o.zonderMail ? '' : `<a class="btn p sm" data-cmail href="mailto:${encodeURI(k.email || '')}?subject=${encodeURIComponent('Je chat met Move2Green')}&body=${encodeURIComponent(mail.replace(/\n/g, '\r\n'))}">Mail met de link</a>`}
+        <a class="btn q sm" data-cwa href="https://wa.me/${tel}?text=${encodeURIComponent('Je code voor de chat van Move2Green: ' + code)}" target="_blank" rel="noopener">WhatsApp de code</a>
+        ${o.zonderMail ? '' : '<button type="button" class="btn q sm" data-cklink>Kopieer link</button>'}
+        <button type="button" class="btn q sm" data-ckcode>Kopieer code</button>
+      </div></div>`;
+    const kopieer = async (t, wat) => { try { await navigator.clipboard.writeText(t); window.toast && window.toast(wat + ' gekopieerd.'); } catch (e) { M2G_UI.melding(wat + ': ' + t); } };
+    box.querySelector('[data-cklink]')?.addEventListener('click', () => kopieer(link, 'Link'));
+    box.querySelector('[data-ckcode]').addEventListener('click', () => kopieer(code, 'Code'));
+    return { link, code, gesprek: r.gesprek };
+  };
+  const ibBubbels = g => (g.berichten || []).map(x => `<div style="max-width:84%;padding:6px 10px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;${x.rol === 'klant' ? 'align-self:flex-start;background:#fff' : 'align-self:flex-end;background:' + (x.rol === 'team' ? '#D9FDD3' : '#F1F1F1')}"><div class="note" style="font-weight:700">${x.rol === 'klant' ? 'Klant' : x.rol === 'team' ? esc(x.door || 'Move2Green') : 'Assistent'} · ${tijd(x.op)}</div>${esc(x.tekst).replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '[$1]')}</div>`).join('');
+  // nieuwe berichten in het open gesprek tonen zonder je getypte tekst te wissen
+  let IBPOLL = null;
+  function ibVolg(G, id) {
+    clearInterval(IBPOLL); let stand = '';
+    IBPOLL = setInterval(async () => {
+      const M = G.querySelector('#ibM'); if (!M || !document.contains(M)) { clearInterval(IBPOLL); return; }
+      if (document.hidden) return;
+      await inboxLaad(); const g = INBOX.find(x => x.id === id); if (!g || !document.contains(M)) return;
+      const nu = JSON.stringify((g.berichten || []).map(b => [b.op, b.tekst]));
+      if (!stand) stand = nu;
+      const n = M.children.length;
+      if (nu === stand && n === (g.berichten || []).length) return;
+      stand = nu; const onder = M.scrollHeight - M.scrollTop - M.clientHeight < 60;
+      M.innerHTML = ibBubbels(g); if (onder) M.scrollTop = M.scrollHeight;
+      if (g.ongelezen) rpc('m2g_gesprek_team', { p_id: id, p_actie: 'gelezen', p_tekst: null, p_naam: null }).catch(() => { });
+    }, 6000);
+  }
   // Berichten: klant zoeken (platform, BBT en accounts) om zijn gesprek te openen of een offerte te starten
   let IBK = null;
   const ibNorm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -9210,7 +9268,7 @@ render();
     const [F, A] = await Promise.all([rpc('m2g_klanten', { p_tab: 'alle' }).catch(() => null), rpc('m2g_accounts', {}).catch(() => null)]);
     const K = new Map();
     ((F && F.lijst) || []).forEach(f => { const m = mail(f.email), k = m || 'f:' + f.id; if (!K.has(k)) K.set(k, { key: k, naam: f.naam || m || 'Klant zonder naam', email: m, btw: f.btw || '', uid: '' }); });
-    ((((window.M2G_OFF_CTX || {}).S || {}).klanten) || []).forEach(p => { const m = mail(p.email), k = m || 'p:' + p.id; if (!K.has(k)) K.set(k, { key: k, naam: p.bedrijf || [p.voornaam, p.naam].filter(Boolean).join(' ') || m || 'Klant zonder naam', email: m, btw: p.btw || '', uid: '' }); });
+    ((((window.M2G_OFF_CTX || {}).S || {}).klanten) || []).forEach(p => { const m = mail(p.email), k = m || 'p:' + p.id; if (!K.has(k)) K.set(k, { key: k, naam: p.bedrijf || [p.voornaam, p.naam].filter(Boolean).join(' ') || m || 'Klant zonder naam', email: m, btw: p.btw || '', uid: '' }); const x = K.get(k); if (!x.tel) x.tel = p.gsm || p.tel || ''; });
     (Array.isArray(A) ? A : []).filter(a => a.rol === 'klant').forEach(a => { const m = mail(a.email), x = K.get(m) || { key: m || 'u:' + a.id, naam: a.bedrijf || a.naam || m, email: m, btw: '', uid: '' }; x.uid = a.id; K.set(x.key, x); });
     const L = [...K.values()].sort((a, b) => String(a.naam).localeCompare(String(b.naam), 'nl', { sensitivity: 'base' }));
     if (F || Array.isArray(A)) IBK = L;
@@ -9220,10 +9278,15 @@ render();
     const g = INBOX.find(x => (k.uid && x.uid === k.uid) || (k.email && String(x.email || '').toLowerCase() === k.email));
     const O = window.M2G_OFFERTE_CHAT, L = O && k.email ? O.lijst(k.email).filter(x => x.eigen) : [];
     G.innerHTML = `<p style="margin:0 0 2px"><b>${esc(k.naam)}</b></p><p class="note" style="margin:0 0 10px">${esc(k.email || 'geen e-mailadres')} · ${k.uid ? 'heeft een account' : 'geen account'}</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">${g ? '<button type="button" class="btn p sm" data-kg>Gesprek openen</button>' : ''}<button type="button" class="btn ${g ? 'q' : 'p'} sm" data-kn>Nieuwe offerte</button></div>
-      ${g ? '' : '<p class="note" style="margin:10px 0 0">Nog geen gesprek. Voorlopig start de klant het zelf, met de knop ‘Vragen?’.</p>'}
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${g ? '<button type="button" class="btn p sm" data-kg>Gesprek openen</button>' : ''}<button type="button" class="btn ${g ? 'q' : 'p'} sm" data-ku>Uitnodigen in de chat</button><button type="button" class="btn q sm" data-kn>Nieuwe offerte</button></div><div data-kub></div>
+      ${g ? '' : '<p class="note" style="margin:10px 0 0">Nog geen gesprek.</p>'}
       ${L.length ? `<p style="margin:12px 0 6px"><b>Open offertes</b></p>${L.slice(0, 8).map(x => `<button type="button" class="btn q sm" data-ko="${esc(x.id)}" style="display:block;width:100%;height:auto;margin:0 0 6px;text-align:left;white-space:normal;border-radius:12px;line-height:1.4"><b>${esc(x.nr)}</b> ${esc(x.wagen)}<br><span class="note">${x.verlopen ? 'verlopen op ' + esc(x.geldigTekst) : x.geldigTekst ? 'geldig tot ' + esc(x.geldigTekst) : 'openen'}${x.online ? ' · al online verstuurd' : ''}</span></button>`).join('')}` : ''}`;
     G.querySelector('[data-kg]')?.addEventListener('click', () => open(g.id));
+    G.querySelector('[data-ku]').onclick = async e => {
+      const b = e.currentTarget; b.disabled = true;
+      const r = await window.M2G_CHATLINK(G.querySelector('[data-kub]'), { gesprek: g ? g.id : null, naam: k.naam, email: k.email, uid: k.uid || null, tel: k.tel || '' });
+      b.disabled = false; if (r) await inboxLaad();
+    };
     G.querySelector('[data-kn]').onclick = () => { sluit(); window.M2G_OFF_NIEUW && window.M2G_OFF_NIEUW(k); };
     G.querySelectorAll('[data-ko]').forEach(b => b.onclick = () => { sluit(); window.M2G_openOfferte && window.M2G_openOfferte(b.dataset.ko); });
     if (matchMedia('(max-width:600px)').matches) G.scrollIntoView({ block: 'nearest' });
@@ -9249,14 +9312,16 @@ render();
     const open = async id => {
       const g = INBOX.find(x => x.id === id); if (!g) return; const G = c.querySelector('#ibG');
       G.innerHTML = `<p style="margin:0 0 6px"><b>${esc(naam(g))}</b>${g.email ? ' · ' + esc(g.email) : ''} <span class="note">${g.uid ? '(aangemeld)' : '(niet aangemeld)'} · ${esc(lbl[g.status] || '')}</span></p>
-        ${g.samenvatting ? `<div style="background:#FFF5C4;border-radius:10px;padding:10px;margin:0 0 8px;font-size:14px"><b>Niet gelukt, gegevens voor jou:</b><br>${esc(g.samenvatting).split(/;\s*|,\s*(?=[A-Za-zÀ-ÿ ]{2,30}:)/).join('<br>')}</div>` : g.uitkomst === 'opgelost' ? '<div style="background:#D9FDD3;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:14px">✓ De klant heeft het zelf opgelost.</div>' : ''}<div style="background:#EFEAE2;border-radius:12px;padding:10px;height:320px;overflow:auto;display:flex;flex-direction:column;gap:6px" id="ibM">${(g.berichten || []).map(x => `<div style="max-width:84%;padding:6px 10px;border-radius:10px;white-space:pre-wrap;${x.rol === 'klant' ? 'align-self:flex-start;background:#fff' : 'align-self:flex-end;background:' + (x.rol === 'team' ? '#D9FDD3' : '#F1F1F1')}"><div class="note" style="font-weight:700">${x.rol === 'klant' ? 'Klant' : x.rol === 'team' ? esc(x.door || 'Move2Green') : 'Assistent'} · ${tijd(x.op)}</div>${esc(x.tekst).replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '[$1]')}</div>`).join('')}</div>
+        ${g.samenvatting ? `<div style="background:#FFF5C4;border-radius:10px;padding:10px;margin:0 0 8px;font-size:14px"><b>Niet gelukt, gegevens voor jou:</b><br>${esc(g.samenvatting).split(/;\s*|,\s*(?=[A-Za-zÀ-ÿ ]{2,30}:)/).join('<br>')}</div>` : g.uitkomst === 'opgelost' ? '<div style="background:#D9FDD3;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:14px">✓ De klant heeft het zelf opgelost.</div>' : ''}<div style="background:#EFEAE2;border-radius:12px;padding:10px;height:320px;overflow:auto;display:flex;flex-direction:column;gap:6px" id="ibM">${ibBubbels(g)}</div>
         <form id="ibF" style="display:flex;gap:8px;margin-top:8px"><input id="ibI" placeholder="Typ je antwoord…" style="flex:1;min-height:44px;border:1px solid var(--line);border-radius:999px;padding:0 14px"><button class="btn p" type="submit">Stuur</button></form>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${g.status !== 'team' ? '<button type="button" class="btn q sm" data-ia="overnemen">Ik neem over</button>' : ''}${g.status !== 'bot' ? '<button type="button" class="btn q sm" data-ia="bot">Terug naar de assistent</button>' : ''}<button type="button" class="btn q sm" data-ia="sluit">Gesprek sluiten</button><button type="button" class="btn q sm" id="ibOff">Offerte meesturen</button></div><div id="ibOffP"></div>`;
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${g.status !== 'team' ? '<button type="button" class="btn q sm" data-ia="overnemen">Ik neem over</button>' : ''}${g.status !== 'bot' ? '<button type="button" class="btn q sm" data-ia="bot">Terug naar de assistent</button>' : ''}<button type="button" class="btn q sm" data-ia="sluit">${g.uitgenodigd ? 'Sluiten (link vervalt)' : 'Gesprek sluiten'}</button><button type="button" class="btn q sm" id="ibOff">Offerte meesturen</button><button type="button" class="btn q sm" id="ibLink">${g.uitgenodigd ? 'Nieuwe link' : 'Uitnodigen'}</button></div><div id="ibOffP"></div><div id="ibLinkP">${g.geopend_op ? `<p class="note" style="margin:8px 0 0">Klant opende de chat met de link op ${esc(new Date(g.geopend_op).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}.</p>` : ''}</div>`;
       const M = G.querySelector('#ibM'); M.scrollTop = M.scrollHeight;
       if (g.ongelezen) rpc('m2g_gesprek_team', { p_id: id, p_actie: 'gelezen', p_tekst: null, p_naam: null }).catch(() => { });
       G.querySelector('#ibF').onsubmit = async e => { e.preventDefault(); const v = G.querySelector('#ibI').value.trim(); if (!v) return; try { await rpc('m2g_gesprek_team', { p_id: id, p_actie: 'antwoord', p_tekst: v, p_naam: 'Tim' }); } catch (x) { M2G_UI.melding('Versturen mislukt.'); return; } await inboxLaad(); open(id); };
       G.querySelectorAll('[data-ia]').forEach(k => k.onclick = async () => { await rpc('m2g_gesprek_team', { p_id: id, p_actie: k.dataset.ia, p_tekst: null, p_naam: null }); inboxDlg(id); });
       G.querySelector('#ibOff').onclick = () => offerteKies(g, G.querySelector('#ibOffP'), () => inboxDlg(id));
+      G.querySelector('#ibLink').onclick = () => window.M2G_CHATLINK(G.querySelector('#ibLinkP'), { gesprek: g.id, naam: g.naam || '', email: g.email || '', uid: g.uid || null, tel: g.tel || '' });
+      ibVolg(G, id);
       setTimeout(() => G.querySelector('#ibI').focus(), 30);
     };
     if (!document.getElementById('m2gIbCss')) { const st = document.createElement('style'); st.id = 'm2gIbCss'; st.textContent = '@media(max-width:600px){#ibW{grid-template-columns:minmax(0,1fr)!important;min-height:0!important}#ibLW{border-right:0!important;padding-right:0!important;border-bottom:1px solid var(--line)}#ibL{max-height:28vh!important}#ibM{height:240px!important}}'; document.head.appendChild(st); }
@@ -9494,6 +9559,7 @@ render();
     beheerKnoppen();
     if (!document.getElementById('m2gChatCss')) { const st = document.createElement('style'); st.id = 'm2gChatCss'; st.textContent = CHAT_CSS; document.head.appendChild(st); }
     if (W().st.admin) inboxKnop(); else if (!W().st.personeel) navKnop(); // beheerder: één knop (Berichten); klant: Vragen?
+    W().ready.then(st => { if (st.admin || st.personeel) return; portaalGesprek(); W().sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_IN') setTimeout(portaalGesprek, 800); }); });
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
@@ -19984,7 +20050,8 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
           ${ander ? `<p class="ld-let">In het bericht staat ook ${esc(ander)}. <button type="button" class="ld-link" data-ander>Stuur daarheen</button></p>` : ''}
           <input data-ond aria-label="Onderwerp" value="${esc(c.s)}">
           <textarea data-tekst aria-label="Antwoord">${esc(c.t)}</textarea>${testMail() && c.t.includes('bezoek.html') ? '<p class="ld-let">Mail staat nog in testmodus: boekt de klant via deze link, dan komt zijn bevestigingsmail bij info@ en niet bij hem.</p>' : ''}
-          <div class="ld-acties">${naar || ander ? `<a class="ld-a p" data-mail href="#">${I.mail}Verstuur via mail</a>` : ''}${wa ? `<a class="ld-a" data-wa href="#" target="_blank" rel="noopener">${I.chat}WhatsApp</a>` : ''}<button type="button" class="ld-a" data-kopie>Kopiëren</button></div>
+          <div class="ld-acties">${naar || ander ? `<a class="ld-a p" data-mail href="#">${I.mail}Verstuur via mail</a>` : ''}${wa ? `<a class="ld-a" data-wa href="#" target="_blank" rel="noopener">${I.chat}WhatsApp</a>` : ''}${naar || ander ? `<button type="button" class="ld-a" data-chatlink>${I.chat}Uitnodigen in de chat</button>` : ''}<button type="button" class="ld-a" data-kopie>Kopiëren</button></div>
+          <div data-chatbox></div>
           <div class="ld-acties" style="gap:14px"><button type="button" class="ld-link" data-ai>${I.ai}Nieuw AI-voorstel</button><button type="button" class="ld-link" data-std>Standaardtekst</button></div>
           ${naar ? '<p class="note" style="margin:0;font-size:12px">Je mail-app opent; controleer dat ‘Van’ info@ is.</p>' : ''}
           <p class="ld-hint" data-hint hidden>Verstuurd of gebeld? Tik onderaan op ‘Beantwoord’.</p>
@@ -20053,6 +20120,18 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
         const t = `Vraag over een aanvraag: ${g.naam}${g.wagen ? ' – ' + g.wagen : ''}\n${g.contact.tel ? 'Tel: ' + g.contact.tel + '\n' : ''}De klant schreef: “${kort(g.laatste).slice(0, 500)}”\n\nMijn vraag: `;
         if (navigator.share) { try { await navigator.share({ text: t }); } catch (x) { } }
         else location.href = 'mailto:?subject=' + encodeURIComponent('Vraag over ' + g.naam) + '&body=' + encodeURIComponent(t.replace(/\n/g, '\r\n'));
+        return;
+      }
+      if (e.target.closest('[data-chatlink]')) {
+        const bt = e.target.closest('[data-chatlink]'); bt.disabled = true;
+        const r = await window.M2G_CHATLINK($('[data-chatbox]'), { naam: netNaam(g.contact.naam) || g.naam, email: naar, tel: k.tel || '' }, { zonderMail: true });
+        bt.disabled = false; if (!r || !nog()) return;
+        const blok = `Liever chatten? Open je persoonlijke chatvenster (de link werkt 1 keer):\n${r.link}\nJe code krijg je apart.`;
+        let t = tx.value.replace(/\n*Liever chatten\? Open je persoonlijke chatvenster[\s\S]*?Je code krijg je apart\./, '').replace(/\s+$/, '');
+        const slot = t.search(/\n\s*(Met vriendelijke groeten?|Vriendelijke groeten?|Groeten|Groetjes|Mvg)\b/i);
+        t = slot >= 0 ? t.slice(0, slot).replace(/\s+$/, '') + '\n\n' + blok + '\n' + t.slice(slot) : (t ? t + '\n\n' : '') + blok;
+        eigen = true; zetTekst(null, t); onthoud();
+        W().rpc('m2g_mail_lead_zet', { p_id: g.laatste.id, p_status: g.laatste.status, p_notitie: 'Persoonlijke chatlink gemaakt' }).catch(() => { });
         return;
       }
       if (e.target.closest('[data-kopie]')) { try { await navigator.clipboard.writeText(tx.value); window.toast && window.toast('Gekopieerd.'); } catch (x) { tx.select(); } return; }
@@ -32853,7 +32932,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="607352a5cb19";
+<script>window.M2G_VERSIE="5123ca7aa2d9";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

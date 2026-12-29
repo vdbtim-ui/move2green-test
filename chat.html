@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Jouw chat · Move2Green</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="look.css?v=8b1e6bd7d5">
+<style>
+main{max-width:640px}
+.kaart{padding:20px}
+#code{display:block;width:100%;box-sizing:border-box;font:700 30px/1.2 Inter,system-ui,sans-serif;letter-spacing:.35em;text-align:center;padding:14px 10px 14px 22px;margin:14px 0;border:1.5px solid var(--line);border-radius:16px;background:var(--veld);color:var(--ink)}
+.fout{min-height:1.3em;margin:10px 0 0;color:var(--rood)}
+.chat{display:flex;flex-direction:column;height:calc(100vh - 230px);height:calc(100dvh - 230px);min-height:340px;padding:0;overflow:hidden}
+.kop{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.kop img{width:40px;height:40px;border-radius:50%;flex:none}
+.kop b{display:block}.kop span{color:var(--mut);font-size:13px}
+#berichten{flex:1;min-height:0;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:84%;padding:10px 13px;border-radius:16px;line-height:1.5;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);background:var(--veld);align-self:flex-start;border-bottom-left-radius:5px}
+.m.ik{align-self:flex-end;border-radius:16px 16px 5px 16px;background:color-mix(in srgb,var(--g) 18%,var(--veld));border-color:color-mix(in srgb,var(--g) 40%,transparent)}
+.m .wie{font-size:12px;font-weight:700;color:var(--gd);white-space:normal}
+.m .tijd{font-size:11px;color:var(--mut);text-align:right;margin-top:2px;white-space:normal}
+.m .kn{display:flex;flex-direction:column;gap:6px;margin-top:8px;white-space:normal}
+.m .kn a{display:block;text-align:center;text-decoration:none;font-weight:600;font-size:14px;padding:10px 14px;border-radius:999px;background:var(--g);color:#110F0D}
+.invoer{display:flex;gap:8px;align-items:flex-end;padding:10px 12px;border-top:1px solid var(--line)}
+.invoer textarea{flex:1;min-width:0;resize:none;font:inherit;font-size:16px;line-height:1.4;padding:10px 14px;border:1px solid var(--line);border-radius:20px;background:var(--veld);color:var(--ink);max-height:120px}
+.invoer button{flex:none}
+.sys{align-self:center;color:var(--mut);font-size:13px;text-align:center}
+.klein{color:var(--mut);font-size:13px;margin:10px 2px 0}
+.voet{color:var(--mut);font-size:13px;line-height:1.6;margin-top:18px}
+</style>
+<script src="look.js?v=ee23b21dac" defer></script>
+</head>
+<body class="lk-btnp">
+<header class="lk-top"><div class="lk-in"><a class="lk-logo" href="index.html#aanbod" aria-label="Move2Green, naar de website"><img class="lk-l" src="logo-licht.svg?v=d92fdff5e0" alt="Move2Green" width="92" height="40"><img class="lk-d" src="logo-donker.svg?v=02d88a5d77" alt="Move2Green" width="92" height="40"></a><div class="lk-rechts"></div></div></header>
+<main>
+<div class="kick">Move2Green · persoonlijke chat</div>
+<div id="app"><h1>Even geduld…</h1></div>
+<p class="voet">Move2Green · T-electro B.V. · 0498 54 65 06 · info@move2green.be</p>
+</main>
+<script>
+/* Persoonlijke chat: de link (chat.html#…) werkt samen met een 6-cijfercode, één keer, op één toestel.
+   Daarna onthoudt dit toestel de sleutel van het gesprek; 'Gesprek sluiten' bij Move2Green maakt die ongeldig. */
+const SB = 'https://yxqpvbtqcjikaqytugty.supabase.co', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj';
+const BEWAAR = 'm2gChatVenster', app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lees = () => { try { return JSON.parse(localStorage.getItem(BEWAAR) || 'null'); } catch (e) { return null; } };
+const zet = v => { try { v ? localStorage.setItem(BEWAAR, JSON.stringify(v)) : localStorage.removeItem(BEWAAR); } catch (e) { } };
+const hash = async t => { try { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } };
+const post = async (pad, body) => {
+  const r = await fetch(SB + pad, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
+};
+const tijd = s => { const d = new Date(s); if (isNaN(d)) return ''; const u = d.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? u : d.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' }) + ' ' + u; };
+
+/* knoppen [[tekst|doel]]: enkel vertrouwde doelen; offertelinks enkel in berichten van Move2Green zelf */
+const linkOk = (h, rol) => (rol === 'team' && /^offerte\.html#[0-9a-f]{36}$/.test(h)) || /^#(aanbod|klantzone|verzekering|hulp|login|terugbrengen|wagen-[A-Za-z0-9_-]{1,40})$/.test(h)
+  || /^tel:\+?[0-9 ]{6,20}$/.test(h) || h === 'https://wa.me/32498546506' || h === 'https://energy.move2green.be/';
+function bericht(x) {
+  const kn = []; let t = esc(x.tekst).replace(/\[\[([^\]|]{1,60})\|([^\]\s]{1,140})\]\]/g, (m, l, h) => { const d = h.replace(/&amp;/g, '&'); if (linkOk(d, x.rol)) kn.push([l, d.startsWith('#') ? 'index.html' + d : d]); return ''; });
+  t = t.replace(/\[\[(OPGELOST|HULP)\]\]/g, '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').trim();
+  const wie = x.rol === 'klant' ? '' : `<div class="wie">${x.rol === 'team' ? (/^tim\b/i.test(x.door || '') ? 'Tim · Move2Green' : esc(x.door || 'Move2Green')) : 'Assistent'}</div>`;
+  return `<div class="m${x.rol === 'klant' ? ' ik' : ''}">${wie}${t}${kn.length ? `<div class="kn">${kn.map(([l, h]) => `<a href="${esc(h)}"${/^https:/.test(h) ? ' target="_blank" rel="noopener"' : ''}>${l}</a>`).join('')}</div>` : ''}<div class="tijd">${tijd(x.op)}</div></div>`;
+}
+
+let G = null, klok = null, laatste = '', actief = Date.now();
+function dicht(tekst) {
+  clearTimeout(klok); zet(null); G = null;
+  app.innerHTML = `<h1>Dit gesprek is afgesloten</h1><p class="sub">${esc(tekst || 'Het is afgesloten of op een ander toestel geopend.')} Heb je nog een vraag? Vraag ons een nieuwe link, of stuur een WhatsApp naar 0498 54 65 06.</p><p><a class="btn p" href="https://wa.me/32498546506" target="_blank" rel="noopener">WhatsApp Move2Green</a></p>`;
+}
+function toon(d) {
+  const M = document.getElementById('berichten'); if (!M) return;
+  const stand = JSON.stringify(d.berichten.map(b => [b.op, b.tekst])) + d.status;
+  if (stand === laatste) return; laatste = stand; actief = Date.now();
+  const onder = M.scrollHeight - M.scrollTop - M.clientHeight < 80;
+  M.innerHTML = d.berichten.map(bericht).join('') + (d.status === 'wacht' ? '<div class="sys">Move2Green antwoordt hier zo snel mogelijk.</div>' : '');
+  if (onder) M.scrollTop = M.scrollHeight;
+}
+async function haal(extra) {
+  const r = await post('/functions/v1/m2g-chat', { id: G.id, code: G.code, pagina: 'chatvenster', ...extra });
+  if (r.status === 400 && /gesprek/.test(r.j.fout || '')) return dicht();
+  if (!r.ok) throw new Error(r.j.fout || 'De chat is even niet bereikbaar.');
+  if (r.j.status === 'nieuw' && !(r.j.berichten || []).length) return dicht();
+  toon(r.j);
+}
+function ronde() {
+  clearTimeout(klok); if (!G) return;
+  klok = setTimeout(async () => { if (!document.hidden) { try { await haal({ actie: 'poll' }); } catch (e) { } } ronde(); }, Date.now() - actief < 300000 ? 5000 : 20000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && G) { haal({ actie: 'poll' }).catch(() => { }); ronde(); } });
+
+function chat(g) {
+  G = g; laatste = '';
+  app.innerHTML = `<div class="kaart chat"><div class="kop"><img src="handtekening/tim.png" alt=""><div><b>Move2Green</b><span>Jouw persoonlijke chat</span></div></div>
+    <div id="berichten" aria-live="polite"><div class="sys">Gesprek laden…</div></div>
+    <form class="invoer" id="f"><textarea id="t" rows="1" maxlength="1500" placeholder="Typ een bericht" aria-label="Je bericht"></textarea><button type="submit" class="btn p">Stuur</button></form></div>
+    <p class="klein">Dit gesprek werkt enkel op dit toestel. Deel nooit wachtwoorden of bankkaartcodes in de chat.</p>`;
+  const F = document.getElementById('f'), T = document.getElementById('t'), B = F.querySelector('button');
+  T.oninput = () => { actief = Date.now(); T.style.height = 'auto'; T.style.height = Math.min(120, T.scrollHeight + 2) + 'px'; };
+  T.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); F.requestSubmit(); } };
+  F.onsubmit = async e => {
+    e.preventDefault(); const v = T.value.trim(); if (!v || B.disabled) return;
+    B.disabled = true; actief = Date.now();
+    try { await haal({ tekst: v }); if (G) { T.value = ''; T.style.height = 'auto'; const M = document.getElementById('berichten'); M.scrollTop = M.scrollHeight; } }
+    catch (x) { const M = document.getElementById('berichten'); M.insertAdjacentHTML('beforeend', `<div class="sys">Niet verstuurd: ${esc(x.message)}</div>`); M.scrollTop = M.scrollHeight; }
+    B.disabled = false;
+  };
+  haal({ actie: 'poll' }).then(() => { const M = document.getElementById('berichten'); if (M) M.scrollTop = M.scrollHeight; })
+    .catch(x => { const M = document.getElementById('berichten'); if (M) M.innerHTML = `<div class="sys">${esc(x.message)}</div>`; });
+  ronde();
+}
+
+function vraagCode(token, merk) {
+  app.innerHTML = `<h1>Jouw persoonlijke chat</h1><div class="kaart"><p style="margin:0">Vul de code van 6 cijfers in die je apart van ons kreeg.</p>
+    <form id="c"><input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" aria-label="Code van 6 cijfers">
+    <button type="submit" class="btn p" style="width:100%">Open de chat</button></form><p class="fout" id="fout" role="alert"></p></div>
+    <p class="klein">De link werkt één keer, op dit toestel. Geen account of wachtwoord nodig.</p>`;
+  const I = document.getElementById('code'), F = document.getElementById('c'), B = F.querySelector('button'), E = document.getElementById('fout');
+  I.oninput = () => { I.value = I.value.replace(/\D/g, '').slice(0, 6); E.textContent = ''; };
+  F.onsubmit = async e => {
+    e.preventDefault(); if (I.value.length !== 6) { E.textContent = 'De code heeft 6 cijfers.'; return; }
+    B.disabled = true; B.textContent = 'Even kijken…';
+    try {
+      const r = await post('/rest/v1/rpc/m2g_chat_openen', { p_token: token, p_code: I.value });
+      if (!r.ok || !r.j) throw new Error('De chat is even niet bereikbaar. Probeer het straks opnieuw.');
+      if (r.j.ok) { const g = { id: r.j.id, code: r.j.code, link: merk }; zet(g); history.replaceState(null, '', location.pathname); chat(g); return; }
+      E.textContent = r.j.fout + (r.j.resterend ? ` Je hebt nog ${r.j.resterend} ${r.j.resterend === 1 ? 'poging' : 'pogingen'}.` : ''); I.value = '';
+    } catch (x) { E.textContent = x.message; }
+    B.disabled = false; B.textContent = 'Open de chat';
+  };
+  setTimeout(() => I.focus(), 50);
+}
+
+async function begin() {
+  const token = location.hash.replace(/^#/, '').trim(), bewaard = lees();
+  if (/^[0-9a-f]{64}$/.test(token)) {
+    const merk = await hash(token);
+    if (bewaard && merk && bewaard.link === merk) { history.replaceState(null, '', location.pathname); return chat(bewaard); }
+    return vraagCode(token, merk);
+  }
+  if (bewaard && bewaard.id && bewaard.code) return chat(bewaard);
+  app.innerHTML = '<h1>Geen gesprek op dit toestel</h1><p class="sub">Open de persoonlijke link die je van Move2Green kreeg. Liever bellen of WhatsApp? 0498 54 65 06.</p>';
+}
+addEventListener('hashchange', begin);
+begin();
+</script>
+</body>
+</html>
