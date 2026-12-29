@@ -12937,6 +12937,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   /* ingeleverde wagens staan in Aflever & inname, per mapje en filiaal */
   const naarRetour = map => () => { document.getElementById('m2gWerk')?.remove(); location.href = 'aflever.html#ingeleverd=' + map; };
   const PUNTEN = t => { const adm = !!(W().st || {}).admin, lv = window.M2G_LEVERING ? M2G_LEVERING.tel() : {}; return [
+    [t.controle_stil, () => 'De automatische uurcontrole draait niet' + (t.controle_laatst ? ' (laatst gelukt ' + new Date(t.controle_laatst).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ')' : '') + ': nieuwe problemen worden niet gemeld', 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_CONTROLE_DLG && window.M2G_CONTROLE_DLG({}); }],
     [t.boekingen, n => `${n} betaalde ${n === 1 ? 'boeking' : 'boekingen'} te bevestigen`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); const S = (window.M2G_CAT_CTX || {}).S; if (S) { S.btab = 'boekingen'; S.bkF = 'jij'; } if (location.hash !== '#beheer') location.hash = '#beheer'; else window.dispatchEvent(new HashChangeEvent('hashchange')); }],
     [t.terug, n => `${n} ${n === 1 ? 'geannuleerde boeking' : 'geannuleerde boekingen'}: bedrag terugstorten`, 'rood', open('M2G_ANNUL_DLG')],
     [window.M2G_STOP ? window.M2G_STOP.aantal() : 0, n => `${n} ${n === 1 ? 'wagen' : 'wagens'} terug te halen (contract stopgezet)`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_STOP.lijst(); }],
@@ -19888,17 +19889,19 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
   /* ---------------- dagelijkse controle ---------------- */
   async function controleDlg(o = {}) {
     const [d, C] = venster('m2gControle', 1100);
-    let tab = o.tab || 'open', data = {}, info = null, zonder = null, zLab = {};
+    let tab = o.tab || 'open', data = {}, info = null, zonder = null, zLab = {}, stil = null;
     const laad = async (vers) => {
       if (tab === 'zonder_vin') { if (!zonder || vers) { const r = await W().rpc('m2g_voertuigen', { p_bereik: 'zonder_vin' }); zonder = r.lijst || []; zLab = r.labels || {}; } return; }
       if (data[tab] && !vers) return;
       const r = await W().rpc('m2g_taken', { p_soort: 'controle', p_status: tab });
       data[tab] = r.lijst || []; info = r;
+      if (!stil) stil = await W().rpc('m2g_werkoverzicht').catch(() => null);
     };
     const teken = () => {
       const T = (info || {}).tellers || {}, c = (info || {}).controle, L = tab === 'zonder_vin' ? null : data[tab];
-      C.innerHTML = kop('Dagelijkse controle', `Elk uur, na de BBT-synchronisatie, vergelijkt het platform BBT, de platformwagens en de voertuigfiches. Een punt dat opgelost is, sluit vanzelf bij de volgende controle. Mag iets bewust zo blijven, negeer het dan met een korte reden.${c ? ' Laatste controle: ' + dt(c.t) + '.' : ''}`,
+      C.innerHTML = kop('Dagelijkse controle', `Elk uur, na de BBT-synchronisatie, vergelijkt het platform BBT, de platformwagens en de voertuigfiches, en kijkt het na of elk lopend contract een wagen heeft en elke online betaling verwerkt is. Een punt dat opgelost is, sluit vanzelf bij de volgende controle. Mag iets bewust zo blijven, negeer het dan met een korte reden.${c ? ' Laatste controle: ' + dt(c.t) + '.' : ''}`,
           '<button class="btn q sm" type="button" data-nu>Nu controleren</button><button class="btn q sm" type="button" data-vt>Voertuigen</button><button class="btn q sm" type="button" data-xls>Excel</button>')
+        + (stil && stil.controle_stil ? `<div role="alert" style="border:1px solid #E5534B;background:rgba(229,83,75,.12);border-radius:12px;padding:10px 14px;margin:0 0 10px;font-weight:600">De automatische uurcontrole draait niet${stil.controle_laatst ? ' (laatst gelukt ' + dt(stil.controle_laatst) + ')' : ''}. Nieuwe problemen worden nu niet vanzelf gemeld.</div>` : '')
         + tabs([['open', `Open (${T.open ?? '…'})`], ['genegeerd', `Genegeerd (${T.genegeerd ?? '…'})`], ['opgelost', `Opgelost, laatste 30 dagen (${T.opgelost ?? '…'})`], ['zonder_vin', 'Zonder chassisnummer']], tab)
         + lijf(tab === 'zonder_vin'
           ? (!zonder ? '<p class="note">Laden…</p>' : `<p class="note" style="margin:0 0 8px">Platformwagens zonder chassisnummer. Ze worden nooit automatisch samengevoegd met een andere fiche: vul het chassisnummer aan op de wagen, dan koppelt het platform ze zelf aan de BBT-historiek.</p>`
@@ -32072,7 +32075,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
 })();
 
 </script>
-<script>window.M2G_VERSIE="75aae7756c1b";
+<script>window.M2G_VERSIE="593884201485";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
