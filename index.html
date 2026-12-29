@@ -2548,6 +2548,9 @@ async function nfWis(ids){const L=ids.map(i=>S.offertes.find(x=>x.id===i)).filte
   const tekst=(een?'Offerte '+(L[0].nr||'')+' gaat':'Deze '+L.length+' offertes gaan')+' naar de prullenbak. Je kan '+(een?'ze':'ze')+' 30 dagen terugzetten.'+(get?' Let op: '+(een?'deze offerte is':get+' ervan '+(get===1?'is':'zijn'))+' al ondertekend.':'');
   if(!await ask(een?'Offerte verwijderen?':'Offertes verwijderen?',tekst,'Verwijderen',true))return false;
   for(const o of L){nfSel.delete(o.id);await del('offertes',o.id)}toast(een?'Offerte naar de prullenbak':L.length+' offertes naar de prullenbak');return true}
+// vanuit Berichten: meteen een nieuwe offerte voor de gekozen klant
+window.M2G_OFF_NIEUW=k=>{const m=String(k.email||'').toLowerCase(),p=m&&S.klanten.find(x=>String(x.email||'').trim().toLowerCase()===m);
+  newDraft(p?p.id:'');if(!p)D.klant={...(k.btw?{bedrijf:k.naam,btw:k.btw}:{naam:k.naam}),email:k.email||''};nfReset();location.hash='nieuw';go('nieuw');renderWizard()};
 function nfIconen(o){const IC=window.M2G_CI_IC;if(!IC)return '';const h=o.handtekening,op=h&&(h.ts||h.op);
   const teken=h?{k:'ok',t:'Getekend'+(h.naam?' door '+h.naam:'')+(op?' op '+fdt(op):'')}:o.status==='verzonden'?{k:'let',t:'Wacht op de handtekening van de klant'}:{k:'',t:'Nog niet getekend'};
   const mail=o.verzonden?{k:'ok',t:'Offerte verstuurd op '+fdt(o.verzonden)}:{k:'',t:'Offerte nog niet verstuurd'};
@@ -9015,11 +9018,52 @@ render();
     };
     setTimeout(() => box.querySelector('#ofT')?.focus(), 30);
   }
+  // Berichten: klant zoeken (platform, BBT en accounts) om zijn gesprek te openen of een offerte te starten
+  let IBK = null;
+  const ibNorm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const ibPast = (tekst, q) => { const h = ibNorm(tekst); return q.split(/\s+/).filter(Boolean).every(w => h.includes(w)); };
+  async function ibKlanten() {
+    if (IBK) return IBK;
+    const mail = v => String(v || '').trim().toLowerCase();
+    const [F, A] = await Promise.all([rpc('m2g_klanten', { p_tab: 'alle' }).catch(() => null), rpc('m2g_accounts', {}).catch(() => null)]);
+    const K = new Map();
+    ((F && F.lijst) || []).forEach(f => { const m = mail(f.email), k = m || 'f:' + f.id; if (!K.has(k)) K.set(k, { key: k, naam: f.naam || m || 'Klant zonder naam', email: m, btw: f.btw || '', uid: '' }); });
+    ((((window.M2G_OFF_CTX || {}).S || {}).klanten) || []).forEach(p => { const m = mail(p.email), k = m || 'p:' + p.id; if (!K.has(k)) K.set(k, { key: k, naam: p.bedrijf || [p.voornaam, p.naam].filter(Boolean).join(' ') || m || 'Klant zonder naam', email: m, btw: p.btw || '', uid: '' }); });
+    (Array.isArray(A) ? A : []).filter(a => a.rol === 'klant').forEach(a => { const m = mail(a.email), x = K.get(m) || { key: m || 'u:' + a.id, naam: a.bedrijf || a.naam || m, email: m, btw: '', uid: '' }; x.uid = a.id; K.set(x.key, x); });
+    const L = [...K.values()].sort((a, b) => String(a.naam).localeCompare(String(b.naam), 'nl', { sensitivity: 'base' }));
+    if (F || Array.isArray(A)) IBK = L;
+    return L;
+  }
+  function ibKaart(k, G, open) {
+    const g = INBOX.find(x => (k.uid && x.uid === k.uid) || (k.email && String(x.email || '').toLowerCase() === k.email));
+    const O = window.M2G_OFFERTE_CHAT, L = O && k.email ? O.lijst(k.email).filter(x => x.eigen) : [];
+    G.innerHTML = `<p style="margin:0 0 2px"><b>${esc(k.naam)}</b></p><p class="note" style="margin:0 0 10px">${esc(k.email || 'geen e-mailadres')} · ${k.uid ? 'heeft een account' : 'geen account'}</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${g ? '<button type="button" class="btn p sm" data-kg>Gesprek openen</button>' : ''}<button type="button" class="btn ${g ? 'q' : 'p'} sm" data-kn>Nieuwe offerte</button></div>
+      ${g ? '' : '<p class="note" style="margin:10px 0 0">Nog geen gesprek. Voorlopig start de klant het zelf, met de knop ‘Vragen?’.</p>'}
+      ${L.length ? `<p style="margin:12px 0 6px"><b>Open offertes</b></p>${L.slice(0, 8).map(x => `<button type="button" class="btn q sm" data-ko="${esc(x.id)}" style="display:block;width:100%;height:auto;margin:0 0 6px;text-align:left;white-space:normal;border-radius:12px;line-height:1.4"><b>${esc(x.nr)}</b> ${esc(x.wagen)}<br><span class="note">${x.verlopen ? 'verlopen op ' + esc(x.geldigTekst) : x.geldigTekst ? 'geldig tot ' + esc(x.geldigTekst) : 'openen'}${x.online ? ' · al online verstuurd' : ''}</span></button>`).join('')}` : ''}`;
+    G.querySelector('[data-kg]')?.addEventListener('click', () => open(g.id));
+    G.querySelector('[data-kn]').onclick = () => { sluit(); window.M2G_OFF_NIEUW && window.M2G_OFF_NIEUW(k); };
+    G.querySelectorAll('[data-ko]').forEach(b => b.onclick = () => { sluit(); window.M2G_openOfferte && window.M2G_openOfferte(b.dataset.ko); });
+    if (matchMedia('(max-width:600px)').matches) G.scrollIntoView({ block: 'nearest' });
+  }
+  function ibZoekKoppel(c, naam, open) {
+    const Z = c.querySelector('#ibZ'), R = c.querySelector('#ibK'), G = c.querySelector('#ibG'); if (!Z || !R) return;
+    Z.oninput = async () => {
+      const q = ibNorm(Z.value.trim());
+      c.querySelectorAll('#ibL [data-ib]').forEach(b => { const g = INBOX.find(x => x.id === b.dataset.ib) || {}; b.style.display = !q || ibPast(naam(g) + ' ' + (g.email || ''), q) ? 'block' : 'none'; });
+      if (q.length < 2) { R.innerHTML = ''; return; }
+      if (!IBK) R.innerHTML = '<p class="note">Klanten laden…</p>';
+      const K = await ibKlanten(); if (ibNorm(Z.value.trim()) !== q) return;
+      const T = K.filter(k => ibPast(k.naam + ' ' + k.email + ' ' + k.btw, q));
+      R.innerHTML = '<p class="note" style="margin:10px 0 4px"><b>Klanten</b></p>' + (T.length ? T.slice(0, 8).map((k, i) => `<button type="button" data-ik="${i}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;padding:8px 6px;cursor:pointer;overflow-wrap:anywhere"><b>${esc(k.naam)}</b><br><span class="note">${esc(k.email || 'geen e-mailadres')}${k.uid ? ' · account' : ''}</span></button>`).join('') + (T.length > 8 ? `<p class="note">Nog ${T.length - 8}: typ verder.</p>` : '') : '<p class="note">Geen klant gevonden.</p>');
+      R.querySelectorAll('[data-ik]').forEach(b => b.onclick = () => ibKaart(T[+b.dataset.ik], G, open));
+    };
+  }
   async function inboxDlg(openId) {
     await inboxLaad();
     const lbl = { bot: 'Assistent', wacht: 'Wacht op jou', team: 'Jij antwoordt', gesloten: 'Gesloten' };
     const naam = g => g.naam || g.email || 'Bezoeker ' + String(g.id).slice(-4);
-    const c = dlg(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 40px 10px 0"><div><h2 style="margin:0">Berichten</h2><p class="note" style="margin:2px 0 0">${(() => { const o = INBOX.filter(g => g.uitkomst === 'opgelost').length, n = INBOX.filter(g => g.uitkomst === 'niet gelukt').length; return `Afgelopen 7 dagen: ${INBOX.length} gesprekken · ✓ ${o} zelf opgelost · ✗ ${n} niet gelukt`; })()}</p></div><button type="button" class="btn q sm" id="ibTest">Chat testen als klant</button></div><div id="ibW" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;min-height:420px"><div id="ibL" style="border-right:1px solid var(--line);overflow:auto;max-height:60vh">${INBOX.length ? INBOX.map(g => { const l = (g.berichten || []).slice(-1)[0] || {}; return `<button type="button" data-ib="${esc(g.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:${g.status === 'wacht' || g.hulp ? '#FFF5C4' : 'none'};padding:10px;cursor:pointer"><b>${esc(naam(g))}</b> <span class="note">${tijd(g.laatste)}</span><br><span class="note">${g.uitkomst === 'opgelost' ? '✓ Opgelost' : g.uitkomst === 'niet gelukt' ? '✗ Niet gelukt' : g.hulp && g.status === 'bot' ? '⚠ Hulp gevraagd' : esc(lbl[g.status] || '')} · ${esc(String(l.tekst || '').slice(0, 60))}</span></button>`; }).join('') : '<p class="note">Nog geen berichten.</p>'}</div><div id="ibG"><p class="note">Kies een gesprek.</p></div></div>`, 900);
+    const c = dlg(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 40px 10px 0;flex-wrap:wrap"><div><h2 style="margin:0">Berichten</h2><p class="note" style="margin:2px 0 0">${(() => { const o = INBOX.filter(g => g.uitkomst === 'opgelost').length, n = INBOX.filter(g => g.uitkomst === 'niet gelukt').length; return `Afgelopen 7 dagen: ${INBOX.length} gesprekken · ✓ ${o} zelf opgelost · ✗ ${n} niet gelukt`; })()}</p></div><button type="button" class="btn q sm" id="ibTest">Chat testen als klant</button></div><div id="ibW" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;min-height:420px"><div id="ibLW" style="min-width:0;display:flex;flex-direction:column;gap:8px;border-right:1px solid var(--line);padding-right:8px"><input id="ibZ" type="search" autocomplete="off" placeholder="Zoek klant" aria-label="Zoek klant" style="width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:999px;padding:0 14px;background:transparent;color:inherit"><div id="ibL" style="overflow:auto;max-height:54vh">${INBOX.length ? INBOX.map(g => { const l = (g.berichten || []).slice(-1)[0] || {}; return `<button type="button" data-ib="${esc(g.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:${g.status === 'wacht' || g.hulp ? '#FFF5C4' : 'none'};padding:10px;cursor:pointer"><b>${esc(naam(g))}</b> <span class="note">${tijd(g.laatste)}</span><br><span class="note">${g.uitkomst === 'opgelost' ? '✓ Opgelost' : g.uitkomst === 'niet gelukt' ? '✗ Niet gelukt' : g.hulp && g.status === 'bot' ? '⚠ Hulp gevraagd' : esc(lbl[g.status] || '')} · ${esc(String(l.tekst || '').slice(0, 60))}</span></button>`; }).join('') : '<p class="note">Nog geen berichten.</p>'}<div id="ibK"></div></div></div><div id="ibG"><p class="note">Kies een gesprek of zoek een klant.</p></div></div>`, 900);
     const open = async id => {
       const g = INBOX.find(x => x.id === id); if (!g) return; const G = c.querySelector('#ibG');
       G.innerHTML = `<p style="margin:0 0 6px"><b>${esc(naam(g))}</b>${g.email ? ' · ' + esc(g.email) : ''} <span class="note">${g.uid ? '(aangemeld)' : '(niet aangemeld)'} · ${esc(lbl[g.status] || '')}</span></p>
@@ -9033,9 +9077,10 @@ render();
       G.querySelector('#ibOff').onclick = () => offerteKies(g, G.querySelector('#ibOffP'), () => inboxDlg(id));
       setTimeout(() => G.querySelector('#ibI').focus(), 30);
     };
-    if (!document.getElementById('m2gIbCss')) { const st = document.createElement('style'); st.id = 'm2gIbCss'; st.textContent = '@media(max-width:600px){#ibW{grid-template-columns:minmax(0,1fr)!important;min-height:0!important}#ibL{border-right:0!important;border-bottom:1px solid var(--line);max-height:24vh!important}#ibM{height:240px!important}}'; document.head.appendChild(st); }
+    if (!document.getElementById('m2gIbCss')) { const st = document.createElement('style'); st.id = 'm2gIbCss'; st.textContent = '@media(max-width:600px){#ibW{grid-template-columns:minmax(0,1fr)!important;min-height:0!important}#ibLW{border-right:0!important;padding-right:0!important;border-bottom:1px solid var(--line)}#ibL{max-height:28vh!important}#ibM{height:240px!important}}'; document.head.appendChild(st); }
     c.querySelectorAll('[data-ib]').forEach(b => b.onclick = () => open(b.dataset.ib));
     c.querySelector('#ibTest').onclick = () => { sluit(); if (!document.getElementById('m2gChatCss')) { const st = document.createElement('style'); st.id = 'm2gChatCss'; st.textContent = CHAT_CSS; document.head.appendChild(st); } if (!document.getElementById('m2gPanel')) paneel(); };
+    ibZoekKoppel(c, naam, open);
     if (openId) open(openId);
   }
   if (location.hash === '#verzekering') (async () => { try { await W().ready; } catch (e) { } setTimeout(() => verzDlg(), 300); })();
@@ -32624,7 +32669,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="b2239eba8484";
+<script>window.M2G_VERSIE="d2c288d6424f";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
