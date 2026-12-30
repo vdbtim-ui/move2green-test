@@ -3125,6 +3125,9 @@ window.M2G_FNAAM=a=>a&&a.offerteVast?(a.formule==='huurkoop'?'Huurkoop met restw
    tekent en kiest hoe hij betaalt (Tim 30/12). Twee ingangen: de knop op de advertentie (vaste keuze) en ‘Klantlink’ op een offerte.
    De link stuur je zelf; de server rekent de bedragen met dezelfde startberekening als de klantzone. */
 const KL_MND=[1,2,3,4,5,6,7,8,9,10,11,12,18,24];
+// de stand excl./incl. btw van de knop op de advertentie (die knop zit in een ander deel van de pagina, dus hier zelf lezen)
+const klIn=()=>{try{const v=localStorage.getItem('m2g_btw');if(v)return v==='in'}catch(e){}const b=document.querySelector('[data-btw]');return!!b&&b.getAttribute('aria-checked')==='true'};
+const klWp=x=>klIn()?(+x||0)*1.21:+x||0,klBtwT=()=>klIn()?'incl. btw':'excl. btw';
 const KL_S='2091-03-05'; // hulpdatum: in de contracttekst vervangen door ⟦START⟧
 const klHuur=L=>L.filter(x=>x.soort==='huur'&&OM_F[x.f]&&['kort','maand'].includes(OM_F[x.f].f));
 const klMnd=n=>n+(n===1?' maand':' maanden');
@@ -3160,7 +3163,7 @@ function klContract(o,T,car,nummer,auto){
     return t};
   return {particulier:tekst(a),particulierJong:tekst(jong),bedrijf:tekst({...a,bedrijf:'bedrijf'}),bedrijfJong:tekst({...jong,bedrijf:'bedrijf'})}}
 function klBericht(vn,car,T,url,tot){
-  const incl=eur(omR(T.prijs*1.21)),per=T.formule==='maand'?' per maand':'',prijs=W_BTW.in?incl+' incl. btw'+per:eur(T.prijs)+' excl. btw'+per+' ('+incl+' incl.)';
+  const incl=eur(omR(T.prijs*1.21)),per=T.formule==='maand'?' per maand':'',prijs=klIn()?incl+' incl. btw'+per:eur(T.prijs)+' excl. btw'+per+' ('+incl+' incl.)';
   return 'Dag'+(vn?' '+vn:'')+',\n\nJe voorstel voor de '+omCarNaam(car)+' staat klaar: '+prijs
     +(T.kmMaand?', '+num(T.kmMaand)+' km per maand':T.kmIncl?', '+num(T.kmIncl)+' km inbegrepen':'')+(T.pakket?', '+T.pakket.naam+' (eigen risico '+eur(T.pakket.er)+')':'')+'.'
     +' Periode: '+T.periode.toLowerCase()+'; daarna is alles per maand verlengbaar.'
@@ -3194,7 +3197,7 @@ async function klDlg(o,voorkeur,adv){
     if(st.sf!==klSoort(T0)){st.start=omStartStd(klSoort(T0));st.sf=klSoort(T0)}
     const ritme=klRitme(T0);if(!ritme)st.auto=false;
     let boven;
-    if(adv){const R=[['Wagen',car?omCarNaam(car)+(car.plaat?' · '+car.plaat:''):'—'],['Periode',T0.periode],['Prijs',eur(wp(+T0.prijs))+' '+btwT()+(maand?' per maand':'')]];
+    if(adv){const R=[['Wagen',car?omCarNaam(car)+(car.plaat?' · '+car.plaat:''):'—'],['Periode',T0.periode],['Prijs',eur(klWp(+T0.prijs))+' '+klBtwT()+(maand?' per maand':'')]];
       if(T0.pakket)R.push(['Eigen risico',eur(T0.pakket.er)+' ('+T0.pakket.naam+')']);
       if(T0.kmMaand||T0.kmIncl)R.push(['Kilometers',T0.kmMaand?num(T0.kmMaand)+' per maand':num(T0.kmIncl)+' inbegrepen']);
       boven=tabel(R)}
@@ -3216,10 +3219,10 @@ async function klDlg(o,voorkeur,adv){
   const sam=()=>{const el=d.querySelector('[data-om-sam]');if(!el||!kies())return;const car=omCar(st.wagen);if(!car){el.innerHTML='';return}
     const T=termen(car),maand=T.formule==='maand',perM=maand&&st.auto,R=[];
     const P=window.M2G_PLAN?window.M2G_PLAN({...T,start:st.start,betaalwijze:maand&&perM?'maand':'ineens',maandfactuur:perM||undefined}):null;
-    if(!adv)R.push(['Prijs',eur(wp(+T.prijs))+' '+btwT()+(maand?' per maand':' ('+T.periode+')')]);
+    if(!adv)R.push(['Prijs',eur(klWp(+T.prijs))+' '+klBtwT()+(maand?' per maand':' ('+T.periode+')')]);
     if(P)R.push(['Te betalen vóór de start',eur(P.totaal)+' incl. btw, waarvan '+eur(P.wb)+' waarborg'+(P.korting?', 5 % korting':'')]);
-    if(maand)R.push([perM?'Daarna elke maand':'Verlengen per maand',eur(wp(+T.prijs))+' '+btwT()+', zonder waarborg']);
-    R.push(['Jonger dan 25',eur(wp(klJong(T)))+' '+btwT()]);
+    if(maand)R.push([perM?'Daarna elke maand':'Verlengen per maand',eur(klWp(+T.prijs))+' '+klBtwT()+', zonder waarborg']);
+    R.push(['Jonger dan 25',eur(klWp(klJong(T)))+' '+klBtwT()]);
     if(st.start){const sf=omStartFout(klSoort(T),st.start);
       if(sf)R.push([klNl(st.start),sf,'w']);else{const vr=omVrij(car,T,st.start);R.push([klNl(st.start)+' – '+klNl(omEind(T.formule,T.periode,st.start)),vr.ok?(vr.optie?'Vrij, '+vr.optie:'Wagen is vrij'):'Niet vrij: '+vr.reden,vr.ok?'':'w'])}}
     el.innerHTML=tabel(R)};
@@ -3253,7 +3256,7 @@ async function klDlg(o,voorkeur,adv){
     st.bezig=true;knop.disabled=true;knop.textContent='Bezig…';
     try{const nummer='M2G-'+new Date().getFullYear()+'-'+uid().slice(-5).toUpperCase(),auto=st.auto&&!!klRitme(T),KN=window.M2G_KN;
       const kenmerken=[...new Set([...(KN&&KN.lijst?KN.lijst(car.kenmerken):[]),...(Array.isArray(car.pluspunten)?car.pluspunten.filter(t=>typeof t==='string'&&t.trim()):[])])];
-      const p=omKaal({email:mail,btw:W_BTW.in?'in':'ex',voornaam:st.vn.trim().slice(0,60),carId:car.id,nummer,offerteId:o?o.id:'',offerteNr:o?o.nr:'',formule:T.formule,periode:T.periode,eenheid:T.eenheid,kmMaand:T.kmMaand,kmIncl:T.kmIncl,extraKmPrijs:T.extraKmPrijs,
+      const p=omKaal({email:mail,btw:klIn()?'in':'ex',voornaam:st.vn.trim().slice(0,60),carId:car.id,nummer,offerteId:o?o.id:'',offerteNr:o?o.nr:'',formule:T.formule,periode:T.periode,eenheid:T.eenheid,kmMaand:T.kmMaand,kmIncl:T.kmIncl,extraKmPrijs:T.extraKmPrijs,
         waarborg:(+T.waarborg||0).toFixed(2),prijs:(+T.prijs).toFixed(2),prijsJong:klJong(T).toFixed(2),pakket:T.pakket||null,ogm:window.M2G_PAYREF({nummer}),av:(omMS().set||{}).av||'',plaat:car.plaat||'',
         wagen:{naam:omCarNaam(car),merk:car.merk||'',model:car.model||'',uitvoering:car.uitvoering||'',foto:klFoto(o||{},car)},
         fotos:window.M2G_ADVFOTOS?window.M2G_ADVFOTOS(car):[],specs:window.M2G_SPECS?window.M2G_SPECS(car):[],kenmerken,
@@ -33620,7 +33623,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="7a89c3ecc7f2";
+<script>window.M2G_VERSIE="d35ff039cfb7";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
