@@ -3160,7 +3160,6 @@ function klContract(o,T,car,nummer,auto){
     let t=window.M2G_CONTRACT(b).replace('⟦PARTIJ⟧ ','⟦PARTIJ⟧').split(klNl(KL_S)).join('⟦START⟧').replace(/Voorziene einddatum: [^.]*\./,'Voorziene einddatum: ⟦EIND⟧.')
       .replace(' Maandelijks opzegbaar met een opzegtermijn van één maand.',' Na deze periode is verlengen per maand mogelijk. Wordt de wagen niet teruggebracht op de einddatum, dan loopt de huur stilzwijgend per maand verder tegen dezelfde prijs, kilometers en voorwaarden (art. 3.3 van de huurvoorwaarden).');
     if(n&&!auto)t=t.replace(' Facturatie maandelijks vooraf, per domiciliëring of overschrijving.',' De huur voor de volledige periode wordt vooraf betaald, vóór de start'+(n>=3?', met 5 % korting op de huur':'')+'. Bij verlengen wordt per maand vooraf gefactureerd.');
-    if(b.formule==='kort'&&b.kmIncl)t=t.replace('\n\n4. WAARBORG','\nInbegrepen: '+num(b.kmIncl)+' km. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.\n\n4. WAARBORG');
     if(/\d\d\/\d\d\/2091/.test(t)||!t.includes('⟦START⟧')||!t.includes('⟦EIND⟧'))throw new Error('De contracttekst kon niet klaargezet worden.');
     return t};
   return {particulier:tekst(a),particulierJong:tekst(jong),bedrijf:tekst({...a,bedrijf:'bedrijf'}),bedrijfJong:tekst({...jong,bedrijf:'bedrijf'})}}
@@ -5265,7 +5264,7 @@ ${a.formule==='verkoop'?'Eigendomsoverdracht bij volledige betaling.':`Start: ${
 
 3. PRIJS
 ${prijs}.${a.formule!=='verkoop'&&a.formule!=='kort'?' Facturatie maandelijks vooraf, per domiciliëring of overschrijving.':''}${tk}${jr}${jrPk}
-${a.km?`Inbegrepen: ${fmt(a.km,0)} km per jaar. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:a.kmMaand?`Inbegrepen: ${fmt(a.kmMaand,0)} km per maand. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:''}${a.banden?`
+${a.km?`Inbegrepen: ${fmt(a.km,0)} km per jaar. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:a.kmMaand?`Inbegrepen: ${fmt(a.kmMaand,0)} km per maand. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:a.formule==='kort'&&a.kmIncl?`Inbegrepen: ${fmt(a.kmIncl,0)} km. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:''}${a.banden?`
 Banden: ${String(a.banden).toLowerCase()}, inbegrepen in de prijs.`:''}
 ${a.formule==='huurkoop'?(x=>'Aankoopoptie: '+(x?eur(x)+' excl. btw ('+eur(inc(x))+' incl. 21% btw)':'het bedrag uit de offerte')+'. Het is de bedoeling dat de klant de wagen op het einde van de looptijd daarvoor overneemt, maar hij is daartoe niet verplicht. Neemt hij niet over, dan brengt hij de wagen terug.')(overnameBedrag(a)):''}${window.M2G_LEVERING&&M2G_LEVERING.contractRegel(a)?'\n'+M2G_LEVERING.contractRegel(a):''}
 
@@ -14011,7 +14010,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       const T = a && window.M2G_KORTKM ? window.M2G_KORTKM(a.carId, a.formule, a.periode) : {};
       // maandhuur in één keer betaald: bij vroeger terugbrengen niet vergeten te kijken of er huur terug moet
       if (a && a.formule === 'maand' && a.eind && a.betaald && a.maandfactuur !== true && (a.betaalwijze === 'ineens' || (parseInt(a.periode, 10) || 1) <= 3)) V.vooruitTot = String(a.eind).slice(0, 10);
-      if (V.toegelaten == null && V.formule === 'kort') { const vast = +(a && a.kmIncl) || 0; if (vast || T.kmIncl) { V.toegelaten = vast || T.kmIncl; V.toegelatenUitleg = vast ? 'uit de boeking' + (T.kmIncl && T.kmIncl !== vast ? ' (tarieftabel nu: ' + T.kmIncl + ' km)' : '') : 'uit de tarieftabel korte termijn'; } }
+      if (V.toegelaten == null && V.formule === 'kort') { const verl = +(a && a.kmToegestaan) || 0, vast = verl || +(a && (a.kmInbegrepen || a.kmIncl)) || 0; if (vast || T.kmIncl) { V.toegelaten = vast || T.kmIncl; V.toegelatenUitleg = verl ? 'uit de boeking, met de km van de verlengingen erbij' : vast ? 'uit de boeking' + (T.kmIncl && T.kmIncl !== vast ? ' (tarieftabel nu: ' + T.kmIncl + ' km)' : '') : 'uit de tarieftabel korte termijn'; } }
       if (V.extraKmPrijs == null && T.extraKmPrijs) { V.extraKmPrijs = T.extraKmPrijs; V.extraKmBron = 'uit de tarieftabel'; }
     }
     /* stopgezet contract, wagen terug zonder innamedocument: km en einddatum uit "Wagen is terug" */
@@ -33730,7 +33729,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="ee7720d9a6a7";
+<script>window.M2G_VERSIE="f1277930845b";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
