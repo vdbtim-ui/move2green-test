@@ -81,7 +81,7 @@
   const q = s => ov.querySelector(s);
   function holoData() {
     if (window.M2G_HOLO) return Promise.resolve();
-    if (!holoLaad) holoLaad = new Promise((ok, fout) => { const s = document.createElement('script'); s.src = SRC.replace(/camera\.js/, 'holo.js'); s.onload = ok; s.onerror = () => { holoLaad = null; fout(); }; document.head.appendChild(s); });
+    if (!holoLaad) holoLaad = new Promise((ok, fout) => { const s = document.createElement('script'); s.src = SRC.replace(/camera\.js.*$/, 'holo.js?v=71f2da132e'); s.onload = ok; s.onerror = () => { holoLaad = null; fout(); }; document.head.appendChild(s); });
     return holoLaad;
   }
   function stijl() {
