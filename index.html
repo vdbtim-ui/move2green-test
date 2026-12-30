@@ -4576,6 +4576,7 @@ function vWagen(id){
  ${g.f==='rentright'?`<div class="m-blk"><span class="m-lb">RentRight op basis van</span><div class="m-seg"><button type="button" class="${(g.rrBasis||'renting')==='renting'?'on':''}" data-crb="renting">Renting<span>wagen gaat terug</span></button><button type="button" class="${g.rrBasis==='huurkoop'?'on':''}" data-crb="huurkoop">Met koopoptie<span>wagen wordt van u</span></button></div></div>`:''}${ctl}${window.M2G_PK&&q?window.M2G_PK.kiezer(c,g,q,x=>eur(wp(x)),btwT(),wbAd(c,g.f,g.kort,window.M2G_PK.nu(g))):''}<div class="m-btwrow">${btwSw()}</div>${priceBox}
  <button type="button" class="m-cta" id="goAanvraag" ${!q||q.prijs==null?'disabled':''}>${g.f==='verkoop'?'Deze wagen kopen':'Aanvragen'}</button>
  ${intMag()&&!window.M2G_ALS_KLANT&&(g.f==='kort'||g.f==='maand')&&q&&q.prijs!=null?'<button type="button" class="m-cta2" id="goKlantlink">Stuur deze keuze naar een klant</button>':''}
+ ${intMag()&&S.owner&&!window.M2G_ALS_KLANT&&!String(c.id).startsWith('n_')?'<button type="button" class="m-cta2" id="goDup">Advertentie dupliceren</button>':''}
  ${c.status==='voorraad'&&!fictief(c)?`<a class="m-cta2" href="bezoek.html?w=${esc(c.id)}" style="display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box">Kom deze wagen bekijken</a>`:''}
  ${window.M2G_PROEF?window.M2G_PROEF.wagenBlok():''}
  ${['renting','huurkoop','rentright'].includes(g.f)&&q&&q.prijs!=null?`<button type="button" class="m-cta2" id="goWebOff">Download je offerte (PDF)</button>${S.webOffDlg?webOffDlg():''}${S.webOff&&S.webOff.carId===c.id?(S.webOff.bewaar?`<button type="button" class="m-cta" data-wosave="1" style="margin-top:6px">Bewaar je offerte (PDF)</button>`:`<p class="note" style="margin:6px 0 0">Je offerte <strong>${esc(S.webOff.nr)}</strong> is gedownload, geldig tot ${dnl(S.webOff.geldig)}. Vermeld dit nummer als je ons contacteert.</p>`):''}`:''}
@@ -8118,6 +8119,7 @@ app.addEventListener('click',async e=>{
  if(d.cvk!==undefined){cfgFor(carById(route().slice(6))).inbreng=+d.cvk;render();return}
  if(d.clt||d.ck||d.cm){const g=cfgFor(carById(route().slice(6)));if(d.clt)g.lt=+d.clt;if(d.ck){g.kort=d.ck;if(g.f==='maand')g.f='kort'}if(d.cm){g.maandLt=d.cm;if(g.f==='kort')g.f='maand'}render();return}
  if(t.id==='goWebOff'){if(!window.html2pdf)loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js').catch(()=>{});const g=cfgFor(carById(route().slice(6)));const cw=carById(route().slice(6));S.webOffDlg={...(S.webOffDlg||{}),rr:g.f==='rentright',tco:(()=>{const qq=g.f==='renting'&&quote(cw,g);return !!(qq&&qq.r&&qq.r.tco&&/^ja/i.test(String(qq.r.tco.toon||'')))})()};render();setTimeout(()=>{const i=$('#wo_v');if(i)i.focus()},40);return}
+ if(t.id==='goDup'){const c=carById(route().slice(6));if(c&&window.M2G_ONLINE)window.M2G_ONLINE({dupVan:c._refId||c.id});return}
  if(t.id==='goKlantlink'){const c=carById(route().slice(6)),g=c&&cfgFor(c),q=g&&quote(c,g);if(!q||q.prijs==null||!window.M2G_KLANTLINK)return;const per=q.periode||(g.f==='kort'?g.kort:g.maandLt),pk=window.M2G_PK?window.M2G_PK.snap(g.pk,g.f,per):null;
   window.M2G_KLANTLINK(null,null,{carId:c.id,formule:g.f,periode:per,prijs:q.prijs,eenheid:q.eenheid,waarborg:wbAd(c,g.f,per,pk),pakket:pk,...kmVw(q,g.f),kmMaand:g.f==='maand'?boekKm(c,g):null,perMaand:g.f==='maand'&&(parseInt(per)||1)>3&&g.bw!=='ineens'});return}
  if(t.id==='goAanvraag'){if(window.M2G_WEB&&!window.M2G_WEB.st.user){window.M2G_WEB.login('nieuw',location.href);return}const c=carById(route().slice(6)),g=cfgFor(c),q=quote(c,g);if(!q)return;
@@ -29468,6 +29470,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     voeg(c.fotoWeb, 'Gekozen standaardfoto');
     // een standaardfoto per merk komt nooit op de website (er kan een ander model op staan)
     const v = window.M2G_FOTOVAN && window.M2G_FOTOVAN(c); if (v && v.bron !== 'merk') voeg(v.id, v.label);
+    if (st && st.dup && st.dup.actief === c.id && st.dup.zelfde) st.dup.fotos.forEach(id => voeg(id, 'Foto van de gekopieerde wagen'));
     return L;
   }
 
@@ -29479,7 +29482,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     const d = document.createElement('div'); d.id = 'm2gOnl'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Online zetten');
     d.innerHTML = '<div class="card on-card"></div>';
     document.body.appendChild(d);
-    st = { soort: o.soort || (o.merk ? 'alle' : 'huur'), merk: o.merk || '', zoek: '', id: '', extra: new Set(), vink: {}, v: {}, ad: {}, uit: null, naar: o.naar || '', klaar: null, fout: '', bezig: '' };
+    st = { soort: o.soort || (o.merk ? 'alle' : 'huur'), merk: o.merk || '', zoek: '', id: '', extra: new Set(), vink: {}, v: {}, ad: {}, uit: null, naar: o.naar || '', klaar: null, fout: '', bezig: '', dup: null };
     pogingen = 0;
     bind(d.firstElementChild);
     d.addEventListener('click', e => { if (e.target === d) d.remove(); });
@@ -29487,7 +29490,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     if (window.M2G_BBTPI === null) setTimeout(() => wachtBbt(0), 300);
     if (W() && W().rpc) W().rpc('m2g_bbt_bezetting').then(x => { BZ = x || {}; render(); }).catch(() => { BZ = {}; render(); });
     else BZ = {};
-    if (o.id && car(o.id)) kies(o.id); else render();
+    if (o.dupVan && car(o.dupVan)) { kies(o.dupVan); dupNeem(); } else if (o.id && car(o.id)) kies(o.id); else render();
   }
   // de prijzen uit BBT komen even later binnen: dan de hulpknoppen tonen, zonder te storen wie al typt
   function wachtBbt(n) {
@@ -29505,12 +29508,14 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     const c = car(id); if (!c) return;
     const f = c.formules || {}, k = advertentieVan(c), mijn = catVan(c.id), d = dealVan(c.id), b = bbt(c), s = sleutel(c);
     st.id = id; st.extra = new Set(); st.klaar = null; st.fout = '';
+    if (st.dup) { if (st.dup.actief !== id) st.dup.kies = ''; st.dup.actief = ''; }
     st.vink = { kort: mijn ? mijn.kort !== false : !!f.kort, maand: mijn ? !!mijn.maand : !!f.maand, huurkorting: !!f.huurkorting || !!(d && d.status === 'aanbod' && d.online !== false), rentright: !!f.rentright, renting: !!f.renting, huurkoop: !!f.huurkoop, verkoop: !!f.verkoop };
     st.v = { cat: +c.catalogusprijs || (+b.nieuw >= 5000 ? Math.round(+b.nieuw) : ''), onze: +c.onzePrijs || '', reg: (c.eersteInschrijving && c.eersteInschrijving !== 'Nieuw' ? c.eersteInschrijving : '') || (b.reg || ''), verkoop: +c.verkoopprijsIncl || (d && +d.startprijsIncl) || '', markt: (d && +d.marktprijsIncl) || '', carpass: c.carPassUrl || '' };
     st.fsel = new Set(); st.prul = null; st.dl = null; st.fotoStap = '';
     prulLaad(c);
     st.ad = { ...kleurStart(c), titel: k ? k.naam : s.naam, oms: k ? (k.omschrijving || '') : (c.beschrijving || ''), foto: (k && (k.fotos || [])[0]) || ((fotoKeuzes(c)[0] || {}).id || ''), wb: k && k.waarborg != null ? k.waarborg : '' };
     uitStart(c);
+    if (st.dup) { if (st.dup.id === id) st.dup = null; else dupZet(c); }
     const naar = st.naar; render();
     const C = document.querySelector('#m2gOnl .on-card'); if (C && !naar) C.scrollTop = 0;
   }
@@ -29541,6 +29546,72 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
   }
 
   /* ---------- uitrusting: optielijst plakken, pluspunten kiezen ---------- */
+  /* ---------- advertentie dupliceren naar een andere wagen ----------
+     Wat de advertentie zegt gaat mee; wat aan de wagen zelf hangt (prijzen, kleur, foto's, Car-Pass, inschrijving) niet.
+     Er wordt niets bewaard tot je op 'Online zetten' klikt. */
+  function dupNeem() {
+    const c = car(st.id); if (!c) return;
+    const u = st.uit && st.uit.id === c.id ? st.uit : null;
+    st.dup = JSON.parse(JSON.stringify({
+      id: c.id, naam: label(c) + (c.plaat ? ' · ' + c.plaat : ''), sleutel: sleutel(c).k, uitvoering: c.uitvoering || '',
+      vink: st.vink, titel: st.ad.titel || '', oms: st.ad.oms || '', wb: st.ad.wb == null ? '' : st.ad.wb,
+      punten: u ? u.items.filter(x => x.aan).map(x => x.t) : (c.pluspunten || []).filter(t => typeof t === 'string'),
+      kn: (u ? u.kn : (KN() ? KN().schoon(c.kenmerken) : {})) || {},
+      fotos: [...new Set([st.ad.foto, ...fotoIds(c)].filter(Boolean))],
+      prijs: { cat: getal(st.v.cat), onze: getal(st.v.onze), verkoop: getal(st.v.verkoop), markt: getal(st.v.markt) }
+    }));
+    st.id = ''; st.klaar = null; st.fout = ''; st.soort = 'alle'; st.merk = ''; st.zoek = '';
+    render();
+    const C = document.querySelector('#m2gOnl .on-card'); if (C) C.scrollTop = 0;
+  }
+  function dupUitrusting(c) {
+    const d = st.dup, u = st.uit; if (!d || !u) return;
+    u.items = d.punten.map(t => ({ t, aan: true, eigen: true, hand: true }));
+    u.kn = JSON.parse(JSON.stringify(d.kn)); u.knHand = new Set(Object.keys(u.kn)); u.knAuto = [];
+    u.vuil = true; u.knVuil = !!KN(); u.dup = true;
+  }
+  function dupZet(c) {
+    const d = st.dup, k = advertentieVan(c);
+    d.actief = c.id; d.zelfde = sleutel(c).k === d.sleutel; d.gedeeld = !!k;
+    st.vink = { ...st.vink, ...d.vink };
+    // heeft dit model al een advertentie, dan blijven haar titel, tekst en waarborg staan (ze is gedeeld)
+    if (!k) { if (d.zelfde && d.titel) st.ad.titel = d.titel; if (d.oms) st.ad.oms = d.oms; st.ad.wb = d.wb; }
+    else if (!st.ad.oms && d.oms) st.ad.oms = d.oms;
+    // uitrusting en opties gaan enkel vanzelf mee bij hetzelfde model en als deze wagen er zelf nog geen heeft
+    const is = d.punten.length || Object.keys(d.kn).length, heeft = (c.pluspunten || []).length || Object.keys(c.kenmerken || {}).length;
+    const vanzelf = !heeft && d.zelfde;
+    d.uit = !is ? '' : (d.kies === 'wel' || (d.kies !== 'niet' && vanzelf)) ? 'ja' : d.kies === 'niet' ? 'niet' : heeft ? 'eigen' : 'ander';
+    if (d.uit === 'ja') dupUitrusting(c);
+  }
+  function dupWissel() {
+    const d = st.dup, c = st.id && car(st.id); if (!d || !c) return;
+    if (d.uit === 'ja') { d.kies = 'niet'; uitStart(c); d.uit = 'niet'; } else { d.kies = 'wel'; dupUitrusting(c); d.uit = 'ja'; }
+    render();
+  }
+  function dupStop() {
+    const d = st.dup; if (!d) return;
+    st.dup = null;
+    if (st.id && car(st.id)) kies(st.id); else if (car(d.id)) kies(d.id); else render();
+  }
+  function dupBalk(c) {
+    const d = st.dup; if (!d) return '';
+    if (!c) return `<div class="msg o" style="margin:0 0 10px"><b>Dupliceren van ${esc(d.naam)}</b><br>Kies hieronder de wagen waarop je deze advertentie wil zetten.
+      <div class="on-knoppen" style="justify-content:flex-start;margin-top:8px"><button type="button" class="btn q sm" data-doe="dup-stop">Annuleren</button></div></div>`;
+    const wat = ['waar te krijgen'];
+    if (!d.gedeeld) { if (d.zelfde && d.titel) wat.push('titel'); if (d.oms) wat.push('omschrijving'); if (d.wb !== '') wat.push('waarborg € ' + d.wb); }
+    if (d.uit === 'ja') wat.push('uitrusting en opties');
+    const extra = [];
+    if (d.gedeeld) extra.push('Dit model heeft al een advertentie voor korte termijn: titel, tekst en waarborg daarvan blijven staan.');
+    if (!d.zelfde) extra.push('Ander model: kijk de omschrijving na' + (d.uit === 'ander' ? '. Uitrusting is niet overgenomen.' : '.'));
+    if (d.uit === 'eigen') extra.push('Deze wagen heeft al eigen uitrusting: die blijft staan.');
+    if (d.uit === 'ja' && (c.uitvoering || '') !== d.uitvoering) extra.push('Let op: andere uitvoering, kijk de uitrusting na.');
+    if (waar(c).ergens) extra.push('Let op: deze wagen staat al online. Aanpassen vervangt zijn advertentie.');
+    const knop = d.uit === 'ja' ? 'Uitrusting niet overnemen' : d.uit ? 'Uitrusting toch overnemen' : '';
+    return `<div class="msg o" style="margin:0 0 10px"><b>Gekopieerd van ${esc(d.naam)}</b><br>Mee: ${esc(wat.join(', '))}.<br>Niet mee: prijzen, kleur en foto's. Onder een prijsveld kan je het bedrag van de andere wagen aantikken.
+      ${extra.map(t => `<br>${esc(t)}`).join('')}<br>Er wordt pas iets bewaard als je klikt.
+      <div class="on-knoppen" style="justify-content:flex-start;margin-top:8px">${knop ? `<button type="button" class="btn q sm" data-doe="dup-uit">${knop}</button>` : ''}<button type="button" class="btn q sm" data-doe="dup-stop">Overnemen ongedaan maken</button></div></div>`;
+  }
+
   function uitStart(c) {
     const L = (c.pluspunten || []).filter(t => typeof t === 'string');
     st.uit = { id: c.id, tekst: '', items: L.map(t => ({ t, aan: true, eigen: true })), weg: 0, vuil: false, meer: false, bezig: false,
@@ -29553,6 +29624,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     try {
       const db = await window.claude.use('db'), snap = await db.doc('wagenOpties/' + id).get();
       const d = snap && snap.exists ? snap.data() : null, c = car(id);
+      if (d && st && st.uit === u && u.dup) { if (!u.tekst) u.tekst = d.tekst || ''; return; }
       if (!d || !c || !st || st.uit !== u || u.vuil || !U()) return;
       const R = U().lees(d.tekst || '', c.merk), keuze = d.keuze || {}, items = R.items.map(x => ({ t: x.t, aan: sl(x.t) in keuze ? !!keuze[sl(x.t)] : x.top, hand: sl(x.t) in keuze }));
       (d.eigen || []).forEach(t => { if (!items.some(x => sl(x.t) === sl(t))) items.push({ t, aan: sl(t) in keuze ? !!keuze[sl(t)] : true, eigen: true, hand: true }); });
@@ -29746,7 +29818,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     const alle = teKoop(), huur = alle.filter(isHuur).length;
     const merken = [...new Set(alle.filter(inSoort).map(c => merkNaam(c.merk)))].sort();
     const soort = (k, t, n) => `<button type="button" data-soort="${k}" aria-pressed="${st.soort === k}">${t} (${n})</button>`;
-    return `<div class="ob-blok"><h3>1. Welke wagen?</h3>
+    return `${dupBalk(null)}<div class="ob-blok"><h3>1. Welke wagen?</h3>
       <div class="ob-seg on-soort">${soort('huur', 'Huurwagens', huur)}${soort('ander', 'Andere wagens', alle.length - huur)}${soort('alle', 'Alles', alle.length)}</div>
       <p class="ob-n" style="margin:6px 0 10px">${st.soort === 'huur' ? 'Label Verhuur in BBT. Deze kunnen per dag, weekend, week of maand.' : st.soort === 'ander' ? 'Geen label Verhuur in BBT: geen korte termijn mogelijk.' : 'Alle wagens samen.'}</p>
       ${st.soort === 'huur' && window.M2G_EXCEL ? '<p style="margin:0 0 10px"><button type="button" class="btn sm q" data-xlhuur="1">Exporteren naar Excel</button></p>' : ''}
@@ -29759,9 +29831,9 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     const w = waar(c), f = fotoKeuzes(c).find(x => x.id === st.ad.foto) || fotoKeuzes(c)[0], n = nodig(c);
     const k = advertentieVan(c), leden = k ? (k.leden || []).filter(id => id !== c.id).map(car).filter(Boolean) : [];
     const meer = n.advert ? gelijke(c) : [];
-    return `<div class="ob-blok"><h3>1. Wagen</h3>
+    return `${dupBalk(c)}<div class="ob-blok"><h3>1. Wagen</h3>
       <div class="on-wagen">${f ? `<img src="${PUB}${esc(f.id)}" alt="">` : '<span class="ob-leeg"></span>'}<div><b>${esc(label(c))}</b><div class="ob-n">${esc([chassis(c), c.uitvoering, c.km != null && c.km !== '' ? Math.round(+c.km).toLocaleString('nl-BE') + ' km' : ''].filter(Boolean).join(' · '))}</div>
-        <div class="ob-n">${w.ergens ? 'Staat nu online' : 'Staat nog niet online'}</div>${nietVrij(c) ? `<div class="ob-let">Nu niet vrij: ${esc(nietVrij(c))}</div>` : ''}</div><button type="button" class="btn q sm" data-andere>Andere wagen</button></div>
+        <div class="ob-n">${w.ergens ? 'Staat nu online' : 'Staat nog niet online'}</div>${nietVrij(c) ? `<div class="ob-let">Nu niet vrij: ${esc(nietVrij(c))}</div>` : ''}</div><button type="button" class="btn q sm" data-andere>Andere wagen</button><button type="button" class="btn q sm" data-doe="dup">Dupliceren</button></div>
       ${n.advert && (leden.length || meer.length) ? `<div class="on-meer"><div class="ob-n">Eén advertentie per model voor korte termijn. In dezelfde advertentie:</div>
         ${leden.map(o => `<label class="on-mee"><input type="checkbox" checked disabled> ${esc(chassis(o))} <span class="ob-n">zit er al in</span></label>`).join('')}
         ${meer.map(o => `<label class="on-mee"><input type="checkbox" data-extra="${esc(o.id)}"${st.extra.has(o.id) ? ' checked' : ''}> ${esc(label(o))} · ${esc(chassis(o))}</label>`).join('')}</div>` : ''}</div>`;
@@ -29785,7 +29857,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     }).join('');
   }
   function veld(f, label_, extra, type) {
-    return `<div class="fld"><label>${label_}</label><input data-f="${f}" type="${type || 'number'}"${type === 'date' ? '' : type === 'url' ? ' inputmode="url" autocomplete="off" placeholder="https://… van car-pass.be"' : ' inputmode="decimal" min="0" step="1"'} value="${esc(st.v[f])}">${extra || ''}</div>`;
+    return `<div class="fld"><label>${label_}</label><input data-f="${f}" type="${type || 'number'}"${type === 'date' ? '' : type === 'url' ? ' inputmode="url" autocomplete="off" placeholder="https://… van car-pass.be"' : ' inputmode="decimal" min="0" step="1"'} value="${esc(st.v[f])}">${extra || ''}${st.dup && st.dup.prijs[f] && getal(st.v[f]) !== st.dup.prijs[f] ? `<button type="button" class="on-hint" data-neem="${f}" data-w="${st.dup.prijs[f]}">Van gekopieerde wagen: ${eur(st.dup.prijs[f], 0)}</button>` : ''}</div>`;
   }
   function prijsTabel(c) {
     const R = prijsRijen(c), n = nodig(c);
@@ -29861,7 +29933,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       ${K.tekst ? `<div class="fld" style="margin-top:12px"><label>Advertentietekst voor Facebook, Instagram of 2dehands</label><textarea rows="9" data-tekst style="width:100%">${esc(K.tekst)}</textarea></div>
       <div class="on-knoppen" style="justify-content:flex-start"><button type="button" class="btn p sm" data-doe="kopieer">Kopieer de tekst</button>${navigator.share ? '<button type="button" class="btn q sm" data-doe="deel">Delen…</button>' : ''}${fotoIds(car(st.id) || {}).length ? '<button type="button" class="btn q sm" data-doe="fdown-alle">Foto\'s downloaden</button>' : ''}</div>${dlBalk()}
       <p class="ob-n" style="margin:8px 0 0">De link in de tekst wijst naar je testversie. Plaats de advertentie pas buiten als de website op je eigen adres staat.</p>` : ''}
-      <div class="on-knoppen" style="margin-top:14px"><button type="button" class="btn q" data-andere>Nog een wagen</button><button type="button" class="btn q" data-x>Sluiten</button></div></div>`;
+      <div class="on-knoppen" style="margin-top:14px"><button type="button" class="btn q" data-andere>Nog een wagen</button><button type="button" class="btn q" data-doe="dup">Dupliceren naar andere wagen</button><button type="button" class="btn q" data-x>Sluiten</button></div></div>`;
   }
   function advertentieTekst(c, R, links) {
     const n = nodig(c), L = [(n.advert ? st.ad.titel : label(c)) + ' bij Move2Green', ''];
@@ -30175,6 +30247,9 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       else if (t.dataset.doe === 'fdeel') fotosDeel();
       else if (t.dataset.doe === 'fbestand') { const f = st.dl && st.dl.files; if (f) { fotosBestand(f); st.dl = { klaar: f.length }; render(); } }
       else if (t.dataset.neem) { st.v[t.dataset.neem] = +t.dataset.w; render(); }
+      else if (t.dataset.doe === 'dup') dupNeem();
+      else if (t.dataset.doe === 'dup-stop') dupStop();
+      else if (t.dataset.doe === 'dup-uit') dupWissel();
       else if (t.dataset.doe === 'online') bewaar(true);
       else if (t.dataset.doe === 'bewaar') bewaar(false);
       else if (t.dataset.doe === 'offline') offline();
@@ -33655,7 +33730,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="64f3a384332e";
+<script>window.M2G_VERSIE="ee7720d9a6a7";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
