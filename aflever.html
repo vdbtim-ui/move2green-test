@@ -43,6 +43,11 @@ input,textarea,select{font:inherit;color:inherit}
 .list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .litem{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid #e1e5ea;border-radius:12px;padding:10px 12px;text-align:left;width:100%}
 .litem .grow{flex:1;min-width:0}
+.kzrij{flex-direction:column;align-items:stretch;gap:10px}
+.kzinfo{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.kzknop{display:flex;flex-wrap:wrap;gap:8px}
+.kzknop .btn{flex:1 1 150px}
+.b-wacht{background:#fff1d6;color:#7a5b00}
 h3.sec{margin:22px 0 4px;font-size:17px}
 /* ===== Sheet (form replica) ===== */
 .sheet{background:#fff;max-width:900px;margin:0 auto;padding:28px 30px 20px;box-shadow:0 2px 14px rgba(0,0,0,.08);border-radius:4px}
@@ -2235,8 +2240,8 @@ async function addToStock(v){if(!Store.db)return false;try{if(await stockCar(v.k
   toast('Ook in de voorraad gezet – vul de gegevens aan in Beheer → Voorraad',4500);return true}catch(e){toast('In de voorraad zetten lukte niet (alleen Move2Green-beheer mag dat)',4500);return false}}
 async function plateResult(plate,conf,unavailable){
   const v=plate&&vehiclesCache.find(x=>normPlate(x.kenteken)===normPlate(plate));
-  if(v){closeModal();return smartOpen(v)}
-  {const nv=plate&&await vehFromStock(plate);if(nv){closeModal();return smartOpen(nv)}}
+  if(v)return openNaScan(v);
+  {const nv=plate&&await vehFromStock(plate);if(nv)return openNaScan(nv)}
   const b=openModal(`<h3>${plate?'Kenteken niet gevonden':unavailable?'Kenteken intypen':'Geen nummerplaat herkend'}</h3>
    ${unavailable?`<p class="muted" style="margin-top:0">Automatisch lezen werkt hier niet (${esc(Store.sampleWhy)}). Typ het kenteken hieronder in.</p>`:''}
    <p class="muted" style="margin-top:0;${unavailable?'display:none':''}">${plate?'Controleer het gelezen kenteken'+(conf==='low'?' (de foto was niet helemaal duidelijk)':'')+'. Klopt het, maak dan het voertuig aan.':'Typ het kenteken zelf of neem een nieuwe foto, dichter bij en recht voor de plaat.'}</p>
@@ -2244,7 +2249,7 @@ async function plateResult(plate,conf,unavailable){
    <div class="mfoot"><button class="btn left" data-a="no">Annuleren</button><button class="btn" data-a="find">Zoeken</button><button class="btn primary" data-a="new">+ Voertuig aanmaken</button></div>`);
   b.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;const k=$('#pk').value.trim().toUpperCase();
     if(a==='no')return closeModal();
-    if(a==='find'){const v=vehiclesCache.find(x=>normPlate(x.kenteken)===normPlate(k));if(v){closeModal();return smartOpen(v)}const nv=await vehFromStock(k);if(nv){closeModal();return smartOpen(nv)}toast('Niet gevonden, ook niet in de voorraad');return}
+    if(a==='find'){const v=vehiclesCache.find(x=>normPlate(x.kenteken)===normPlate(k));if(v)return openNaScan(v);const nv=await vehFromStock(k);if(nv)return openNaScan(nv);toast('Niet gevonden, ook niet in de voorraad');return}
     if(a==='new'){closeModal();vehicleModal(null,{kenteken:k,autoForm:true})}};
 }
 async function smartOpen(v){
@@ -3838,7 +3843,7 @@ document.addEventListener('click',async e=>{
   if(act==='pdf')return exportPdf();
   if(act==='mail'){if(cur.form.status!=='afgerond')await saveFormNow();return mailModal(false)}
   if(act==='reopen'){if(await ask('Formulier heropenen om te wijzigen? De schadestaat van het voertuig wordt pas opnieuw bijgewerkt bij afronden.','Heropenen')){cur.form.status='concept';logEntry(cur.form,'heropend');await saveFormNow();render()}return}
-  if(act==='saveSettings'){SETTINGS={puntNaam:$('#s1').value.trim(),puntAdres:$('#s2').value.trim(),puntPlaats:$('#s3').value.trim(),medewerker:'',medewerkers:$('#s4').value.split('\n').map(x=>x.trim()).filter(Boolean),disclaimerInname:$('#s5').value.trim()||DEFAULT_DISCLAIMER,mailKantoor:$('#s6').value.trim()||'rent@move2green.be'};SETTINGS.betaDetect=$('#s7').checked;SETTINGS.pdfAflBij=$('#s8').checked;SETTINGS.tarieven={};document.querySelectorAll('[data-tar]').forEach(i=>{const [k,e]=i.dataset.tar.split('.');const v=parseFloat(i.value.replace(',','.'));(SETTINGS.tarieven[k]=SETTINGS.tarieven[k]||{})[e]=v>0?v:''});await saveDoc('afleverSettings/main',SETTINGS);toast('Instellingen opgeslagen');return go('home')}
+  if(act==='saveSettings'){SETTINGS={puntNaam:$('#s1').value.trim(),puntAdres:$('#s2').value.trim(),puntPlaats:$('#s3').value.trim(),medewerker:'',medewerkers:$('#s4').value.split('\n').map(x=>x.trim()).filter(Boolean),disclaimerInname:$('#s5').value.trim()||DEFAULT_DISCLAIMER,mailKantoor:$('#s6').value.trim()||'rent@move2green.be',openingsuren:SETTINGS.openingsuren||{}};SETTINGS.betaDetect=$('#s7').checked;SETTINGS.pdfAflBij=$('#s8').checked;SETTINGS.tarieven={};document.querySelectorAll('[data-tar]').forEach(i=>{const [k,e]=i.dataset.tar.split('.');const v=parseFloat(i.value.replace(',','.'));(SETTINGS.tarieven[k]=SETTINGS.tarieven[k]||{})[e]=v>0?v:''});await saveDoc('afleverSettings/main',SETTINGS);toast('Instellingen opgeslagen');return go('home')}
 });
 document.addEventListener('change',async e=>{
   const t0=e.target;if(t0&&t0.dataset&&t0.dataset.din&&cur&&cur.form){const f=cur.form,di=f.driverId=f.driverId||{};let v=String(t0.value||'').trim();if(t0.type==='text')v=v.toUpperCase().replace(/\s+/g,' ');di[t0.dataset.din]=v;di.at=Date.now();logEntry(f,'gegevens identiteitskaart/rijbewijs aangepast');try{await saveFormNow()}catch(_){};refreshId();const w=idWarnings(f.driverId);if(w.length)toast('⚠︎ '+w.join(' · '),6000);return}
@@ -3866,12 +3871,59 @@ async function teLeverenLijst(){
   const out=[];
   try{if(Store.db){const ds=await Store.db.collection('dossiers').get();for(const d of ds.docs){const q=await Store.db.collection('dossiers/'+d.id+'/aanvragen').get();for(const x of q.docs){const a=x.data()||{},k=a.klant||{};if(a.status==='goedgekeurd'&&!a.afleverForm&&!a.test)out.push({uid:d.id,id:x.id,nummer:a.nummer,wagen:a.wagen,plaat:a.plaat,klant:[k.voornaam,k.naam].filter(Boolean).join(' '),bedrijf:k.bedrijf||'',start:k.start||a.start||'',formule:a.formule})}}}}catch(e){}
   return out}
+/* ---------- klaarzetten: "ik ben ermee bezig", klant verwittigen en "auto is klaar" ---------- */
+const kzDag=d=>d?['zo','ma','di','wo','do','vr','za'][new Date(d+'T12:00:00').getDay()]+' '+d.slice(8,10)+'/'+d.slice(5,7):'';
+const kzUren=()=>((SETTINGS.openingsuren||{})[new Date().getDay()])||['',''];
+const kzRpc=(x,stap,open='',sluit='')=>M2G_WEB.rpc('m2g_klaarmaken',{p_uid:x.uid,p_id:x.id,p_stap:stap,p_wie:currentStaff()||'',p_open:open,p_sluit:sluit});
+function kzMelding(r){if(!r)return;if(r.fout)return toast('Verwittigen lukte niet: '+r.fout,5000);if(!r.mail)return;
+  toast(r.mail==='verstuurd'?(r.naar_klant?'Mail verstuurd naar '+r.aan:'Testmodus: de mail ging naar rent@, niet naar de klant'):r.mail==='al_verstuurd'?'Die mail was al verstuurd':r.mail==='geen_email'?'Geen e-mailadres bij deze klant. Bel even.':'Testboeking: er ging geen mail weg',5000)}
+async function kzUrenBewaar(open,sluit){const nu=kzUren();if(nu[0]===open&&nu[1]===sluit)return;SETTINGS.openingsuren={...(SETTINGS.openingsuren||{}),[new Date().getDay()]:[open,sluit]};try{await saveDoc('afleverSettings/main',SETTINGS)}catch(e){console.warn(e)}}
+/* pop-up: mail "we maken je wagen klaar" naar de huurder */
+function verwittigDlg(x){return new Promise(res=>{const u=kzUren(),m=$('#modal');
+  openModal(`<h3>Klant verwittigen?</h3><p style="margin:0 0 8px"><b>${esc(x.plaat||'')}</b> · ${esc(x.wagen||'')}<br>${esc([x.klant,x.bedrijf].filter(Boolean).join(' · '))}${x.start?' · start '+fmtD(x.start):''}</p>
+    <p class="muted" style="margin:0 0 12px">De klant krijgt een mail: we maken je wagen klaar en laten weten wanneer hij klaarstaat.</p>
+    <div class="rrij"><label class="field">Vandaag open van<input type="time" id="vwO" value="${esc(u[0])}"></label><label class="field">tot<input type="time" id="vwS" value="${esc(u[1])}"></label></div>
+    <p class="muted" style="margin:-4px 0 0;font-size:13px">Laat leeg om de openingsuren niet te vermelden.</p>
+    <div class="mfoot"><button class="btn" data-a="no">Niet nu</button><button class="btn primary" data-a="yes">Verwittig de klant</button></div>`);
+  const klik=async e=>{const a=e.target.closest('[data-a]');if(!a&&e.target!==m)return;m.removeEventListener('click',klik);
+    if(!a||a.dataset.a!=='yes'){closeModal();return res(null)}
+    const open=$('#vwO').value,sluit=$('#vwS').value;closeModal();
+    try{await kzUrenBewaar(open,sluit);res(await kzRpc(x,'verwittig',open,sluit))}catch(err){res({fout:(err&&err.message)||String(err)})}};
+  m.addEventListener('click',klik)})}
+/* na het scannen van een nummerplaat: staat er een boeking klaar (binnen 14 dagen) en weet de klant nog van niets? */
+async function bijScan(v){if(!window.M2G_WEB||!v||v.status==='verhuurd'||!normPlate(v.kenteken))return null;
+  try{const grens=new Date(Date.now()+14*864e5).toLocaleDateString('sv-SE');
+    const x=(await teLeverenLijst()).find(y=>normPlate(y.plaat)===normPlate(v.kenteken)&&String(y.dag||y.start||'')<=grens);
+    if(!x||(x.klaarzet||{}).klaar||(x.klaarzet||{}).verwittigd)return null;
+    return await verwittigDlg(x)}catch(e){console.warn(e);return null}}
+async function openNaScan(v){closeModal();const r=await bijScan(v);await smartOpen(v);kzMelding(r)}
+async function kzDoe(x,stap){
+  if(stap==='verwittig'){kzMelding(await verwittigDlg(x));return}
+  if(stap==='klaar'){
+    if(!await ask('Is '+(x.plaat||'de wagen')+' klaar? De klant krijgt een mail dat zijn wagen klaarstaat.','Ja, auto is klaar'))return;
+    const u=(x.dag||x.start)===todayISO()?kzUren():['',''];
+    kzMelding(await kzRpc(x,'klaar',u[0],u[1]));return}
+  const r=await kzRpc(x,stap);
+  if(stap==='bezig'&&!(x.klaarzet||{}).verwittigd)kzMelding(await verwittigDlg({...x,klaarzet:r&&r.klaarzet}))}
+function kzLabels(x,doc){const k=x.klaarzet||{},tag=(t,c)=>`<span class="badge ${c}">${esc(t)}</span>`,uit=[],dag=x.dag||x.start;
+  if(dag)uit.push(x.uur?tag('Ophalen '+kzDag(dag)+' om '+x.uur,'b-free'):tag(kzDag(dag)+' · nog geen uur'+(x.wensuur?' (wenst '+x.wensuur+')':''),'b-wacht'));
+  if(typeof x.betaald==='boolean')uit.push(x.betaald?tag('Betaald','b-free'):tag('Nog niet betaald','b-wacht'));
+  if(k.klaar)uit.push(tag('✓ Klaar'+(k.door?' · '+k.door:''),'b-free'));else if(k.bezig)uit.push(tag('👷 '+(k.bezig.door||'Iemand')+' is ermee bezig','b-rent'));
+  if(k.klaarMail)uit.push(tag('Klant weet dat hij klaarstaat','b-free'));else if(k.verwittigd)uit.push(tag('Klant verwittigd','b-free'));
+  if(doc)uit.push(tag('Afleverdocument in opmaak','b-rent'));
+  return uit.join('')}
 async function teLeverenToon(forms){const el=$('#teLeveren');if(!el)return;
   let L=[];try{L=await teLeverenLijst()}catch(e){}
-  const bezig=new Set((forms||[]).filter(f=>f.aanvraag&&f.kind==='aflever').map(f=>f.aanvraag));
-  L=L.filter(x=>!bezig.has(x.uid+'|'+x.id));if(!L.length){el.innerHTML='';return}
-  el.innerHTML=`<h3 class="sec">Klaar om af te leveren</h3><div class="list">${L.map(x=>`<button class="litem" type="button" data-lever="${esc(x.uid+'|'+x.id)}"><div class="grow"><b>${esc(x.plaat||(x.formule==='kort'||x.formule==='maand'?'wagen nog te koppelen':'—'))}</b> · ${esc(x.wagen||'')}<div class="muted" style="font-size:14px">${esc([x.klant,x.bedrijf].filter(Boolean).join(' · '))}${x.start?' · start '+fmtD(x.start):''}${x.nummer?' · '+esc(x.nummer):''}</div></div>›</button>`).join('')}</div>`;
-  el.querySelectorAll('[data-lever]').forEach(b=>b.onclick=async()=>{const [u,i]=b.dataset.lever.split('|');try{await startVanAanvraag(u,i)}catch(e){toast('De boeking kon niet geopend worden: '+(e&&e.message||e),4000)}})}
+  const opmaak=new Set(),af=new Set();(forms||[]).filter(f=>f.aanvraag&&f.kind==='aflever').forEach(f=>(f.status==='afgerond'?af:opmaak).add(f.aanvraag));
+  L=L.filter(x=>!af.has(x.uid+'|'+x.id));if(!L.length){el.innerHTML='';return}
+  el.innerHTML=`<h3 class="sec">Klaar om af te leveren</h3><div class="list">${L.map((x,i)=>{const k=x.klaarzet||{},doc=opmaak.has(x.uid+'|'+x.id),kn=[];
+    if(window.M2G_WEB){if(!k.klaar){kn.push(k.bezig?['vrij','Niet meer bezig','']:['bezig','Ik ben ermee bezig','']);kn.push(['klaar','Auto is klaar','primary']);if(!k.verwittigd)kn.push(['verwittig','Verwittig klant',''])}else if(!k.klaarMail)kn.push(['klaar','Stuur "klaar"-mail',''])}
+    kn.push(['lever',doc?'Verder met document ›':'Aflevering starten ›',k.klaar?'dark':'']);
+    return `<div class="litem kzrij"><div><b>${esc(x.plaat||(x.formule==='kort'||x.formule==='maand'?'wagen nog te koppelen':'—'))}</b> · ${esc(x.wagen||'')}<div class="muted" style="font-size:14px">${esc([x.klant,x.bedrijf].filter(Boolean).join(' · '))}${x.nummer?' · '+esc(x.nummer):''}</div><div class="kzinfo">${kzLabels(x,doc)}</div></div><div class="kzknop">${kn.map(([a,t,c])=>`<button type="button" class="btn ${c}" data-kz="${a}" data-i="${i}">${esc(t)}</button>`).join('')}</div></div>`}).join('')}</div>`;
+  el.querySelectorAll('[data-kz]').forEach(b=>b.onclick=async()=>{const x=L[+b.dataset.i],a=b.dataset.kz;b.disabled=true;
+    try{if(a==='lever'){await startVanAanvraag(x.uid,x.id);return}await kzDoe(x,a);await teLeverenToon(forms)}
+    catch(e){toast((a==='lever'?'De boeking kon niet geopend worden: ':'Dat lukte niet: ')+((e&&e.message)||e),5000)}
+    finally{b.disabled=false}})}
 document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-apart]');if(!c||!cur||!cur.form)return;cur.form.apart=c.checked;touchForm();saveFormNow().catch(()=>{}).then(()=>render())});
 /* ---------- boot ---------- */
 (async()=>{
