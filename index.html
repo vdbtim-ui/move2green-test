@@ -1277,6 +1277,10 @@ body:has(.om-dlg) #m2gInboxBtn{display:none} /* de knop Berichten niet over de k
 /* klantlink klaar: hoofdknop breed, de rest per twee */
 .m2gui{overflow-wrap:anywhere}.om-voet.kl-voet{display:grid;grid-template-columns:1fr 1fr}.kl-voet [hidden]{display:none}.kl-voet .p,.kl-voet p{grid-column:1/-1}.kl-voet a.btn{text-decoration:none;justify-content:center;text-align:center}
 .om-kr{display:flex;flex-direction:column;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card);color:inherit;font:inherit;margin:4px 0;cursor:pointer}.om-kr small{color:var(--mut)}
+.kl-actie{margin:4px 0 12px;border:1px dashed var(--line);border-radius:12px;padding:2px 12px}
+.kl-actie>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;gap:8px}
+.kl-actie>summary small{font-weight:600;font-size:11.5px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:1px 8px}
+.kl-actie[open]{padding-bottom:10px}.kl-actie[open]>summary{margin-bottom:6px}
 .nf-sel{width:34px}.nf-sel input{width:18px;height:18px;accent-color:var(--g);min-height:0;margin:0}.nf-acts{white-space:nowrap;text-align:right}.nf-acts .btn{margin-left:4px}
 .nf-selbar{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-bottom:10px}.nf-selbar[hidden]{display:none}.nf-selbar b{margin-right:auto}
 @media(max-width:700px){table.l.stack td.nf-sel,table.l.stack td.nf-acts{text-align:left}table.l.stack td.nf-acts .btn{margin:0 6px 0 0}}
@@ -2948,9 +2952,12 @@ function omEind(f,periode,start,lt){
   if(f==='kort')return /weekend/i.test(periode)?addDays(start,omWd(start)===5?3:omWd(start)===6?2:1):/^week/i.test(periode)?addDays(start,6):start;
   if(f==='maand')return addDays(omPlusM(start,parseInt(periode)||1),-1);
   return addDays(omPlusM(start,f==='verkoop'?600:+lt||12),-1)}
-function omStartStd(f){if(f==='kortw'||f==='kortwk'){const dag=f==='kortw'?5:1;for(let i=1;i<=8;i++){const d=addDays(today(),i);if(omWd(d)===dag)return d}}return addDays(today(),7)}
+const omKoopF=f=>/^(kopen|hk\d+|verkoop|b2r)$/.test(f||''); // verkoop: levering volgt de leveragenda (do, vr, za-voormiddag)
+function omStartStd(f){if(f==='kortw'||f==='kortwk'){const dag=f==='kortw'?5:1;for(let i=1;i<=8;i++){const d=addDays(today(),i);if(omWd(d)===dag)return d}}
+  let d=addDays(today(),7);if(!omKoopF(f))while([0,6].includes(omWd(d)))d=addDays(d,1);return d}
 function omStartFout(f,d){if(!/^\d{4}-\d\d-\d\d$/.test(d||''))return 'Kies een datum.';if(d<today())return 'Die datum ligt in het verleden.';
-  if(f==='kortw'&&![5,6].includes(omWd(d)))return 'Weekendhuur start op vrijdag of zaterdag.';if(f==='kortwk'&&omWd(d)!==1)return 'Weekhuur start op maandag.';return ''}
+  if(f==='kortw'&&omWd(d)!==5)return 'Weekendhuur start op vrijdag vanaf 17 uur.';if(f==='kortwk'&&omWd(d)!==1)return 'Weekhuur start op maandag.';
+  if(!omKoopF(f)&&[0,6].includes(omWd(d)))return 'In het weekend geven we geen huurwagens mee.';return ''}
 
 // wat er in de offerte staat
 function omKeuzes(o){const oc=nfMetPk(JSON.parse(JSON.stringify(o)));return {oc,L:nfKeuzes(oc)}}
@@ -3297,6 +3304,28 @@ function klBedrag(t){const s=String(t??'').replace(/[€\s]/g,''),n=/^\d{1,3}(\.
 const klJong=T=>omR(T.prijs+0.3*(T.prijs-((T.pakket&&+T.pakket.meer)||0)));
 function klFoto(o,car){const h=(o.fotos||[]).find(f=>f.id===o.hoofd)||(o.fotos||[])[0];if(h&&h.url)return h.url;
   const K=window.M2G_CTX_KZ,F=K&&car&&K.fotosOf?K.fotosOf(car):[],f=F&&F[0];return (f&&(f.url||(typeof f==='string'?f:'')))||''}
+// eigen risico naar keuze van de klant (Tim 30/12 11:06): per pakket zijn eigen prijs, waarborg en contract
+function klPakketten(T){const PK=window.M2G_PK;if(!PK||!T.pakket||!PK.voor(T.formule))return [];
+  const L=PK.data().lijst.map(x=>PK.snap(x.id,T.formule,T.periode)).filter(Boolean);return L.length>1&&L.some(x=>x.id===T.pakket.id)?L:[]}
+function klPakPrijs(T,sn){return omR(T.prijs-(+T.pakket.meer||0)+(+sn.meer||0))}
+// de waarborg volgt het pakket, behalve als die zelf getypt is, vast aan de wagen hangt of van het standaardbedrag afwijkt
+function klWbPk(car,T,sn,vast){if(vast)return +T.waarborg||0;const v=car?(car._cat?car._cat.waarborg:car.waarborg):'';if(v!==undefined&&v!==null&&v!=='')return +v||0;
+  return +T.waarborg===+T.pakket.waarborg?+sn.waarborg||0:+T.waarborg||0}
+function klOpties(o,T,car,nummer,auto,vast,L){L=L||klPakketten(T);if(L.length<2)return null;
+  return L.map(sn=>{const Tp={...T,prijs:klPakPrijs(T,sn),waarborg:klWbPk(car,T,sn,vast),pakket:sn,franchise:sn.er};
+    return {pk:sn.id,pakket:sn,prijs:Tp.prijs.toFixed(2),prijsJong:klJong(Tp).toFixed(2),waarborg:Tp.waarborg.toFixed(2),contract:klContract(o,Tp,car,nummer,auto),offerteVast:omVast({...Tp,carId:car.id})}})}
+// commerciële actie en prijscorrectie (Tim 30/12 11:24): enkel de beheerder
+const klBaas=()=>window.M2G_ROL==='beheerder';
+// betere pakketten die je cadeau kan geven: lager eigen risico dan het gekozen pakket
+const klCadeaus=T=>{const L=klPakketten(T),h=L.find(x=>x.id===(T.pakket&&T.pakket.id));return h?L.filter(x=>+x.er<+h.er&&+x.meer>+h.meer):[]};
+function klMetActie(car,T,cadeau,cor,vast){
+  let L=klPakketten(T),van=null,prijsVan=null;const g=cadeau&&klCadeaus(T).find(x=>x.id===cadeau);
+  if(g){const oud=T.pakket,korting=omR((+g.meer||0)-(+oud.meer||0));van=oud;
+    // het cadeaupakket kost wat het gekozen pakket kostte; nog beter kiezen kost enkel het verschil; slechter verdwijnt
+    L=L.filter(x=>+x.er<=+g.er).map(x=>{const m=omR((+x.meer||0)-korting);return {...x,meer:m,meerPer:{...(x.meerPer||{}),[x.soort]:m},...(x.id===g.id?{cadeau:true,normaalMeer:korting,vanEr:+oud.er}:{})}});
+    const s=L.find(x=>x.id===g.id);T={...T,waarborg:car?klWbPk(car,T,s,vast):T.waarborg,pakket:s,franchise:s.er}}
+  if(cor!=null&&cor>0&&Math.abs(cor-T.prijs)>0.004){prijsVan=+T.prijs;T={...T,prijs:cor}}
+  return {T,L,van,prijsVan}}
 // het contract in vier varianten met invulplaatsen: de server vult de klant (⟦PARTIJ⟧, ⟦BESTUURDER⟧) en de datums (⟦START⟧, ⟦EIND⟧) in
 function klContract(o,T,car,nummer,auto){
   const a={...T,nummer,carId:car.id,plaat:car.plaat||'',wagen:omCarNaam(car),start:KL_S,eind:omEind(T.formule,T.periode,KL_S,T.looptijd),verlenging:'vast',
@@ -3310,10 +3339,11 @@ function klContract(o,T,car,nummer,auto){
     if(/\d\d\/\d\d\/2091/.test(t)||!t.includes('⟦START⟧')||!t.includes('⟦EIND⟧'))throw new Error('De contracttekst kon niet klaargezet worden.');
     return t};
   return {particulier:tekst(a),particulierJong:tekst(jong),bedrijf:tekst({...a,bedrijf:'bedrijf'}),bedrijfJong:tekst({...jong,bedrijf:'bedrijf'})}}
-function klBericht(vn,car,T,url,tot){
+function klBericht(vn,car,T,url,tot,keuze){
   const incl=eur(omR(T.prijs*1.21)),per=T.formule==='maand'?' per maand':'',prijs=klIn()?incl+' incl. btw'+per:eur(T.prijs)+' excl. btw'+per+' ('+incl+' incl.)';
   return 'Dag'+(vn?' '+vn:'')+',\n\nJe voorstel voor de '+omCarNaam(car)+' staat klaar: '+prijs
     +(T.kmMaand?', '+num(T.kmMaand)+' km per maand':T.kmIncl?', '+num(T.kmIncl)+' km inbegrepen':'')+(T.pakket?', '+T.pakket.naam+' (eigen risico '+eur(T.pakket.er)+')':'')+'.'
+    +(T.pakket&&T.pakket.cadeau?' Cadeau van ons: je eigen risico zakt van '+eur(T.pakket.vanEr)+' naar '+eur(T.pakket.er)+', zonder meerprijs.':'')+(keuze?' Je eigen risico kan je op de pagina zelf aanpassen.':'')
     +' Periode: '+T.periode.toLowerCase()+'; daarna is alles per maand verlengbaar.'
     +'\n\nVia deze link kies je je startdatum, vul je je gegevens in, teken je je contract en zie je hoe je betaalt:\n'+url
     +(tot?'\n\nDit voorstel is geldig tot en met '+klNl(tot)+'.':'')+'\n\nGroeten,\nMove2Green\n0498 54 65 06'}
@@ -3328,7 +3358,7 @@ async function klDlg(o,voorkeur,adv){
   const eerder=adv?null:(o.omgezet||[]).map(z=>omCar(z.carId)).find(Boolean)||null;
   const v=adv?{voornaam:'',email:'',tel:''}:omKlantStart(o);
   const st={f:adv?'':H.some(x=>x.f===voorkeur)?voorkeur:H.some(x=>x.f==='kortm')?'kortm':H[0].f,n:1,wagen:adv?adv.carId:echt?echt.id:eerder?eerder.id:'',start:'',sf:'',
-    mail:v.email||'',vn:v.voornaam||'',wb:'',geldig:7,auto:!!(adv&&adv.perMaand),eerst:false,bezig:false,oud:null,klaar:null};
+    mail:v.email||'',vn:v.voornaam||'',wb:'',geldig:7,auto:!!(adv&&adv.perMaand),eerst:false,kies:true,cadeau:'',prijs:'',reden:'',bezig:false,oud:null,klaar:null};
   const d=document.createElement('div');d.className='m-dlg om-dlg kl-dlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Klantlink');
   d.innerHTML=`<div class="card om-kaart"><div class="om-kop"><h2>${adv?'Stuur naar een klant':'Klantlink'}</h2><button type="button" class="btn q sm" data-om-x>Sluiten</button></div>
     <p class="note">${adv?'Dit is de keuze die je op de advertentie maakte. De klant kan enkel zijn startdatum aanpassen.':esc([o.nr,omKlantNaam(v)].filter(Boolean).join(' · '))}<br>Hij vult zijn gegevens in, tekent en kiest hoe hij betaalt. Jij stuurt de link zelf.</p>
@@ -3336,6 +3366,9 @@ async function klDlg(o,voorkeur,adv){
   document.body.appendChild(d);
   const kies=()=>adv?{f:adv.formule==='maand'?'kortm':'kortd'}:H.find(x=>x.f===st.f);
   const termen=car=>{const T=adv?klAdvTermen(adv):klTermen(o,oc,kies(),car,st.n),w=st.wb===''?null:klBedrag(st.wb);if(w!=null)T.waarborg=w;return T};
+  // de getypte prijs volgt de knop excl./incl. btw
+  const klCor=()=>{const v=st.prijs===''?null:klBedrag(st.prijs);return v>0?omR(klIn()?v/1.21:v):null};
+  const actie=(car,T)=>klBaas()?klMetActie(car,T,st.cadeau,klCor(),st.wb!==''):{T,L:klPakketten(T),van:null,prijsVan:null};
   const huurwagens=x=>{const n=o.nieuw||{},e=o.excel||{},m=omNm(n.merk||e.merk),mo=omNm(n.model||e.model),s=c=>(omNm(c.merk)===m?2:0)+(mo&&omNm(c.model).startsWith(mo.slice(0,6))?1:0);
     return (omMS().cars||[]).filter(c=>!omWagenFout(c,x,o)).sort((a,b)=>s(b)-s(a)||omCarNaam(a).localeCompare(omCarNaam(b)))};
   const fout=t=>{const el=d.querySelector('[data-om-fout]');if(!el)return;el.hidden=!t;el.textContent=t||''};
@@ -3344,6 +3377,7 @@ async function klDlg(o,voorkeur,adv){
     const T0=adv?klAdvTermen(adv):car?klTermen(o,oc,x,car,st.n):{formule:OM_F[x.f].f,periode:OM_F[x.f].periode};
     if(st.sf!==klSoort(T0)){st.start=omStartStd(klSoort(T0));st.sf=klSoort(T0)}
     const ritme=klRitme(T0);if(!ritme)st.auto=false;
+    const Ta=car?actie(car,T0).T:T0;
     let boven;
     if(adv){const R=[['Wagen',car?omCarNaam(car)+(car.plaat?' · '+car.plaat:''):'—'],['Periode',T0.periode],['Prijs',eur(klWp(+T0.prijs))+' '+klBtwT()+(maand?' per maand':'')]];
       if(T0.pakket)R.push(['Eigen risico',eur(T0.pakket.er)+' ('+T0.pakket.naam+')']);
@@ -3357,9 +3391,14 @@ async function klDlg(o,voorkeur,adv){
       <h3>${adv?'Voor wie?':'3. Voor wie?'}</h3><div class="om-klant"><div class="kl-zoek"><label class="fld"><span>Klant: zoek op naam of typ e-mail</span><input data-kl-mail type="text" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Naam of e-mailadres" value="${esc(st.mail)}"></label><div data-kl-sug></div></div>
         <label class="fld"><span>Voornaam (mag leeg)</span><input data-kl-vn autocomplete="off" value="${esc(st.vn)}"></label></div>
       <div class="om-klant"><label class="fld"><span>Voorgestelde startdatum</span><input data-kl-s type="date" min="${today()}" value="${esc(st.start)}"></label>
-        <label class="fld"><span>Waarborg (€)</span><input data-kl-wb inputmode="decimal" autocomplete="off" value="${esc(st.wb!==''?st.wb:T0.waarborg!=null?String(T0.waarborg).replace('.',','):'')}"></label></div>
+        <label class="fld"><span>Waarborg (€)</span><input data-kl-wb inputmode="decimal" autocomplete="off" value="${esc(st.wb!==''?st.wb:Ta.waarborg!=null?String(Ta.waarborg).replace('.',','):'')}"></label></div>
+      ${klBaas()&&car&&T0.prijs>0?`<details class="kl-actie"${st.cadeau||st.prijs!==''?' open':''}><summary>Actie of prijs aanpassen <small>enkel beheerder</small></summary>
+        ${klCadeaus(T0).length?`<label class="fld"><span>Lager eigen risico cadeau</span><select data-kl-cadeau><option value="">Geen actie</option>${klCadeaus(T0).map(x=>`<option value="${esc(x.id)}"${st.cadeau===x.id?' selected':''}>${esc(x.naam+' '+eur(x.er).replace(',00','')+' · normaal +'+eur(klWp(x.meer-(+T0.pakket.meer||0))))}</option>`).join('')}</select></label>`:''}
+        <div class="om-klant"><label class="fld"><span>Nieuwe prijs ${klBtwT()}${maand?' per maand':''}</span><input data-kl-prijs inputmode="decimal" autocomplete="off" placeholder="${esc(eur(klWp(+T0.prijs)))}" value="${esc(st.prijs)}"></label>
+          <label class="fld"><span>Reden (enkel voor ons)</span><input data-kl-reden autocomplete="off" value="${esc(st.reden)}"></label></div></details>`:''}
       <label class="fld"><span>Voorstel geldig</span><select data-kl-geldig>${[1,3,7,14,30].map(n=>`<option value="${n}"${st.geldig===n?' selected':''}>${n===1?'1 dag':n+' dagen'} (t/m ${klNl(addDays(today(),n))})</option>`).join('')}</select></label>
       ${ritme?`<label class="om-k"><input type="checkbox" data-kl-auto${st.auto?' checked':''}><span><b>Automatisch factureren per ${ritme}</b><small>${maand?'Hij betaalt elke maand, niet alles vooraf.':'Je krijgt een taak om dit in BBT aan te zetten.'}</small></span></label>`:''}
+      ${klPakketten(T0).length?`<label class="om-k"><input type="checkbox" data-kl-er${st.kies?' checked':''}><span><b>Klant kiest zelf zijn eigen risico</b><small>Op zijn pagina kan hij wisselen; prijs, waarborg en contract volgen vanzelf.</small></span></label>`:''}
       <label class="om-k"><input type="checkbox" data-kl-eerst${st.eerst?' checked':''}><span><b>Eerst zelf goedkeuren</b><small>Hij krijgt de betaalgegevens pas na jouw goedkeuring.</small></span></label>
       <div data-om-sam></div>
       <div class="om-voet"><p class="msg w" data-om-fout hidden></p><button type="button" class="btn p" data-om-ok>Klantlink maken</button></div>`;
@@ -3376,12 +3415,14 @@ async function klDlg(o,voorkeur,adv){
   const kiesKlant=k=>{st.klant=k;st.mail=k.email||'';st.zoekOpen=false;if(k.vn)st.vn=k.vn;else st.vn='';if(k.tel)v.tel=k.tel;
     const m=d.querySelector('[data-kl-mail]'),n=d.querySelector('[data-kl-vn]');if(m)m.value=st.mail;if(n)n.value=st.vn;fout('');sug();laad();if(!st.mail&&m)m.focus()};
   const sam=()=>{const el=d.querySelector('[data-om-sam]');if(!el||!kies())return;const car=omCar(st.wagen);if(!car){el.innerHTML='';return}
-    const T=termen(car),maand=T.formule==='maand',perM=maand&&st.auto,R=[];
+    const A=actie(car,termen(car)),T=A.T,maand=T.formule==='maand',perM=maand&&st.auto,R=[];
     const P=window.M2G_PLAN?window.M2G_PLAN({...T,start:st.start,betaalwijze:maand&&perM?'maand':'ineens',maandfactuur:perM||undefined}):null;
-    if(!adv)R.push(['Prijs',eur(klWp(+T.prijs))+' '+klBtwT()+(maand?' per maand':' ('+T.periode+')')]);
+    if(!adv||A.prijsVan!=null)R.push(['Prijs',eur(klWp(+T.prijs))+' '+klBtwT()+(maand?' per maand':' ('+T.periode+')')+(A.prijsVan!=null?', was '+eur(klWp(A.prijsVan)):'')]);
+    if(A.van)R.push(['Cadeau','Eigen risico '+eur(T.pakket.er)+' i.p.v. '+eur(A.van.er)+', zonder meerprijs']);
     if(P)R.push(['Te betalen vóór de start',eur(P.totaal)+' incl. btw, waarvan '+eur(P.wb)+' waarborg'+(P.korting?', 5 % korting':'')]);
     if(maand)R.push([perM?'Daarna elke maand':'Verlengen per maand',eur(klWp(+T.prijs))+' '+klBtwT()+', zonder waarborg']);
     R.push(['Jonger dan 25',eur(klWp(klJong(T)))+' '+klBtwT()]);
+    const PL=st.kies?A.L:[];if(PL.length>1)R.push(['Hij kan kiezen',PL.map(sn=>eur(sn.er)+(+sn.meer?' (+ '+eur(klWp(+sn.meer))+')':' (inbegrepen)')).join(' · ')]);
     if(st.start){const sf=omStartFout(klSoort(T),st.start);
       if(sf)R.push([klNl(st.start),sf,'w']);else{const vr=omVrij(car,T,st.start);R.push([klNl(st.start)+' – '+klNl(omEind(T.formule,T.periode,st.start)),vr.ok?(vr.optie?'Vrij, '+vr.optie:'Wagen is vrij'):'Niet vrij: '+vr.reden,vr.ok?'':'w'])}}
     el.innerHTML=tabel(R)};
@@ -3423,11 +3464,14 @@ async function klDlg(o,voorkeur,adv){
     const car=omCar(st.wagen);if(!car){fout('Kies een wagen.');return}
     const wf=omWagenFout(car,x,o);if(wf){fout(wf);return}
     if(st.wb!==''&&klBedrag(st.wb)==null){fout('De waarborg is geen geldig bedrag.');return}
-    const T=termen(car);if(!(T.prijs>0)){fout('Deze keuze heeft geen prijs.');return}
+    if(st.prijs!==''&&!(klBedrag(st.prijs)>0)){fout('De nieuwe prijs is geen geldig bedrag.');return}
+    const A=actie(car,termen(car)),T=A.T;if(!(T.prijs>0)){fout('Deze keuze heeft geen prijs.');return}
     const mail=omMail(st.mail);if(!klMail(mail)){fout(mail&&!mail.includes('@')?'Tik de klant aan in de lijst of vul zijn e-mailadres in.':'Vul het e-mailadres van de klant in.');return}
     if(!st.start){fout('Kies een startdatum.');return}
     const sf=omStartFout(klSoort(T),st.start);if(sf){fout(sf);return}
     const vr=omVrij(car,T,st.start);if(!vr.ok){fout('Niet vrij op '+klNl(st.start)+': '+vr.reden+'.');return}
+    // een tikfout in de prijs niet ongemerkt versturen
+    if(A.prijsVan!=null&&Math.abs(T.prijs/A.prijsVan-1)>0.3&&!await ask('Prijs zo aanpassen?','Van '+eur(klWp(A.prijsVan))+' naar '+eur(klWp(T.prijs))+' '+klBtwT()+'. Dat is meer dan 30 % verschil.','Ja, zo maken'))return;
     st.bezig=true;knop.disabled=true;knop.textContent='Bezig…';
     try{const nummer='M2G-'+new Date().getFullYear()+'-'+uid().slice(-5).toUpperCase(),auto=st.auto&&!!klRitme(T),KN=window.M2G_KN;
       const kenmerken=[...new Set([...(KN&&KN.lijst?KN.lijst(car.kenmerken):[]),...(Array.isArray(car.pluspunten)?car.pluspunten.filter(t=>typeof t==='string'&&t.trim()):[])])];
@@ -3437,9 +3481,11 @@ async function klDlg(o,voorkeur,adv){
         fotos:window.M2G_ADVFOTOS?window.M2G_ADVFOTOS(car):[],specs:window.M2G_SPECS?window.M2G_SPECS(car):[],kenmerken,
         inbegrepen:window.M2G_INCL_LIJST?window.M2G_INCL_LIJST(false):[],niet:window.M2G_NIET?window.M2G_NIET():'',
         terms:T,offerteVast:omVast({...T,carId:car.id}),start:st.start,geldigDagen:st.geldig,contract:klContract(o,T,car,nummer,auto),eerstGoedkeuren:st.eerst,facturatie:auto?{auto:true}:null});
+      if(A.prijsVan!=null)p.correctie={van:A.prijsVan.toFixed(2),naar:(+T.prijs).toFixed(2),reden:st.reden.trim().slice(0,200)};
+      const opties=st.kies?klOpties(o,T,car,nummer,auto,st.wb!=='',A.L):null;if(opties)p.opties=omKaal(opties);
       const r=await omW().rpc('m2g_invul_maak',{p});const url=klUrl(r.url);
       const tot=r.geldigTot||String(r.verloopt||'').slice(0,10);
-      st.klaar={url,tot,bericht:klBericht(st.vn.trim()||(o?omKlantNaam(v):''),car,T,url,tot),onderwerp:'Je voorstel: '+omCarNaam(car),mail};
+      st.klaar={url,tot,bericht:klBericht(st.vn.trim()||(o?omKlantNaam(v):''),car,T,url,tot,!!opties),onderwerp:'Je voorstel: '+omCarNaam(car),mail};
       st.bezig=false;klaar();laad();
       if(o)try{const nw={...(S.offertes.find(y=>y.id===o.id)||o)};nw.log=offLog(nw,'Klantlink gemaakt voor '+mail+' ('+nummer+')');await put('offertes',nw)}catch(e){console.warn('log',e)}}
     catch(e){console.error(e);st.bezig=false;knop.disabled=false;knop.textContent='Klantlink maken';
@@ -3471,17 +3517,20 @@ async function klDlg(o,voorkeur,adv){
         catch(x){toast('Intrekken lukte niet: '+x.message,'w')}}return}
     const ok=t.closest('[data-om-ok]');if(ok)maak(ok)});
   d.addEventListener('change',e=>{const t=e.target;
-    if(t.name==='kl-f'){st.f=t.value;st.wb='';rest();return}
-    if(t.matches('[data-kl-n]')){st.n=+t.value;sam();return}
-    if(t.matches('[data-om-w]')){st.wagen=t.value;st.wb='';rest();return}
+    if(t.name==='kl-f'){st.f=t.value;st.wb='';st.prijs='';rest();return}
+    if(t.matches('[data-kl-n]')){st.n=+t.value;st.prijs='';rest();return}
+    if(t.matches('[data-om-w]')){st.wagen=t.value;st.wb='';st.prijs='';st.cadeau='';rest();return}
+    if(t.matches('[data-kl-cadeau]')){st.cadeau=t.value;rest();return}
     if(t.matches('[data-kl-s]')){st.start=t.value;fout('');sam();return}
     if(t.matches('[data-kl-geldig]')){st.geldig=+t.value;return}
     if(t.matches('[data-kl-auto]')){st.auto=t.checked;sam();return}
     if(t.matches('[data-kl-eerst]')){st.eerst=t.checked;return}
+    if(t.matches('[data-kl-er]')){st.kies=t.checked;sam();return}
     if(t.matches('[data-kl-mail]'))laad()});
   d.addEventListener('focusin',e=>{if(e.target.matches('[data-kl-url]'))e.target.select();else if(e.target.matches('[data-kl-mail]')&&!st.klant&&!st.zoekOpen){st.zoekOpen=true;sug()}});
   d.addEventListener('input',e=>{const t=e.target;if(t.matches('[data-kl-tekst]')){const m=d.querySelector('[data-kl-mailto]');if(m)m.href=mailLink();return}
-    if(t.matches('[data-kl-mail]')){st.mail=t.value;fout('');if(st.klant&&st.klant.email&&omMail(t.value)!==st.klant.email)st.klant=null;st.zoekOpen=!st.klant;sug()}else if(t.matches('[data-kl-vn]'))st.vn=t.value;else if(t.matches('[data-kl-wb]')){st.wb=t.value.trim();fout('');sam()}});
+    if(t.matches('[data-kl-mail]')){st.mail=t.value;fout('');if(st.klant&&st.klant.email&&omMail(t.value)!==st.klant.email)st.klant=null;st.zoekOpen=!st.klant;sug()}else if(t.matches('[data-kl-vn]'))st.vn=t.value;else if(t.matches('[data-kl-wb]')){st.wb=t.value.trim();fout('');sam()}
+    else if(t.matches('[data-kl-prijs]')){st.prijs=t.value.trim();fout('');sam()}else if(t.matches('[data-kl-reden]'))st.reden=t.value});
   rest();laad()}
 window.M2G_KLANTLINK=klDlg;
 
@@ -3567,7 +3616,7 @@ function bbtBlok(a,admin){const b=a.bbt;if(!b||!b.proforma)return admin&&['goedg
  ${p.mededeling?`<p class="note" style="margin:8px 0 0">Mededeling <span class="ogm">${esc(p.mededeling)}</span></p>`:''}</div>`}
 // Een huurder haalt op de startdatum zelf: de server rekent de huurperiode vanaf die datum.
 // Enkel zonder startdatum, of als de wagen pas later klaar is, kiest hij uit de eerstvolgende werkdagen.
-function ophaalDagen(start,vroeg){const t=today(),ok=d=>wdOf(d)!==0&&!boekFeestdag(d);
+function ophaalDagen(start,vroeg){const t=today(),ok=d=>wdOf(d)!==0&&wdOf(d)!==6&&!boekFeestdag(d);
  if(start&&!(vroeg>start))return start>t&&ok(start)?[start]:[];
  const van=[vroeg,addDays(t,1)].filter(Boolean).sort().pop(),L=[];for(let i=0;L.length<12&&i<40;i++){const d=addDays(van,i);if(ok(d))L.push(d)}return L}
 function levBlok(a,admin){const v=a.levering,ref=esc(a.uid+'|'+a.id),k=a.klant||{},vk=a.formule==='verkoop',start=a.start||k.start||'',vroeg=a.vroegsteLevering||'',goed=['getekend','goedgekeurd','actief'].includes(a.status),bp=betaalPlan(a),betaald=!!a.betaald||!(bp.totaal>0);
@@ -3576,7 +3625,7 @@ function levBlok(a,admin){const v=a.levering,ref=esc(a.uid+'|'+a.id),k=a.klant||
  const lbl=x=>dnl(x.d)+' · '+esc(x.t)+(String(x.t).length<=5?' – '+(m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'))((+x.t.slice(0,2))*60+(+x.t.slice(3,5))+30):'');
  if(v)return `<div class="card" style="margin-top:16px"><h3>${window.M2G_LEVERING&&M2G_LEVERING.info(a)||a.formule==='verkoop'?'Levering':'Ophaalmoment'}</h3><p style="margin:0"><span class="m-tag ok">Ingepland</span> <strong>${lbl(v)}</strong> · ${window.M2G_LEVERING&&M2G_LEVERING.info(a)?esc(M2G_LEVERING.info(a).adres):'Hooistraat 128, 9070 Destelbergen'}</p>${admin?`<button class="btn sm q" style="margin-top:10px" data-levx="${ref}">Klant opnieuw laten kiezen</button>`:'<p class="note" style="margin:8px 0 0">Past dit toch niet? Bel ons op 0498 54 65 06.</p>'}</div>`;
  if(vk)return '';
- if(admin)return `<div class="card" style="margin-top:16px"><h3>${window.M2G_LEVERING&&M2G_LEVERING.info(a)?'Levering':'Ophaalmoment'}</h3><p class="note" style="margin:-4px 0 6px">Voorkeur van de klant: <b>${k.start?dnl(k.start)+(k.uur?' om '+esc(k.uur):''):'–'}</b>.${start&&start!==k.start?' Contractstart: <b>'+dnl(start)+'</b>.':''}${vroeg?' Vroegste afleverdatum: <b>'+dnl(vroeg)+'</b>.':start?'':' Vul de startdatum of de vroegste afleverdatum in.'}</p><p class="note" style="margin:0">${!goed||!betaald?'Na goedkeuring en betaling kiest de klant zelf het uur op de startdatum (een latere dag enkel als je een latere vroegste afleverdatum invult).':ophaalDagen(start,vroeg).length?'De klant kan nu een tijdslot kiezen in zijn klantzone.':'De startdatum is voorbij of valt op een zon- of feestdag: pas ze aan, dan kan de klant kiezen.'}</p></div>`;
+ if(admin)return `<div class="card" style="margin-top:16px"><h3>${window.M2G_LEVERING&&M2G_LEVERING.info(a)?'Levering':'Ophaalmoment'}</h3><p class="note" style="margin:-4px 0 6px">Voorkeur van de klant: <b>${k.start?dnl(k.start)+(k.uur?' om '+esc(k.uur):''):'–'}</b>.${start&&start!==k.start?' Contractstart: <b>'+dnl(start)+'</b>.':''}${vroeg?' Vroegste afleverdatum: <b>'+dnl(vroeg)+'</b>.':start?'':' Vul de startdatum of de vroegste afleverdatum in.'}</p><p class="note" style="margin:0">${!goed||!betaald?'Na goedkeuring en betaling kiest de klant zelf het uur op de startdatum (een latere dag enkel als je een latere vroegste afleverdatum invult).':ophaalDagen(start,vroeg).length?'De klant kan nu een tijdslot kiezen in zijn klantzone.':'De startdatum is voorbij of valt in het weekend of op een feestdag: pas ze aan, dan kan de klant kiezen.'}</p></div>`;
  if(!goed||!betaald||a.status==='actief'||a.geleverdOp)return '';
  const lev=window.M2G_LEVERING&&M2G_LEVERING.info(a),dagen=ophaalDagen(start,vroeg);
  const kop=`<div class="card" style="margin-top:16px;border-color:var(--y)"><h3>${lev?'Kies je levermoment':'Kies je ophaalmoment'}</h3>`;
@@ -4798,10 +4847,14 @@ function vWagen(id){
 /* ---------- aanvraag ---------- */
 const DSTEPS=['Gegevens','Documenten','Voorschot','Bevestigen'];
 const wdOk=(R,x)=>R.wd==null||[].concat(R.wd).includes(wdOf(x));
-const startRegel=p=>/^Weekend/.test(p||'')?{wd:[5,6],t:'Een weekend: ophalen op vrijdag vanaf 17:00 of op zaterdag, terugbrengen uiterlijk maandag om 09:00.'}:/^Week/.test(p||'')?{wd:1,t:'Een week start op maandag en telt 7 dagen, tot en met zondag.'}:{wd:null,t:''};
+const startRegel=p=>/^Weekend/.test(p||'')?{wd:[5],t:'Een weekend: ophalen op vrijdag vanaf 17:00, terugbrengen uiterlijk maandag om 09:00.'}:/^Week/.test(p||'')?{wd:1,t:'Een week start op maandag en telt 7 dagen, tot en met zondag.'}:{wd:[1,2,3,4,5],t:'Ophalen kan van maandag tot vrijdag; in het weekend geven we geen wagens mee.'};
+// vandaag kan ten vroegste over 3 uur (Belgische tijd), op een halfuur
+function vroegsteUur(dag){if(dag!==today())return '00:00';const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Brussels',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).split(':'),m=Math.ceil((+p[0]*60+ +p[1]+180)/30)*30;
+ return m>=24*60?'99:99':String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
+const vandaagVol=d=>vroegsteUur(today())>(/^Weekend/.test(d.periode||'')?'17:00':'16:30');
 function kalStart(d,c){const k=d.klant,R=startRegel(d.periode),t=today();if(!S.kcal)S.kcal=(k.start||t).slice(0,7)+'-01';const m1=S.kcal,[Y,M]=m1.split('-').map(Number),st=addDays(m1,-((wdOf(m1)+6)%7));
  const MN=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'],dagen=[];for(let i=0;i<42;i++)dagen.push(addDays(st,i));
- const kan=x=>x>=t&&wdOk(R,x)&&!vrijCheck(c,x,periodeEinde(x,d.formule,d.periode,d.looptijd));
+ const kan=x=>x>=t&&wdOk(R,x)&&!(x===t&&vandaagVol(d))&&!vrijCheck(c,x,periodeEinde(x,d.formule,d.periode,d.looptijd));
  const eind=k.start?periodeEinde(k.start,d.formule,d.periode,d.looptijd):null;
  return `<div class="fld"><label>Dag van vertrek *</label>${R.t?`<p class="note" style="margin:0 0 6px">${R.t}</p>`:''}<div class="kal"><div class="m-sb" style="margin-bottom:6px"><button type="button" class="btn sm q" data-kcal="-1" aria-label="Vorige maand">‹</button><strong>${MN[M-1]} ${Y}</strong><button type="button" class="btn sm q" data-kcal="1" aria-label="Volgende maand">›</button></div>
  <div class="kal-g">${['ma','di','wo','do','vr','za','zo'].map(x=>`<span class="kal-h">${x}</span>`).join('')}${dagen.map(x=>{const ok=kan(x),uit=+x.slice(5,7)!==M,inP=k.start&&eind&&x>=k.start&&x<=eind;return `<button type="button" class="kal-d${uit?' uit':''}${x===k.start?' on':inP?' in':''}" ${ok?`data-kstart="${x}"`:'disabled'} aria-label="${dnl(x)}${ok?'':' (niet beschikbaar)'}">${+x.slice(8)}</button>`}).join('')}</div>
@@ -4810,7 +4863,7 @@ function kalStart(d,c){const k=d.klant,R=startRegel(d.periode),t=today();if(!S.k
 function uurBezet(dag,u){const b=S.slotsBezet||{};return !!(b[dag+'_'+u]||b[dag+'_B'+u])}
 function slotsLaden(){if(!db||!S.me||S.slotsGeladen)return;S.slotsGeladen=true;db.collection('leverSlots').onSnapshot(q=>{S.slotsBezet={};for(const d of q.docs)S.slotsBezet[d.id]=1;render()},()=>{})}
 const OPHAAL_UREN=(()=>{const L=[];for(let h=9;h<17;h++)for(const m of ['00','30'])L.push(String(h).padStart(2,'0')+':'+m);return L})();
-function uurKeuze(d){const k=d.klant;if(!k.start)return '';slotsLaden();const wk=/^Weekend/.test(d.periode||''),vrW=wk&&wdOf(k.start)===5,UR=vrW?['17:00']:OPHAAL_UREN,bz=u=>uurBezet(k.start,u),vol=UR.every(bz),dubbel=!!k.uur&&bz(k.uur);return `<div class="fld${(d.tried&&!k.uur)||dubbel?' m-bad':''}" style="max-width:260px"><label for="k_uur">${d.aanHuis?'Uur van levering':'Uur van ophaling'} *</label><select id="k_uur" data-k="uur"><option value="">Kies een uur…</option>${UR.map(u=>`<option value="${u}" ${k.uur===u?'selected':''} ${bz(u)&&!S.owner?'disabled':''}>${u}${bz(u)?' (bezet)':''}</option>`).join('')}</select>${dubbel?'<p class="m-err">Dit uur is al bezet. Kies een ander uur.</p>':vol?'<p class="note" style="margin:4px 0 0"><b>Deze dag is volzet. Kies een andere dag of bel 0498 54 65 06.</b></p>':''}<p class="note" style="margin:4px 0 0">${d.aanHuis?(vrW?'Levering op vrijdag vanaf 17:00 op je adres.':'Levering tussen 9 en 17 uur op je adres.'):vrW?'Ophalen op vrijdag vanaf 17:00, Hooistraat 128, Destelbergen.':'Ophalen kan tussen 9 en 17 uur, Hooistraat 128, Destelbergen.'}${wk?' Terugbrengen uiterlijk maandag om 09:00.':''}</p></div>`}
+function uurKeuze(d){const k=d.klant;if(!k.start)return '';slotsLaden();const wk=/^Weekend/.test(d.periode||''),vrW=wk&&wdOf(k.start)===5,min=vroegsteUur(k.start),UR=(vrW?['17:00']:OPHAAL_UREN).filter(u=>u>=min),bz=u=>uurBezet(k.start,u),vol=UR.every(bz),dubbel=!!k.uur&&bz(k.uur);return `<div class="fld${(d.tried&&!k.uur)||dubbel?' m-bad':''}" style="max-width:260px"><label for="k_uur">${d.aanHuis?'Uur van levering':'Uur van ophaling'} *</label><select id="k_uur" data-k="uur"><option value="">Kies een uur…</option>${UR.map(u=>`<option value="${u}" ${k.uur===u?'selected':''} ${bz(u)&&!S.owner?'disabled':''}>${u}${bz(u)?' (bezet)':''}</option>`).join('')}</select>${dubbel?'<p class="m-err">Dit uur is al bezet. Kies een ander uur.</p>':vol?'<p class="note" style="margin:4px 0 0"><b>Deze dag is volzet. Kies een andere dag of bel 0498 54 65 06.</b></p>':''}<p class="note" style="margin:4px 0 0">${d.aanHuis?(vrW?'Levering op vrijdag vanaf 17:00 op je adres.':'Levering tussen 9 en 17 uur op je adres.'):vrW?'Ophalen op vrijdag vanaf 17:00, Hooistraat 128, Destelbergen.':'Ophalen kan tussen 9 en 17 uur, Hooistraat 128, Destelbergen.'}${wk?' Terugbrengen uiterlijk maandag om 09:00.':''}</p></div>`}
 const BOEK='m2gBoeking';
 function boekBewaar(){try{if(S.draft&&S.me)sessionStorage.setItem(BOEK,JSON.stringify({u:S.me,t:Date.now(),d:S.draft}))}catch(e){}}
 function boekWis(){try{sessionStorage.removeItem(BOEK)}catch(e){}}
@@ -5043,15 +5096,16 @@ function boekFeestdag(iso){if(!iso)return false;if(['01-01','05-01','07-21','08-
  const y=+iso.slice(0,4),a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mm=Math.floor((h+l-7*m+114)/31),dag=(h+l-7*m+114)%31+1;
  const v=Math.round((Date.UTC(y,+iso.slice(5,7)-1,+iso.slice(8,10))-Date.UTC(y,mm-1,dag))/864e5);return v===1||v===39||v===50}
 function boekTesla(d){const c=d&&carById(d.carId);return !!(d&&KT(d.formule)&&c&&/tesla/i.test(c.merk||''))}
-function boekMoment(d){const k=(d&&d.klant)||{};if(!k.start||!k.uur)return null;if(boekTesla(d))return {nodig:false,reden:''};
- if(new Date(k.start+'T'+k.uur+':00')-Date.now()<48*36e5)return {nodig:true,reden:'binnen 48 uur'};
+function boekNodig(d){const k=(d&&d.klant)||{};if(!k.start)return null;if(boekTesla(d))return k.uur?{nodig:false,reden:''}:null;
+ if(new Date(k.start+'T'+(k.uur||'09:00')+':00')-Date.now()<48*36e5)return {nodig:true,reden:'binnen 48 uur'};
+ if(!k.uur)return null;
  const wd=wdOf(k.start);if(wd===0||wd===6||(wd===5&&k.uur>='17:00'))return {nodig:true,reden:'in het weekend'};
  if(boekFeestdag(k.start))return {nodig:true,reden:'op een feestdag'};return {nodig:false,reden:''}}
-function boekNoot(d){const m=boekMoment(d);
- const basis='Na je betaling kijkt Move2Green je boeking na en bevestigt ze. Lukt je moment niet, dan stellen we een ander voor of krijg je je geld terug.';
+function boekNoot(d){const m=boekNodig(d);
+ const basis=(m&&m.reden==='binnen 48 uur'?'Wij bevestigen je ophaalmoment nog. ':'')+'Na je betaling kijkt Move2Green je boeking na en bevestigt ze. Lukt je moment niet, dan stellen we een ander voor of krijg je je geld terug.';
  if(!m)return '<p class="note" style="margin:4px 0 12px">Je kiest je voorkeursmoment. '+basis+'</p>';
  return m.nodig?`<p class="m-tag warn" style="display:block;border-radius:10px;padding:10px">Je start ${m.reden}. ${basis}</p>`:'<p class="note" style="margin:4px 0 12px">'+basis+'</p>'}
-function boekBlok(d,c){if(!KT(d.formule))return '';const bp=betaalPlan({...d,waarborg:wbAd(c,d.formule,d.periode,d.pakket)}),m=boekMoment(d)||{};
+function boekBlok(d,c){if(!KT(d.formule))return '';const bp=betaalPlan({...d,waarborg:wbAd(c,d.formule,d.periode,d.pakket)}),m=boekNodig(d)||{};
  return `<div class="card" style="background:var(--soft);margin:14px 0 0;border-color:var(--y)"><h3 style="margin:0 0 6px">Nu online te betalen: ${eur(bp.totaal)}</h3><p class="note" style="margin:0">Waarborg ${eur(bp.wb,0)} + ${esc(bp.tekst)} (${eur(bp.huur)}), incl. btw. Je boeking is pas definitief na betaling.${d.aanHuis?' De kost voor levering aan huis bevestigen we apart.':''}</p><p class="note" style="margin:8px 0 0">${m.nodig?'Je start '+m.reden+'. ':''}Na je betaling bevestigt Move2Green je boeking. Lukt je moment niet, dan stellen we een ander voor of krijg je je geld terug.</p></div>`}
 function boekEisen(d,m){if(!boekTesla(d))return;const k=d.klant||{},zet=x=>{if(!m.includes(x))m.push(x)};
  if(d.step===1)for(const [f,l] of [['idvoor','foto document voorkant'],['idachter','foto document achterkant'],['rbvoor','foto rijbewijs voorkant'],['rbachter','foto rijbewijs achterkant']])if(!k[f]&&!(f==='idachter'&&k.idsoort==='Paspoort'))zet(l);
@@ -5390,7 +5444,8 @@ function missing(d){
  if(d.step===2&&d.aanHuis&&String(d.aanHuis.adres||'').trim().length<6)m.push('het volledige leveradres');
  if(d.step===2&&k.start&&(d.formule==='kort'||d.formule==='maand')&&!k.uur)m.push('uur van ophaling');
  if(d.step===2&&!S.owner&&k.start&&k.uur&&(d.formule==='kort'||d.formule==='maand')&&uurBezet(k.start,k.uur))m.push('een ander uur van ophaling: dit uur is al bezet');
- if(d.step===2&&k.start&&(d.formule==='kort'||d.formule==='maand')){const R=startRegel(d.periode);if(!wdOk(R,k.start))m.push(/^Weekend/.test(d.periode||'')?'een vrijdag of zaterdag als start van het weekend':'een maandag als start van de week');if(/^Weekend/.test(d.periode||'')&&wdOf(k.start)===5&&k.uur&&k.uur<'17:00')m.push('17:00 als uur van ophaling op vrijdag')}
+ if(d.step===2&&k.start&&(d.formule==='kort'||d.formule==='maand')){const R=startRegel(d.periode);if(!wdOk(R,k.start))m.push(/^Weekend/.test(d.periode||'')?'een vrijdag als start van het weekend':/^Week/.test(d.periode||'')?'een maandag als start van de week':'een weekdag: in het weekend geven we geen wagens mee');
+  if(k.uur&&k.uur<vroegsteUur(k.start))m.push('een uur van ophaling minstens 3 uur vooruit');if(/^Weekend/.test(d.periode||'')&&wdOf(k.start)===5&&k.uur&&k.uur<'17:00')m.push('17:00 als uur van ophaling op vrijdag')}
  if(d.step===2&&k.start&&d.formule!=='verkoop'){const v=vrijCheck(carById(d.carId),k.start,periodeEinde(k.start,d.formule,d.periode,d.looptijd));if(v)m.push('een andere startdatum: de wagen is dan al geboekt (eerstvolgende vrije startdatum '+dnl(v.volgende)+')')}
  boekEisen(d,m);
  bestuurderEisen(d,m);
@@ -7910,7 +7965,7 @@ function boekExcel(){const L=boekLijst();if(!window.M2G_EXCEL)return;
 async function boekVoorstel(u,id){const a=(S.all[u]||[]).find(x=>x.id===id);if(!a)return;
  const k=a.klant||{},weekend=a.formule==='kort'&&/^weekend/i.test(a.periode||''),week=a.formule==='kort'&&/^week /i.test(a.periode||'');
  const uren=SLOT_T.concat(['17:00']).map(t=>[t,t]);
- const r=await M2G_UI.vraag({titel:'Ander moment voorstellen',tekst:'De klant koos '+momentTekst(a.start||k.start,k.uur)+'. Hij krijgt je voorstel per mail en in zijn klantzone en antwoordt met Akkoord of Past niet.'+(weekend?' Een weekend start op vrijdag om 17:00 of op zaterdag.':week?' Een week start op maandag.':''),ok:'Voorstel versturen',
+ const r=await M2G_UI.vraag({titel:'Ander moment voorstellen',tekst:'De klant koos '+momentTekst(a.start||k.start,k.uur)+'. Hij krijgt je voorstel per mail en in zijn klantzone en antwoordt met Akkoord of Past niet.'+(weekend?' Een weekend start op vrijdag om 17:00.':week?' Een week start op maandag.':' Niet in het weekend.'),ok:'Voorstel versturen',
   velden:[{k:'d',label:'Nieuwe datum',type:'date',waarde:''},{k:'uur',label:'Uur',type:'select',opties:uren,waarde:k.uur||'10:00'},{k:'tekst',label:'Bericht voor de klant (niet verplicht)',type:'textarea',verplicht:false,placeholder:'bv. de wagen is die dag nog in onderhoud'}]});
  if(!r)return;
  try{const x=await window.M2G_WEB.rpc('m2g_boeking_moment_voorstel',{p_aanvraag:'dossiers/'+u+'/aanvragen/'+id,p_datum:r.d,p_uur:r.uur,p_tekst:r.tekst||''});
@@ -11449,7 +11504,7 @@ render();
     const LTV = { rentright: [12, 24, 36, 48, 60], renting: [12, 24, 36, 48, 60, 72], huurkoop: [36, 48, 60, 72] };
     const ltLijst = f => f === 'maand' ? MNDV : LTV[f] || [];
     const pasLt = () => { const L = ltLijst(st.f); if (L.length && !L.includes(st.lt)) st.lt = L.find(x => x >= st.lt) || L[L.length - 1]; };
-    const startFout = (x = st) => { if (st.f !== 'kort') return ''; const e = kortEenheid(x.kort), wd = new Date(x.start + 'T12:00:00').getDay(); return e === 'weekend' && wd !== 5 && wd !== 6 ? 'Een weekend: ophalen op vrijdag vanaf 17:00 of op zaterdag, terugbrengen uiterlijk maandag om 09:00. Kies een vrijdag of zaterdag als startdatum.' : e === 'week' && wd !== 1 ? 'Een week start op maandag en telt 7 dagen, tot en met zondag. Kies een maandag als startdatum.' : ''; };
+    const startFout = (x = st) => { if (st.f !== 'kort') return ''; const e = kortEenheid(x.kort), wd = new Date(x.start + 'T12:00:00').getDay(); return e === 'weekend' && wd !== 5 ? 'Een weekend: ophalen op vrijdag vanaf 17:00, terugbrengen uiterlijk maandag om 09:00. Kies een vrijdag als startdatum.' : e === 'week' && wd !== 1 ? 'Een week start op maandag en telt 7 dagen, tot en met zondag. Kies een maandag als startdatum.' : wd === 0 || wd === 6 ? 'In het weekend geven we geen huurwagens mee. Kies een weekdag.' : ''; };
     // Inbegrepen: banden, zelfde keuze als in de moeder-Excel (Hoofdblad I7). De standaardprijs rekent ermee.
     const BANDEN = ['Zomerbanden', 'Zomer + winterbanden', 'All-season banden'], MND = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24], MNDV = MND;
     const heeftData = c => !!(c && (+c.onzePrijs || (c.prijzen && c.prijzen.dag)));
@@ -33644,6 +33699,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     if (!p || !p.naam) return '';
     return `Eigen risico: pakket ${p.naam}. Per schadegeval bij schade in fout, zonder tegenpartij of met een onbekende tegenpartij: ${geld(p.er)}. `
       + (p.meer ? `De toeslag voor dit verlaagde eigen risico is ${geld(p.meer)} excl. btw ${PER[p.soort] || PER.maand} en staat apart in artikel 3. ` : '')
+      + (p.cadeau ? `Als commerciële actie is het eigen risico verlaagd van ${geld(p.vanEr)} naar ${geld(p.er)}, zonder extra meerprijs. ` : '')
       + `Is een tegenpartij in fout, dan betaalt de klant tijdelijk ${geld(p.tijdelijk)} tot haar verzekeraar de aansprakelijkheid bevestigt of betaalt; na volledig herstel bij de tegenpartij is de franchise ${geld(0)}. `
       + `Administratieve dossierkosten, excl. btw: ${geld(p.adminFout)} bij schade in fout en ${geld(p.adminNietFout)} niet in fout (enkel als ze niet op de tegenpartij verhaald kunnen worden). `
       + `Brand of diefstal: ${geld(p.brandDiefstal)}. Total loss door fout: ${geld(p.totalLoss)}. `
@@ -33991,7 +34047,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="6fe3c33bd411";
+<script>window.M2G_VERSIE="4a81f92bd676";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

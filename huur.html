@@ -99,6 +99,16 @@ h1{font-size:clamp(28px,6vw,38px)}
 .h-btw i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
 .h-btw[aria-checked=true] i{background:#37B63F}
 .h-btw[aria-checked=true] i::after{left:14px}
+.h-pk{margin:0 0 8px;padding:13px 16px}.h-pk:last-child{margin-bottom:0}.h-pk b small{font-weight:500;font-size:14px;color:var(--mut);margin-left:6px}
+.h-rij span:first-child{min-width:0}.h-rij small{display:block;font-size:12px;color:#8E8A85;line-height:1.45;margin-top:1px}
+.h-rij.som small{font-weight:500;font-size:12.5px;color:#B8B4AF}
+.h-nu{margin:16px 0 0;font:700 12px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#37B63F}
+.h-daarna{margin:12px 0 0;font-size:14px;color:#E7E4DF;line-height:1.55}
+.h-actie{position:relative;overflow:hidden;border-radius:20px;padding:18px;margin:0 0 14px;background:linear-gradient(135deg,#1C7A2B,#37B63F);color:#fff;box-shadow:0 12px 30px -16px rgba(30,140,50,.8)}
+.h-actie i{display:inline-block;font:700 11px Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;background:#FFD33D;color:#1A1400;border-radius:99px;padding:4px 10px;font-style:normal}
+.h-actie b{display:block;font:700 24px/1.15 "Space Grotesk",Inter,sans-serif;margin:10px 0 4px;letter-spacing:-.01em}
+.h-actie span{display:block;font-size:14.5px;line-height:1.5;color:#EAF8EC}.h-actie s{opacity:.75}
+.h-cadeau{display:inline-block;background:#FFD33D;color:#1A1400;border-radius:99px;font:700 11px Inter,sans-serif;padding:3px 9px;margin-left:8px;vertical-align:2px}
 </style>
 <script src="look.js?v=ee23b21dac" defer></script>
 </head>
@@ -134,15 +144,28 @@ const KAART='https://maps.google.com/?q='+encodeURIComponent('Move2Green, '+ADRE
 const CONTACT=`<p class="note" style="margin-top:14px">Vragen? Bel <a href="tel:+32498546506">${BEL}</a> of mail <a href="mailto:info@move2green.be">info@move2green.be</a>.</p>`;
 const rpc=async(fn,args)=>{let r;try{r=await sb.rpc(fn,args)}catch(x){r={error:{message:'Failed to fetch'}}}
   if(r.error)throw new Error(/fetch|network|load failed/i.test(r.error.message||'')?'Geen verbinding. Controleer je internet en probeer opnieuw.':r.error.message);return r.data};
-let I=null,soort='particulier',tweede=false,bezig=false,vrijNu=true,eindNu='';
+let I=null,soort='particulier',tweede=false,bezig=false,vrijNu=true,eindNu='',PK='';
 // excl./incl. btw zoals op de advertentie: Move2Green kiest de stand bij het versturen, de klant kan wisselen
 let IN=false;
 const wp=x=>(+x||0)*(IN?1.21:1),bt=()=>IN?'incl. btw':'excl. btw',ander=x=>IN?eur(x)+' excl. btw':eur((+x||0)*1.21)+' incl. btw';
 const btwSw=()=>`<button type="button" class="h-btw" role="switch" aria-checked="${IN}" data-btw><span class="${IN?'':'on'}">Excl. btw</span><i></i><span class="${IN?'on':''}">Incl. btw 21%</span></button>`;
-// huur vóór de start: in de excl.-stand staat de btw apart, zodat de optelling klopt
-const huurDelen=(naam,incl)=>{const h=+incl||0;if(IN)return [[naam+', incl. btw',eur(h)]];const ex=Math.round(h/1.21*100)/100;return [[naam+', excl. btw',eur(ex)],['Btw 21 %',eur(h-ex)]]};
+// wat vóór de start betaald wordt: de eerste huur incl. btw (met de opdeling eronder) en de waarborg
+const huurNaamNu=()=>!M()?'Huur':I.maandfactuur?'Eerste maand huur':(+I.aantal||1)===1?'Huur 1 maand':'Huur '+I.aantal+' maanden';
+const btwDeel=h=>{const ex=Math.round((+h||0)/1.21*100)/100;return eur(ex)+' + '+eur((+h||0)-ex)+' btw'};
 
 const M=()=>I.formule==='maand';
+const wkndF=()=>/weekend/i.test(I.periode||'');
+// eigen risico: de klant kiest zelf; prijs, waarborg en totalen komen per keuze van de server
+const opties=()=>Array.isArray(I.opties)&&I.opties.length>1?I.opties:null;
+function kiesPakket(id){const o=(I.opties||[]).find(x=>x.pk===id);if(!o)return;PK=id;for(const k of ['pakket','prijs','prijsJong','waarborg','totaal','totaalJong','vooraf','voorafJong'])if(o[k]!==undefined&&o[k]!==null)I[k]=o[k]}
+// ophalen: op weekdagen, en vandaag minstens 3 uur vooruit (Belgische tijd)
+const nuBru=()=>{const p={};for(const x of new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Brussels',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()))p[x.type]=x.value;return {dag:p.year+'-'+p.month+'-'+p.day,min:(+p.hour)*60+(+p.minute)}};
+const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+function uren(start){const n=nuBru();if(!isDatum(start)||start<n.dag)return [];const laatst=wkndF()?1020:990,eerst=start>n.dag?540:Math.max(540,Math.ceil((n.min+180)/30)*30);
+  if(wkndF())return eerst<=1020?['17:00']:[];const L=[];for(let m=eerst;m<=laatst;m+=30)L.push(hm(m));return L}
+const binnen48=(start,uur)=>{if(!isDatum(start))return false;const n=nuBru();return (Date.parse(start+'T'+(uur||'09:00')+':00Z')-Date.parse(n.dag+'T00:00:00Z'))/60000-n.min<2880};
+const ophaalRegel=()=>{const L=I.levering||{};return L.d?'Ophalen: '+lang(L.d)+(L.t?' om '+L.t:'')+'.':I.bevestigNodig?'Je start binnen 48 uur: wij bevestigen je ophaalmoment nog.':''};
+const ophaalKaart=()=>ophaalRegel()?`<div class="kaart let"><p style="margin:0">${e(ophaalRegel())}</p></div>`:'';
 const formuleNaam=()=>M()?'Huur per maand':'Korte verhuur';
 const eenheid=()=>I.eenheid||(M()?'maand':'keer');
 const kmTekst=()=>M()?(I.kmMaand?num(I.kmMaand)+' km per maand':''):(I.kmIncl?num(I.kmIncl)+' km':'');
@@ -154,26 +177,34 @@ function galerij(){const F=(Array.isArray(I.fotos)&&I.fotos.length?I.fotos:[I.wa
   if(!F.length)return '';
   return `<div class="h-foto"><img class="h-hoofd" data-hoofd src="${e(F[0])}" alt="${e((I.wagen||{}).naam||'De wagen')}">${F.length>1?'<div class="h-duim">'+F.map((f,k)=>`<button type="button" data-foto="${e(f)}" aria-pressed="${k===0}" aria-label="Foto ${k+1}"><img src="${e(f)}" alt="" loading="lazy"></button>`).join('')+'</div>':''}${I.fotoIllustratie?'<p class="h-ill">Foto ter illustratie</p>':''}</div>`}
 function gekozen(){const T=[['Formule',formuleNaam()],['Periode',PER(I.periode)]];
-  if(I.pakket)T.push(['Eigen risico',eur(I.pakket.er)+' ('+I.pakket.naam+')']);
+  if(I.pakket)T.push(['Eigen risico',eur(I.pakket.er)+' ('+I.pakket.naam+')'+(I.pakket.cadeau?' · cadeau':'')]);
   if(kmTekst())T.push(['Kilometers',kmTekst()]);
-  return `<div class="kaart"><h2>Dit heb je gekozen</h2><div class="h-tegels">${T.map(([a,b])=>`<div><span>${e(a)}</span><strong>${e(b)}</strong></div>`).join('')}</div></div>`}
+  return `<div class="kaart" data-gekozen><h2>Dit heb je gekozen</h2><div class="h-tegels">${T.map(([a,b])=>`<div><span>${e(a)}</span><strong>${e(b)}</strong></div>`).join('')}</div></div>`}
+const cadeauPk=()=>(I.opties||[]).map(o=>o.pakket||{}).find(p=>p.cadeau)||(I.pakket&&I.pakket.cadeau?I.pakket:null);
+function actie(){const p=cadeauPk();if(!p)return '';const nm=+p.normaalMeer||0;
+  return `<div class="h-actie" data-actie><i>Actie voor jou</i><b>Lager eigen risico cadeau</b><span>Je betaalt hoogstens ${e(eur(p.er))} bij een schade in fout${p.vanEr?' in plaats van '+e(eur(p.vanEr)):''}.${nm?' Normaal <s>+ '+e(eur(wp(nm)))+' per '+e(eenheid())+'</s>, nu zonder meerprijs.':' Zonder meerprijs.'}</span></div>`}
+function pakketKeuze(){const L=opties();if(!L)return '';const laag=Math.min(...L.map(o=>+o.prijs));
+  return `<div class="kaart" data-pk-kaart><h2>Kies je eigen risico</h2><p class="note" style="margin:-4px 0 12px">Dit betaal je hoogstens bij een schade in fout.</p>${L.map(o=>{const p=o.pakket||{},meer=+o.prijs-laag;
+    return `<button type="button" class="h-kz h-pk" data-pk="${e(o.pk)}" aria-pressed="${o.pk===PK}"><b>${e(eur(p.er))}<small>${e(p.naam||'')}</small>${p.cadeau?'<span class="h-cadeau">Cadeau</span>':''}</b><span>${meer>0.004?'+ '+eur(wp(meer))+' per '+e(eenheid())+' '+bt():p.cadeau&&+p.normaalMeer?'Zit in de prijs <s>+ '+e(eur(wp(p.normaalMeer)))+'</s>':'Zit in de prijs'} · waarborg ${e(eur(o.waarborg))}</span></button>`}).join('')}</div>`}
 // de zwarte prijskaart zoals op de advertentie; jong = toeslag voor een bestuurder onder 25
 function prijsKaart(jong){const p=+(jong?I.prijsJong:I.prijs),V=(jong?I.voorafJong:I.vooraf)||{},n=+I.aantal||parseInt(I.periode,10)||1,R=[];
   if(kmTekst())R.push(['Inbegrepen km',kmTekst()]);
   if(I.extraKmPrijs)R.push(['Extra km',eur(I.extraKmPrijs)+' per km']);
-  if(I.pakket)R.push(['Eigen risico',eur(I.pakket.er)+' ('+I.pakket.naam+')']);
-  R.push(...huurDelen(M()?(I.maandfactuur?'Huur eerste maand':'Huur '+(n===1?'1 maand':n+' maanden')+(I.korting5?' (5 % korting)':'')):'Huur',V.huur));
-  if(+V.waarborg)R.push(['Waarborg (terug na de eindafrekening)',eur(V.waarborg)]);
+  if(I.pakket)R.push(['Eigen risico',eur(I.pakket.er)+' ('+I.pakket.naam+')'+(I.pakket.cadeau?' · cadeau':'')]);
+  const nu=huurNaamNu(),wb=+V.waarborg||0;
   return `<div class="h-dark"><div class="h-kop"><span class="h-dk">Jouw prijs, all-in</span>${btwSw()}</div><div><span class="h-big">${eur(wp(p))}</span> <span class="h-dk">/ ${e(eenheid())} ${bt()}</span></div>
     <div class="h-dk">${ander(p)}</div>${R.map(([a,b])=>`<div class="h-rij"><span>${e(a)}</span><span>${e(b)}</span></div>`).join('')}
-    <div class="h-rij som"><span>Te betalen vóór de start</span><span>${eur(V.totaal)}</span></div>
-    ${M()&&I.maandfactuur?`<p class="h-onder">Daarna betaal je elke maand ${eur(wp(p))} ${bt()}, zonder nieuwe waarborg.</p>`:''}</div>`}
+    <p class="h-nu">Nu te betalen, vóór de start</p>
+    <div class="h-rij"><span>${e(nu)} incl. btw<small>${btwDeel(V.huur)}${I.korting5&&M()?' · 5 % korting verrekend':''}</small></span><span>${eur(V.huur)}</span></div>
+    ${wb?`<div class="h-rij"><span>Waarborg<small>krijg je terug na de eindafrekening</small></span><span>${eur(wb)}</span></div>`:''}
+    <div class="h-rij som"><span>Totaal vóór de start<small>${e(nu.charAt(0).toLowerCase()+nu.slice(1))} incl. btw${wb?' + waarborg':''}</small></span><span>${eur(V.totaal)}</span></div>
+    ${M()&&I.maandfactuur?`<p class="h-daarna">Daarna betaal je elke maand <b>${eur(wp(p))} ${bt()}</b> (${ander(p)}), zonder nieuwe waarborg.</p>`:''}</div>`}
 function over(){const S=Array.isArray(I.specs)?I.specs:[],K=Array.isArray(I.kenmerken)?I.kenmerken:[];if(!S.length&&!K.length)return '';
   return `<div class="kaart"><h2>Over deze wagen</h2><div class="h-tegels">${S.map(([a,b])=>`<div><span>${e(a)}</span><strong>${e(b)}</strong></div>`).join('')}</div>${K.length?`<div class="h-chips">${K.map(k=>`<span>${e(k)}</span>`).join('')}</div>`:''}</div>`}
 function eigenRisicoTekst(){const p=I.pakket;if(!p)return '';
   return `Bij een schadegeval in fout betaal je hoogstens <b>${eur(p.er)}</b> (${e(p.naam)}).${p.tijdelijk?' Ben je in je recht, dan houden we tijdelijk '+eur(p.tijdelijk)+' in tot de verzekeraar van de tegenpartij dat bevestigt.':''}`}
 function inbegrepen(){const L=Array.isArray(I.inbegrepen)?I.inbegrepen:[];if(!L.length&&!I.pakket)return '';
-  return `<div class="kaart"><h2>Dit zit inbegrepen</h2><ul class="h-inc">${L.map(x=>`<li>${e(x)}</li>`).join('')}</ul>${I.niet?`<p class="note" style="margin-top:12px">Niet inbegrepen: ${e(I.niet)}.</p>`:''}${I.pakket?`<div class="h-er">${eigenRisicoTekst()}</div>`:''}</div>`}
+  return `<div class="kaart"><h2>Dit zit inbegrepen</h2><ul class="h-inc">${L.map(x=>`<li>${e(x)}</li>`).join('')}</ul>${I.niet?`<p class="note" style="margin-top:12px">Niet inbegrepen: ${e(I.niet)}.</p>`:''}${I.pakket?`<div class="h-er" data-er>${eigenRisicoTekst()}</div>`:''}</div>`}
 const nogTekst=()=>'Langer nodig? Na je periode kan je per maand verlengen.';
 
 function bestuurderVelden(i){return `<div data-b="${i}"${i===2?' hidden':''}>${i===2?'<h2 class="h-sub">Tweede bestuurder</h2>':''}
@@ -195,7 +226,6 @@ function formulier(){return `<div class="kaart h-form" id="gegevens"><h2>Jouw ge
   <button type="button" class="btn q" data-b2 style="margin-top:12px">+ Tweede bestuurder</button>
   ${bestuurderVelden(2)}
   <p class="note" style="margin-top:8px">Elke bestuurder is minstens 21 jaar en heeft minstens 2 jaar rijbewijs B.</p>
-  <label for="uur">Gewenst ophaaluur (mag leeg)</label><input id="uur" type="time">
   ${I.account==='nieuw'?`<label for="pw">Wachtwoord kiezen (mag leeg)</label><input id="pw" type="password" autocomplete="new-password" minlength="8" placeholder="minstens 8 tekens"><p class="note" style="margin-top:6px">Met een wachtwoord kan je later ook aanmelden via ‘Mijn zone’ op onze website. Zonder wachtwoord werkt deze link gewoon.</p>`:I.account==='bestaat'?'<p class="note" style="margin-top:8px">Je hebt al een account met dit adres: je huur verschijnt ook in ‘Mijn zone’.</p>':''}
   <p class="fout" data-fout1 role="alert"></p>
   <button type="button" class="btn h-cta" data-naar2>Naar het overzicht</button></div>`}
@@ -210,8 +240,8 @@ function openZien(){
     <div class="h-r"><div class="h-keuze"><p class="h-merk">${e(w.merk||'')}</p><h1 class="h-titel">${e(w.model||w.naam||'Jouw wagen')}</h1>${w.uitvoering?`<p class="h-merk" style="margin:-4px 0 8px">${e(w.uitvoering)}</p>`:''}
       <span class="h-pil${vrijNu?'':' nee'}" data-pil>${vrijNu?'Vrij in jouw periode':'Niet vrij op '+e(d(I.start))}</span>
       ${geldigRegel()}${I.voorstelVoor?`<p class="sub" style="margin-bottom:14px">Dag ${e(I.voorstelVoor)}, dit staat voor je klaar.</p>`:''}
-      ${gekozen()}${prijsKaart(false)}
-      <p class="note" style="margin:0 0 6px">Voorgesteld: ${e(lang(I.start))} t/m ${e(lang(I.eind))}. De startdatum kan je in het overzicht aanpassen. ${nogTekst()}</p>
+      ${actie()}${gekozen()}${pakketKeuze()}${prijsKaart(false)}
+      <p class="note" style="margin:0 0 6px">Voorgesteld: ${e(lang(I.start))} t/m ${e(lang(I.eind))}. De startdatum en het ophaaluur kies je in het overzicht. ${nogTekst()}</p>
       <button type="button" class="btn h-cta" data-naar-form>Vul je gegevens in</button></div>
     ${formulier()}</div></div></div>
     <div data-s2 class="h-smal" hidden></div>`;
@@ -222,7 +252,7 @@ function bestuurders(){const zelf=document.getElementById('zelf').checked,L=[];
   const een={naam:zelf?(v('vn')+' '+v('nm')).trim():v('bn1'),geboorte:zelf&&soort==='particulier'?v('geb'):v('bg1'),rbSinds:v('br1'),rbNr:v('bx1')};L.push(een);
   if(tweede)L.push({naam:v('bn2'),geboorte:v('bg2'),rbSinds:v('br2'),rbNr:v('bx2')});return L}
 function gegevens(){return {soort,bedrijf:soort==='bedrijf'?v('bedrijf'):'',btw:soort==='bedrijf'?v('btw'):'',voornaam:v('vn'),naam:v('nm'),gsm:v('gsm'),straat:v('straat'),postcode:v('pc'),gemeente:v('gem'),
-  geboorte:soort==='particulier'?v('geb'):'',bestuurders:bestuurders(),uur:v('uur'),start:v('start')||I.start,akkoord:!!(document.getElementById('ak')||{}).checked}}
+  geboorte:soort==='particulier'?v('geb'):'',bestuurders:bestuurders(),uur:v('uur'),start:v('start')||I.start,pk:PK,akkoord:!!(document.getElementById('ak')||{}).checked}}
 const jaren=(a,b)=>{const [y1,m1,d1]=a.split('-').map(Number),[y2,m2,d2]=b.split('-').map(Number);return y2-y1-((m2<m1||(m2===m1&&d2<d1))?1:0)};
 const isDatum=s=>/^\d{4}-\d{2}-\d{2}$/.test(s);
 // dezelfde controles als de server, zodat de klant het meteen ziet
@@ -242,25 +272,31 @@ function nakijken(p){
   const pw=(document.getElementById('pw')||{}).value||'';if(pw&&pw.length<8)return ['Kies een wachtwoord van minstens 8 tekens, of laat het leeg.','pw'];
   return null}
 const jong=p=>p.bestuurders.some(b=>isDatum(b.geboorte)&&jaren(b.geboorte,p.start)<25);
-const startHint=()=>/weekend/i.test(I.periode)?'Een weekend start op vrijdag of zaterdag.':I.formule==='kort'&&/^week \(/i.test(I.periode)?'Een week start op maandag.':'';
+const startHint=()=>wkndF()?'Een weekendhuur haal je vrijdag vanaf 17 uur op.':I.formule==='kort'&&/^week \(/i.test(I.periode)?'Een week start op maandag.':'Ophalen kan op weekdagen; in het weekend geven we geen wagens mee.';
 
 const rij=(a,b)=>`<div class="rij"><span>${e(a)}</span><b>${b}</b></div>`;
 function overzicht(){const s2=app.querySelector('[data-s2]');
-  s2.innerHTML=`${stappen('Overzicht')}<h1>Je overzicht</h1>
+  s2.innerHTML=`${stappen('Overzicht')}<h1>Je overzicht</h1>${actie()}
     <div class="kaart"><h2>Jouw huur</h2><div data-o-rijen></div>
-      <label for="start">Startdatum (enkel dit kan je aanpassen)</label><input id="start" type="date" min="${e(I.minStart)}" max="${e(I.maxStart)}" value="${e(v('start')||I.start)}">
-      ${startHint()?`<p class="note" style="margin-top:6px">${e(startHint())}</p>`:''}<p class="fout" data-o-start role="alert"></p></div>
+      <label for="start">Startdatum</label><input id="start" type="date" min="${e(I.minStart)}" max="${e(I.maxStart)}" value="${e(v('start')||I.start)}">
+      <label for="uur">Ophaaluur (mag leeg)</label><select id="uur"></select>
+      <p class="note" data-o-hint style="margin-top:6px"></p><p class="fout" data-o-start role="alert"></p></div>
+    ${pakketKeuze()}
     <div data-o-prijs></div>
     <div class="kaart"><h2>Huurder en bestuurder</h2><div data-o-klant></div></div>
     <div class="kaart"><h2>Voorwaarden</h2>
-      <p style="font-size:14.5px">${I.pakket?eigenRisicoTekst()+' ':''}${M()?'Na je periode kan je per maand verlengen. Breng je de wagen niet terug op de einddatum, dan loopt de huur per maand verder aan dezelfde voorwaarden.':nogTekst()}</p>
+      <p style="font-size:14.5px">${I.pakket?`<span data-er>${eigenRisicoTekst()}</span> `:''}${M()?'Na je periode kan je per maand verlengen. Breng je de wagen niet terug op de einddatum, dan loopt de huur per maand verder aan dezelfde voorwaarden.':nogTekst()}</p>
       <label class="chk"><input type="checkbox" id="ak"><span>Ik heb de <a href="${e(I.av)}" target="_blank" rel="noopener">huurvoorwaarden</a> en het <a href="https://move2green.be/privacy-policy-2/" target="_blank" rel="noopener">privacybeleid</a> gelezen en ik ga akkoord.</span></label>
       <p class="fout" data-fout2 role="alert"></p>
       <button type="button" class="btn h-cta" data-verstuur>Bevestigen en tekenen</button>
       <p class="note" style="margin-top:8px">Hierna teken je je contract online. Daarna kies je hoe je betaalt.</p>
       <button type="button" class="btn q" data-terug style="margin-top:6px">Gegevens aanpassen</button></div>${CONTACT}`;
   rijen()}
-function rijen(){const s2=app.querySelector('[data-s2]');if(!s2||s2.hidden)return;const p=gegevens(),j=jong(p),pr=+(j?I.prijsJong:I.prijs);
+// enkel de uren die nog kunnen op de gekozen dag
+function urenVul(){const sel=document.getElementById('uur');if(!sel||sel.tagName!=='SELECT')return;const L=uren(v('start')||I.start),nu=sel.value;
+  sel.innerHTML='<option value="">Nog niet gekend</option>'+L.map(u=>`<option value="${u}">${u}</option>`).join('');sel.value=L.includes(nu)?nu:wkndF()&&L.length?L[0]:''}
+function rijen(){const s2=app.querySelector('[data-s2]');if(!s2||s2.hidden)return;urenVul();const p=gegevens(),j=jong(p),pr=+(j?I.prijsJong:I.prijs);
+  const hint=s2.querySelector('[data-o-hint]');if(hint)hint.textContent=[startHint(),binnen48(p.start,p.uur)?'Binnen 48 uur: wij bevestigen je ophaalmoment nog.':''].filter(Boolean).join(' ');
   const w=I.wagen||{};
   s2.querySelector('[data-o-rijen]').innerHTML=[rij('Wagen',e(w.naam||'')),rij('Formule',e(formuleNaam())),rij('Periode',e(PER(I.periode))),rij('Van – tot en met',e(lang(p.start))+' – '+e(lang(eindNu))),
     rij('Prijs',e(eur(wp(pr)))+' / '+e(eenheid())+' '+bt()),I.pakket?rij('Eigen risico',e(eur(I.pakket.er))+' ('+e(I.pakket.naam)+')'):'',kmTekst()?rij('Kilometers',e(kmTekst())):''].join('');
@@ -295,6 +331,9 @@ async function maakAccount(p,pw){const u=await rpc('m2g_invul_account',{p_token:
 function naar1(fout){app.querySelector('[data-s2]').hidden=true;app.querySelector('[data-s1]').hidden=false;document.querySelector('main').classList.add('breed');
   if(fout){const f=app.querySelector('[data-fout1]');f.textContent=fout[0];const el=document.getElementById(fout[1]);if(el){el.scrollIntoView({block:'center'});el.focus({preventScroll:true})}}
   else{document.getElementById('gegevens').scrollIntoView()}}
+// na een andere keuze (eigen risico of btw): alle bedragen opnieuw tonen
+function herteken(){app.querySelectorAll('[data-actie]').forEach(k=>k.outerHTML=actie());app.querySelectorAll('[data-pk-kaart]').forEach(k=>k.outerHTML=pakketKeuze());const g=app.querySelector('[data-gekozen]');if(g)g.outerHTML=gekozen();
+  const k=app.querySelector('[data-s1] .h-dark');if(k)k.outerHTML=prijsKaart(false);app.querySelectorAll('[data-er]').forEach(x=>x.innerHTML=eigenRisicoTekst());rijen()}
 function naar2(){const f=app.querySelector('[data-fout1]');f.textContent='';const p=gegevens(),fout=nakijken(p);if(fout){naar1(fout);return}
   app.querySelector('[data-s1]').hidden=true;const s2=app.querySelector('[data-s2]'),eerste=!s2.firstElementChild;s2.hidden=false;document.querySelector('main').classList.remove('breed');
   if(eerste)overzicht();else rijen();window.scrollTo(0,0);if(eerste&&v('start')!==I.start)startKeuze();else if(!vrijNu){app.querySelector('[data-o-start]').textContent='Op deze datum is de wagen niet vrij. Kies een andere datum of bel ons.';app.querySelector('[data-verstuur]').disabled=true}}
@@ -305,15 +344,18 @@ function samen(){const f=fotoSrc((I.wagen||{}).foto||(Array.isArray(I.fotos)&&I.
 const stand=(nu,titel,tekst,extra)=>{app.innerHTML=`${nu!==false?stappen(nu):''}<h1>${e(titel)}</h1>${tekst?`<p class="sub">${tekst}</p>`:''}${I.nummer?samen():''}${extra||''}${CONTACT}`};
 function kopie(l,w){return `<div class="h-kopie"><div><span>${e(l)}</span><b>${e(w)}</b></div><button type="button" class="btn q" data-kopie="${e(w)}">Kopieer</button></div>`}
 function betalen(){const B=I.betaal||{},k=I.betaalkeuze,iban=String(B.iban||'').replace(/\s+/g,'').replace(/(.{4})(?=.)/g,'$1 ');
-  const huurNaam=I.formule!=='maand'?'Huur':I.maandfactuur?'Huur eerste maand':'Huur '+((+I.aantal||1)===1?'1 maand':I.aantal+' maanden');
-  const bedrag=`<div class="kaart"><h2>Te betalen vóór de start</h2>${huurDelen(huurNaam,B.huur).map(([a,b])=>rij(a,b)).join('')}${+B.waarborg?rij('Waarborg',eur(B.waarborg)):''}${rij('<b>Totaal</b>','<b>'+eur(B.totaal)+'</b>').replace('<span>&lt;b&gt;Totaal&lt;/b&gt;</span>','<span style="color:var(--ink);font-weight:700">Totaal</span>')}${I.maandfactuur&&I.prijs?`<p class="note" style="margin-top:10px">Daarna betaal je elke maand ${eur(wp(I.prijs))} ${bt()}, zonder nieuwe waarborg.</p>`:''}</div>`;
+  const huurNaam=huurNaamNu(),wbNu=+B.waarborg||0;
+  const bedrag=`<div class="kaart"><h2>Te betalen vóór de start</h2>${rij(huurNaam+' incl. btw',eur(B.huur))}${wbNu?rij('Waarborg (krijg je terug)',eur(wbNu)):''}
+    <div class="rij"><span style="color:var(--ink);font-weight:700">Totaal</span><b>${eur(B.totaal)}</b></div>
+    <p class="note" style="margin-top:8px">Het totaal is je ${e(huurNaam.charAt(0).toLowerCase()+huurNaam.slice(1))} incl. btw (${btwDeel(B.huur)})${wbNu?' plus de waarborg':''}.</p>
+    ${I.maandfactuur&&I.prijs?`<p class="note" style="margin-top:6px">Daarna betaal je elke maand ${eur(wp(I.prijs))} ${bt()} (${ander(I.prijs)}), zonder nieuwe waarborg.</p>`:''}</div>`;
   const keuze=`<div class="kaart"><h2>Hoe wil je betalen?</h2>
     <button type="button" class="h-kz" data-kz="overschrijving" aria-pressed="${k==='overschrijving'}"><b>Overschrijving</b><span>Je ziet meteen het rekeningnummer en de mededeling.</span></button>
     <button type="button" class="h-kz" data-kz="terplaatse" aria-pressed="${k==='terplaatse'}"><b>Ter plaatse met Bancontact</b><span>Bij het ophalen in Destelbergen.</span></button>
     <p class="fout" data-fout3 role="alert"></p><p class="note">Online betalen is momenteel niet beschikbaar.</p></div>`;
   const na=k==='overschrijving'?`<div class="kaart ok"><h2>Je overschrijving</h2>${kopie('Bedrag',eur(B.totaal))}${iban?kopie('Rekeningnummer',iban):''}${kopie('Op naam van','T-electro B.V. (Move2Green)')}${B.mededeling?kopie('Mededeling',B.mededeling):''}<p class="note" style="margin-top:10px">Deze gegevens blijven hier staan. Zodra we je betaling zien, staat je wagen klaar.</p></div>`
     :k==='terplaatse'?`<div class="kaart ok"><h2>Genoteerd</h2><p style="margin:0">Je betaalt <b>${eur(B.totaal)}</b> met Bancontact bij het ophalen op ${e(lang(I.start))}, <a href="${KAART}" target="_blank" rel="noopener">${ADRES}</a>.</p></div>`:'';
-  app.innerHTML=`${stappen('Betalen')}<h1>${k?'Bedankt'+(I.voornaam?', '+e(I.voornaam):''):'Hoe wil je betalen?'}</h1><p class="sub">Je contract is getekend${I.getekend_op?' op '+e(new Date(I.getekend_op).toLocaleDateString('nl-BE')):''}.${k?' Hieronder staat wat je nog moet doen.':''}</p>${samen()}${na}${bedrag}${keuze}${CONTACT}`}
+  app.innerHTML=`${stappen('Betalen')}<h1>${k?'Bedankt'+(I.voornaam?', '+e(I.voornaam):''):'Hoe wil je betalen?'}</h1><p class="sub">Je contract is getekend${I.getekend_op?' op '+e(new Date(I.getekend_op).toLocaleDateString('nl-BE')):''}.${k?' Hieronder staat wat je nog moet doen.':''}</p>${samen()}${ophaalKaart()}${na}${bedrag}${keuze}${CONTACT}`}
 async function kies(knop){const f=app.querySelector('[data-fout3]');f.textContent='';const k=knop.dataset.kz;if(bezig)return;bezig=true;
   try{await rpc('m2g_invul_keuze',{p_token:token,p_keuze:k});I.betaalkeuze=k;betalen();window.scrollTo(0,0);
     if(window.M2G_FEEST_EENMALIG)M2G_FEEST_EENMALIG('huur-'+I.nummer,'welkom',{titel:'Top, dat is geregeld!',tekst:k==='overschrijving'?'Schrijf het bedrag over met de mededeling. Je wagen staat klaar zodra we het zien.':'Je betaalt bij het ophalen met Bancontact. Tot dan!'})}
@@ -322,18 +364,19 @@ function vervolg(){const s=I.status;
   if(s==='weg')return stand(false,'Dossier niet gevonden','Neem even contact met ons op.');
   if(s==='gesloten')return stand(false,'Deze huur is geannuleerd','Vragen over deze huur? Bel ons gerust.');
   if(s==='tekenen'){
-    if(I.tekenUrl)return stand('Tekenen','Nog even tekenen',`Je gegevens zijn binnen. Teken je contract${I.tekenTot?' ten laatste op <b>'+e(d(I.tekenTot))+'</b>':''}; daarna kies je hoe je betaalt.`,`<a class="btn h-cta" href="${e(I.tekenUrl)}">Teken je contract</a>`);
+    if(I.tekenUrl)return stand('Tekenen','Nog even tekenen',`Je gegevens zijn binnen. Teken je contract${I.tekenTot?' ten laatste op <b>'+e(d(I.tekenTot))+'</b>':''}; daarna kies je hoe je betaalt.`,`${ophaalKaart()}<a class="btn h-cta" href="${e(I.tekenUrl)}">Teken je contract</a>`);
     return I.tekenVerlopen?stand(false,'Voorstel verlopen','Je hebt niet op tijd getekend. Bel ons voor een nieuw voorstel.'):stand('Tekenen','We passen je contract aan','Je krijgt zo snel mogelijk een nieuwe link om te tekenen.')}
-  if(s==='goedkeuring')return stand('Goedkeuring','Getekend, dank je wel','We kijken alles na. Zodra het goedgekeurd is, kies je op deze pagina hoe je betaalt.');
+  if(s==='goedkeuring')return stand('Goedkeuring','Getekend, dank je wel','We kijken alles na. Zodra het goedgekeurd is, kies je op deze pagina hoe je betaalt.',ophaalKaart());
   if(s==='betalen')return betalen();
-  if(s==='betaald')return stand('Ophalen','Betaling ontvangen',`Tot ${e(lang(I.start))}${I.uur?' rond '+e(I.uur):''}! Breng je identiteitskaart en rijbewijs mee.`,`<div class="kaart"><h2>Waar ophalen</h2><p style="margin:0"><a href="${KAART}" target="_blank" rel="noopener">${ADRES}</a></p></div>`);
+  if(s==='betaald')return stand('Ophalen','Betaling ontvangen',`${I.levering&&I.levering.d?'Tot '+e(lang(I.levering.d))+(I.levering.t?' om '+e(I.levering.t):'')+'!':I.bevestigNodig?'Tot '+e(lang(I.start))+'! Wij bevestigen je ophaaluur nog.':'Tot '+e(lang(I.start))+(I.uur?' rond '+e(I.uur):'')+'!'} Breng je identiteitskaart en rijbewijs mee.`,`<div class="kaart"><h2>Waar ophalen</h2><p style="margin:0"><a href="${KAART}" target="_blank" rel="noopener">${ADRES}</a></p></div>`);
   if(s==='geleverd')return stand(null,'Goede reis!',`Breng de wagen terug op <b>${e(lang(I.eind))}</b> in ${ADRES}. ${M()?'Langer nodig? Verlengen kan per maand.':''}`,`<div class="kaart"><h2>Schade of pech?</h2><p style="margin:0">Bel ons op <a href="tel:+32498546506">${BEL}</a>.</p></div>`);
   if(s==='klaar')return stand(null,'Huur afgerond','Dank je wel dat je bij Move2Green huurde.');
   stand(false,'Jouw huur','')}
 
 app.addEventListener('click',ev=>{const t=ev.target;
   if(t.closest('[data-herlaad]')){location.reload();return}
-  if(t.closest('[data-btw]')){IN=!IN;const k=app.querySelector('[data-s1] .h-dark');if(k){k.outerHTML=prijsKaart(false);rijen()}else if(I.status==='betalen')betalen();return}
+  if(t.closest('[data-btw]')){IN=!IN;if(app.querySelector('[data-s1]'))herteken();else if(I.status==='betalen')betalen();return}
+  const pk=t.closest('[data-pk]');if(pk){kiesPakket(pk.dataset.pk);herteken();return}
   const f=t.closest('[data-foto]');if(f){app.querySelector('[data-hoofd]').src=f.dataset.foto;app.querySelectorAll('[data-foto]').forEach(b=>b.setAttribute('aria-pressed',String(b===f)));return}
   if(t.closest('[data-naar-form]')){document.getElementById('gegevens').scrollIntoView({behavior:'smooth'});return}
   const so=t.closest('[data-soort]');if(so){soort=so.dataset.soort;app.querySelectorAll('[data-soort]').forEach(b=>b.setAttribute('aria-pressed',String(b===so)));
@@ -346,11 +389,11 @@ app.addEventListener('click',ev=>{const t=ev.target;
   const k=t.closest('[data-kopie]');if(k){const w=k.dataset.kopie.replace(/^€\s*/,'');navigator.clipboard?.writeText(w).then(()=>{k.textContent='Gekopieerd';setTimeout(()=>k.textContent='Kopieer',1600)},()=>{k.textContent='Lukte niet'});}});
 function zelfZet(){const zelf=document.getElementById('zelf').checked;const b1=app.querySelector('[data-b="1"]');
   b1.querySelector('[data-bnaam]').hidden=zelf;b1.querySelector('[data-bgeb]').hidden=zelf&&soort==='particulier'}
-app.addEventListener('change',ev=>{const t=ev.target;if(t.id==='zelf')zelfZet();if(t.id==='start')startKeuze()});
+app.addEventListener('change',ev=>{const t=ev.target;if(t.id==='zelf')zelfZet();if(t.id==='start'){urenVul();rijen();startKeuze()}if(t.id==='uur')rijen()});
 
 async function laad(){
   if(!/^[0-9a-f]{32}$/.test(token)){toonFout('Ongeldige link','Deze link is niet volledig. Open de link uit de mail van Move2Green opnieuw.');return}
-  try{I=await rpc('m2g_invul_info',{p_token:token,p_kijk:medewerker});IN=I.btw==='in'}
+  try{I=await rpc('m2g_invul_info',{p_token:token,p_kijk:medewerker});IN=I.btw==='in';PK=(I.pakket||{}).id||''}
   catch(x){const m=x.message||'';toonFout(/ingetrokken/i.test(m)?'Voorstel ingetrokken':/geldig tot|verlopen/i.test(m)?'Voorstel niet meer geldig':/verbinding/i.test(m)?'Even geen verbinding':'Deze link werkt niet',m,/verbinding/i.test(m));return}
   if(!I||!I.status){toonFout('Deze link werkt niet','Vraag Move2Green om een nieuwe link.');return}
   if(I.status==='open')openZien();else vervolg()}
