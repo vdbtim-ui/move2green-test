@@ -23067,6 +23067,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     ['Instellingen', 'instellingen', [
       ['regels', 'Bedrijfsinstellingen', fn('M2G_REGELS_DLG'), { sec: 'Bedrijf', admin: 1 }],
       ['instellingen', 'Waarborg & handtekening', tab('instellingen'), { sec: 'Bedrijf', tab: 'instellingen' }],
+      ['womail', 'Werkorders per mail', fn('M2G_WO_MAIL_DLG'), { sec: 'Bedrijf', admin: 1 }],
       ['personeel', 'Personeel', fn('M2G_PERSONEEL_DLG'), { sec: 'Bedrijf', admin: 1 }],
       ['accounts', 'Alle accounts', fn('M2G_ACCOUNTS_DLG'), { sec: 'Bedrijf', admin: 1 }],
       ['moeder', 'Moeder-Excel', tab('moeder'), { sec: 'Prijzen', tab: 'moeder' }],
@@ -25535,7 +25536,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       C.innerHTML = `<div class="wp-kop"><div><h3>Werkorders</h3><p class="note">Het platform maakt werkorders vanzelf aan bij een aanvraag voor verhuur, een verkochte wagen en een afgerond innamedocument. De technieker werkt ze af in BBT; status en gewerkte uren komen hier elk kwartier terug.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
         ${T ? `<div class="wp-band"><b>Testmodus.</b> Werkorders worden hier aangemaakt, maar nog niet naar BBT gestuurd.${isBeheerder() ? ' <button type="button" class="wp-link" data-procdlg>Naar Procedures</button>' : ''}</div>` : ''}
         <div class="wp-tabs" role="tablist">${TABS.map(t => `<button type="button" role="tab" aria-selected="${S.tab === t[0]}" class="wp-tab${S.tab === t[0] ? ' on' : ''}" data-tab="${t[0]}">${t[1]} <span>${(R.orders || []).filter(t[2]).length}</span></button>`).join('')}</div>
-        <div class="wp-bar"><button class="btn p sm" type="button" data-nieuw>Nieuw werkorder</button><button class="btn q sm" type="button" data-xl>Exporteren naar Excel</button>
+        <div class="wp-bar"><button class="btn p sm" type="button" data-nieuw>Nieuw werkorder</button>${isBeheerder() ? '<button class="btn q sm" type="button" data-ontv>Per mail: ontvangers</button>' : ''}<button class="btn q sm" type="button" data-xl>Exporteren naar Excel</button>
           ${!T && magBbt() ? '<button class="btn q sm" type="button" data-nu>Nu naar BBT sturen</button>' : ''}
           <input type="search" data-zoek placeholder="Zoek order, plaat of klant" value="${esc(S.zoek)}" aria-label="Zoeken in werkorders">
           <select data-p aria-label="Soort werk"><option value="">Alle soorten werk</option>${Object.entries(P).map(([k, v]) => `<option value="${esc(k)}"${S.proc === k ? ' selected' : ''}>${esc(v.titel || k)}</option>`).join('')}</select>
@@ -25551,6 +25552,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       const t = e.target.closest('[data-tab]'); if (t) { S.tab = t.dataset.tab; teken(); return; }
       const r = e.target.closest('tr[data-id]'); if (r) { const o = (R.orders || []).find(x => x.id === r.dataset.id); if (o) detail(o, laad); return; }
       if (e.target.closest('[data-nieuw]')) { nieuw({}, laad); return; }
+      if (e.target.closest('[data-ontv]')) { ontvangersDlg(); return; }
       if (e.target.closest('[data-procdlg]')) { procDlg(laad); return; }
       if (e.target.closest('[data-xl]')) {
         window.M2G_EXCEL('Move2Green werkorders ' + (TABS.find(x => x[0] === S.tab) || ['', ''])[1].toLowerCase(), KOL.map(k => ({ t: k.xt || k.t, x: k.x })), rijen()); return;
@@ -25575,12 +25577,104 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     await laad();
   }
 
+  /* ===================== per mail: wie krijgt het werkorder ===================== */
+  const MAILADRES = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const gdb = () => window.claude.use('db');
+  async function ontvangers() {
+    const s = await (await gdb()).doc('settings/werkorders').get();
+    return ((s.exists && s.data().ontvangers) || []).filter(x => x && MAILADRES.test(x.email || ''));
+  }
+  async function ontvangersDlg(na) {
+    const [d, C] = venster('m2gWoMail', 620);
+    C.innerHTML = '<p class="note">Laden…</p>';
+    let L;
+    try { const s = await (await gdb()).doc('settings/werkorders').get(); L = ((s.exists && s.data().ontvangers) || []).map(x => ({ naam: x.naam || '', email: x.email || '' })); }
+    catch (e) { C.innerHTML = `<p>Kon de instellingen niet laden: ${esc(e.message || e)}</p><button class="btn q" type="button" data-x>Sluiten</button>`; return; }
+    if (!L.length) L.push({ naam: '', email: '' });
+    const lees = () => C.querySelectorAll('[data-rij]').forEach(r => { L[+r.dataset.rij] = { naam: r.querySelector('[data-n]').value.trim(), email: r.querySelector('[data-m]').value.trim().toLowerCase() }; });
+    const teken = fout => {
+      C.innerHTML = `<div class="wp-kop"><div><h3>Werkorders per mail</h3><p class="note">Wie krijgt het werkorder van een verhuurde wagen? Vul naam en e-mailadres in.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+        <div style="margin-top:12px">${L.map((x, i) => `<div class="wp-ontv" data-rij="${i}"><input data-n placeholder="Naam" aria-label="Naam van ontvanger ${i + 1}" value="${esc(x.naam)}" autocomplete="off"><input data-m type="email" inputmode="email" autocapitalize="off" placeholder="E-mailadres" aria-label="E-mailadres van ontvanger ${i + 1}" value="${esc(x.email)}" autocomplete="off"><button type="button" class="btn q sm" data-weg="${i}" aria-label="Ontvanger ${i + 1} verwijderen">✕</button></div>`).join('')}</div>
+        <p class="note" style="margin:2px 0">Een mail aan tim@ of info@ komt bij rent@ aan.</p>
+        <p role="alert" class="wp-laat" style="min-height:1.2em;margin:6px 0">${esc(fout || '')}</p>
+        <div class="wp-knoppen"><button type="button" class="btn p" data-bewaar>Opslaan</button><button type="button" class="btn q" data-meer>Nog iemand toevoegen</button></div>`;
+    };
+    C.addEventListener('click', async e => {
+      const w = e.target.closest('[data-weg]'); if (w) { lees(); L.splice(+w.dataset.weg, 1); if (!L.length) L.push({ naam: '', email: '' }); teken(); return; }
+      if (e.target.closest('[data-meer]')) { lees(); L.push({ naam: '', email: '' }); teken(); C.querySelector(`[data-rij="${L.length - 1}"] [data-n]`)?.focus(); return; }
+      const b = e.target.closest('[data-bewaar]'); if (!b) return;
+      lees();
+      const vol = L.filter(x => x.naam || x.email), mis = vol.find(x => !MAILADRES.test(x.email));
+      if (mis) { teken('Vul bij ' + (mis.naam || 'elke ontvanger') + ' een geldig e-mailadres in.'); return; }
+      const uniek = vol.filter((x, i) => vol.findIndex(y => y.email === x.email) === i);
+      b.disabled = true;
+      try {
+        await (await gdb()).doc('settings/werkorders').update({ ontvangers: uniek });
+        toast(uniek.length ? 'Opgeslagen: ' + uniek.length + (uniek.length === 1 ? ' ontvanger.' : ' ontvangers.') : 'Opgeslagen: niemand staat in de lijst.'); d.remove(); na && na();
+      } catch (er) { b.disabled = false; teken('Opslaan lukte niet (enkel de beheerder kan dit): ' + (er.message || er)); }
+    });
+    teken();
+  }
+  const isAflever = o => /^aflever_/.test(o.procedure || '');
+  const vanAanvraag = o => o.bron === 'aanvraag' ? /^dossiers\/([^/]+)\/aanvragen\/([^/]+)$/.exec(o.bron_pad || '') : null;
+  const woMail = (o, naam) => {
+    const v = o.voertuig || {}, st = o.stappen || [], ln = o.lijnen || [], rij = (l, w) => w ? l + ': ' + w : '';
+    return {
+      titel: ['Werkorder ' + o.nummer, o.titel, wagen(o)].filter(Boolean).join(' · '),
+      tekst: ['Dag' + (naam ? ' ' + naam : '') + ',',
+        [rij('Werkorder', o.nummer + ' · ' + o.titel), rij('Wagen', wagen(o) || 'nog niet gekoppeld'), rij('Chassisnummer', v.vin), rij('Klaar tegen', dnl(o.deadline)), rij('Voor', aanleiding(o))].filter(Boolean).join('\n'),
+        st.length ? 'Stappen:\n' + st.map((s, i) => (i + 1) + '. ' + s).join('\n') : '',
+        ln.length ? 'Onderdelen:\n' + ln.map(l => '- ' + (l.amount ?? 1) + ' × ' + [l.sku, l.name].filter(Boolean).join(' ')).join('\n') : '',
+        o.nota ? 'Opmerking:\n' + o.nota : ''].filter(Boolean).join('\n\n')
+    };
+  };
+  async function woVerstuur(o, L) {
+    const db = await gdb(), nu = Date.now().toString(36);
+    for (const [i, r] of L.entries()) {
+      const m = woMail(o, r.naam);
+      await db.doc('berichten/bwo' + nu + i + Math.random().toString(36).slice(2, 6)).set({ uid: null, intern: true, soort: 'werkorder', sleutel: 'werkorder:' + o.id + ':' + r.email + ':' + nu, werkorder: o.id,
+        titel: m.titel, tekst: m.tekst, kort: m.titel, knoppen: [isAflever(o) ? { t: 'Open Aflever & inname', url: 'aflever.html' } : { t: 'Open het platform', url: '#beheer' }],
+        kanaal: 'email', gsm: '', email: r.email, naam: r.naam || '', status: 'te versturen', aangemaakt: new Date().toISOString(), gelezen: false });
+    }
+  }
+  const woVerstuurd = async o => (await (await gdb()).collection('berichten').where('werkorder', '==', o.id).get()).docs.map(x => x.data())
+    .sort((a, b) => String(b.aangemaakt).localeCompare(String(a.aangemaakt)));
+  // wat er echt gebeurde: in testmodus (of bij tim@/info@) komt een mail ergens anders aan
+  const mailStand = b => {
+    const naar = /\((?:test, )?naar ([^)]+)\)/.exec(b.ref || '');
+    if (b.status === 'verstuurd') return 'verzonden ' + tijd(b.verstuurdOp) + (naar && naar[1].toLowerCase() !== String(b.email).toLowerCase() ? ' · kwam aan bij ' + naar[1] : '');
+    return b.fout ? 'niet gelukt: ' + b.fout : 'wordt verstuurd…';
+  };
+
   /* ===================== één werkorder ===================== */
   function detail(o, na) {
     const [d, C] = venster('m2gWerkorder', 780);
     const begin = x => ({ stappen: (x.stappen || []).join('\n'), nota: x.nota || '', deadline: x.deadline || '', art: '' });
     let D = begin(o), lijnen = (o.lijnen || []).map(x => ({ ...x })), zoekR = null, bezig = false;
     const vast = () => ['geannuleerd', 'gefactureerd'].includes(o.status);
+    // zelf klaarzetten en mailen: stand van het klaarzetten, ontvangers en wat al verstuurd is
+    const aanv = vanAanvraag(o);
+    let KZ = null, ONTV = null, MAIL = [];
+    const zelfBlok = () => {
+      if (!aanv || !isAflever(o) || ['geannuleerd', 'gefactureerd', 'klaar'].includes(o.status)) return '';
+      const k = KZ || {};
+      return `<div class="wp-sec"><b>Zelf klaarzetten</b><span class="note">${KZ === null ? 'Laden…' : k.klaar ? '✓ Klaar' + (k.door ? ' · ' + esc(k.door) : '') : k.bezig ? esc(k.bezig.door || 'Iemand') + ' is ermee bezig' : 'Nog niemand bezig'}</span></div>
+        <div class="wp-knoppen">${k.klaar ? '' : (k.bezig ? '' : '<button type="button" class="btn p" data-kzb="bezig">Ik ben ermee bezig</button>') + '<button type="button" class="btn q" data-kzb="klaar">Wagen is klaar</button>'}<a class="btn q" href="aflever.html#start=${esc(aanv[1] + '|' + aanv[2])}">Aflevering starten ›</a></div>`;
+    };
+    const mailBlok = () => !isBeheerder() || o.status === 'geannuleerd' ? '' : `<div class="wp-sec"><b>Per mail</b><button type="button" class="wp-link" data-ontv>Ontvangers aanpassen</button></div>
+      <p class="note" style="margin:0 0 6px">${ONTV === null ? 'Laden…' : ONTV.length ? 'Naar ' + ONTV.map(x => esc(x.naam || x.email)).join(', ') : 'Nog niemand ingesteld.'}</p>
+      ${MAIL.slice(0, 6).map(b => `<div class="wp-lijn"><span>${esc(b.naam || b.email)}</span><span class="note">${esc(mailStand(b))}</span></div>`).join('')}
+      <div class="wp-knoppen"><button type="button" class="btn q" data-woverstuur>${MAIL.length ? 'Opnieuw mailen' : 'Mail dit werkorder'}</button></div>`;
+    const vulExtra = () => {
+      const z = C.querySelector('[data-zelf]'), m = C.querySelector('[data-mailblok]');
+      if (z) z.innerHTML = zelfBlok();
+      if (m) m.innerHTML = mailBlok();
+    };
+    const herlaadExtra = async () => {
+      if (aanv) { try { const s = await (await gdb()).doc('klaarzet/a_' + aanv[1] + '_' + aanv[2]).get(); KZ = s.exists ? s.data() : {}; } catch (x) { KZ = {}; } }
+      if (isBeheerder()) { try { ONTV = await ontvangers(); } catch (x) { ONTV = []; } try { MAIL = await woVerstuurd(o); } catch (x) { MAIL = []; } }
+      if (document.body.contains(d)) vulExtra();
+    };
     const lees = () => {
       const q = s => C.querySelector(s);
       if (q('#woSt')) D.stappen = q('#woSt').value; if (q('#woNo')) D.nota = q('#woNo').value;
@@ -25602,6 +25696,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
           ${rij('Gewerkt', esc(uren(b.minuten)))}
           ${rij('Fout', o.fout ? `<span class="wp-laat">${esc(o.fout)}</span>` : '')}
         </div>
+        <div data-zelf></div><div data-mailblok></div>
         ${U.length ? `<details class="wp-det"><summary>Tijdregistratie uit BBT (${U.length})</summary><table class="wp-t wp-klein"><thead><tr><th>Wie</th><th>Taak</th><th>Start</th><th>Einde</th></tr></thead><tbody>${U.map(u => `<tr><td data-l="Wie">${esc(u.naam || '')}</td><td data-l="Taak">${esc(u.taak || '')}</td><td data-l="Start">${esc(tijd(u.start))}</td><td data-l="Einde">${u.einde && !/^0000/.test(u.einde) ? esc(tijd(u.einde)) : 'loopt nog'}</td></tr>`).join('')}</tbody></table></details>` : ''}
         <div class="fld"><label for="woDl">Klaar tegen</label><input id="woDl" type="date" value="${esc(D.deadline)}"${V ? ' disabled' : ''}></div>
         <div class="fld"><label for="woSt">Stappen, één per lijn</label><textarea id="woSt" rows="${Math.min(14, Math.max(5, D.stappen.split('\n').length + 1))}"${V ? ' disabled' : ''}>${esc(D.stappen)}</textarea><span class="note">Komen als genummerde lijst in de omschrijving van het werkorder in BBT.</span></div>
@@ -25616,12 +25711,40 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
           ${v.carPath && typeof window.M2G_LOG_DLG === 'function' && isBeheerder() ? '<button type="button" class="btn q" data-logw>Logboek van de wagen</button>' : ''}
           ${V || o.status === 'klaar' ? '' : '<button type="button" class="btn q" data-annuleer>Werkorder annuleren</button>'}</div>
         <details class="wp-det"><summary>Logboek van dit werkorder (${(o.log || []).length})</summary><ul class="wp-log">${(o.log || []).slice().reverse().map(l => `<li><span>${esc(tijd(l.t))}</span>${esc(l.x || '')}${l.door && l.door !== 'platform' ? ` <span class="note">· ${esc(l.door)}</span>` : ''}</li>`).join('')}</ul></details>`;
+      vulExtra();
     };
     const zoek = async () => { lees(); bezig = true; teken(); zoekR = await zoekArtikel(D.art); bezig = false; teken(); C.querySelector('#woArt')?.focus(); };
     C.addEventListener('click', async e => {
       const M = C.querySelector('#woM');
       const weg = e.target.closest('[data-weg]'); if (weg) { lees(); lijnen.splice(+weg.dataset.weg, 1); teken(); return; }
       if (e.target.closest('[data-zoekart]')) { zoek(); return; }
+      const kb = e.target.closest('[data-kzb]');
+      if (kb) {
+        const stap = kb.dataset.kzb;
+        if (stap === 'klaar' && !await M2G_UI.bevestig('Is ' + (wagen(o) || 'de wagen') + ' klaar? De klant krijgt een mail dat zijn wagen klaarstaat.')) return;
+        kb.disabled = true;
+        try {
+          const mu = ((W().st || {}).user || {}).user_metadata || {};
+          let wie = ''; try { wie = localStorage.getItem('m2g:staff') || ''; } catch (x) { }
+          wie = wie || [mu.voornaam, mu.naam].filter(Boolean).join(' ');
+          const r = (await W().rpc('m2g_klaarmaken', { p_uid: aanv[1], p_id: aanv[2], p_stap: stap, p_wie: wie, p_open: '', p_sluit: '' })) || {};
+          KZ = r.klaarzet || KZ; vulExtra();
+          toast(stap === 'bezig' ? 'Genoteerd: jij bent ermee bezig.' : r.mail === 'verstuurd' ? (r.naar_klant === false ? 'Klaar. Testmodus: de mail ging naar rent@, niet naar de klant.' : 'Klaar. Mail verstuurd naar ' + r.aan + '.')
+            : r.mail === 'geen_email' ? 'Klaar. Geen e-mailadres bij de klant: bel even.' : 'Genoteerd: wagen staat klaar.');
+        } catch (er) { kb.disabled = false; M2G_UI.melding('Dat lukte niet: ' + er.message); }
+        return;
+      }
+      if (e.target.closest('[data-ontv]')) { ontvangersDlg(herlaadExtra); return; }
+      const stuur = e.target.closest('[data-woverstuur]');
+      if (stuur) {
+        let L = []; try { L = await ontvangers(); } catch (x) { }
+        if (!L.length) { ontvangersDlg(herlaadExtra); return; }
+        if (!await M2G_UI.bevestig('Werkorder ' + o.nummer + ' mailen naar ' + L.map(x => x.naam ? x.naam + ' (' + x.email + ')' : x.email).join(', ') + '?')) return;
+        stuur.disabled = true;
+        try { await woVerstuur(o, L); toast('Het werkorder wordt verstuurd.'); await herlaadExtra(); setTimeout(herlaadExtra, 5000); setTimeout(herlaadExtra, 15000); }
+        catch (er) { stuur.disabled = false; M2G_UI.melding('Versturen lukte niet: ' + er.message); }
+        return;
+      }
       const nm = e.target.closest('[data-neem]');
       if (nm && Array.isArray(zoekR)) {
         lees(); const a = zoekR[+nm.dataset.neem];
@@ -25655,6 +25778,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     });
     C.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'woArt') { e.preventDefault(); zoek(); } });
     teken();
+    herlaadExtra();
   }
 
   /* ===================== nieuw werkorder (met banden) ===================== */
@@ -25837,6 +25961,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 
   window.M2G_WERKORDERS_DLG = lijstDlg;
   window.M2G_WO_PROC_DLG = () => procDlg(null);
+  window.M2G_WO_MAIL_DLG = () => ontvangersDlg();
   window.M2G_WO_NIEUW = (pre) => nieuw(pre || {}, null);
 
   const css = document.createElement('style');
@@ -25865,6 +25990,8 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
 .wp-lijn{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);font-size:14px;flex-wrap:wrap}.wp-lijn>span:first-child{flex:1;min-width:180px}
 .wp-zoek{display:flex;gap:8px;margin:8px 0}.wp-zoek input{flex:1;min-width:0}
 .wp-knoppen{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
+.wp-ontv{display:grid;grid-template-columns:1fr 1.5fr auto;gap:8px;margin-bottom:8px;align-items:center}.wp-ontv input{min-height:42px;min-width:0;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font-size:16px}
+@media(max-width:560px){.wp-ontv{grid-template-columns:1fr auto;border-bottom:1px solid var(--line);padding-bottom:8px}.wp-ontv input[data-n],.wp-ontv input[data-m]{grid-column:1}.wp-ontv button{grid-column:2;grid-row:1/span 2}}
 .wp-log{list-style:none;padding:0;margin:6px 0 0;font-size:13.5px}.wp-log li{padding:5px 0;border-top:1px solid var(--line)}.wp-log li>span:first-child{color:var(--mut);margin-right:8px}
 .wp-fs{border:1px solid var(--line);border-radius:14px;padding:10px 14px 4px;margin:0 0 14px}.wp-fs legend{padding:0 6px;font-weight:600;font-size:14px}
 .wp-2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
@@ -29555,7 +29682,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     'Samengestelde offertes': 'Offertes met meerdere wagens.', 'Nieuw werkorder': 'Zelf een werkorder aanmaken.',
     'Exporteren naar Excel': 'Downloadt deze lijst als Excel.', 'Naar Procedures': 'De checklists per soort werk.',
     'Leads': 'Kopers en vragen uit de mailbox opvolgen.', 'Tekenbak': 'Documenten die de klant online tekent, met hun status.',
-    'Bedrijfsinstellingen': 'Je bedrijfsregels en tarieven.',
+    'Bedrijfsinstellingen': 'Je bedrijfsregels en tarieven.', 'Werkorders per mail': 'Namen en e-mailadressen die het werkorder van een verhuurde wagen krijgen.',
     'Innames te controleren': 'Teruggebrachte wagens nakijken en vrijgeven.',
     '‹': 'Vorige periode.', '›': 'Volgende periode.', 'Vandaag': 'Naar vandaag.',
     'Contract inladen': 'Bestaande contracten inladen uit PDF of foto.', 'Meldingen en boetes inlezen': 'Boetes en meldingen voor RentRight inlezen.',
@@ -34456,7 +34583,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="6897f5554903";
+<script>window.M2G_VERSIE="5dc9a8343597";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
