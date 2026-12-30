@@ -9,7 +9,7 @@ window.M2G_ET=f=>{const M={'44e72688230157e6b2b665fc634b88c9':'44e72688230157e6b
 window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citroen','citroën').replace(/[<>"&]/g,'');return x?x.charAt(0).toUpperCase()+x.slice(1):'Andere'};</script>
 <script src="camera.js?v=0b2a2f00b4" defer></script>
 <script src="voorschot.js?v=5c6d33dbe9" defer></script>
-<script src="contract.js?v=734fe4139b" defer></script>
+<script src="contract.js?v=bd8b6be72d" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
 (()=>{const h=document.documentElement;h.classList.add('m2g-start');let data=false,dom=false,weg=false;
@@ -3615,8 +3615,17 @@ function betaalNu(a,admin){if(a.boeking&&a.boeking.online&&['aangevraagd','in_be
  <p class="note" style="margin:10px 0 0">Gebruik zeker de gestructureerde mededeling, dan koppelen we je betaling meteen aan je contract.</p>${window.M2G_BETAAL_QR_BLOK?M2G_BETAAL_QR_BLOK({iban:S.set.iban,bic:S.set.bic,naam:S.set.rekeningNaam||'T-electro BV',bedrag:open,mededeling:payRef(a)}):''}</div>`}
 const SLOT_T=(()=>{const o=[];for(let m=9*60;m<17*60;m+=30)o.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));return o})();
 const okImg=b=>/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(b||'')?b:'';const dtu=x=>{try{return new Date(x).toLocaleString('nl-BE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return x||''}};
-function sigBlok(a){const m=a.m2gSig,h=a.handtekening;if(!m&&!h)return '';const box=(t,x)=>`<div class="sig-b"><span class="note">${t}</span>${x&&okImg(x.beeld)?`<img src="${okImg(x.beeld)}" alt="Handtekening ${esc(x.naam||'')}">`:`<div class="sig-leeg">${x?'Digitaal goedgekeurd':'Nog niet getekend'}</div>`}<b>${esc(x?x.naam||'':'')}</b>${x&&x.functie?`<span class="note">${esc(x.functie)}</span>`:''}<span class="note">${x?'Getekend op '+dtu(x.op):''}</span></div>`;
- return `<div class="sig-2">${box('Voor Move2Green',m)}${box('Voor de klant',h)}</div>`}
+function sigBlok(a){const m=a.m2gSig,h=a.handtekening;if(!m&&!h)return '';const box=(t,x,w)=>`<div class="sig-b"${w?` data-sig="${w}"`:''}><span class="note">${t}</span>${x&&okImg(x.beeld)?`<img src="${okImg(x.beeld)}" alt="Handtekening ${esc(x.naam||'')}">`:`<div class="sig-leeg">${x?'Digitaal goedgekeurd':'Nog niet getekend'}</div>`}<b>${esc(x?x.naam||'':'')}</b>${x&&x.functie?`<span class="note">${esc(x.functie)}</span>`:''}<span class="note">${x?'Getekend op '+dtu(x.op):''}</span></div>`;
+ const pad=h&&!okImg(h.beeld)&&(a.path||(a.uid&&a.id?'dossiers/'+a.uid+'/aanvragen/'+a.id:''));
+ return `<div class="sig-2"${pad?` data-sigpad="${esc(pad)}" data-sigop="${esc(h.op||'')}"`:''}>${box('Voor Move2Green',m)}${box('Voor de klant',h,'klant')}</div>`}
+window.M2G_SIGBLOK=sigBlok;
+// wat de klant zelf tekende, bewaart het tekenarchief: haal het beeld daar op en zet het in zijn vak
+const SIGKLANT=new Map();
+function sigLaad(){document.querySelectorAll('.sig-2[data-sigpad]:not([data-geladen])').forEach(async el=>{el.dataset.geladen='1';const pad=el.dataset.sigpad,k=pad+'|'+el.dataset.sigop;
+ try{if(!SIGKLANT.has(k))SIGKLANT.set(k,M2G_WEB.rpc('m2g_tekenarchief',{p_pad:pad}).then(R=>((R||[]).filter(r=>r.wie==='klant').pop()||{}).beeld||''));
+  const b=okImg(await SIGKLANT.get(k)),leeg=el.querySelector('[data-sig="klant"] .sig-leeg');if(b&&leeg){const img=document.createElement('img');img.src=b;img.alt='Handtekening van de klant';leeg.replaceWith(img)}}
+ catch(e){SIGKLANT.delete(k)}})}
+new MutationObserver(sigLaad).observe(document.documentElement,{childList:true,subtree:true});
 function bbtBlok(a,admin){const b=a.bbt;if(!b||!b.proforma)return admin&&['goedgekeurd','actief'].includes(a.status)?`<div class="card" style="margin-top:16px"><h3>Proforma factuur</h3><p class="note" style="margin:0">Nog geen proforma in BBT voor deze aanvraag.</p></div>`:'';const p=b.proforma;
  return `<div class="card" style="margin-top:16px"><div class="m-sb" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">Proforma factuur ${esc(p.nr)}</h3><span class="m-tag ${a.betaald?'ok':'warn'}">${a.betaald?'Betaald':'Te betalen'}</span></div>
  <p class="note" style="margin:4px 0 10px">${dnl(p.datum)}${admin?` · BBT-klantnummer <b>${esc(b.klantnr)}</b> · ${esc(b.boekhouding||'')} · type ${esc(p.type||'')}`:` · klantnummer ${esc(b.klantnr)}`}</p>
@@ -17837,6 +17846,7 @@ ${a.extraWaarborg ? rij('Extra waarborg', e(eu(a.extraWaarborg))) : ''}
 ${vs ? rij('Voorschot', e(eu(vs))) : ''}
 ${a.handtekening && a.handtekening.op ? rij('Ondertekend', e(dt(a.handtekening.op)) + (a.handtekening.naam ? ' · ' + e(a.handtekening.naam) : '')) : ''}
 </tbody></table>
+${window.M2G_SIGBLOK && (a.handtekening || a.m2gSig) ? M2G_SIGBLOK(a) : ''}
 ${!bedrijfsDossier(a) && window.M2G_TEKEN_BALK ? M2G_TEKEN_BALK(a) : ''}
 ${o.bewerk !== false || o.lockSt ? `<div class="d2-note"><div class="d2-row" style="gap:8px">${ico(o.lockSt && o.lock ? 'lock' : 'unlock')}<strong class="d2-sm">Contractgegevens</strong></div><span class="d2-cap">${o.lockSt ? (window.M2G_TEKEN && M2G_TEKEN.verzonden(a) ? 'Het contract werd al aan de klant bezorgd.' : 'De afspraken liggen vast.') + ' Stuur na een wijziging de aanpassing door, dan bevestigt de klant ze.' : 'Prijs, waarborg, looptijd, wagen en bestuurder pas je hier aan.'}</span>${o.bewerk !== false ? `<div><button type="button" class="d2-btn" data-cw="${e(a.uid)}|${e(a.id)}">Contract wijzigen</button></div>` : ''}</div>` : ''}
 ${bedrijfsDossier(a) ? `<div class="d2-note"><div class="d2-row btw"><strong class="d2-sm">Ondertekening door het bedrijf</strong>${(window.M2G_TEKEN_CHIP && M2G_TEKEN_CHIP(a)) || blBadge(a)}</div><span class="d2-cap">${e(a.bedrijfNaam || k.bedrijf || '')}${a.tekenLink && a.tekenLink.op ? ' · link voor ' + e(a.tekenLink.naam || '') + (a.tekenLink.email ? ' (' + e(a.tekenLink.email) + ')' : '') + ', geldig tot ' + e(d(a.tekenLink.verloopt)) : ''}${a.handtekening && a.handtekening.via === 'link' ? ' · getekend door ' + e(a.handtekening.naam || '') + (a.handtekening.functie ? ' (' + e(a.handtekening.functie) + ')' : '') + ' op ' + e(dt(a.handtekening.op)) : ''}</span><span class="d2-cap">Het bedrijf tekent online met een beveiligde link, ook zonder account.</span><div class="d2-row" style="gap:8px;flex-wrap:wrap">${(window.M2G_TEKEN_KNOPPEN && M2G_TEKEN_KNOPPEN(a)) || (['aangevraagd', 'in_beoordeling', 'voorstel'].includes(a.status) || (['goedgekeurd', 'actief', 'lopend'].includes(a.status) && !a.handtekening && (a.zonderHandtekening || a.tekenLink)) ? `<button type="button" class="d2-btn" data-d2bl="teken">${a.status === 'voorstel' || a.tekenLink ? 'Nieuwe link versturen' : 'Ter ondertekening versturen'}</button>` : '')}<button type="button" class="d2-btn" data-d2bl="open">Bedrijf openen</button></div></div>` : a.bedrijf ? `<div class="d2-note"><div class="d2-row btw"><strong class="d2-sm">Ondertekening door de werkgever</strong>${wgBadge(a)}</div><span class="d2-cap">${e(a.bedrijfNaam || k.bedrijf || '')}${(a.werkgeverTeken || {}).naam ? ' · ' + e(a.werkgeverTeken.naam) + (a.werkgeverTeken.functie ? ' (' + e(a.werkgeverTeken.functie) + ')' : '') : ''}</span><div class="d2-row" style="gap:8px;flex-wrap:wrap">${wgKnoppen(a)}</div></div>` : ''}
@@ -34446,7 +34456,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="3d8198f39ccd";
+<script>window.M2G_VERSIE="6897f5554903";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

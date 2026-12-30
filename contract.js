@@ -323,5 +323,5 @@
 
   const api = { ontleed, titelDelen, voorwaarden, html, pdf, wa, download, logoAdres };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else window.M2G_CONTRACTBLAD = api;
+  else (typeof window !== 'undefined' ? window : globalThis).M2G_CONTRACTBLAD = api; // ook op de server (bijlage bij de mail)
 })();
