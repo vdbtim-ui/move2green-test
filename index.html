@@ -6363,6 +6363,12 @@ const vdDoc=x=>{const w=[/document/.test(x)&&'identiteitsbewijs',/rijbewijs/.tes
 const vdWanneer=d=>!d?'':momentTekst(d)+(d===today()?' (vandaag)':d===addDays(today(),1)?' (morgen)':'');
 // het ophaaluur kan Move2Green zelf zetten zolang de wagen nog niet meegegeven is
 const vdKanUur=a=>vdHuur(a)&&['voorstel','getekend','goedgekeurd'].includes(a.status)&&!a.geleverdOp&&!a.teruggebrachtOp;
+// eerst bevestigt Move2Green dag en uur, dan pas klaarmaken en afleveren (Tim 30/12); een uur dat de klant zelf koos telt nog niet
+const vdBevestigd=a=>!!(a&&a.levering&&a.levering.t&&(['Move2Green','boeking'].includes(a.levering.door)||(a.boeking&&a.boeking.bevestigdOp&&(!a.levering.op||Date.parse(a.levering.op)<=Date.parse(a.boeking.bevestigdOp)))));
+window.M2G_POORT={kan:a=>vdKanUur(a),bevestigd:a=>vdBevestigd(a),uur:(u,i)=>{const a=allAanvragen().find(x=>x.uid===u&&x.id===i);if(a)vdUur(a);return !!a}};
+/* vanuit Aflever & inname: index.html#uur=<uid|id> opent meteen 'Dag en uur bevestigen' */
+const vdUitHash=()=>{const m=/^#uur=([^|]+)\|(.+)$/.exec(decodeURIComponent(location.hash||''));if(!m)return;location.replace(location.pathname+location.search+'#beheer');let n=0;const t=setInterval(()=>{let a=null;try{a=allAanvragen().find(x=>x.uid===m[1]&&x.id===m[2])}catch(e){}if(a){clearInterval(t);vdUur(a)}else if(++n>60)clearInterval(t)},500)};
+setTimeout(vdUitHash,0);window.addEventListener('hashchange',vdUitHash);
 function vdPagina(T){
  const kaart=(t,k)=>`<article class="vd-k" style="--k:${k}"><div class="vd-tx"><p class="vd-c">${vdSoort(t[1])}</p><b>${t[1]}</b>${t[2]?`<p class="vd-o">${t[2]}</p>`:''}</div><div class="vd-kn">${t[3]}</div></article>`;
  const bundel=(L,k)=>`<details class="vd-k vd-b" style="--k:${k}" data-vdb="${esc(L[0][1])}"${(S.vdOpen||{})[L[0][1]]?' open':''}><summary><div class="vd-tx"><p class="vd-c">${vdSoort(L[0][1])}</p><b>${L[0][1]}</b><p class="vd-o">${L.length} keer · tik om te tonen</p></div><span class="vd-n">${L.length}</span></summary>${L.map(t=>`<div class="vd-r"><span>${t[2]}</span><span class="vd-kn">${t[3]}</span></div>`).join('')}</details>`;
@@ -6396,6 +6402,12 @@ function vdPagina(T){
 /* Move2Green bepaalt zelf het ophaaluur (Tim 30/12): weekdagen, niet in het verleden; binnen 3 uur met bevestiging. */
 const vdWacht=ms=>new Promise(k=>setTimeout(k,ms));
 const vdNu=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Brussels',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+/* bij de start van het klaarzetten: de klant laten weten dat we bezig zijn (Tim 30/12) */
+async function kzStartMelding(x){const kz=kzVan(x)||{};if(kz.klaar||kz.verwittigd||!(window.M2G_WEB&&window.M2G_WEB.rpc))return;
+ if(!await window.M2G_UI.bevestig('De klant verwittigen dat we zijn wagen klaarmaken? Hij krijgt een mail.',{ok:'Verwittig de klant',annuleer:'Niet nu'}))return;
+ try{const r=(await window.M2G_WEB.rpc('m2g_klaarmaken',{p_uid:x.a.uid,p_id:x.a.id,p_stap:'verwittig',p_wie:'',p_open:'',p_sluit:''}))||{};
+  toast(r.mail==='verstuurd'?(r.naar_klant===false?'Testmodus: de mail ging naar rent@, niet naar de klant.':'Mail verstuurd naar '+r.aan+'.'):r.mail==='al_verstuurd'?'Die mail was al verstuurd.':r.mail==='geen_email'?'Geen e-mailadres bij de klant: bel even.':'Geen mail verstuurd.')}
+ catch(e){toast('Verwittigen lukte niet: '+((e&&e.message)||e),'w')}}
 function vdUur(a){
  const d0=vdStart(a),UI=window.M2G_UI,k=a.klant||{};
  if(!d0){UI.melding('Deze huur heeft nog geen startdatum. Vul ze eerst in het dossier in.');return}
@@ -8686,7 +8698,7 @@ app.addEventListener('click',async e=>{
   await hkUp(x.id,{huurder:h,...(hkSt(x)==='tehuur'?{status:'match',online:false}:{})},hkSt(x)==='tehuur'?'Match! Huurder opgeslagen. Vink contract, waarborg en inkoop af in Beheer.':'Huurder opgeslagen.');return}
  if(d.hkcpdf){const x=hkD(d.hkcpdf),s=hkSet(),r=hkReken(x,+(x.koper||{}).termijn||6),h={...(x.huurder||{}),...S.hkC};if(!h.naam||!h.start){toast('Vul eerst de huurder en de startdatum in.','w');return}if(!window.M2G_htmlPdf){toast('PDF maken is hier niet beschikbaar.','w');return}
   try{await window.M2G_htmlPdf(hkContractHTML(x,h,r,s),('Huurcontract '+hkNaam(x)+' '+h.naam+'.pdf').replace(/[^\p{L}\p{N} _.-]/gu,''))}catch(e){if(e&&e.code!=='declined')toast('PDF maken lukte niet.','w')}return}
- if(d.kz){const x=bezettingen().find(y=>y.id===d.kz);if(x){S.kzDlg=x;S.agDlg=null}render();return}
+ if(d.kz){const x=bezettingen().find(y=>y.id===d.kz);if(x&&x.a&&vdKanUur(x.a)&&!vdBevestigd(x.a)){toast('Eerst dag en uur bevestigen, dan pas klaarmaken.','w');S.agDlg=null;render();vdUur(x.a);return}if(x){S.kzDlg=x;S.agDlg=null}render();if(x&&x.a&&x.a.status==='goedgekeurd'&&String(x.id).startsWith('a:'))kzStartMelding(x);return}
  if(d.kzx){S.kzDlg=null;render();return}
  if(d.kzok&&S.kzDlg){const x=S.kzDlg,items={};for(const i of app.querySelectorAll('[data-kzi]'))items[i.dataset.kzi]=i.checked;const alle=KZ_ITEMS.every(([k])=>items[k]);
   if(!alle&&!(await ask('Nog niet alles afgevinkt','Toch als klaar aanduiden? Niet afgevinkte punten blijven zichtbaar in de opmerking.','Toch klaar',false))){return}
@@ -17692,8 +17704,15 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">B behaald op ${e(d(k.rbsinds))
       case 'betaalwacht': case 'betaald': return uit('Betaling opvolgen' + (open > 0 ? ': ' + eu(open) : ''), a.formule === 'rentright' && a.status === 'goedgekeurd' && !a.betaalVoor ? 'Stuur de betaaluitnodiging (onderdeel Betalingen).' : online ? 'De klant betaalt online.' : 'Registreer wat binnenkomt.', [tabk('betaling', 'Betalingen openen')]);
       case 'bevestigd': return online && ['aangevraagd', 'in_beoordeling'].includes(a.status) ? uit('Bevestig de boeking', '', [{ h: `<button type="button" class="btn p" data-boekok="${R}">Boeking bevestigen</button>` }, { h: `<button type="button" class="btn q" data-boekvoorstel="${R}">Ander moment voorstellen</button>` }])
         : uit('Bevestig de reservatie', '', [a.status === 'getekend' ? act('keur', 'Goedkeuren') : tabk('betaling', 'Betalingen openen')]);
-      case 'plannen': case 'gepland': return uit('Plan de ' + (window.M2G_LEVERING && M2G_LEVERING.info(a) ? 'levering' : 'ophaling'), 'De klant kiest zelf een moment. Al iets afgesproken? Stel het uur zelf in bij Aflevering.', [tabk('aflever', 'Aflevering openen')]);
-      case 'geleverd': return uit('Lever de wagen af', a.levering && a.levering.d ? 'Gepland op ' + d(a.levering.d) + (a.levering.t ? ' om ' + a.levering.t : '') + '.' : '', [a.plaat ? (st.lang || a.formule === 'verkoop' ? strm('leverdoc', 'Afleverdocument starten') : link(start, 'Afleverdocument starten')) : null, a.status === 'goedgekeurd' ? act('lever', 'Manueel: wagen geleverd', 0) : null]);
+      case 'plannen': case 'gepland': { const zelf = window.M2G_POORT && window.M2G_POORT.kan(a); return uit('Plan de ' + (window.M2G_LEVERING && M2G_LEVERING.info(a) ? 'levering' : 'ophaling'), 'De klant kiest zelf een moment. Al iets afgesproken? Bevestig dan zelf dag en uur.', [zelf ? { h: `<button type="button" class="btn p" data-vduur="${e(ref)}">Dag en uur bevestigen</button>` } : null, tabk('aflever', 'Aflevering openen', zelf ? 0 : 1)]); }
+      case 'geleverd': {
+        const P = window.M2G_POORT, lv = a.levering || {}, wanneer = lv.d ? d(lv.d) + (lv.t ? ' om ' + lv.t : '') : '';
+        const hand = a.status === 'goedgekeurd' ? act('lever', 'Manueel: wagen geleverd', 0) : null;
+        if (P && P.kan(a) && !P.bevestigd(a)) return uit('Bevestig eerst dag en uur', (wanneer ? 'De klant koos ' + wanneer + '. ' : '') + 'Pas daarna kan je de wagen klaarmaken en bij de ophaling het afleverdocument invullen.', [{ h: `<button type="button" class="btn p" data-vduur="${e(ref)}">Dag en uur bevestigen</button>` }]);
+        const klaarmaken = a.plaat && !st.lang && a.formule !== 'verkoop';
+        return uit('Lever de wagen af' + (wanneer ? ' · ' + wanneer : ''), 'Dit doe jij (of je collega), niet de klant. ' + (klaarmaken ? 'Vooraf: wagen klaarmaken (checklist en foto’s). ' : '') + 'Bij de ophaling, met de klant erbij: aflevering starten en de klant tekent.',
+          [klaarmaken ? link('aflever.html#klaarmaken=' + encodeURIComponent(ref), 'Wagen klaarmaken') : null, a.plaat ? (st.lang || a.formule === 'verkoop' ? strm('leverdoc', 'Aflevering starten (klant is er)') : link(start, 'Aflevering starten (klant is er)', 0)) : null, hand]);
+      }
       case 'actief': return uit('Huurcontract wordt actief', '', [a.status === 'goedgekeurd' ? act('lever', 'Manueel: wagen geleverd') : null]);
       case 'terug': case 'voorraad': {
         if (a.stop && !X.terug(a)) {
@@ -25800,6 +25819,11 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
       const kb = e.target.closest('[data-kzb]');
       if (kb) {
         const stap = kb.dataset.kzb;
+        let av = null; try { const s = await (await gdb()).doc('dossiers/' + aanv[1] + '/aanvragen/' + aanv[2]).get(); av = s.exists ? s.data() : null; } catch (x) { }
+        if (av && window.M2G_POORT && window.M2G_POORT.kan(av) && !window.M2G_POORT.bevestigd(av)) {
+          if (await M2G_UI.bevestig('Dag en uur zijn nog niet bevestigd. Eerst bevestigen, dan pas klaarmaken.', { ok: 'Nu bevestigen' })) { document.getElementById('m2gWerkorders')?.remove(); d.remove(); if (!window.M2G_POORT.uur(aanv[1], aanv[2])) location.hash = 'uur=' + encodeURIComponent(aanv[1] + '|' + aanv[2]); }
+          return;
+        }
         if (stap === 'klaar' && !await M2G_UI.bevestig('Is ' + (wagen(o) || 'de wagen') + ' klaar? De klant krijgt een mail dat zijn wagen klaarstaat.')) return;
         kb.disabled = true;
         try {
@@ -25808,6 +25832,12 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
           wie = wie || [mu.voornaam, mu.naam].filter(Boolean).join(' ');
           const r = (await W().rpc('m2g_klaarmaken', { p_uid: aanv[1], p_id: aanv[2], p_stap: stap, p_wie: wie, p_open: '', p_sluit: '' })) || {};
           KZ = r.klaarzet || KZ; vulExtra();
+          if (stap === 'bezig' && !(KZ && KZ.verwittigd) && av && av.status === 'goedgekeurd' && await M2G_UI.bevestig('De klant verwittigen dat we zijn wagen klaarmaken? Hij krijgt een mail.', { ok: 'Verwittig de klant' })) {
+            const v = (await W().rpc('m2g_klaarmaken', { p_uid: aanv[1], p_id: aanv[2], p_stap: 'verwittig', p_wie: wie, p_open: '', p_sluit: '' })) || {};
+            KZ = v.klaarzet || KZ; vulExtra();
+            toast(v.mail === 'verstuurd' ? (v.naar_klant === false ? 'Testmodus: de mail ging naar rent@, niet naar de klant.' : 'Mail verstuurd naar ' + v.aan + '.') : v.mail === 'al_verstuurd' ? 'Die mail was al verstuurd.' : v.mail === 'geen_email' ? 'Geen e-mailadres bij de klant: bel even.' : 'Geen mail verstuurd.');
+            return;
+          }
           toast(stap === 'bezig' ? 'Genoteerd: jij bent ermee bezig.' : r.mail === 'verstuurd' ? (r.naar_klant === false ? 'Klaar. Testmodus: de mail ging naar rent@, niet naar de klant.' : 'Klaar. Mail verstuurd naar ' + r.aan + '.')
             : r.mail === 'geen_email' ? 'Klaar. Geen e-mailadres bij de klant: bel even.' : 'Genoteerd: wagen staat klaar.');
         } catch (er) { kb.disabled = false; M2G_UI.melding('Dat lukte niet: ' + er.message); }
@@ -34662,7 +34692,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="89ebd9595084";
+<script>window.M2G_VERSIE="e431ca46f999";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
