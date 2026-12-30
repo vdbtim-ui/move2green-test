@@ -3399,6 +3399,9 @@ function klTermen(o,oc,x,car,n){const T=omTermen(o,oc,x,car);if(T.formule==='maa
 function klAdvTermen(k){const pk=k.pakket||null;
   return {formule:k.formule,periode:k.periode,looptijd:null,km:null,banden:null,prijs:omR(k.prijs),inbreng:0,waarborg:+k.waarborg||0,pakket:pk,franchise:pk?pk.er:null,eenheid:k.eenheid,
     kmIncl:k.formule==='kort'?k.kmIncl||null:null,extraKmPrijs:k.extraKmPrijs||null,...(k.formule==='maand'?{kmMaand:k.kmMaand||null}:{})}}
+// een verstuurd voorstel zonder offerte terug als vaste keuze (om het aan te passen)
+function klBewAdv(b){const T=b.terms||{},c=b.correctie;return {carId:b.carId,formule:b.formule,periode:b.periode,prijs:c&&+c.van>0?+c.van:+T.prijs,eenheid:T.eenheid,waarborg:T.waarborg,pakket:T.pakket||null,
+  kmIncl:T.kmIncl,extraKmPrijs:T.extraKmPrijs,kmMaand:T.kmMaand,perMaand:!!b.auto}}
 function klBedrag(t){const s=String(t??'').replace(/[€\s]/g,''),n=/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)?s.replace(/\./g,'').replace(',','.'):s.replace(',','.');
   return /^\d+(\.\d{1,2})?$/.test(n)?+n:null}
 // jonger dan 25: +30 % op de huur zelf, niet op de meerprijs voor het lagere eigen risico (art. 11.2)
@@ -3452,8 +3455,13 @@ function klBericht(vn,car,T,url,tot,keuze){
     +(tot?'\n\nDit voorstel is geldig tot en met '+klNl(tot)+'.':'')+'\n\nGroeten,\nMove2Green\n0498 54 65 06'}
 
 // o = offerte, of adv = de keuze op de advertentie {carId,formule,periode,prijs,eenheid,waarborg,pakket,kmIncl,extraKmPrijs,kmMaand,perMaand}
-async function klDlg(o,voorkeur,adv){
+async function klDlg(o,voorkeur,adv,bew){
   if(!db){toast('Niet verbonden: een klantlink maken kan nu niet.','w');return}
+  // aanpassen van een verstuurd voorstel (Tim 30/12 19:38): dezelfde gegevens terug in het venster, de klant houdt zijn link
+  const bT=bew?bew.terms||{formule:bew.formule,periode:bew.periode}:null;
+  if(bew){if(!klBaas()&&(bew.correctie||(bT.pakket&&bT.pakket.cadeau))){toast('Dit voorstel heeft een aangepaste prijs of cadeau: enkel de beheerder kan het aanpassen.','w');return}
+    o=bew.offerteId?(S.offertes||[]).find(y=>y.id===bew.offerteId)||null:null;if(o&&!klHuur(omKeuzes(o).L).length)o=null;
+    adv=o?null:klBewAdv(bew);voorkeur=o?klSoort(bT):''}
   let oc=null,H=[];
   if(!adv){const K=omKeuzes(o);oc=K.oc;H=klHuur(K.L);if(!H.length){toast('De klantlink is voor huur per dag, weekend, week of maand. Zet eerst zo een formule op de offerte.','w');return}}
   document.querySelectorAll('.om-dlg').forEach(n=>n.remove());
@@ -3462,9 +3470,13 @@ async function klDlg(o,voorkeur,adv){
   const v=adv?{voornaam:'',email:'',tel:''}:omKlantStart(o);
   const st={f:adv?'':H.some(x=>x.f===voorkeur)?voorkeur:H.some(x=>x.f==='kortm')?'kortm':H[0].f,n:1,wagen:adv?adv.carId:echt?echt.id:eerder?eerder.id:'',start:'',sf:'',
     mail:v.email||'',vn:v.voornaam||'',wb:'',geldig:7,auto:!!(adv&&adv.perMaand),eerst:false,kies:true,cadeau:'',prijs:'',reden:'',bezig:false,oud:null,klaar:null};
+  if(bew){const c=bew.correctie,later=String(bew.start||'')>=today();if(omMail(v.email)!==omMail(bew.email))v.tel='';
+    Object.assign(st,{n:parseInt(bew.periode)||1,wagen:echt?echt.id:bew.carId,mail:bew.email||'',vn:bew.voornaam||'',auto:!!bew.auto,eerst:!!bew.eerstGoedkeuren,kies:!!bew.keuze,
+      wb:(bew.wbVast||!bew.keuze)&&bT.waarborg!=null?String(bT.waarborg).replace('.',','):'',cadeau:!adv&&bT.pakket&&bT.pakket.cadeau?bT.pakket.id:'',
+      prijs:c&&+c.naar>0?String(omR(klIn()?c.naar*1.21:+c.naar)).replace('.',','):'',reden:(c&&c.reden)||'',start:later?bew.start:'',sf:later?klSoort(bT):''})}
   const d=document.createElement('div');d.className='m-dlg om-dlg kl-dlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Klantlink');
-  d.innerHTML=`<div class="card om-kaart"><div class="om-kop"><h2>${adv?'Stuur naar een klant':'Klantlink'}</h2><button type="button" class="btn q sm" data-om-x>Sluiten</button></div>
-    <p class="note">${adv?'Dit is de keuze die je maakte. De klant kan enkel zijn startdatum aanpassen.':esc([o.nr,omKlantNaam(v)].filter(Boolean).join(' · '))}<br>Hij vult zijn gegevens in, tekent en kiest hoe hij betaalt. Jij stuurt de link zelf.</p>
+  d.innerHTML=`<div class="card om-kaart"><div class="om-kop"><h2>${bew?'Voorstel aanpassen':adv?'Stuur naar een klant':'Klantlink'}</h2><button type="button" class="btn q sm" data-om-x>Sluiten</button></div>
+    <p class="note">${bew?'De klant houdt dezelfde link. Nu verstuurd: '+esc(eur(klWp(+bT.prijs))+' '+klBtwT()+(bT.formule==='maand'?' per maand':'')+', '+(bT.periode||''))+'.':adv?'Dit is de keuze die je maakte. De klant kan enkel zijn startdatum aanpassen.':esc([o.nr,omKlantNaam(v)].filter(Boolean).join(' · '))}<br>Hij vult zijn gegevens in, tekent en kiest hoe hij betaalt. Jij stuurt de link zelf.</p>
     <div data-kl-oud></div><div data-kl-rest></div></div>`;
   document.body.appendChild(d);
   const kies=()=>adv?{f:adv.formule==='maand'?'kortm':'kortd'}:H.find(x=>x.f===st.f);
@@ -3491,7 +3503,7 @@ async function klDlg(o,voorkeur,adv){
       <h3>2. Wagen</h3>${echt?`<p class="om-wagen"><b>${esc(omCarNaam(echt))}</b><br><span class="note">${esc(echt.plaat||(echt.zonderChassis?'Zonder chassis':'Zonder nummerplaat'))}</span></p>`
         :`<label class="fld"><span>Wagen uit je voorraad</span><select data-om-w><option value="">— Kies —</option>${huurwagens(x).map(c=>`<option value="${esc(c.id)}"${st.wagen===c.id?' selected':''}>${esc(omCarNaam(c)+(c.plaat?' · '+c.plaat:''))}</option>`).join('')}</select></label>`}`;
     box.innerHTML=`${boven}
-      <h3>${adv?'Voor wie?':'3. Voor wie?'}</h3><div class="om-klant"><div class="kl-zoek"><label class="fld"><span>Klant: zoek op naam of typ e-mail</span><input data-kl-mail type="text" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Naam of e-mailadres" value="${esc(st.mail)}"></label><div data-kl-sug></div></div>
+      <h3>${adv?'Voor wie?':'3. Voor wie?'}</h3><div class="om-klant"><div class="kl-zoek"><label class="fld"><span>Klant: zoek op naam of typ e-mail</span><input data-kl-mail type="text" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Naam of e-mailadres" value="${esc(st.mail)}"${bew?' readonly':''}></label><div data-kl-sug></div></div>
         <label class="fld"><span>Voornaam (mag leeg)</span><input data-kl-vn autocomplete="off" value="${esc(st.vn)}"></label></div>
       <div class="om-klant"><label class="fld"><span>Voorgestelde startdatum</span><input data-kl-s type="date" min="${today()}" value="${esc(st.start)}"></label>
         <label class="fld"><span>Waarborg (€)</span><input data-kl-wb inputmode="decimal" autocomplete="off" value="${esc(st.wb!==''?st.wb:Ta.waarborg!=null?String(Ta.waarborg).replace('.',','):'')}"></label></div>
@@ -3504,10 +3516,11 @@ async function klDlg(o,voorkeur,adv){
       ${klPakketten(T0).length?`<label class="om-k"><input type="checkbox" data-kl-er${st.kies?' checked':''}><span><b>Klant kiest zelf zijn eigen risico</b><small>Op zijn pagina kan hij wisselen; prijs, waarborg en contract volgen vanzelf.</small></span></label>`:''}
       <label class="om-k"><input type="checkbox" data-kl-eerst${st.eerst?' checked':''}><span><b>Eerst zelf goedkeuren</b><small>Hij krijgt de betaalgegevens pas na jouw goedkeuring.</small></span></label>
       <div data-om-sam></div>
-      <div class="om-voet"><p class="msg w" data-om-fout hidden></p><button type="button" class="btn p" data-om-ok>Klantlink maken</button></div>`;
+      <div class="om-voet"><p class="msg w" data-om-fout hidden></p><button type="button" class="btn p" data-om-ok>${bew?'Aanpassen':'Klantlink maken'}</button></div>`;
     sam();sug()};
   // lijst met klanten onder het veld; een tik vult e-mail, voornaam en gsm in
   const sug=async()=>{let el=d.querySelector('[data-kl-sug]');if(!el)return;
+    if(bew){el.innerHTML='';return}
     if(st.klant){el.innerHTML=`<p class="kl-gekozen"><span>Klant: <b>${esc(st.klant.naam)}</b>${st.klant.email?'':' · geen e-mailadres gekend, vul het in'}</span><button type="button" class="btn q sm" data-kl-los>Andere klant</button></p>`;return}
     if(!st.zoekOpen){el.innerHTML='<button type="button" class="btn q sm kl-open" data-kl-open>Kies uit je klantenlijst</button>';return}
     if(!KLK)el.innerHTML='<p class="note">Klantenlijst laden…</p>';
@@ -3557,7 +3570,7 @@ async function klDlg(o,voorkeur,adv){
       const z=L.filter(l=>[l.van,l.tekst,JSON.stringify(l.contact||{})].join(' ').toLowerCase().split(/[^a-z0-9._%+@-]+/).some(w=>w.replace(/^[.-]+|[.-]+$/g,'')===m)).sort((a,b)=>Number(b.id)-Number(a.id))[0];
       const b=d.querySelector('[data-kl-stuur]');if(z&&b&&st.klaar===K){K.lead=z.id;K.nieuw=L.filter(l=>l.id!==z.id&&l.status==='nieuw'&&String(l.van).toLowerCase().includes(m)).map(l=>l.id);b.hidden=false;const mt=d.querySelector('[data-kl-mailto]');mt.classList.replace('p','q')}}catch(e){}};
   const klaar=()=>{const K=st.klaar,box=d.querySelector('[data-kl-rest]'),tel=omCijf(v.tel),wa=tel?(tel.startsWith('32')?tel:'32'+tel.replace(/^0/,'')):'';
-    box.innerHTML=`<p class="om-ok">De link is klaar, geldig tot en met ${esc(klNl(K.tot))}. Er is nog niets verstuurd.</p>
+    box.innerHTML=`<p class="om-ok">${K.mislukt?'Let op: '+esc(K.mislukt)+' Dit is een nieuwe link: stuur die naar de klant.':K.zelfde?'Aangepast onder dezelfde link, geldig tot en met '+esc(klNl(K.tot))+'.':'De link is klaar, geldig tot en met '+esc(klNl(K.tot))+'.'} Er is nog niets verstuurd.</p>
       <label class="fld"><span>Link voor de klant</span><input readonly data-kl-url value="${esc(K.url)}"></label>
       <label class="fld"><span>Bericht (je mag het aanpassen)</span><textarea data-kl-tekst rows="9">${esc(K.bericht)}</textarea></label>
       <div class="om-voet kl-voet"><button type="button" class="btn p" data-kl-stuur hidden>Verstuur vanuit info@</button><a class="btn p" data-kl-mailto href="#">Open in je mail</a><button type="button" class="btn q" data-kl-wa="${esc(wa)}">WhatsApp</button>${navigator.share&&matchMedia('(pointer:coarse)').matches?'<button type="button" class="btn q" data-kl-deel>Delen</button>':''}<button type="button" class="btn q" data-kl-kopie="${esc(K.url)}">Kopieer link</button><button type="button" class="btn q" data-kl-kopietekst>Kopieer bericht</button><p data-kl-meld role="status" style="margin:0;font-size:14px;text-align:center"></p></div>`;
@@ -3578,7 +3591,7 @@ async function klDlg(o,voorkeur,adv){
     st.bezig=true;knop.disabled=true;knop.textContent='Bezig…';
     try{const nummer='M2G-'+new Date().getFullYear()+'-'+uid().slice(-5).toUpperCase(),auto=st.auto&&!!klRitme(T),KN=window.M2G_KN;
       const kenmerken=[...new Set([...(KN&&KN.lijst?KN.lijst(car.kenmerken):[]),...(Array.isArray(car.pluspunten)?car.pluspunten.filter(t=>typeof t==='string'&&t.trim()):[])])];
-      const p=omKaal({email:mail,btw:klIn()?'in':'ex',voornaam:st.vn.trim().slice(0,60),carId:car.id,nummer,offerteId:o?o.id:'',offerteNr:o?o.nr:'',formule:T.formule,periode:T.periode,eenheid:T.eenheid,kmMaand:T.kmMaand,kmIncl:T.kmIncl,extraKmPrijs:T.extraKmPrijs,
+      const p=omKaal({email:mail,btw:klIn()?'in':'ex',voornaam:st.vn.trim().slice(0,60),carId:car.id,nummer,offerteId:o?o.id:(bew&&bew.offerteId)||'',offerteNr:o?o.nr:'',formule:T.formule,periode:T.periode,eenheid:T.eenheid,kmMaand:T.kmMaand,kmIncl:T.kmIncl,extraKmPrijs:T.extraKmPrijs,
         waarborg:(+T.waarborg||0).toFixed(2),prijs:(+T.prijs).toFixed(2),prijsJong:klJong(T).toFixed(2),pakket:T.pakket||null,ogm:window.M2G_PAYREF({nummer}),av:(omMS().set||{}).av||'',plaat:car.plaat||'',
         wagen:{naam:omCarNaam(car),merk:car.merk||'',model:car.model||'',uitvoering:car.uitvoering||'',foto:klFoto(o||{},car)},
         fotos:window.M2G_ADVFOTOS?window.M2G_ADVFOTOS(car):[],specs:window.M2G_SPECS?window.M2G_SPECS(car):[],kenmerken,
@@ -3586,12 +3599,17 @@ async function klDlg(o,voorkeur,adv){
         terms:T,offerteVast:omVast({...T,carId:car.id}),start:st.start,geldigDagen:st.geldig,contract:klContract(o,T,car,nummer,auto),eerstGoedkeuren:st.eerst,facturatie:auto?{auto:true}:null});
       if(A.prijsVan!=null)p.correctie={van:A.prijsVan.toFixed(2),naar:(+T.prijs).toFixed(2),reden:st.reden.trim().slice(0,200)};
       const opties=st.kies?klOpties(o,T,car,nummer,auto,st.wb!=='',A.L):null;if(opties)p.opties=omKaal(opties);
-      const r=await omW().rpc('m2g_invul_maak',{p});const url=klUrl(r.url);
-      const tot=r.geldigTot||String(r.verloopt||'').slice(0,10);
-      st.klaar={url,tot,bericht:klBericht(st.vn.trim()||(o?omKlantNaam(v):''),car,T,url,tot,!!opties),onderwerp:'Je voorstel: '+omCarNaam(car),mail};
+      let r=await omW().rpc('m2g_invul_maak',{p}),mislukt='';
+      // aanpassen: de nieuwe versie onder de link zetten die de klant al heeft
+      if(bew){let u=null;try{u=await omW().rpc('m2g_invul_vervang',{p_oud:bew.token,p_nieuw:String(r.url).split('#l=')[1]})}catch(e){u={ok:false,fout:e.message}}
+        if(u&&u.ok)r={...r,url:u.url,geldigTot:u.geldigTot};else mislukt=(u&&u.fout)||'Onder de oude link zetten lukte niet.'}
+      const url=klUrl(r.url),zelfde=!!bew&&!mislukt;
+      const tot=r.geldigTot||String(r.verloopt||'').slice(0,10),bericht=klBericht(st.vn.trim()||(o?omKlantNaam(v):''),car,T,url,tot,!!opties);
+      st.klaar={url,tot,zelfde,mislukt,bericht:zelfde?bericht.replace(' staat klaar: ',' is aangepast: '):bericht,onderwerp:(zelfde?'Je aangepaste voorstel: ':'Je voorstel: ')+omCarNaam(car),mail};
+      if(window.M2G_VS)window.M2G_VS(true);
       st.bezig=false;klaar();laad();
-      if(o)try{const nw={...(S.offertes.find(y=>y.id===o.id)||o)};nw.log=offLog(nw,'Klantlink gemaakt voor '+mail+' ('+nummer+')');await put('offertes',nw)}catch(e){console.warn('log',e)}}
-    catch(e){console.error(e);st.bezig=false;knop.disabled=false;knop.textContent='Klantlink maken';
+      if(o)try{const nw={...(S.offertes.find(y=>y.id===o.id)||o)};nw.log=offLog(nw,(bew?'Klantlink aangepast voor ':'Klantlink gemaakt voor ')+mail+' ('+nummer+')');await put('offertes',nw)}catch(e){console.warn('log',e)}}
+    catch(e){console.error(e);st.bezig=false;knop.disabled=false;knop.textContent=bew?'Aanpassen':'Klantlink maken';
       const m=(e&&e.message)||String(e);fout(/m2g_invul_maak|schema cache|PGRST202/i.test(m)?'De klantlink staat nog niet aan in de databank.':m)}};
   d.addEventListener('click',async e=>{const t=e.target;if(t===d||t.closest('[data-om-x]')){if(!st.bezig)d.remove();return}
     const k=t.closest('[data-kl-kopie]');if(k){kopieer(k.dataset.klKopie,k);return}
@@ -35264,7 +35282,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="5583d9c5ae7d";
+<script>window.M2G_VERSIE="4604a74cb296";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
