@@ -186,8 +186,15 @@ h3.sec{margin:22px 0 4px;font-size:17px}
   .ln.split input{min-width:104px}
 }
 </style>
-<style id="m2g-vinkjes">input[type=checkbox],input[type=radio]{flex-shrink:0}</style></head>
-<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script><script src="camera.js?v=0b2a2f00b4" defer></script><script src="testomgeving.js?v=244a3124a8"></script><script src="scan.js?v=3"></script>
+<style id="m2g-vinkjes">input[type=checkbox],input[type=radio]{flex-shrink:0}</style><style>
+/* klaarmaken: alleen checklist en foto's, geen klantgegevens of handtekeningen */
+#app.klaarm [data-act="mail"],#app.klaarm #leverbox,#app.klaarm #iddocs,#app.klaarm .sigs,#app.klaarm .banner,#app.klaarm .decl,#app.klaarm .intro,#app.klaarm .kv-klant,#app.klaarm .foot{display:none!important}
+.klaarm-info{background:#fff6e0!important;border:1px solid #f3d9a6;font-size:15px!important;line-height:1.5}
+.kq-qr{width:min(220px,66vw);margin:8px auto;background:#fff;border-radius:16px;padding:10px;box-sizing:border-box}.kq-qr svg{display:block;width:100%;height:auto}
+.kq-kn{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.kq-h{margin:16px 0 4px;font-size:16px}
+</style>
+</head>
+<body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script><script src="camera.js?v=0b2a2f00b4" defer></script><script src="qr.js?v=478abda5b4" defer></script><script src="testomgeving.js?v=244a3124a8"></script><script src="scan.js?v=3"></script>
 <script>
 /* Move2Green – vaste vensters voor het hele platform (in plaats van de browser-pop-ups).
    M2G_UI.melding(tekst, {titel, soort})            → Promise<void>
@@ -2157,6 +2164,7 @@ function ask(msg,okLabel='OK',danger=false){return new Promise(res=>{const b=ope
 async function go(name,arg){view={name,arg};window.scrollTo(0,0);await render()}
 async function render(){
   const app=$('#app');
+  if(view.name!=='form'){window.M2G_KLAARM=null;app.classList.remove('klaarm')}
   try{
     if(view.name==='home'){await renderHome(app);return fillNames(app)}
     if(view.name==='vehicle'){await renderVehicle(app,view.arg);return fillNames(app)}
@@ -3220,12 +3228,21 @@ async function renderForm(app,id){
   if(f.kind==='inname'&&f.kmAflevering==null)ensureAflKm(f);
   const L=f.status==='afgerond';
   const isA=f.kind==='aflever';
+  const prep=isA&&!L&&!!f.aanvraag&&window.M2G_KLAARM===f.aanvraag;
+  app.classList.toggle('klaarm',prep);
+  let prepInfo='';
+  if(prep){const a=await aanvraagVan(f),lv=(a&&a.levering)||{},k=(a&&a.klant)||{};
+    const wie=[[k.voornaam,k.naam].filter(Boolean).join(' '),k.bedrijf].filter(Boolean).join(' · ');
+    prepInfo=`<div class="ro-note klaarm-info">🧽 <b>Klaarmaken${wie?' voor '+esc(wie):''}</b>${lv.d?' · ophalen '+esc(kzDag(lv.d))+(lv.t?' om '+esc(lv.t):''):''}<br>Vul de checklist in en neem de foto's. Tik daarna onderaan op <b>✓ Wagen is klaar</b>. De klant ziet dit pas bij de aflevering.<br><button type="button" class="btn" style="min-height:36px;margin-top:8px;font-size:14px" data-act="volForm">Toon het volledige formulier</button></div>`}
   let pkA='';/*pk-er*/try{const mm=String(f.aanvraag||'').split('|');if(mm.length===2){const a=await Store.get('dossiers/'+mm[0]+'/aanvragen/'+mm[1]),p=a&&a.pakket;if(p&&p.naam)pkA='<div class="ro-note" style="font-size:14px;'+(+p.meer?'background:#F5C518;color:#110F0D;font-weight:700':'background:#f4f7ff')+'">'+(+p.meer?'Verlaagd eigen risico: ':'Eigen risico: ')+'€ '+Number(p.er).toLocaleString('nl-BE')+' ('+esc(p.naam)+')</div>'}}catch(e){}
-  app.innerHTML=topbar(`${isA?'Aflevering':'Inname'} <span class="plate" style="font-size:14px">${esc(f.auto.kenteken)}</span>${f.volgnummer?' <span style="font-size:14px;font-weight:600;color:#55504b;white-space:nowrap">Nr. '+esc(f.volgnummer)+'</span>':''}`,backBtn('vehicle',f.vid),
+  app.innerHTML=topbar(`${isA?(prep?'Klaarmaken':'Aflevering'):'Inname'} <span class="plate" style="font-size:14px">${esc(f.auto.kenteken)}</span>${f.volgnummer?' <span style="font-size:14px;font-weight:600;color:#55504b;white-space:nowrap">Nr. '+esc(f.volgnummer)+'</span>':''}`,backBtn('vehicle',f.vid),
    `${L?'':'<button class="btn ghost" data-act="delForm" title="Concept verwijderen">🗑</button><button class="btn hide-s" data-act="saveNow">Opslaan</button>'}<button class="btn" data-act="mail" title="Mail naar klant">📧<span class="hide-s">&nbsp;Mail</span></button><button class="btn" data-act="pdf">PDF</button>`)+`
   <div class="wrap">
   <div class="ro-note" style="background:#f4f7ff;font-size:13px">👤 In behandeling door <b>${(f.handledBy||f.handledByName)?whoSpan(f.handledBy,f.handledByName):'niemand'}</b>${!L&&(currentStaff()?(f.handledByName||'')!==currentStaff():(Store.uid&&f.handledBy!==Store.uid))?' <button class="btn" style="min-height:30px;padding:2px 10px;margin-left:6px;font-size:13px" data-act="takeOver">Ik neem dit over</button>':''}
     <div class="muted" style="margin-top:3px">Aangemaakt ${fmtDT(f.createdAt)}${(f.createdBy||f.createdByName)?' door '+whoSpan(f.createdBy,f.createdByName):''} · laatst bewerkt ${fmtDT(f.updatedAt)}${(f.updatedBy||f.updatedByName)?' door '+whoSpan(f.updatedBy,f.updatedByName):''}${f.status==='afgerond'&&(f.finishedBy||f.finishedByName)?' · afgerond door '+whoSpan(f.finishedBy,f.finishedByName):''}</div></div>
+  ${prepInfo}
+  ${isA&&!prep&&!L&&f.klaargemaakt?`<div class="ro-note" style="background:#e9f6ea">✓ Wagen klaargemaakt door <b>${esc(f.klaargemaakt.door||'?')}</b> op ${fmtDT(Date.parse(f.klaargemaakt.op))}</div>`:''}
+  ${isA&&!prep&&!f.imported&&!f.dealerLev&&f.aanvraag?'<div class="row" style="justify-content:center;margin:6px 0"><button type="button" class="btn dark" data-act="klantQr">📱 QR voor de klant</button></div>':''}
   ${pkA}
   ${L?`<div class="ro-note">✔︎ ${f.imported?'Geïmporteerd van papier/PDF ('+fmtD(f.kind==='aflever'?f.datum:f.datumInname)+')':'Afgerond op '+fmtDT(f.finishedAt)} – alleen-lezen. ${'<button class="btn" style="min-height:32px;padding:4px 10px;margin-left:6px" data-act="reopen">Heropenen</button>'}</div>`:''}
   ${f.kind==='inname'&&window.M2G_OVD?'<div id="ovdAi">'+M2G_OVD.vuilBanner(f.aiStaat)+'</div>':''}
@@ -3237,15 +3254,15 @@ async function renderForm(app,id){
       <p class="intro">Graag door de verantwoordelijke ${isA?'afleverlocatie':'innamelocatie'} in laten vullen en door jou, als ${f.verkoop?'koper':'bestuurder'} van de auto, te ondertekenen.</p>
       ${!isA&&!L&&!f.bestuurder.naam?`<div class="row" style="margin:-2px 0 8px"><button type="button" class="btn dark" style="min-height:36px;padding:5px 12px;font-size:14px" data-act="copyAfl">⤵︎ Gegevens overnemen van het afleverformulier</button></div>`:''}
       ${!isA&&f.linkedId?`<div class="row" style="margin:-2px 0 8px"><button type="button" class="btn" style="min-height:36px;padding:5px 12px;font-size:14px" data-go="form" data-arg="${esc(f.linkedId)}">📄 Afleverformulier van deze huur bekijken</button></div>`:''}
-      ${L?'':`<div class="row" style="margin:-2px 0 8px"><label class="btn filebtn" style="min-height:36px;padding:5px 12px;font-size:14px">📷 Klantgegevens inlezen van foto<input type="file" accept="image/*" data-custin="1"></label><span class="muted" style="font-size:12px">bv. foto van het klantenscherm op de computer</span></div>`}
+      ${L?'':`<div class="row kv-klant" style="margin:-2px 0 8px"><label class="btn filebtn" style="min-height:36px;padding:5px 12px;font-size:14px">📷 Klantgegevens inlezen van foto<input type="file" accept="image/*" data-custin="1"></label><span class="muted" style="font-size:12px">bv. foto van het klantenscherm op de computer</span></div>`}
       <div class="cols2">
-        <div><div class="sub">Gegevens werkgever</div>${lnI('Bedrijf','werkgever.bedrijf',f)}${lnI('Adres','werkgever.adres',f)}${lnI('Postcode en plaats','werkgever.postcode',f)}${lnI('Contactpersoon','werkgever.contact',f)}${lnI('Telefoonnummer','werkgever.tel',f,'type="tel"')}</div>
-        <div><div class="sub">${f.verkoop?'Gegevens koper':'Gegevens bestuurder'}</div>${lnI('Naam','bestuurder.naam',f)}${lnI('Adres','bestuurder.adres',f)}${lnI('Postcode en plaats','bestuurder.postcode',f)}${lnI('Contactpersoon','bestuurder.contact',f)}${lnI('Telefoonnummer','bestuurder.tel',f,'type="tel"')}${lnI('E-mail','bestuurder.email',f,'type="email" autocapitalize="off"')}</div>
+        <div class="kv-klant"><div class="sub">Gegevens werkgever</div>${lnI('Bedrijf','werkgever.bedrijf',f)}${lnI('Adres','werkgever.adres',f)}${lnI('Postcode en plaats','werkgever.postcode',f)}${lnI('Contactpersoon','werkgever.contact',f)}${lnI('Telefoonnummer','werkgever.tel',f,'type="tel"')}</div>
+        <div class="kv-klant"><div class="sub">${f.verkoop?'Gegevens koper':'Gegevens bestuurder'}</div>${lnI('Naam','bestuurder.naam',f)}${lnI('Adres','bestuurder.adres',f)}${lnI('Postcode en plaats','bestuurder.postcode',f)}${lnI('Contactpersoon','bestuurder.contact',f)}${lnI('Telefoonnummer','bestuurder.tel',f,'type="tel"')}${lnI('E-mail','bestuurder.email',f,'type="email" autocapitalize="off"')}</div>
         <div><div class="sub" style="margin-top:14px">Gegevens auto</div>
           <div class="ln split"><span>Kenteken</span><input data-k="auto.kenteken" value="${esc(f.auto.kenteken)}" style="text-transform:uppercase"><span>Kilometerstand</span><input data-k="auto.km" id="kmIn" inputmode="numeric" value="${esc(f.auto.km)}">${!L?'<label class="btn filebtn" style="min-height:30px;padding:2px 9px;margin-bottom:2px" title="Foto van dashboard: km-stand lezen">📷<input type="file" accept="image/*" data-odoin="1"></label>':''}</div>
           ${f.kind==='inname'?'<div class="muted" id="kmAfl" style="font-size:13px;margin:2px 0 6px">'+kmAflText(f)+'</div>':''}
           ${lnI('Merk','auto.merk',f)}${lnI('Type','auto.type',f)}</div>
-        <div><div class="sub" style="margin-top:14px">Gegevens ${isA?'afleverpunt':'innamepunt'}</div>${f.kind==='inname'?'<div style="font-size:13px;margin:2px 0">Filiaal waar de wagen staat:</div><div class="row" style="gap:2px 10px">'+(window.M2G_FILIALEN||[]).map(x=>cb('filiaal',x,x,f)).join('')+'</div>':''}${lnI('Naam','punt.naam',f)}${lnI('Adres','punt.adres',f)}
+        <div class="kv-klant"><div class="sub" style="margin-top:14px">Gegevens ${isA?'afleverpunt':'innamepunt'}</div>${f.kind==='inname'?'<div style="font-size:13px;margin:2px 0">Filiaal waar de wagen staat:</div><div class="row" style="gap:2px 10px">'+(window.M2G_FILIALEN||[]).map(x=>cb('filiaal',x,x,f)).join('')+'</div>':''}${lnI('Naam','punt.naam',f)}${lnI('Adres','punt.adres',f)}
           ${isA?`<label class="ln split"><span>Plaats</span><input data-k="punt.plaats" value="${esc(f.punt.plaats)}"><span>Datum</span><input type="date" data-k="datum" value="${esc(f.datum)}"></label>
             <label class="ln split"><span style="margin-left:auto">Uur overdracht</span><input type="time" data-k="overdrachtUur" value="${esc(f.overdrachtUur||'')}" ${f.overdracht?'disabled title="Vastgelegd. Enkel de beheerder kan dit corrigeren."':''} style="flex:0 0 52%"></label>${overdrachtInfo(f)}`
           :`<label class="ln split"><span>Plaats</span><input data-k="punt.plaats" value="${esc(f.punt.plaats)}"><span>Datum aflevering</span><input type="date" data-k="datumAflevering" value="${esc(f.datumAflevering)}"></label>
@@ -3295,7 +3312,7 @@ async function renderForm(app,id){
     <div class="foot"><b>T-electro bv</b> <b>Postadres:</b> wettersesteenweg 22b,9520 Sint-Lievens-Houtem <b>Bezoekadres:</b> Hooistraat 128, 9070 Heusden, Destelbergen<br>
     <b>Telefoon</b> +32 498 54 65 06 <b>E-mail:</b> info@move2green.be<br><b>IBAN</b> BE64 7370 5199 2952 <b>BIC</b> KREDBEBB <b>BTW-nr</b> BE 0738.830.390 <b>Handelsregister</b> 0738.830.390, <b>statutair gevestigd</b> in Sint-Lievens-Houtem<br><span class="www">www.move2green.be</span></div>
   </div>
-  ${!L?'<button type="button" id="m2gKlaar" class="btn primary" data-act="finish">'+(isA?'✓ Auto afleveren':'✓ Inname afronden')+'</button>':''}
+  ${L?'':prep?'<button type="button" id="m2gKlaar" class="btn primary" data-act="klaargezet">✓ Wagen is klaar</button>':'<button type="button" id="m2gKlaar" class="btn primary" data-act="finish">'+(isA?'✓ Auto afleveren':'✓ Inname afronden')+'</button>'}
   ${claimsHTML(f)}
   ${(f.log||[]).length?`<div style="max-width:900px;margin:12px auto 0;font-size:12px;color:#555"><b>Historiek van dit formulier</b><br>${f.log.slice().reverse().map(l=>`${fmtDT(l.at)} – ${esc(l.act)} – ${whoSpan(l.by,l.byName)}`).join('<br>')}</div>`:''}
   <div class="ver">App-versie 33 · 18/12/2026</div>
@@ -3545,15 +3562,67 @@ async function finishForm(){
   await render();
   doneModal(f.kind==='aflever'&&f.klantTot?'De klant kan nakijken en bevestigen tot '+fmtDT(Date.parse(f.klantTot))+'.'+(m2gIsBeheerder()?' Meteen definitief? Knop “Afvinken namens de klant” bovenaan.':''):'');
 }
+async function aanvraagVan(f){const m=String((f&&f.aanvraag)||'').split('|');if(m.length!==2)return null;try{return await Store.get('dossiers/'+m[0]+'/aanvragen/'+m[1])}catch(e){return null}}
+/* klaarmaken: de checklist en foto's zijn gedaan, de aflevering zelf is nog niet gestart */
+async function klaarGezet(){
+  const f=cur.form;await saveFormNow();
+  const mist=window.M2G_OVD?M2G_OVD.mist(f):[];
+  const fotos=Object.values(f.around||{}).filter(p=>p&&p.url).length+(f.aroundExtra||[]).length;
+  if(!fotos)mist.push('foto\'s rond de wagen');
+  if(mist.length&&!(await ask('Nog niet ingevuld: '+mist.join(', ')+'. Toch als klaar markeren?','Toch klaar')))return;
+  f.klaargemaakt={door:currentStaff()||'',op:new Date().toISOString()};
+  logEntry(f,'wagen klaargemaakt'+(mist.length?' (zonder: '+mist.join(', ')+')':''));
+  await saveFormNow();
+  const ref=f.aanvraag;
+  await go('home');
+  toast('Bewaard: de wagen is klaargemaakt.',4000);
+  /* daarna, enkel als je dat wil: de klant laten weten dat zijn wagen klaarstaat (de bestaande vraag) */
+  try{const x=(await teLeverenLijst()).find(y=>y.uid+'|'+y.id===ref);
+    if(x&&!(x.klaarzet||{}).klaar){await kzDoe(x,'klaar');await renderHome($('#app'))}}
+  catch(e){toast('Verwittigen lukte niet: '+((e&&e.message)||e),5000)}
+}
+/* QR-codes voor de klant: eerst identiteitskaart en rijbewijs, na het afleveren het afleverdocument */
+const qrSvg=u=>{try{const q=window.qrcode(0,'M');q.addData(u);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){return ''}};
+const kqSite=()=>location.origin+location.pathname.replace(/[^/]*$/,'');
+async function klantQr(f){
+  if(!f||!f.aanvraag)return;
+  if(f.status!=='afgerond'&&pendingSave)await saveFormNow().catch(()=>{});
+  const a=await aanvraagVan(f),k=(a&&a.klant)||{};
+  const tel=String(k.tel||k.gsm||'').replace(/\D/g,''),wa=tel?(tel.startsWith('00')?tel.slice(2):tel.startsWith('32')?tel:'32'+tel.replace(/^0/,'')):'';
+  const blok=(u,t)=>`<div class="kq-qr">${qrSvg(u)}</div><div class="kq-kn"><button type="button" class="btn" data-kq="${esc(u)}">Kopieer link</button>${wa?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(t+' '+u)}">WhatsApp</a>`:''}</div>`;
+  const doc=kqSite()+'wagen.html#ontvang='+encodeURIComponent((f.auto&&f.auto.kenteken)||'');
+  const stap2=f.status!=='afgerond'?'<p class="muted" style="margin:0">Deze QR verschijnt zodra je op <b>✓ Auto afleveren</b> hebt getikt.</p>'
+    :f.klantBevestigd?'<p style="margin:0">✓ De klant heeft het document bevestigd.</p>'
+    :f.klantTot&&Date.parse(f.klantTot)<Date.now()?'<p class="muted" style="margin:0">De nakijktijd is voorbij.</p>'
+    :'<p class="muted" style="margin:0">De klant scant, zegt voor wie de wagen is, kijkt de wagen na, vult aan en tekent.</p>'+blok(doc,'Je afleverdocument van Move2Green:');
+  const b=openModal(`<h3>📱 Voor de klant</h3><p class="muted" style="margin-top:0">Laat de klant scannen met zijn eigen gsm, of stuur de link.</p>
+    <h4 class="kq-h">1. Identiteitskaart en rijbewijs</h4><div id="kqBst"><p class="muted" style="margin:0">Even laden…</p></div>
+    <h4 class="kq-h">2. Wagen nakijken en tekenen</h4>${stap2}
+    <div class="mfoot"><button class="btn primary" type="button" data-kq-x>Sluiten</button></div>`);
+  b.onclick=async e=>{if(e.target.closest('[data-kq-x]'))return closeModal();
+    const c=e.target.closest('[data-kq]');if(c){try{await navigator.clipboard.writeText(c.dataset.kq);c.textContent='Gekopieerd'}catch(x){c.textContent='Kopiëren lukte niet'}}};
+  const vak=b.querySelector('#kqBst');
+  try{const [u,i]=f.aanvraag.split('|'),L=await M2G_WEB.rpc('m2g_bestuurders',{p_aanvraag:'dossiers/'+u+'/aanvragen/'+i})||[];
+    if(!vak.isConnected)return;
+    const h=L.find(z=>z.rol==='hoofd')||L[0];
+    vak.innerHTML=!h?'<p class="muted" style="margin:0">Nog geen bestuurder. Voeg hem toe in het dossier onder Bestuurders.</p>'
+      :/^goedgekeurd/.test(h.status)?'<p style="margin:0">✓ In orde. De klant hoeft niets op te laden.</p>'
+      :h.link?'<p class="muted" style="margin:0">Nog niet in orde. Dit kan de klant ook al op voorhand doen.</p>'+blok(kqSite()+h.link,'Laad hier je identiteitskaart en rijbewijs op voor Move2Green:')
+      :'<p class="muted" style="margin:0">Nog niet in orde. Kijk na in het dossier onder Bestuurders.</p>'}
+  catch(e){if(vak.isConnected)vak.innerHTML='<p class="muted" style="margin:0">Niet kunnen laden: '+esc((e&&e.message)||e)+'</p>'}
+}
 function doneModal(note){
   const f=cur.form;const sent=(f.mails||[]).length;
+  const qr=f.kind==='aflever'&&!f.dealerLev&&!!f.aanvraag;
   const b=openModal(`<h3>✔︎ Formulier afgerond en opgeslagen</h3>${note?`<p style="margin-top:0;color:var(--green-d);font-weight:600">${note}</p>`:''}<p class="muted" style="margin-top:0">Wat wil je nu doen?</p>
    <div style="display:flex;flex-direction:column;gap:8px">
+    ${qr?'<button class="btn dark" data-a="qr">📱 QR voor de klant</button>':''}
     ${f.kind==='inname'?'<button class="btn primary" data-a="beoordeel">Beoordelen en vrijgeven</button>':''}<button class="btn ${sent||f.kind==='inname'?'':'primary'}" data-a="mail">📧 Mail naar klant${sent?' (opnieuw)':''}</button>
     <button class="btn" data-a="pdf">📄 PDF maken / delen</button>
     <button class="btn ${sent?'primary':'dark'}" data-a="home">⌂ Naar beginscherm</button>
     <button class="btn ghost" data-a="stay">Op dit formulier blijven</button></div>`);
   b.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;closeModal();
+    if(a==='qr')return klantQr(f);
     if(a==='home')return go('home');
     if(a==='beoordeel')return go('nazicht',normPlate(f.auto.kenteken));
     if(a==='mail')return mailModal(true);
@@ -3840,6 +3909,9 @@ document.addEventListener('click',async e=>{
   if(act==='delForm'){if(await ask('Dit formulier in opmaak verwijderen? De schadestaat van het voertuig blijft ongewijzigd.','Verwijderen',true)){clearTimeout(saveTimer);const vid=cur.form.vid;await Store.del('forms/'+cur.form.id);cur=null;toast('Verwijderd');go('vehicle',vid)}return}
   if(act==='saveNow'){await saveFormNow();return toast('Opgeslagen')}
   if(act==='finish')return finishForm();
+  if(act==='klaargezet')return klaarGezet();
+  if(act==='volForm'){window.M2G_KLAARM=null;const y=window.scrollY;await render();window.scrollTo(0,y);return}
+  if(act==='klantQr')return klantQr(cur.form);
   if(act==='pdf')return exportPdf();
   if(act==='mail'){if(cur.form.status!=='afgerond')await saveFormNow();return mailModal(false)}
   if(act==='reopen'){if(await ask('Formulier heropenen om te wijzigen? De schadestaat van het voertuig wordt pas opnieuw bijgewerkt bij afronden.','Heropenen')){cur.form.status='concept';logEntry(cur.form,'heropend');await saveFormNow();render()}return}
@@ -3905,24 +3977,49 @@ async function kzDoe(x,stap){
     kzMelding(await kzRpc(x,'klaar',u[0],u[1]));return}
   const r=await kzRpc(x,stap);
   if(stap==='bezig'&&!(x.klaarzet||{}).verwittigd)kzMelding(await verwittigDlg({...x,klaarzet:r&&r.klaarzet}))}
-function kzLabels(x,doc){const k=x.klaarzet||{},tag=(t,c)=>`<span class="badge ${c}">${esc(t)}</span>`,uit=[],dag=x.dag||x.start;
+function kzLabels(x,doc,km){const k=x.klaarzet||{},tag=(t,c)=>`<span class="badge ${c}">${esc(t)}</span>`,uit=[],dag=x.dag||x.start;
   if(dag)uit.push(x.uur?tag('Ophalen '+kzDag(dag)+' om '+x.uur,'b-free'):tag(kzDag(dag)+' · nog geen uur'+(x.wensuur?' (wenst '+x.wensuur+')':''),'b-wacht'));
   if(typeof x.betaald==='boolean')uit.push(x.betaald?tag('Betaald','b-free'):tag('Nog niet betaald','b-wacht'));
   if(k.klaar)uit.push(tag('✓ Klaar'+(k.door?' · '+k.door:''),'b-free'));else if(k.bezig)uit.push(tag('👷 '+(k.bezig.door||'Iemand')+' is ermee bezig','b-rent'));
   if(k.klaarMail)uit.push(tag('Klant weet dat hij klaarstaat','b-free'));else if(k.verwittigd)uit.push(tag('Klant verwittigd','b-free'));
-  if(doc)uit.push(tag('Afleverdocument in opmaak','b-rent'));
+  if(km)uit.push(tag('✓ Checklist & foto\'s klaar'+(km.door?' · '+km.door:''),'b-free'));else if(doc)uit.push(tag('Afleverdocument in opmaak','b-rent'));
+  if(x.proef)uit.push(tag('Testboeking','b-wacht'));
   return uit.join('')}
+const isProefBoeking=a=>!!a&&(isTest(a)||(!!a.test&&String(a.test)!=='false'));
+/* enkel voor testboekingen: de boeking en wat eraan hangt gaat naar de Prullenbak (herstelbaar) */
+async function kzWeg(x){
+  const ref=x.uid+'|'+x.id,pad='dossiers/'+x.uid+'/aanvragen/'+x.id;
+  const a=await Store.get(pad);
+  if(!a){toast('Deze boeking bestaat niet meer.',4000);return false}
+  if(!isProefBoeking(a)){toast('Dit is geen testboeking. Annuleer ze in het dossier.',5000);return false}
+  const docs=(await Store.list('forms',['aanvraag',ref])).filter(f=>f.status!=='afgerond'&&f.id);
+  let post=[];try{if(Store.db)post=(await Store.db.collection('berichten').where('aanvraag','==',x.id).get()).docs.map(d=>d.id)}catch(e){console.warn(e)}
+  const mee=[docs.length?docs.length+(docs.length===1?' afleverdocument':' afleverdocumenten')+' in opmaak':'',post.length?post.length+(post.length===1?' bericht':' berichten'):''].filter(Boolean).join(' en ');
+  if(!(await ask('Testboeking '+(a.nummer||'')+' van '+(x.klant||'?')+' verwijderen?'+(mee?' Ook '+mee+'.':'')+' Terughalen kan via de Prullenbak.','Verwijderen',true)))return false;
+  await Store.del(pad);   // eerst de boeking: weigert de server (echt geld ontvangen), dan blijft alles staan
+  for(const f of docs)await Store.del('forms/'+f.id);
+  for(const id of post)await Store.del('berichten/'+id);
+  await Store.del('klaarzet/a_'+x.uid+'_'+x.id);
+  toast('Verwijderd.',3000);return true}
 async function teLeverenToon(forms){const el=$('#teLeveren');if(!el)return;
   let L=[];try{L=await teLeverenLijst()}catch(e){}
   const opmaak=new Set(),af=new Set();(forms||[]).filter(f=>f.aanvraag&&f.kind==='aflever').forEach(f=>(f.status==='afgerond'?af:opmaak).add(f.aanvraag));
   L=L.filter(x=>!af.has(x.uid+'|'+x.id));if(!L.length){el.innerHTML='';return}
-  el.innerHTML=`<h3 class="sec">Klaar om af te leveren</h3><div class="list">${L.map((x,i)=>{const k=x.klaarzet||{},doc=opmaak.has(x.uid+'|'+x.id),kn=[];
-    if(window.M2G_WEB){if(!k.klaar){kn.push(k.bezig?['vrij','Niet meer bezig','']:['bezig','Ik ben ermee bezig','']);kn.push(['klaar','Auto is klaar','primary']);if(!k.verwittigd)kn.push(['verwittig','Verwittig klant',''])}else if(!k.klaarMail)kn.push(['klaar','Stuur "klaar"-mail',''])}
-    kn.push(['lever',doc?'Verder met document ›':'Aflevering starten ›',k.klaar?'dark':'']);
-    return `<div class="litem kzrij"><div><b>${esc(x.plaat||(x.formule==='kort'||x.formule==='maand'?'wagen nog te koppelen':'—'))}</b> · ${esc(x.wagen||'')}<div class="muted" style="font-size:14px">${esc([x.klant,x.bedrijf].filter(Boolean).join(' · '))}${x.nummer?' · '+esc(x.nummer):''}</div><div class="kzinfo">${kzLabels(x,doc)}</div></div><div class="kzknop">${kn.map(([a,t,c])=>`<button type="button" class="btn ${c}" data-kz="${a}" data-i="${i}">${esc(t)}</button>`).join('')}</div></div>`}).join('')}</div>`;
+  const gemaakt=new Map((forms||[]).filter(f=>f.aanvraag&&f.kind==='aflever'&&f.klaargemaakt).map(f=>[f.aanvraag,f.klaargemaakt]));
+  if(m2gIsBeheerder())await Promise.all(L.map(async x=>{try{x.proef=isProefBoeking(await Store.get('dossiers/'+x.uid+'/aanvragen/'+x.id))}catch(e){}}));
+  el.innerHTML=`<h3 class="sec">Klaar om af te leveren</h3><div class="list">${L.map((x,i)=>{const k=x.klaarzet||{},doc=opmaak.has(x.uid+'|'+x.id),km=gemaakt.get(x.uid+'|'+x.id),kn=[];
+    kn.push(['check',km?'Checklist bekijken':doc?'🧽 Verder klaarmaken':'🧽 Checklist & foto\'s',km?'':'primary']);
+    if(window.M2G_WEB){if(!k.klaar){kn.push(k.bezig?['vrij','Niet meer bezig','']:['bezig','Ik ben ermee bezig','']);kn.push(['klaar','Auto is klaar','']);if(!k.verwittigd)kn.push(['verwittig','Verwittig klant',''])}else if(!k.klaarMail)kn.push(['klaar','Stuur "klaar"-mail',''])}
+    kn.push(['lever','Aflevering starten ›',km||k.klaar?'dark':'']);
+    if(x.proef)kn.push(['weg','🗑 Testboeking verwijderen','ghost']);
+    return `<div class="litem kzrij"><div><b>${esc(x.plaat||(x.formule==='kort'||x.formule==='maand'?'wagen nog te koppelen':'—'))}</b> · ${esc(x.wagen||'')}<div class="muted" style="font-size:14px">${esc([x.klant,x.bedrijf].filter(Boolean).join(' · '))}${x.nummer?' · '+esc(x.nummer):''}</div><div class="kzinfo">${kzLabels(x,doc,km)}</div></div><div class="kzknop">${kn.map(([a,t,c])=>`<button type="button" class="btn ${c}" data-kz="${a}" data-i="${i}">${esc(t)}</button>`).join('')}</div></div>`}).join('')}</div>`;
   el.querySelectorAll('[data-kz]').forEach(b=>b.onclick=async()=>{const x=L[+b.dataset.i],a=b.dataset.kz;b.disabled=true;
-    try{if(a==='lever'){await startVanAanvraag(x.uid,x.id);return}await kzDoe(x,a);await teLeverenToon(forms)}
-    catch(e){toast((a==='lever'?'De boeking kon niet geopend worden: ':'Dat lukte niet: ')+((e&&e.message)||e),5000)}
+    try{
+      if(a==='lever'){window.M2G_KLAARM=null;await startVanAanvraag(x.uid,x.id);return}
+      if(a==='check'){window.M2G_KLAARM=x.uid+'|'+x.id;const k=x.klaarzet||{};if(window.M2G_WEB&&!k.bezig&&!k.klaar)kzRpc(x,'bezig').catch(()=>{});await startVanAanvraag(x.uid,x.id);return}
+      if(a==='weg'){if(await kzWeg(x))await renderHome($('#app'));return}
+      await kzDoe(x,a);await teLeverenToon(forms)}
+    catch(e){toast((a==='lever'||a==='check'?'De boeking kon niet geopend worden: ':'Dat lukte niet: ')+((e&&e.message)||e),5000)}
     finally{b.disabled=false}})}
 document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-apart]');if(!c||!cur||!cur.form)return;cur.form.apart=c.checked;touchForm();saveFormNow().catch(()=>{}).then(()=>render())});
 /* ---------- boot ---------- */
@@ -3987,7 +4084,9 @@ async function startVanAanvraag(uidK,aid){
   const alle=(await Store.list('forms',['kind','aflever'])).sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0));
   const open=x=>x.status!=='afgerond';
   const bestaand=alle.find(x=>x.aanvraag===ref&&open(x))||alle.find(x=>x.id===a.afleverForm)||alle.find(x=>x.aanvraag===ref);
-  if(bestaand){toast('Afleverdocument voor '+(a.nummer||'deze aanvraag')+' geopend',3500);return go('form',bestaand.id)}
+  if(bestaand){toast('Afleverdocument voor '+(a.nummer||'deze aanvraag')+' geopend',3500);
+    if(!window.M2G_KLAARM&&open(bestaand)&&!bestaand.sigDriver&&!bestaand.sigStaff&&bestaand.datum&&bestaand.datum<todayISO()){bestaand.datum=todayISO();await saveDoc('forms/'+bestaand.id,bestaand)}
+    return go('form',bestaand.id)}
   // staat er al een document in opmaak voor deze nummerplaat (foto's al genomen), maar nog zonder contract: koppelen
   const los=alle.filter(x=>open(x)&&!x.aanvraag&&!x.dealerLev&&isTest(x)===isTest(a)&&normPlate(x.auto&&x.auto.kenteken)===normPlate(ken))[0];
   if(los){const n=(los.photos||[]).length+(los.damages||[]).reduce((t,d)=>t+((d.photos||[]).length||0),0);
@@ -4006,7 +4105,7 @@ async function startVanAanvraag(uidK,aid){
   const naam=[k.voornaam,k.naam].filter(Boolean).join(' ').replace(/^(\S+)\s+\1\b/i,'$1'),adres=k.straat||'',pc=[k.postcode,k.gemeente].filter(Boolean).join(' ');
   if(!bedrijfsContract)Object.assign(f.bestuurder,bstVan(k)||{naam,adres,postcode:pc,tel:k.tel||'',email:k.email||''});
   if(k.bedrijf)Object.assign(f.werkgever,{bedrijf:k.bedrijf,adres,postcode:pc,contact:naam,tel:k.tel||''});
-  f.aanvraag=ref;f.contract=a.nummer||'';f.datum=todayISO();leverVanContract(f,a);if(isTest(a)){f.demo=true;f.testaccount=!!a.testaccount}
+  f.aanvraag=ref;f.contract=a.nummer||'';f.datum=window.M2G_KLAARM&&a.levering&&a.levering.d>todayISO()?a.levering.d:todayISO();leverVanContract(f,a);if(isTest(a)){f.demo=true;f.testaccount=!!a.testaccount}
   if(a.formule!=='verkoop'){f.klantDocs={idnr:k.idnr||'',idgeldig:k.idgeldig||'',rbnr:k.rbnr||'',rbgeldig:k.rbgeldig||'',idvoor:!!k.idvoor,idachter:!!k.idachter,rbvoor:!!k.rbvoor,rbachter:!!k.rbachter};
   f.driverId={idNr:k.idnr||'',idGeldig:k.idgeldig||'',rbNr:k.rbnr||'',rbGeldig:k.rbgeldig||'',geboortedatum:k.geboorte||'',nationaliteit:k.nationaliteit||''}}
   const forms2=(await Store.list('forms',['vid',v.id])).filter(x=>x.status==='afgerond').sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
