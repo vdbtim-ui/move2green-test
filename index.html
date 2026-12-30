@@ -1158,6 +1158,7 @@ table.l tr.cl{cursor:pointer}table.l tr.cl:hover td{background:var(--soft)}
 <div class="card" style="padding:12px 12px 4px">
 <div class="row" style="padding:4px 6px 10px"><label class="f" style="flex:1 1 260px"><span class="sr" style="position:absolute;left:-9999px">Zoeken</span><input id="q" placeholder="Zoek op klant, wagen of nummer" aria-label="Zoeken"></label>
 <select id="qs" aria-label="Status" style="min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px"><option value="">Alle statussen</option><option value="concept">Concept</option><option value="verzonden">Verzonden</option><option value="ondertekend">Ondertekend</option></select></div>
+<div id="vsOver"></div>
 <div id="olist"></div></div>
 </section>
 
@@ -1824,7 +1825,7 @@ function renderList(){const q=($('#q').value||'').toLowerCase(),qs=$('#qs').valu
  const rows=all.filter(o=>(!qs||o.status===qs)&&(!q||[o.nr,o.klant?.bedrijf,o.klant?.voornaam,o.klant?.naam,o.excel?.merk,o.excel?.model,o.wagen?.chassis].join(' ').toLowerCase().includes(q)));
  $('#olist').innerHTML=rows.length?`<div class="scroll"><table class="l stack"><thead><tr><th class="nf-sel"><input type="checkbox" data-alles aria-label="Alle offertes aanvinken"></th><th>Nummer</th><th>Klant</th><th>Wagen</th><th style="text-align:right">Prijs</th><th>Geldig tot</th><th>Status</th><th>Opvolging</th><th></th></tr></thead><tbody>${rows.map(o=>`<tr class="cl" data-id="${esc(o.id)}" tabindex="0"><td class="nf-sel" data-l=""><input type="checkbox" data-sel="${esc(o.id)}" aria-label="Offerte ${esc(o.nr)} aanvinken"></td><td data-l="Nummer"><b>${esc(o.nr)}</b></td><td data-l="Klant">${ovKN(o.klant)?esc(ovKN(o.klant)):'<span class="note">zonder klantgegevens</span>'}</td><td data-l="Wagen">${esc(o.v===2&&nfKlaar&&o.excel?nfNaam({merk:o.excel.merk,model:o.excel.model}):o.excel?.model)}</td><td class="n" data-l="Prijs">${mprice(o)}${window.M2G_PK&&o.pakket&&window.M2G_PK.meer(o.pakket,'renting')&&window.M2G_PK.aan()?'<br>'+window.M2G_PK.badge(o):''}</td><td data-l="Geldig tot">${esc(fdate(o.geldig))}</td><td data-l="Status"><span class="chip c-${esc(o.status)}">${esc(stLab[o.status]||o.status)}</span></td><td data-l="Opvolging">${(h=>h?`<span class="chip c-verzonden">${esc(h.kort)}</span>`:o.geopend&&o.status==='verzonden'?'<span class="note">Gereageerd</span>':'')(offHerinnering(o))}</td><td class="nf-acts" data-l=""><button type="button" class="btn sm q" data-dup="${esc(o.id)}">Dupliceren</button>${nfMagWissen()?`<button type="button" class="btn sm q" data-wis="${esc(o.id)}">Verwijderen</button>`:''}</td></tr>`).join('')}</tbody></table></div>`
  :`<div class="empty">${all.length?'Geen offertes gevonden.':'Nog geen offertes. Begin met <b>Nieuwe offerte</b> en kies een wagen.'}</div>`;
- if(nfKlaar)nfLijstKnoppen();$$('#olist tr.cl').forEach(r=>{r.onclick=()=>{cur=r.dataset.id;location.hash='offerte';go('offerte')};r.onkeydown=e=>{if(e.key==='Enter')r.click()}});window.M2G_OPMAAK&&window.M2G_OPMAAK()}
+ if(nfKlaar)nfLijstKnoppen();$$('#olist tr.cl').forEach(r=>{r.onclick=()=>{cur=r.dataset.id;location.hash='offerte';go('offerte')};r.onkeydown=e=>{if(e.key==='Enter')r.click()}});window.M2G_OPMAAK&&window.M2G_OPMAAK();window.M2G_VS&&window.M2G_VS()}
 $('#q').oninput=renderList;$('#qs').onchange=renderList;
 
 function renderKlanten(){const kq=(window.__kq||'').toLowerCase().trim(),kn=k=>(k.bedrijf||[k.voornaam,k.naam].filter(Boolean).join(' ')||'').trim();
@@ -3542,6 +3543,84 @@ async function klDlg(o,voorkeur,adv){
     else if(t.matches('[data-kl-prijs]')){st.prijs=t.value.trim();fout('');sam()}else if(t.matches('[data-kl-reden]'))st.reden=t.value});
   rest();laad()}
 window.M2G_KLANTLINK=klDlg;
+/* ---------- voorstellen aan klanten (pagina Offertes): alles wat we al voorstelden, per klant.
+   Bekijken, geldigheid verlengen, aanpassen (de klant houdt zijn link), link kopiëren, intrekken (Tim 30/12 11:28). ---------- */
+const VS={L:null,t:0,bezig:null,fout:false,f:'',max:8};
+const vsTok=x=>String((x&&x.url)||'').split('#l=')[1]||'';
+const vsNaam=x=>x.klant||x.voornaam||x.email||'Klant';
+const vsKort=d=>d?klNl(d).slice(0,5):'';
+const VS_STOP=['geannuleerd','geweigerd','afgewezen','ingetrokken','verlopen','afgelast'];
+const vsStand=x=>x.status!=='ingevuld'?x.status:VS_STOP.includes(x.dossierStatus)?'gestopt':x.getekend?'getekend':'ingevuld';
+const VS_ST={open:['Open','c-verzonden'],verlopen:['Verlopen','c-concept'],ingevuld:['Ingevuld, nog niet getekend','c-verzonden'],getekend:['Getekend','c-ondertekend'],gestopt:['Gestopt','c-concept'],ingetrokken:['Ingetrokken','c-concept']};
+const VS_F=[['','Alle'],['open','Open'],['verlopen','Verlopen'],['gedaan','Ingevuld of getekend'],['ingetrokken','Ingetrokken']];
+function vsLaad(){
+  if(VS.bezig)return VS.bezig;
+  VS.bezig=(async()=>{try{VS.L=((await omW().rpc('m2g_invul_lijst',{p_offerte:'',p_email:''}))||[]).filter(x=>x.status!=='vervangen');VS.fout=false}
+    catch(e){console.warn('voorstellen',e);VS.fout=true}
+    VS.t=Date.now();VS.bezig=null;vsTeken()})();
+  return VS.bezig}
+window.M2G_VS=vers=>{if(!document.getElementById('vsOver')||!window.M2G_WEB||!window.M2G_WEB.rpc)return;
+  if(vers||Date.now()-VS.t>(VS.fout?4000:30000))vsLaad();
+  vsTeken()};
+function vsRegel(x){
+  const s=vsStand(x),st=VS_ST[s]||[s,'c-concept'],nieuw='formule' in x,tk=esc(vsTok(x));
+  const knop=(a,t,k)=>`<button type="button" class="btn ${k||'q'} sm" data-vs="${a}" data-t="${tk}">${t}</button>`;
+  const K=[];
+  if(s==='open'){K.push(knop('zie','Bekijken'));if(nieuw)K.push(knop('verleng','Verlengen'),knop('pas','Aanpassen'));K.push(knop('kopie','Kopieer link'),knop('weg','Intrekken'))}
+  else if(s==='verlopen'){if(nieuw)K.push(knop('verleng','Verlengen','p'),knop('pas','Aanpassen'))}
+  else if(s==='ingevuld'){K.push(knop('dossier','Dossier'),knop('zie','Bekijken'),knop('kopie','Kopieer link'),knop('weg','Intrekken'))}
+  else if(s==='getekend'){K.push(knop('dossier','Dossier'),knop('zie','Bekijken'))}
+  else if(s==='gestopt'){K.push(knop('dossier','Dossier'))}
+  const maand=x.formule==='maand';
+  const wat=[x.periode,x.prijs!=null?eur(klWp(+x.prijs))+' '+klBtwT()+(maand?' per maand':''):'',x.pakket?x.pakket+(x.er!=null?' (eigen risico '+eur(x.er).replace(',00','')+')':''):'',
+    x.cadeau?'cadeau':'',x.keuze?'klant kiest zelf':'',x.kmMaand?num(x.kmMaand)+' km/maand':'',x.waarborg!=null?'waarborg '+eur(x.waarborg).replace(',00',''):''].filter(Boolean).join(' · ');
+  const wanneer=['Gemaakt '+vsKort(x.aangemaakt),x.start&&s==='open'?'start '+vsKort(x.start):'',x.geldigTot&&(s==='open'||s==='verlopen')?'geldig t/m '+vsKort(x.geldigTot):'',
+    x.aangepast?'aangepast '+vsKort(x.aangepast):'',x.ingevuld?'ingevuld '+vsKort(x.ingevuld):'',s==='open'||s==='verlopen'?(x.aantal?x.aantal+'× geopend':'nog niet geopend'):''].filter(Boolean).join(' · ');
+  return `<div class="vs-v"><div class="vs-r"><b>${esc(x.wagen||'Wagen')}</b><span class="chip ${st[1]}">${esc(st[0])}</span></div>
+    ${wat?`<div class="vs-d">${esc(wat)}</div>`:''}<div class="vs-s">${esc(wanneer)}${x.nummer?' · '+esc(x.nummer):''}</div>${K.length?`<div class="vs-a">${K.join('')}</div>`:''}</div>`}
+function vsTeken(){
+  const el=document.getElementById('vsOver');if(!el)return;
+  if(!VS.L){el.innerHTML='';return}
+  const q=((document.getElementById('q')||{}).value||'').toLowerCase().trim();
+  const L=VS.L.filter(x=>{const s=vsStand(x);if(VS.f==='gedaan'){if(!['ingevuld','getekend'].includes(s))return false}else if(VS.f&&s!==VS.f)return false;
+    return !q||[x.klant,x.voornaam,x.email,x.wagen,x.nummer].join(' ').toLowerCase().includes(q)});
+  const G=new Map();for(const x of L){const k=String(x.email||'').toLowerCase()||vsTok(x);if(!G.has(k))G.set(k,[]);G.get(k).push(x)}
+  const groepen=[...G.values()],tonen=q?groepen:groepen.slice(0,VS.max);
+  el.innerHTML=`<div class="vs"><div class="vs-kop"><h2>Voorstellen aan klanten</h2><select data-vs-f aria-label="Welke voorstellen">${VS_F.map(([v,t])=>`<option value="${v}"${VS.f===v?' selected':''}>${t}</option>`).join('')}</select></div>
+    ${tonen.length?tonen.map(g=>{const n=g.find(x=>x.klant)||g[0];return `<div class="vs-k"><div class="vs-wie"><b>${esc(vsNaam(n))}</b><small>${esc(n.email||'')}${g.length>1?' · '+g.length+' voorstellen':''}</small></div>${g.map(vsRegel).join('')}</div>`}).join('')
+      :`<p class="note">${VS.L.length?'Niets gevonden'+(q?' voor “'+esc(q)+'”':'')+'.':'Nog geen voorstellen verstuurd.'}</p>`}
+    ${groepen.length>tonen.length?`<button type="button" class="btn q sm" data-vs="meer">Toon meer klanten (${groepen.length-tonen.length})</button>`:''}</div>`;
+}
+async function vsKopie(t,knop){
+  let ok=false;const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0';
+  document.body.appendChild(a);a.focus({preventScroll:true});a.select();a.setSelectionRange(0,t.length);try{ok=document.execCommand('copy')}catch(e){}a.remove();
+  if(!ok){try{await navigator.clipboard.writeText(t);ok=true}catch(e){}}
+  if(ok){const w=knop.textContent;knop.textContent='Gekopieerd';setTimeout(()=>knop.textContent=w,1600)}
+  else window.M2G_UI.invoer('Kopiëren lukte niet vanzelf. Selecteer de link en kopieer ze.',t,{titel:'Link voor de klant'})}
+async function vsDoe(a,x,knop){
+  const tok=vsTok(x);
+  if(a==='zie'){window.open(klUrl(x.url),'_blank','noopener');return}
+  if(a==='kopie'){await vsKopie(klUrl(x.url),knop);return}
+  if(a==='dossier'){const p=String(x.aanvraag||'').split('/'),P=window.M2G_S;if(P&&p[3]){P.adm=[p[1],p[3]];location.hash='#beheer'}return}
+  if(a==='verleng'){
+    const van=x.geldigTot&&x.geldigTot>today()?x.geldigTot:today();
+    const r=await window.M2G_UI.vraag({titel:'Geldigheid verlengen',tekst:vsNaam(x)+' · '+(x.wagen||'')+'\nDe klant gebruikt gewoon dezelfde link.',ok:'Verlengen',velden:[{k:'tot',label:'Geldig tot en met',type:'date',waarde:addDays(van,7)}]});
+    if(!r)return;
+    try{const u=await omW().rpc('m2g_invul_verleng',{p_token:tok,p_tot:r.tot});if(!u||u.ok===false){toast((u&&u.fout)||'Verlengen lukte niet.','w');return}
+      toast('Geldig tot en met '+klNl(u.geldigTot));await vsLaad()}catch(e){toast('Verlengen lukte niet: '+e.message,'w')}
+    return}
+  if(a==='pas'){
+    try{const d=await omW().rpc('m2g_invul_bewerk',{p_token:tok});await window.M2G_KLANTLINK(null,null,null,{...d,token:tok})}catch(e){toast(e.message,'w')}
+    return}
+  if(a==='weg'){
+    if(!await ask('Voorstel intrekken?',vsStand(x)==='ingevuld'?'De klant vulde zijn gegevens al in. Zijn pagina en de tekenlink werken dan niet meer en het voorstel wordt in het dossier geannuleerd.':'De klant kan de link daarna niet meer openen.','Intrekken',true))return;
+    try{const u=await omW().rpc('m2g_invul_intrekken',{p_token:tok});if(u&&u.ok===false)toast(u.fout||'Intrekken lukte niet.','w');else toast('Voorstel ingetrokken');await vsLaad()}
+    catch(e){toast('Intrekken lukte niet: '+e.message,'w')}}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#vsOver [data-vs]');if(!b)return;
+  if(b.dataset.vs==='meer'){VS.max+=20;vsTeken();return}
+  const x=(VS.L||[]).find(y=>vsTok(y)===b.dataset.t);if(x)vsDoe(b.dataset.vs,x,b)});
+document.addEventListener('change',e=>{if(e.target.matches&&e.target.matches('#vsOver [data-vs-f]')){VS.f=e.target.value;VS.max=8;vsTeken()}});
+
 
 var nfKlaar=true;
 /*</NOFF>*/
@@ -34583,7 +34662,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="5dc9a8343597";
+<script>window.M2G_VERSIE="89ebd9595084";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
