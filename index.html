@@ -1258,6 +1258,11 @@ body:has(.om-dlg) #m2gInboxBtn{display:none} /* de knop Berichten niet over de k
 .om-k span{display:flex;flex-direction:column;gap:2px;min-width:0}.om-k b{font-size:14px}.om-k small{color:var(--mut);font-size:12.5px;line-height:1.35;font-weight:400}
 .om-k:has(input:checked){border-color:var(--g);box-shadow:0 0 0 2px var(--g)}
 .om-klant{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0 10px}
+.kl-sug{display:grid;gap:4px;max-height:264px;overflow:auto;overscroll-behavior:contain;margin:0 0 10px;padding:4px;border:1px solid var(--line);border-radius:12px}
+.kl-sug button{display:block;width:100%;text-align:left;background:var(--soft);color:var(--ink);border:0;border-radius:9px;padding:9px 11px;font:inherit;cursor:pointer}
+.kl-sug button b{display:block;font-size:14.5px}.kl-sug button small{display:block;color:var(--mut);font-size:12.5px;overflow-wrap:anywhere}
+.kl-gekozen{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:9px 12px;border:1px solid var(--y);border-radius:12px}
+.kl-zoek{min-width:0}.kl-zoek>.fld{margin-bottom:6px}.kl-open{margin:0 0 10px}.kl-meer{margin-top:-4px}
 .om-wagen{margin:0 0 8px;line-height:1.45}
 .om-t{width:100%;border-collapse:collapse;margin:12px 0 4px;font-size:14px}.om-t td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:top}.om-t td+td{text-align:right;font-weight:600;padding-left:12px}
 .om-t tr.w td{color:var(--warnk);background:var(--warn);padding-left:8px;padding-right:8px}
@@ -3260,6 +3265,27 @@ const klWeekend=T=>T.formule==='kort'&&/weekend/i.test(T.periode),klWeek=T=>T.fo
 const klSoort=T=>T.formule==='maand'?'kortm':klWeekend(T)?'kortw':klWeek(T)?'kortwk':'kortd';
 const klRitme=T=>T.formule==='maand'?'maand':klWeekend(T)?'':klWeek(T)?'week':'dag'; // automatisch factureren kan per …
 const klMail=m=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m);
+/* klant kiezen uit onze klantenlijst (Tim 30/12 11:00): klantfiches (BBT en platform) en de klanten op het platform */
+let KLK=null,KLKT=0;
+const klNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+async function klKlanten(){
+  if(KLK&&Date.now()-KLKT<600000)return KLK;
+  let F=null;try{F=((await omW().rpc('m2g_klanten',{p_tab:'alle'}))||{}).lijst}catch(e){console.warn('klanten',e)}
+  const M=new Map(),firma=/\b(bv|nv|bvba|vzw|srl|sa|sprl|commv|cv|vof|gmbh|ltd|group|groep|motors|garage|services|solutions|mobility|consult|invest|holding|cvba)\b/i;
+  const add=r=>{const e=omMail(r.email),nn=omNm(r.naam);if(!nn&&!e)return;const key=nn?e+'|'+nn:e;
+    let x=M.get(key)||(e?M.get('|'+nn):null)||(!e?[...M.values()].find(y=>omNm(y.naam)===nn):null);
+    if(!x){x={key,naam:String(r.naam||e).trim(),email:e,tel:'',gemeente:'',btw:'',soort:'',vn:'',lopend:0};M.set(key,x)}
+    for(const k of ['tel','gemeente','btw','soort','vn'])if(!x[k]&&r[k])x[k]=String(r[k]);if(!x.email&&e)x.email=e;x.lopend=Math.max(x.lopend,+r.lopend||0)};
+  (F||[]).forEach(f=>add(f));
+  ((omMS().klanten)||[]).forEach(p=>add({naam:p.bedrijf||[p.voornaam,p.naam].filter(Boolean).join(' '),email:p.email,tel:p.gsm||p.tel,gemeente:p.gemeente,btw:p.btw,vn:p.voornaam,soort:p.bedrijf?'bedrijf':'particulier'}));
+  const L=[...M.values()];
+  for(const k of L){if(!k.vn&&k.soort!=='bedrijf'&&!firma.test(k.naam)&&/^\S+\s+\S/.test(k.naam))k.vn=k.naam.split(/\s+/)[0];
+    k.nn=klNorm(k.naam);k.hay=klNorm([k.naam,k.email,k.btw,k.gemeente,k.vn].join(' '))+' '+String(k.btw||'').replace(/\D/g,'')}
+  if(F||L.length){KLK=L;KLKT=Date.now()}
+  return L}
+function klZoek(L,q){const n=klNorm(q),w=n.split(/\s+/).filter(Boolean);
+  return L.filter(k=>w.every(x=>k.hay.includes(x))).sort((a,b)=>(w.length?(b.nn.startsWith(n)-a.nn.startsWith(n)):0)||((b.lopend>0)-(a.lopend>0))||a.naam.localeCompare(b.naam,'nl'))}
+window.M2G_KLANTKIES={laad:klKlanten,zoek:klZoek};
 function klTermen(o,oc,x,car,n){const T=omTermen(o,oc,x,car);if(T.formule==='maand')T.periode=klMnd(n);return T}
 // de keuze op de advertentie, in dezelfde vorm als de voorwaarden uit een offerte
 function klAdvTermen(k){const pk=k.pakket||null;
@@ -3328,7 +3354,7 @@ async function klDlg(o,voorkeur,adv){
       <h3>2. Wagen</h3>${echt?`<p class="om-wagen"><b>${esc(omCarNaam(echt))}</b><br><span class="note">${esc(echt.plaat||(echt.zonderChassis?'Zonder chassis':'Zonder nummerplaat'))}</span></p>`
         :`<label class="fld"><span>Wagen uit je voorraad</span><select data-om-w><option value="">— Kies —</option>${huurwagens(x).map(c=>`<option value="${esc(c.id)}"${st.wagen===c.id?' selected':''}>${esc(omCarNaam(c)+(c.plaat?' · '+c.plaat:''))}</option>`).join('')}</select></label>`}`;
     box.innerHTML=`${boven}
-      <h3>${adv?'Voor wie?':'3. Voor wie?'}</h3><div class="om-klant"><label class="fld"><span>E-mail van de klant</span><input data-kl-mail type="email" inputmode="email" autocomplete="off" value="${esc(st.mail)}"></label>
+      <h3>${adv?'Voor wie?':'3. Voor wie?'}</h3><div class="om-klant"><div class="kl-zoek"><label class="fld"><span>Klant: zoek op naam of typ e-mail</span><input data-kl-mail type="text" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Naam of e-mailadres" value="${esc(st.mail)}"></label><div data-kl-sug></div></div>
         <label class="fld"><span>Voornaam (mag leeg)</span><input data-kl-vn autocomplete="off" value="${esc(st.vn)}"></label></div>
       <div class="om-klant"><label class="fld"><span>Voorgestelde startdatum</span><input data-kl-s type="date" min="${today()}" value="${esc(st.start)}"></label>
         <label class="fld"><span>Waarborg (€)</span><input data-kl-wb inputmode="decimal" autocomplete="off" value="${esc(st.wb!==''?st.wb:T0.waarborg!=null?String(T0.waarborg).replace('.',','):'')}"></label></div>
@@ -3337,7 +3363,18 @@ async function klDlg(o,voorkeur,adv){
       <label class="om-k"><input type="checkbox" data-kl-eerst${st.eerst?' checked':''}><span><b>Eerst zelf goedkeuren</b><small>Hij krijgt de betaalgegevens pas na jouw goedkeuring.</small></span></label>
       <div data-om-sam></div>
       <div class="om-voet"><p class="msg w" data-om-fout hidden></p><button type="button" class="btn p" data-om-ok>Klantlink maken</button></div>`;
-    sam()};
+    sam();sug()};
+  // lijst met klanten onder het veld; een tik vult e-mail, voornaam en gsm in
+  const sug=async()=>{let el=d.querySelector('[data-kl-sug]');if(!el)return;
+    if(st.klant){el.innerHTML=`<p class="kl-gekozen"><span>Klant: <b>${esc(st.klant.naam)}</b>${st.klant.email?'':' · geen e-mailadres gekend, vul het in'}</span><button type="button" class="btn q sm" data-kl-los>Andere klant</button></p>`;return}
+    if(!st.zoekOpen){el.innerHTML='<button type="button" class="btn q sm kl-open" data-kl-open>Kies uit je klantenlijst</button>';return}
+    if(!KLK)el.innerHTML='<p class="note">Klantenlijst laden…</p>';
+    const L=await klKlanten();el=d.querySelector('[data-kl-sug]');if(!el||st.klant||!st.zoekOpen)return;
+    const q=st.mail.trim(),R=klZoek(L,q);
+    el.innerHTML=R.length?`<div class="kl-sug" role="listbox">${R.slice(0,40).map(k=>`<button type="button" role="option" data-kl-kies="${esc(k.key)}"><b>${esc(k.naam)}</b><small>${esc([k.email||'geen e-mailadres',k.gemeente,k.btw].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>${R.length>40?`<p class="note kl-meer">${R.length} klanten: typ verder om te verfijnen.</p>`:''}`
+      :(klMail(omMail(q))?'<p class="note">Nieuwe klant: dit e-mailadres staat nog niet in je lijst.</p>':q?'<p class="note">Geen klant gevonden met die naam. Typ zijn e-mailadres.</p>':'')};
+  const kiesKlant=k=>{st.klant=k;st.mail=k.email||'';st.zoekOpen=false;if(k.vn)st.vn=k.vn;else st.vn='';if(k.tel)v.tel=k.tel;
+    const m=d.querySelector('[data-kl-mail]'),n=d.querySelector('[data-kl-vn]');if(m)m.value=st.mail;if(n)n.value=st.vn;fout('');sug();laad();if(!st.mail&&m)m.focus()};
   const sam=()=>{const el=d.querySelector('[data-om-sam]');if(!el||!kies())return;const car=omCar(st.wagen);if(!car){el.innerHTML='';return}
     const T=termen(car),maand=T.formule==='maand',perM=maand&&st.auto,R=[];
     const P=window.M2G_PLAN?window.M2G_PLAN({...T,start:st.start,betaalwijze:maand&&perM?'maand':'ineens',maandfactuur:perM||undefined}):null;
@@ -3387,7 +3424,7 @@ async function klDlg(o,voorkeur,adv){
     const wf=omWagenFout(car,x,o);if(wf){fout(wf);return}
     if(st.wb!==''&&klBedrag(st.wb)==null){fout('De waarborg is geen geldig bedrag.');return}
     const T=termen(car);if(!(T.prijs>0)){fout('Deze keuze heeft geen prijs.');return}
-    const mail=omMail(st.mail);if(!klMail(mail)){fout('Vul het e-mailadres van de klant in.');return}
+    const mail=omMail(st.mail);if(!klMail(mail)){fout(mail&&!mail.includes('@')?'Tik de klant aan in de lijst of vul zijn e-mailadres in.':'Vul het e-mailadres van de klant in.');return}
     if(!st.start){fout('Kies een startdatum.');return}
     const sf=omStartFout(klSoort(T),st.start);if(sf){fout(sf);return}
     const vr=omVrij(car,T,st.start);if(!vr.ok){fout('Niet vrij op '+klNl(st.start)+': '+vr.reden+'.');return}
@@ -3410,6 +3447,9 @@ async function klDlg(o,voorkeur,adv){
   d.addEventListener('click',async e=>{const t=e.target;if(t===d||t.closest('[data-om-x]')){if(!st.bezig)d.remove();return}
     const k=t.closest('[data-kl-kopie]');if(k){kopieer(k.dataset.klKopie,k);return}
     const kt=t.closest('[data-kl-kopietekst]');if(kt){kopieer(d.querySelector('[data-kl-tekst]').value,kt);return}
+    const kk=t.closest('[data-kl-kies]');if(kk){const k=(KLK||[]).find(y=>y.key===kk.dataset.klKies);if(k)kiesKlant(k);return}
+    if(t.closest('[data-kl-open]')){st.zoekOpen=true;sug();return}
+    if(t.closest('[data-kl-los]')){st.klant=null;st.mail='';st.vn='';st.zoekOpen=true;const m=d.querySelector('[data-kl-mail]'),n=d.querySelector('[data-kl-vn]');if(n)n.value='';if(m){m.value='';m.focus()}sug();return}
     if(t.closest('[data-kl-mailto]'))return; // gewone mailto-link: de browser opent zelf het mailprogramma
     if(t.closest('[data-kl-deel]')){try{await navigator.share({title:st.klaar.onderwerp,text:d.querySelector('[data-kl-tekst]').value})}catch(x){if(x.name!=='AbortError')meld('Delen lukte niet: kopieer het bericht.',true)}return}
     const vs=t.closest('[data-kl-stuur]');if(vs){const K=st.klaar,tekst=d.querySelector('[data-kl-tekst]').value.trim();if(!K||!K.lead||vs.disabled)return;
@@ -3439,9 +3479,9 @@ async function klDlg(o,voorkeur,adv){
     if(t.matches('[data-kl-auto]')){st.auto=t.checked;sam();return}
     if(t.matches('[data-kl-eerst]')){st.eerst=t.checked;return}
     if(t.matches('[data-kl-mail]'))laad()});
-  d.addEventListener('focusin',e=>{if(e.target.matches('[data-kl-url]'))e.target.select()});
+  d.addEventListener('focusin',e=>{if(e.target.matches('[data-kl-url]'))e.target.select();else if(e.target.matches('[data-kl-mail]')&&!st.klant&&!st.zoekOpen){st.zoekOpen=true;sug()}});
   d.addEventListener('input',e=>{const t=e.target;if(t.matches('[data-kl-tekst]')){const m=d.querySelector('[data-kl-mailto]');if(m)m.href=mailLink();return}
-    if(t.matches('[data-kl-mail]')){st.mail=t.value;fout('')}else if(t.matches('[data-kl-vn]'))st.vn=t.value;else if(t.matches('[data-kl-wb]')){st.wb=t.value.trim();fout('');sam()}});
+    if(t.matches('[data-kl-mail]')){st.mail=t.value;fout('');if(st.klant&&st.klant.email&&omMail(t.value)!==st.klant.email)st.klant=null;st.zoekOpen=!st.klant;sug()}else if(t.matches('[data-kl-vn]'))st.vn=t.value;else if(t.matches('[data-kl-wb]')){st.wb=t.value.trim();fout('');sam()}});
   rest();laad()}
 window.M2G_KLANTLINK=klDlg;
 
@@ -33951,7 +33991,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="a8ee424245b9";
+<script>window.M2G_VERSIE="6fe3c33bd411";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
