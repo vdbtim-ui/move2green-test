@@ -915,7 +915,7 @@ async function klantModus(id, code, pub) {
   };
   render = async () => {
     const s = f.sigDriver, D = f.damages || [], ns = newSet(f), b = f.bestuurder || {}, w = f.werkgever || {};
-    const rond = (typeof SLOTS !== 'undefined' ? SLOTS : []).filter(([k]) => f.around && f.around[k] && f.around[k].url).map(([k, l]) => ({ ...f.around[k], l }));
+    const rond = (typeof ALLSLOTS !== 'undefined' ? ALLSLOTS : []).filter(([k]) => f.around && f.around[k] && f.around[k].url).map(([k, l]) => ({ ...f.around[k], l }));
     const extra = (f.aroundExtra || []).filter(p => p && p.url).map((p, i) => ({ ...p, l: 'Extra foto ' + (i + 1) }));
     const alle = [...rond, ...extra];
     app.innerHTML = kop(titel) + `<div class="wrap"><div class="card">
@@ -1202,7 +1202,7 @@ document.addEventListener('change', e => {
     ['Interieur voor', ['intvoor'], ['int_bestuurder_voor', 'int_passagier_voor', 'int_voor']],
     ['Interieur achter', ['intachter'], ['int_bestuurder_achter', 'int_passagier_achter', 'int_achter']],
     ['Koffer', ['koffer'], ['koffer']],
-    ['Laadkabels', [], ['kabel_t2', 'kabel_transfo']],
+    ['Laadkabels', ['kabel_t2', 'kabel_transfo'], ['kabel_t2', 'kabel_transfo']],
     ['Schade en extra', ['+'], ['schade', 'extra']]
   ];
   const BUITEN = ['Voorzijde', 'Achterzijde', 'Linkerzijde', 'Rechterzijde'];
@@ -1611,7 +1611,7 @@ document.addEventListener('change', e => {
         if (!r.f) tekort.push('innamedocument van de medewerker');
         else {
           for (const x of M2G_OVD.velden(r.f, { filiaal: r.filiaal, km: G.km })) {
-            if (x.mist && x.k !== 'km') tekort.push(x.t.toLowerCase() + ' niet ingevuld op het innamedocument');
+            if (x.mist && x.k !== 'km') tekort.push(x.t.toLowerCase() + (x.k.startsWith('foto_') ? ' ontbreekt' : ' niet ingevuld op het innamedocument'));
             else if (x.let && ['docInschrijving', 'docKeuring', 'kabel'].includes(x.k)) tekort.push(x.t.toLowerCase() + ' ontbreekt');
           }
           if (!(r.f.sigStaff && r.f.sigStaff.img)) tekort.push('handtekening van de medewerker');
@@ -1771,6 +1771,10 @@ window.M2G_OVD = (() => {
   const ST = { ja: 'aanwezig', nee: 'ontbreekt', nvt: 'niet van toepassing' };
   const MOET = ['docInschrijving', 'docKeuring', 'kabel'];   // "ontbreekt" houdt de vrijgave tegen
   const ZIJDEN = ['voor', 'achter', 'links', 'rechts'];
+  const KABEL = [['kabel_t2', 'Laadkabel type 2'], ['kabel_transfo', 'Lader type 2 met omvormer (230V)']];   // verplichte foto's (Tim 30/12)
+  const KABEL_SINDS = Date.parse('2026-12-30T15:30:00+01:00');
+  const moetKabel = f => !!f && !f.imported && (f.status !== 'afgerond' || (Number(f.finishedAt) || Date.parse(f.finishedAt) || Number(f.createdAt) || Date.parse(f.createdAt) || 0) >= KABEL_SINDS)
+    && !['nvt', 'nee'].includes(stand(f, 'kabel'));
   const t = v => v == null ? '' : String(v).trim();
 
   // enkel wat iemand aanduidde telt; bij afleveringen en papieren imports ook het oude vinkje
@@ -1795,6 +1799,7 @@ window.M2G_OVD = (() => {
     }
     voeg('inw', 'Interieur', STAAT_L[s.inw] || s.inw, s.inw === 'vies' || s.inw === 'extreem');
     voeg('uitw', 'Exterieur', STAAT_L[s.uitw] || s.uitw, s.uitw === 'vies' || s.uitw === 'extreem');
+    if (moetKabel(f)) for (const [k, naam] of KABEL) voeg('foto_' + k, 'Foto ' + naam.toLowerCase(), f.around && f.around[k] ? 'gemaakt' : '');
     return uit;
   }
   const mist = (f, o) => velden(f, o).filter(x => x.mist).map(x => x.t.toLowerCase());
@@ -2021,7 +2026,7 @@ Antwoord enkel als JSON: {"vuil": true of false, "nat": true of false, "duidelij
     if (verloop.some(Boolean)) await blok('Verloop', null, verloop);
   }
 
-  return { ST, stand, zet, velden, mist, vraagPlaats, wacht, plaatsNaam, plaatsTekst, tekenVenster, vraagVuil, vuilVoorForm, vuilBanner, regels, regelsHTML, pdfBlad };
+  return { KABEL, moetKabel, ST, stand, zet, velden, mist, vraagPlaats, wacht, plaatsNaam, plaatsTekst, tekenVenster, vraagVuil, vuilVoorForm, vuilBanner, regels, regelsHTML, pdfBlad };
 })();
 </script>
 <script>
@@ -2937,7 +2942,7 @@ async function exportAll(opt){
       if(opt.pdf&&window.jspdf){try{const doc=await buildPdf(f);zip.file(dir+'/formulier.pdf',doc.output('blob'))}catch(e){fails.push(dir+'/formulier.pdf')}}
       const add=async(p,name)=>{if(exportStop||!p)return;try{const bl=await blobOf(p);zip.file(dir+'/'+name+'.'+extOf(bl.type),bl)}catch(e){fails.push(dir+'/'+name)}};
       if(opt.photos){
-        for(const [k,l] of SLOTS)await add((f.around||{})[k],'fotos/rondom_'+safeName(l));
+        for(const [k,l] of ALLSLOTS)await add((f.around||{})[k],'fotos/rondom_'+safeName(l));
         for(const [j,p] of (f.aroundExtra||[]).entries())await add(p,'fotos/extra_'+(j+1));
         for(const d of (f.damages||[]))for(const [j,p] of (d.photos||[]).entries())await add(p,`fotos/schade_zone${d.zone}_${safeName(KIND[d.kind])}${d.parentId?'_aanvulling':''}_${d.id.slice(-4)}_${j+1}`);
         for(const [j,p] of (f.scans||[]).entries())await add(p,'fotos/origineel_papier_'+(j+1));
@@ -3170,15 +3175,20 @@ function sigHTML(s,which,locked,none){
   return `<button type="button" class="sigbox" ${locked?'disabled':`data-act="sig" data-which="${which}"`}>${s&&s.img?`<img src="${s.img}" alt="handtekening"><span class="who">${esc(s.name||'')} · ${fmtDT(s.at)}${s.plaats?' · '+esc(s.plaats):''}${s.waar?' · GPS':''}</span>`:(locked?'(niet ondertekend)':'✍︎ Tik om te ondertekenen')}</button>`
 }
 const SLOTS=[['voor','Voorzijde'],['achter','Achterzijde'],['links','Linkerzijde'],['rechts','Rechterzijde'],['dashboard','Dashboard (km + laadniveau)'],['intvoor','Interieur voor'],['intachter','Interieur achter'],['koffer','Kofferbak']];
+const KABELSLOTS=(window.M2G_OVD&&M2G_OVD.KABEL)||[],ALLSLOTS=[...SLOTS,...KABELSLOTS];
 function aroundHTML(f,L){
   const ar=f.around||{},ex=f.aroundExtra||[];const n=SLOTS.filter(([k])=>ar[k]).length;
   const isIn=f.kind==='inname'&&f.linkedId;const ck=f.aiChecks||{};
+  const moet=!!(window.M2G_OVD&&M2G_OVD.moetKabel(f)),nk=KABELSLOTS.filter(([k])=>ar[k]).length;
+  const vak=([k,l])=>{const p=ar[k];return `<div class="aslot">${p?`<button type="button" class="aimg" data-around="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button>`:(L?'<div class="aempty">–</div>':`<label class="aempty">📷<input type="file" accept="image/*" data-aroundin="${k}"></label>`)}<span>${l}${ck[k]?` <button type="button" class="badge ${ck[k].findings.length?'b-concept':'b-done'}" style="border:0;cursor:pointer" data-aires="${k}">${ck[k].comparable===false?'?':ck[k].findings.length?'⚠︎ '+ck[k].findings.length:'✔︎'}</button>`:''}${moet&&!p&&!L&&/^kabel_/.test(k)?' <b style="color:#b3261e">verplicht</b>':''}</span></div>`};
   return `<div class="sub" style="margin-top:0">Rondom-foto's <span class="muted" style="font-size:13px">${n}/${SLOTS.length} · aanbevolen bij elke aflevering en inname, ook zonder schade</span></div>
   ${isIn?`<div class="row" style="margin:4px 0 6px;font-size:13px"><span>🔍 Automatische schadedetectie <span class="badge b-concept">BETA</span>: <b>${betaOn()?'aan':'uit'}</b></span><button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px" data-act="toggleBeta">${betaOn()?'Uitzetten':'Aanzetten'}</button>${betaOn()&&!L?'<button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px" data-act="detectAll">Alle foto\'s vergelijken</button>':''}</div>
   <div class="muted" style="font-size:12px;margin-bottom:4px">Neem de foto's vanuit dezelfde hoek als bij de aflevering. ${betaOn()?'Elke nieuwe foto wordt dan met AI vergeleken met die van de aflevering (betaald per foto).':'Vergelijken met AI staat uit (betaald per foto).'}</div>`:''}
-  <div class="agrid">${SLOTS.map(([k,l])=>{const p=ar[k];return `<div class="aslot">${p?`<button type="button" class="aimg" data-around="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button>`:(L?'<div class="aempty">–</div>':`<label class="aempty">📷<input type="file" accept="image/*" data-aroundin="${k}"></label>`)}<span>${l}${ck[k]?` <button type="button" class="badge ${ck[k].findings.length?'b-concept':'b-done'}" style="border:0;cursor:pointer" data-aires="${k}">${ck[k].comparable===false?'?':ck[k].findings.length?'⚠︎ '+ck[k].findings.length:'✔︎'}</button>`:''}</span></div>`}).join('')}
+  <div class="agrid">${SLOTS.map(vak).join('')}
   ${ex.map((p,i)=>`<div class="aslot"><button type="button" class="aimg" data-aextra="${i}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button><span>Extra ${i+1}</span></div>`).join('')}
   ${L?'':`<div class="aslot"><label class="aempty">＋<input type="file" accept="image/*" multiple data-aextrain="1"></label><span>Extra foto</span></div>`}</div>
+  <div class="sub">Laadkabels <span class="muted" style="font-size:13px">${nk}/${KABELSLOTS.length}${moet?' · 2 verplichte foto\'s':''}</span></div>
+  <div class="agrid">${KABELSLOTS.map(vak).join('')}</div>
   <div class="sub">🎥 Video's rond de auto <span class="muted" style="font-size:13px">bv. één keer rondlopen – lange video's (tot 3 min) worden automatisch verkleind</span></div>${videosHTML(f.aroundVideos,'av',L)}`
 }
 function hydrateImgs(root){(root||document).querySelectorAll('img[data-psrc]').forEach(async im=>{try{im.src=await photoSrc(JSON.parse(im.dataset.psrc))}catch(e){}})}
@@ -3186,13 +3196,13 @@ function refreshAround(){const el=$('#around');if(el&&cur.form){el.innerHTML=aro
 async function aroundModal(kind,key){
   const f=cur.form,L=f.status==='afgerond';const isEx=kind==='extra';
   const p=isEx?f.aroundExtra[+key]:f.around[key];if(!p)return;
-  const label=isEx?'Extra foto '+(+key+1):SLOTS.find(s=>s[0]===key)[1];
+  const label=isEx?'Extra foto '+(+key+1):ALLSLOTS.find(s=>s[0]===key)[1];
   const lp=!isEx&&cur.linked&&cur.linked.around&&cur.linked.around[key];
   const b=openModal(`<h3>${esc(label)}</h3>
    ${lp?`<div class="cmp"><figure><img class="zoomimg" id="az1"><figcaption>Nu · ${phTime(p)}</figcaption></figure><figure><img class="zoomimg" id="az2"><figcaption>Bij aflevering · ${phTime(lp)}</figcaption></figure></div>`:`<img class="zoomimg" id="az1"><div class="muted" style="font-size:12px;margin-top:4px">${fmtDT(p.at)}</div>`}
-   <div class="mfoot">${L?'':`<button class="btn danger left" data-a="del">Verwijderen</button><label class="btn filebtn">Vervangen<input type="file" accept="image/*" id="arep"></label>`}${lp&&!isEx&&betaOn()?'<button class="btn" data-a="cmp">🔍 Vergelijken (BETA)</button>':''}<button class="btn primary" data-a="no">Sluiten</button></div>`);
+   <div class="mfoot">${L?'':`<button class="btn danger left" data-a="del">Verwijderen</button><label class="btn filebtn">Vervangen<input type="file" accept="image/*" id="arep"></label>`}${lp&&!isEx&&betaOn()&&!/^kabel_/.test(key)?'<button class="btn" data-a="cmp">🔍 Vergelijken (BETA)</button>':''}<button class="btn primary" data-a="no">Sluiten</button></div>`);
   $('#az1').src=await photoSrc(p);if(lp)$('#az2').src=await photoSrc(lp);
-  const rep=$('#arep');if(rep)rep.onchange=async()=>{const fl=rep.files[0];if(!fl)return;toast('Foto uploaden…',6000);try{const np=Object.assign(await storePhoto(fl),{at:Date.now()});if(isEx)f.aroundExtra[+key]=np;else f.around[key]=np;touchForm();refreshAround();closeModal();toast('Foto vervangen');if(!isEx&&f.kind==='inname'&&betaOn())runDetect(key,true)}catch(e){toast('Foto opslaan mislukt')}};
+  const rep=$('#arep');if(rep)rep.onchange=async()=>{const fl=rep.files[0];if(!fl)return;toast('Foto uploaden…',6000);try{const np=Object.assign(await storePhoto(fl),{at:Date.now()});if(isEx)f.aroundExtra[+key]=np;else f.around[key]=np;touchForm();refreshAround();closeModal();toast('Foto vervangen');if(!isEx&&f.kind==='inname'&&betaOn()&&!/^kabel_/.test(key))runDetect(key,true)}catch(e){toast('Foto opslaan mislukt')}};
   b.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;closeModal();
     if(a==='cmp')return runDetect(key,false);
     if(a==='del'&&await ask('Deze foto verwijderen?','Verwijderen',true)){if(isEx)f.aroundExtra.splice(+key,1);else delete f.around[key];touchForm();refreshAround()}};
@@ -3757,7 +3767,7 @@ async function buildPdf(f,opt={}){
     doc.setFont('helvetica','normal');doc.text(f.verkoop?'Een handtekening van de koper is niet vereist voor de geldigheid van dit formulier. Zie pagina 2.':'Een handtekening van de huurder/bestuurder is niet vereist voor de geldigheid van dit formulier of het aanrekenen van schade. Zie pagina 2.',30,H-158);doc.setTextColor(15,20,40)}
   // appendix
   const withPhotos=opt.zonderFotos?[]:f.damages.filter(d=>(d.photos||[]).length);
-  const aroundList=opt.zonderFotos?[]:[...SLOTS.filter(([k])=>f.around&&f.around[k]).map(([k,l])=>({p:f.around[k],cap:l+' · '+phTime(f.around[k])})),...(f.aroundExtra||[]).map((p,i)=>({p,cap:'Extra '+(i+1)+' · '+phTime(p)}))];
+  const aroundList=opt.zonderFotos?[]:[...ALLSLOTS.filter(([k])=>f.around&&f.around[k]).map(([k,l])=>({p:f.around[k],cap:l+' · '+phTime(f.around[k])})),...(f.aroundExtra||[]).map((p,i)=>({p,cap:'Extra '+(i+1)+' · '+phTime(p)}))];
   if(f.kind==='inname'||overflow||withPhotos.length||aroundList.length||f.damages.some(d=>d.note&&d.note.length>14)){
     doc.addPage();let y=50;doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(58,170,53);
     doc.text('Bijlage schade – '+(a.kenteken||'').toUpperCase()+' – '+(f.kind==='aflever'?'aflevering '+fmtD(f.datum):'inname '+fmtD(f.datumInname)),40,y);y+=22;
@@ -3931,7 +3941,7 @@ document.addEventListener('change',async e=>{
   if(t.dataset.aroundin||t.dataset.aextrain){const files=[...t.files];if(!files.length)return;toast('Foto uploaden…',6000);
     for(const fl of files){try{const p=Object.assign(await storePhoto(fl),{at:Date.now()});if(t.dataset.aroundin)f.around[t.dataset.aroundin]=p;else f.aroundExtra.push(p)}catch(err){toast('Foto opslaan mislukt')}}
     toast('Foto opgeslagen');touchForm();refreshAround();
-    if(t.dataset.aroundin&&f.kind==='inname'&&betaOn())runDetect(t.dataset.aroundin,true)}
+    if(t.dataset.aroundin&&f.kind==='inname'&&betaOn()&&!/^kabel_/.test(t.dataset.aroundin))runDetect(t.dataset.aroundin,true)}
 });
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k&&cur&&cur.form){setP(cur.form,k,e.target.value);touchForm()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&cur&&cur.form&&cur.form.status!=='afgerond'&&pendingSave){saveFormNow().catch(()=>{})}});
