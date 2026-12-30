@@ -1158,6 +1158,8 @@ body:has(.om-dlg) #m2gInboxBtn{display:none} /* de knop Berichten niet over de k
 .kl-dlg .om-al>div{flex-wrap:wrap}.kl-dlg .om-al>div>span:last-child{display:flex;gap:6px;flex-wrap:wrap}
 .kl-al{margin:12px 0 0}.kl-al>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.kl-dlg textarea{width:100%;font-size:14px;line-height:1.5}.om-al>div{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:4px 0}
 .om-ok{color:var(--gd);font-weight:600}
+/* klantlink klaar: hoofdknop breed, de rest per twee */
+.m2gui{overflow-wrap:anywhere}.om-voet.kl-voet{display:grid;grid-template-columns:1fr 1fr}.kl-voet [hidden]{display:none}.kl-voet .p,.kl-voet p{grid-column:1/-1}.kl-voet a.btn{text-decoration:none;justify-content:center;text-align:center}
 .om-kr{display:flex;flex-direction:column;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card);color:inherit;font:inherit;margin:4px 0;cursor:pointer}.om-kr small{color:var(--mut)}
 .nf-sel{width:34px}.nf-sel input{width:18px;height:18px;accent-color:var(--g);min-height:0;margin:0}.nf-acts{white-space:nowrap;text-align:right}.nf-acts .btn{margin-left:4px}
 .nf-selbar{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-bottom:10px}.nf-selbar[hidden]{display:none}.nf-selbar b{margin-right:auto}
@@ -3232,18 +3234,34 @@ async function klDlg(o,voorkeur,adv){
   // alle verstuurde voorstellen (of die van dit adres / deze offerte), altijd in te trekken zolang er niet getekend is
   const oud=()=>{const el=d.querySelector('[data-kl-oud]'),A=(st.oud||[]).filter(y=>y.status!=='vervangen');if(!A.length){el.innerHTML='';return}
     const n=A.filter(loopt).length;
-    el.innerHTML=`<details class="kl-al"${st.toon?' open':''}><summary>Verstuurde voorstellen (${A.length}${n?', '+n+' in te trekken':''})</summary>`
+    el.innerHTML=`<details class="kl-al"${st.toon?' open':''}><summary>Gemaakte voorstellen (${A.length}${n?', '+n+' in te trekken':''})</summary>`
       +A.map((y,i)=>`<div class="om-al"><div><span><b>${esc(stat(y))}</b> · ${esc(y.voornaam||y.email||'')}${y.voornaam&&y.email?' ('+esc(y.email)+')':''}<br>${esc(y.wagen||'')} · ${esc(fdate(String(y.aangemaakt).slice(0,10)))}${y.status==='open'&&y.geldigTot?' · geldig t/m '+esc(klNl(y.geldigTot)):''}${y.status==='open'?(y.geopend?' · geopend '+esc(String(y.aantal))+'×':' · nog niet geopend'):''}${y.getekend?'<br>Annuleren doe je in het dossier'+(y.nummer?' '+esc(y.nummer):'')+'.':''}</span>
         <span>${loopt(y)||y.getekend&&y.status==='ingevuld'?`<button type="button" class="btn q sm" data-kl-kopie="${esc(klUrl(y.url))}">Kopieer link</button>`:''}${loopt(y)?`<button type="button" class="btn q sm" data-kl-in="${i}">Intrekken</button>`:''}</span></div></div>`).join('')+'</details>'};
   const laad=async()=>{const mail=omMail(st.mail),opMail=adv&&klMail(mail);st.toon=!adv||opMail;
     try{st.oud=await omW().rpc('m2g_invul_lijst',{p_offerte:adv?'':o.id,p_email:opMail?mail:''})||[]}catch(e){st.oud=[]}oud()};
-  const kopieer=async(t,knop)=>{try{await navigator.clipboard.writeText(t);const w=knop.textContent;knop.textContent='Gekopieerd';setTimeout(()=>knop.textContent=w,1600)}catch(e){toast('Kopiëren lukte niet: houd de tekst ingedrukt en kopieer.','w')}};
+  // melding in het venster zelf (een toast valt achter het venster en blijft ongezien)
+  const meld=(t,let_)=>{const el=d.querySelector('[data-kl-meld]');if(el){el.textContent=t||'';el.style.color=let_?'#B26A00':''}else if(t)toast(t,let_?'w':undefined)};
+  // kopiëren werkt ook in ingebouwde browsers die het klembord weigeren: eerst de oude manier (binnen de tik), dan de nieuwe
+  const kopieer=async(t,knop)=>{let ok=false;
+    const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0';d.appendChild(a);
+    a.focus({preventScroll:true});a.select();a.setSelectionRange(0,t.length);try{ok=document.execCommand('copy')}catch(e){}a.remove();
+    if(!ok){try{await navigator.clipboard.writeText(t);ok=true}catch(e){}}
+    if(ok){const w=knop.textContent;knop.textContent='Gekopieerd';setTimeout(()=>knop.textContent=w,1600);meld('');return}
+    const veld=st.klaar&&(t===st.klaar.url?d.querySelector('[data-kl-url]'):t===d.querySelector('[data-kl-tekst]')?.value?d.querySelector('[data-kl-tekst]'):null);
+    if(!veld){window.M2G_UI.invoer('Kopiëren lukte niet vanzelf. Selecteer de link en kopieer ze.',t,{titel:'Link voor de klant'});return}
+    veld.focus();veld.select();meld('Kopiëren lukte niet. De tekst is geselecteerd: druk ⌘C, of houd ingedrukt en kies Kopieer.',true)};
+  const mailLink=()=>'mailto:'+encodeURIComponent(st.klaar.mail).replace('%40','@')+'?subject='+encodeURIComponent(st.klaar.onderwerp)+'&body='+encodeURIComponent(d.querySelector('[data-kl-tekst]').value);
+  // mailde de klant ons al, dan kan het voorstel hier meteen vanuit info@ weg (zelfde verzending als in de chat)
+  const zoekGesprek=async K=>{try{const L=await omW().rpc('m2g_mail_leads',{p_status:null,p_dagen:400})||[],m=K.mail.toLowerCase();
+      const z=L.filter(l=>[l.van,l.tekst,JSON.stringify(l.contact||{})].join(' ').toLowerCase().split(/[^a-z0-9._%+@-]+/).some(w=>w.replace(/^[.-]+|[.-]+$/g,'')===m)).sort((a,b)=>Number(b.id)-Number(a.id))[0];
+      const b=d.querySelector('[data-kl-stuur]');if(z&&b&&st.klaar===K){K.lead=z.id;K.nieuw=L.filter(l=>l.id!==z.id&&l.status==='nieuw'&&String(l.van).toLowerCase().includes(m)).map(l=>l.id);b.hidden=false;const mt=d.querySelector('[data-kl-mailto]');mt.classList.replace('p','q')}}catch(e){}};
   const klaar=()=>{const K=st.klaar,box=d.querySelector('[data-kl-rest]'),tel=omCijf(v.tel),wa=tel?(tel.startsWith('32')?tel:'32'+tel.replace(/^0/,'')):'';
     box.innerHTML=`<p class="om-ok">De link is klaar, geldig tot en met ${esc(klNl(K.tot))}. Er is nog niets verstuurd.</p>
       <label class="fld"><span>Link voor de klant</span><input readonly data-kl-url value="${esc(K.url)}"></label>
       <label class="fld"><span>Bericht (je mag het aanpassen)</span><textarea data-kl-tekst rows="9">${esc(K.bericht)}</textarea></label>
-      <div class="om-voet"><button type="button" class="btn p" data-kl-mailto>Open in je mail</button><button type="button" class="btn q" data-kl-wa="${esc(wa)}">WhatsApp</button><button type="button" class="btn q" data-kl-kopie="${esc(K.url)}">Kopieer link</button><button type="button" class="btn q" data-kl-kopietekst>Kopieer bericht</button></div>`;
-    d.querySelector('.om-kaart').scrollTop=0};
+      <div class="om-voet kl-voet"><button type="button" class="btn p" data-kl-stuur hidden>Verstuur vanuit info@</button><a class="btn p" data-kl-mailto href="#">Open in je mail</a><button type="button" class="btn q" data-kl-wa="${esc(wa)}">WhatsApp</button>${navigator.share&&matchMedia('(pointer:coarse)').matches?'<button type="button" class="btn q" data-kl-deel>Delen</button>':''}<button type="button" class="btn q" data-kl-kopie="${esc(K.url)}">Kopieer link</button><button type="button" class="btn q" data-kl-kopietekst>Kopieer bericht</button><p data-kl-meld role="status" style="margin:0;font-size:14px;text-align:center"></p></div>`;
+    d.querySelector('[data-kl-mailto]').href=mailLink();
+    d.querySelector('.om-kaart').scrollTop=0;zoekGesprek(K)};
   const maak=async knop=>{if(st.bezig)return;const x=kies();if(!x)return;fout('');
     const car=omCar(st.wagen);if(!car){fout('Kies een wagen.');return}
     const wf=omWagenFout(car,x,o);if(wf){fout(wf);return}
@@ -3272,7 +3290,19 @@ async function klDlg(o,voorkeur,adv){
   d.addEventListener('click',async e=>{const t=e.target;if(t===d||t.closest('[data-om-x]')){if(!st.bezig)d.remove();return}
     const k=t.closest('[data-kl-kopie]');if(k){kopieer(k.dataset.klKopie,k);return}
     const kt=t.closest('[data-kl-kopietekst]');if(kt){kopieer(d.querySelector('[data-kl-tekst]').value,kt);return}
-    if(t.closest('[data-kl-mailto]')){location.href='mailto:'+encodeURIComponent(st.klaar.mail).replace('%40','@')+'?subject='+encodeURIComponent(st.klaar.onderwerp)+'&body='+encodeURIComponent(d.querySelector('[data-kl-tekst]').value);return}
+    if(t.closest('[data-kl-mailto]'))return; // gewone mailto-link: de browser opent zelf het mailprogramma
+    if(t.closest('[data-kl-deel]')){try{await navigator.share({title:st.klaar.onderwerp,text:d.querySelector('[data-kl-tekst]').value})}catch(x){if(x.name!=='AbortError')meld('Delen lukte niet: kopieer het bericht.',true)}return}
+    const vs=t.closest('[data-kl-stuur]');if(vs){const K=st.klaar,tekst=d.querySelector('[data-kl-tekst]').value.trim();if(!K||!K.lead||vs.disabled)return;
+      vs.disabled=true;
+      if(!await window.M2G_UI.bevestig('Van: info@move2green.be\nKopie: rent@move2green.be\nAan: '+K.mail+'\nOnderwerp: '+K.onderwerp+'\n\n'+tekst,{titel:'Mail verzenden?',ok:'Verzenden'})){vs.disabled=false;return}
+      vs.textContent='Verzenden…';meld('');
+      try{const {data,error}=await omW().sb.functions.invoke('m2g-leadantwoord',{body:{actie:'stuur',lead_id:K.lead,naar:K.mail,onderwerp:K.onderwerp,tekst,stijl:'klantlink'}});
+        if(error){let f='';try{f=(await error.context.json()).fout}catch(x){}throw new Error(f||error.message)}
+        if(!data||data.fout||!data.ok)throw new Error(data&&data.fout||'geen antwoord');
+        vs.textContent='Verzonden ✓';meld('Verzonden aan '+K.mail+', met kopie in rent@.');
+        const ok=d.querySelector('[data-kl-rest] .om-ok');if(ok)ok.textContent='Verzonden aan '+K.mail+'. De link is geldig tot en met '+klNl(K.tot)+'.';
+        for(const id of K.nieuw||[])omW().rpc('m2g_mail_lead_zet',{p_id:id,p_status:'opgevolgd',p_notitie:''}).catch(()=>{})}
+      catch(x){vs.disabled=false;vs.textContent='Verstuur vanuit info@';meld('Niet verzonden: '+x.message,true)}return}
     const wa=t.closest('[data-kl-wa]');if(wa){window.open('https://wa.me/'+wa.dataset.klWa+'?text='+encodeURIComponent(d.querySelector('[data-kl-tekst]').value),'_blank','noopener');return}
     const inb=t.closest('[data-kl-in]');if(inb){const y=(st.oud||[]).filter(z=>z.status!=='vervangen')[+inb.dataset.klIn];
       if(y&&await ask('Voorstel intrekken?',y.status==='ingevuld'?'De klant vulde zijn gegevens al in. Zijn pagina en de tekenlink werken dan niet meer en het voorstel wordt in het dossier geannuleerd.':'De klant kan de link daarna niet meer openen.','Intrekken',true)){
@@ -3289,7 +3319,9 @@ async function klDlg(o,voorkeur,adv){
     if(t.matches('[data-kl-auto]')){st.auto=t.checked;sam();return}
     if(t.matches('[data-kl-eerst]')){st.eerst=t.checked;return}
     if(t.matches('[data-kl-mail]'))laad()});
-  d.addEventListener('input',e=>{const t=e.target;if(t.matches('[data-kl-mail]')){st.mail=t.value;fout('')}else if(t.matches('[data-kl-vn]'))st.vn=t.value;else if(t.matches('[data-kl-wb]')){st.wb=t.value.trim();fout('');sam()}});
+  d.addEventListener('focusin',e=>{if(e.target.matches('[data-kl-url]'))e.target.select()});
+  d.addEventListener('input',e=>{const t=e.target;if(t.matches('[data-kl-tekst]')){const m=d.querySelector('[data-kl-mailto]');if(m)m.href=mailLink();return}
+    if(t.matches('[data-kl-mail]')){st.mail=t.value;fout('')}else if(t.matches('[data-kl-vn]'))st.vn=t.value;else if(t.matches('[data-kl-wb]')){st.wb=t.value.trim();fout('');sam()}});
   rest();laad()}
 window.M2G_KLANTLINK=klDlg;
 
@@ -33623,7 +33655,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="d35ff039cfb7";
+<script>window.M2G_VERSIE="64f3a384332e";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
