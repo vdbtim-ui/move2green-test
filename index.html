@@ -22485,9 +22485,15 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     const [d, C] = venster('m2gVerhuurd', 1180);
     let D = null, tab = o.tab || (o.zoek ? 'alles' : 'aandacht'), zoek = o.zoek || '', aantalToon = 150;
     let vcTekst = '', vcDatum = vhVandaag(), vcUit = null, vcBezig = false;
-    const laad = async () => { D = await W().rpc('m2g_verhuurmotor'); };
+    let M = null, mBezig = '', eerste = !o.tab && !o.zoek;
+    /* de acties van de motor: ontbreekt de serverkant nog, dan blijft dit tabblad gewoon weg */
+    const laad = async () => {
+      D = await W().rpc('m2g_verhuurmotor');
+      try { M = await W().rpc('m2g_motor_acties'); } catch (e) { M = null; }
+      if (eerste) { eerste = false; if (M && (M.acties || []).some(a => a.status !== 'genegeerd')) tab = 'doen'; }
+    };
     const R = () => (D || {}).rijen || [];
-    const TABS = () => [['aandacht', 'Aandacht', r => r.ernst >= 2 && r.groep !== 'oud'], ...((D || {}).beheerder ? [['controle', 'Voorraadcontrole', () => false]] : []), ['verhuur', 'Verhuurd', r => r.groep === 'verhuur'], ['niet_geplaatst', 'Niet geplaatst', r => r.groep === 'niet_geplaatst'],
+    const TABS = () => [...(M ? [['doen', 'Te doen', () => false]] : []), ['aandacht', 'Aandacht', r => r.ernst >= 2 && r.groep !== 'oud'], ...((D || {}).beheerder ? [['controle', 'Voorraadcontrole', () => false]] : []), ['verhuur', 'Verhuurd', r => r.groep === 'verhuur'], ['niet_geplaatst', 'Niet geplaatst', r => r.groep === 'niet_geplaatst'],
       ['gereserveerd', 'Gereserveerd', r => r.groep === 'gereserveerd'], ['vrij', 'Vrij', r => r.groep === 'vrij'], ['te_koop', 'Te koop', r => r.groep === 'te_koop'],
       ['overig', 'Overige', r => ['platform', 'klantwagen', 'eigen', 'uit'].includes(r.groep)], ['alles', 'Alles', () => true]];
     const zoekTekst = r => [r.plaat, r.pn, r.vin, r.klant, r.wagen, r.contract, (VH_TOE[r.toestand] || [])[0]].join(' ').toLowerCase();
@@ -22519,6 +22525,78 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
         + (L.length ? `<div style="display:grid;gap:8px">${L.slice(0, aantalToon).map(rij).join('')}</div>` + (L.length > aantalToon ? `<div style="text-align:center;margin-top:10px"><button class="btn q sm" type="button" data-meer>Nog ${L.length - aantalToon} tonen</button></div>` : '')
           : `<p class="note">${zoek.trim() ? 'Niets gevonden. Controleer het chassisnummer of de plaat in Voertuigen.' : tab === 'aandacht' ? 'Geen wagens die aandacht vragen.' : 'Geen wagens in deze lijst.'}</p>`)
         + (!zoek.trim() && tab === 'overig' && uit.length ? `<h4 style="margin:16px 0 6px">Met de hand afgeboekt (${uit.length})</h4>` + uit.map(a => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid rgba(127,127,127,.18)"><b>${esc(a.plaat || a.sleutel)}</b><span>${esc(VH_UIT[a.soort] || a.soort)}</span><span class="note">${esc(a.reden || '')} · ${esc(a.door || '')} ${dt(a.op)}</span><span style="flex:1"></span>${D.beheerder ? `<button class="btn q sm" type="button" data-terug="${esc(a.sleutel)}">Terugzetten</button>` : ''}</div>`).join('') : '');
+    };
+    const MS = { stop: ['Stoppen', 'rood'], start: ['Opstart', 'groen'], periode: ['Extra maand', 'oranje'], archief: ['Afsluiten', 'blauw'] };
+    const zelfMag = t => ['id', 'waarborg', 'vooruit'].includes(t);
+    const acties = () => (M || {}).acties || [];
+    const actieKaart = (a, i) => {
+      const B = a.status === 'genegeerd' ? [] : a.blokkades || [], hard = B.filter(b => !zelfMag(b.t)), zacht = B.filter(b => zelfMag(b.t));
+      const kan = M.modus !== 'uit' && a.status !== 'genegeerd' && !hard.length && (!zacht.length || M.beheerder), bezig = mBezig === a.sleutel;
+      const soort = MS[a.soort] || [a.soort, 'grijs'];
+      return `<div data-actie="${i}" style="border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:11px 14px">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${pil(soort[0], soort[1])}<b style="font-size:15px">${esc(a.plaat || 'geen plaat')}</b><span>${esc(a.wagen || '')}</span><span style="flex:1"></span><span class="note">${esc(a.contract || a.nummer || '')}</span></div>
+        ${a.klant ? `<div style="margin-top:4px">${esc(a.klant)}</div>` : ''}
+        <div style="margin-top:6px;font-weight:600">${esc(a.titel || '')}</div>
+        <div class="note" style="margin-top:2px;line-height:1.5">${esc(a.uitleg || '')}</div>
+        ${a.status === 'mislukt' ? `<div role="alert" style="border:1px solid #E5534B;background:rgba(229,83,75,.12);border-radius:10px;padding:8px 12px;margin-top:8px">Vorige keer mislukt: ${esc(a.fout || '')}</div>` : ''}
+        ${a.status === 'genegeerd' ? `<div class="note" style="margin-top:6px">Niet nodig volgens ${esc(a.door || '?')}: ${esc(a.reden || '')}</div>` : ''}
+        ${B.map(b => `<div style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><span style="flex:0 0 auto;margin-top:2px">${VH_IC.nee}</span><span style="line-height:1.45;min-width:0">${esc(b.x)}</span></div>`).join('')}
+        ${a.kandidaten && a.status !== 'genegeerd' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><select data-klant aria-label="Klant in BBT" style="max-width:100%">${a.kandidaten.map(k => `<option value="${esc(String(k.id))}">${esc(k.naam)} · ${esc(String(k.nummer || k.id))}</option>`).join('')}</select><button class="btn q sm" type="button" data-kies>Dit is de klant</button></div>` : ''}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${a.status === 'genegeerd' ? '<button class="btn q sm" type="button" data-heropen>Terug op de lijst</button>'
+          : (kan ? `<button class="btn p sm" type="button" data-voer${mBezig ? ' disabled' : ''}>${bezig ? 'Bezig…' : zacht.length ? 'Zelf nagekeken, uitvoeren' : a.status === 'mislukt' ? 'Opnieuw proberen' : 'Uitvoeren'}</button>` : '')
+            + '<button class="btn q sm" type="button" data-negeer>Niet nodig</button>'}</div>
+      </div>`;
+    };
+    const doenHtml = () => {
+      const L = acties(), open = L.filter(a => a.status !== 'genegeerd'), weg = L.filter(a => a.status === 'genegeerd'), G = M.gedaan || [];
+      const kaarten = X => `<div style="display:grid;gap:8px">${X.map(a => actieKaart(a, L.indexOf(a))).join('')}</div>`;
+      return (M.modus === 'uit' ? '<div role="alert" style="border:1px solid #E0A100;background:rgba(224,161,0,.12);border-radius:12px;padding:10px 14px;margin:0 0 8px">De motor staat uit: er kan niets uitgevoerd worden.</div>' : '')
+        + (M.bbt_oud ? `<div role="alert" style="border:1px solid #E5534B;background:rgba(229,83,75,.12);border-radius:12px;padding:10px 14px;margin:0 0 8px">De BBT-gegevens zijn niet recent (${esc(M.bbt_oud)}): eerst synchroniseren.</div>` : '')
+        + `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 8px"><p class="note" style="margin:0;flex:1 1 260px">Niets gebeurt vanzelf: elke actie pas na je klik. De motor kijkt opnieuw bij elke keer dat je dit scherm opent.</p>${M.beheerder ? `<button class="btn q sm" type="button" data-modus="${M.modus === 'uit' ? 'klik' : 'uit'}">${M.modus === 'uit' ? 'Motor aanzetten' : 'Motor uitzetten'}</button>` : ''}</div>`
+        + (open.length ? kaarten(open) : '<p class="note">Niets te doen.</p>')
+        + (weg.length ? `<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Niet nodig (${weg.length})</summary><div style="margin-top:8px">${kaarten(weg)}</div></details>` : '')
+        + (G.length ? `<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Gedaan, laatste 60 dagen (${G.length})</summary>${G.map(g => `<div style="padding:8px 0;border-top:1px solid rgba(127,127,127,.18)"><b>${esc(g.titel || g.soort)}</b> · ${esc(g.plaat || '')} · ${esc(g.klant || '')}<div class="note">${esc([g.contract, g.factuur ? 'factuur ' + g.factuur : '', g.door, dt(g.op)].filter(Boolean).join(' · '))}${g.fout ? ' · ' + esc(g.fout) : ''}</div></div>`).join('')}</details>` : '');
+    };
+    const voerUit = async a => {
+      const zacht = (a.blokkades || []).filter(b => zelfMag(b.t));
+      const vraag = `${a.titel} voor ${a.klant || '?'} (${a.plaat || 'geen plaat'})? ${a.uitleg || ''}` + (zacht.length ? ' Je bevestigt dat je dit zelf hebt nagekeken: ' + zacht.map(b => b.x).join('; ') + '.' : '');
+      const ok = window.M2G_UI ? await M2G_UI.bevestig(vraag, { ok: 'Uitvoeren' }) : confirm(vraag);
+      if (!ok || mBezig) return;
+      mBezig = a.sleutel; teken();
+      let uit = null, fout = '';
+      try {
+        const { data: { session } } = await W().sb.auth.getSession();
+        const r = await fetch(W().SB + '/functions/v1/m2g-motor', { method: 'POST', headers: { 'content-type': 'application/json', apikey: W().KEY, authorization: 'Bearer ' + (session ? session.access_token : '') },
+          body: JSON.stringify({ actie: 'voer_uit', sleutel: a.sleutel, zelf: zacht.map(b => b.t) }) });
+        uit = await r.json().catch(() => ({}));
+        if (!r.ok || uit.fout) fout = uit.fout || (r.status === 404 ? 'De serverfunctie van de motor staat nog niet aan.' : 'mislukt (' + r.status + ')');
+      } catch (er) { fout = 'Geen verbinding: kijk bij Gedaan of het toch gelukt is. ' + (er.message || er); }
+      mBezig = '';
+      try { await laad(); } catch (er) { }
+      if (d.isConnected) teken();
+      melding(fout ? 'Niet gelukt: ' + fout : 'Gedaan.' + (uit.contract ? ' Contract ' + uit.contract + '.' : '') + (uit.factuur ? ' Factuur ' + uit.factuur + ' (niet verzonden).' : '') + (uit.waarschuwing ? ' Let op: ' + uit.waarschuwing : ''),
+        { soort: fout ? 'fout' : uit.waarschuwing ? 'info' : 'ok' });
+    };
+    const actieKlik = async e => {
+      const m = e.target.closest('[data-modus]');
+      if (m) {
+        try { await W().rpc('m2g_motor_modus', { p_modus: m.dataset.modus }); await laad(); } catch (er) { melding('Aanpassen lukte niet: ' + (er.message || er), { soort: 'fout' }); return true; }
+        teken(); return true;
+      }
+      const kaart = e.target.closest('[data-actie]'); if (!kaart) return false;
+      const a = acties()[+kaart.dataset.actie]; if (!a) return true;
+      try {
+        if (e.target.closest('[data-voer]')) await voerUit(a);
+        else if (e.target.closest('[data-kies]')) { await W().rpc('m2g_motor_klant', { p_sleutel: a.sleutel, p_client: +kaart.querySelector('[data-klant]').value }); await laad(); teken(); }
+        else if (e.target.closest('[data-negeer]')) {
+          if (!window.M2G_UI) return true;
+          const x = await M2G_UI.vraag({ titel: 'Niet nodig: ' + (a.titel || ''), ok: 'Van de lijst', tekst: 'De actie gaat van de lijst, met je reden in het logboek. BBT verandert niet.', velden: [{ k: 'reden', label: 'Waarom niet', type: 'textarea', min: 3 }] });
+          if (!x) return true;
+          await W().rpc('m2g_motor_negeer', { p_sleutel: a.sleutel, p_reden: x.reden }); await laad(); teken();
+        }
+        else if (e.target.closest('[data-heropen]')) { await W().rpc('m2g_motor_negeer', { p_sleutel: a.sleutel, p_reden: '', p_heropen: true }); await laad(); teken(); }
+      } catch (er) { melding('Lukte niet: ' + (er.message || er), { soort: 'fout' }); }
+      return true;
     };
     const vcHtml = () => {
       if (vcBezig) return '<p class="note">Bezig met controleren…</p>';
@@ -22566,9 +22644,9 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       C.innerHTML = kop('Verhuurd', smal() ? `${ij.geplaatst ?? '?'} van ${ij.wagens ?? '?'} wagens geplaatst · BBT ${esc(D.gesynct_nl || '?')}` : `Elke wagen op precies één plaats: ${ij.geplaatst ?? '?'} van ${ij.wagens ?? '?'} geplaatst. BBT-gegevens van ${esc(D.gesynct_nl || '?')}; meldingen worden elk uur bijgewerkt.`,
           '<button class="btn q sm" type="button" data-vers>Vernieuwen</button><button class="btn q sm" type="button" data-xls>Excel</button>')
         + fout.map(f => `<div role="alert" style="border:1px solid #E5534B;background:rgba(229,83,75,.12);border-radius:12px;padding:10px 14px;margin:8px 0 0">${esc(f)}</div>`).join('')
-        + tabs(TABS().map(([k, l, f]) => [k, k === 'controle' ? l : `${l} (${R().filter(f).length})`]), tab)
-        + (tab === 'controle' ? '' : `<input type="search" data-zoek placeholder="Zoek op plaat, chassisnummer, klant, wagen of contract" value="${esc(zoek)}" style="width:100%;margin:0 0 8px" aria-label="Zoeken">`)
-        + lijf(tab === 'controle' ? vcTab() : `<div data-lijst>${lijstHtml()}</div>`);
+        + tabs(TABS().map(([k, l, f]) => [k, k === 'controle' ? l : k === 'doen' ? `${l} (${acties().filter(a => a.status !== 'genegeerd').length})` : `${l} (${R().filter(f).length})`]), tab)
+        + (tab === 'controle' || tab === 'doen' ? '' : `<input type="search" data-zoek placeholder="Zoek op plaat, chassisnummer, klant, wagen of contract" value="${esc(zoek)}" style="width:100%;margin:0 0 8px" aria-label="Zoeken">`)
+        + lijf(tab === 'controle' ? vcTab() : tab === 'doen' && M ? doenHtml() : `<div data-lijst>${lijstHtml()}</div>`);
       /* op de gsm blijven de tabs op één rij, zodat de lijst genoeg plaats heeft */
       const balk = smal() && C.querySelector('[data-tab]')?.parentElement;
       if (balk) {
@@ -22581,6 +22659,11 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     const hertekenLijst = () => { const el = C.querySelector('[data-lijst]'); if (el) el.innerHTML = lijstHtml(); };
     const excel = () => {
       if (!window.M2G_EXCEL) return;
+      if (tab === 'doen' && M) {
+        window.M2G_EXCEL('Verhuurd te doen', [{ t: 'Soort', x: a => (MS[a.soort] || [a.soort])[0] }, { t: 'Actie', k: 'titel' }, { t: 'Klant', k: 'klant' }, { t: 'Nummerplaat', k: 'plaat' }, { t: 'Wagen', k: 'wagen' }, { t: 'Contract', x: a => a.contract || a.nummer || '' }, { t: 'Bedrag', k: 'bedrag' },
+          { t: 'Uitleg', k: 'uitleg' }, { t: 'Tegenhoudt', x: a => (a.blokkades || []).map(b => b.x).join(' | ') }, { t: 'Status', x: a => a.status || 'open' }, { t: 'Fout of reden', x: a => a.fout || a.reden || '' }], acties());
+        return;
+      }
       if (tab === 'controle') {
         if (!vcUit || !vcUit.r) { melding('Controleer eerst een lijst.', { soort: 'info' }); return; }
         const U = vcUit.r, P = vcUit.p, nu = n => n ? [(VH_TOE[n.toestand] || [n.toestand])[0], n.klant, n.contract].filter(Boolean).join(' · ') : '';
@@ -22602,6 +22685,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     });
     C.addEventListener('click', async e => {
       const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; zoek = ''; aantalToon = 150; teken(); return; }
+      if (tab === 'doen' && M && await actieKlik(e)) return;
       if (e.target.closest('[data-meer]')) { aantalToon += 300; hertekenLijst(); return; }
       const f = e.target.closest('[data-fiche]'); if (f) { detailDlg({ id: f.dataset.fiche }); return; }
       if (e.target.closest('[data-xls]')) { excel(); return; }
@@ -35178,7 +35262,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="bbfa00b9eb52";
+<script>window.M2G_VERSIE="d353d8bd421e";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
