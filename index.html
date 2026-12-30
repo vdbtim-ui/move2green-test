@@ -1287,7 +1287,7 @@ body:has(.om-dlg) #m2gInboxBtn{display:none} /* de knop Berichten niet over de k
 .vs-zoek{margin:0 0 12px}.vs-zoek input{width:100%}
 .vs{margin-bottom:14px}.vs-kop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px}.vs-kop h2{margin:0;font-size:20px}
 .vs-kop select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font:inherit}
-.vs-k{border-top:1px solid var(--line);padding:12px 0 4px}.vs-wie b{display:block;font-size:16px}.vs-wie small{display:block;color:var(--mut);font-size:12.5px;overflow-wrap:anywhere}
+.vs-k{border-top:1px solid var(--line);padding:12px 0 4px}.vs-wie b{display:block;font-size:16px}.kf-naam{background:none;border:0;padding:0;margin:0;font:inherit;font-weight:600;color:var(--g);text-align:left;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}.vs-wie .kf-naam{display:block;font-size:16px;font-weight:700}.kf-balk{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--g);border-radius:14px;padding:10px 14px;margin:0 6px 10px}.kf-balk b{display:block;font-size:16px}.kf-balk small{display:block;color:var(--mut);font-size:12.5px}.vs-wie small{display:block;color:var(--mut);font-size:12.5px;overflow-wrap:anywhere}
 .vs-v{margin:8px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.vs-r{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.vs-r b{font-size:14.5px}
 .vs-d{font-size:14px;margin-top:4px;line-height:1.45}.vs-s{font-size:12.5px;color:var(--mut);margin-top:4px}
 .vs-a{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.vs-a .btn{min-height:40px}
@@ -1823,13 +1823,34 @@ $('#bCancel').onclick=()=>{D=null;location.hash='offertes'};
 /* ---------- lijsten ---------- */
 const stLab={concept:'Concept',verzonden:'Verzonden',ondertekend:'Ondertekend'};
 function mprice(o){if(o&&o.v===2)return nfKlaar?nfPrijsKort(o):'';if(window.M2G_PK)o=window.M2G_PK.metPakket(o);const e=o.excel;if(!e)return '';if(o.prod){const L=ovLijst(o);return L.length>2?'vanaf '+eur(Math.min(...L.map(x=>x.prijs))):L.map(x=>eur(x.prijs)).join(' / ')}return o.toon==='Huurkoop'?eur(e.h[5]):eur(e.r[5])+(o.toon==='Beide'?' / '+eur(e.h[5]):'')}
+// klantfilter: zelfde fiche, e-mail of naam; kopieën zonder klantgegevens horen bij hun origineel
+const kfNorm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+var KF_KLANT=null; // var: renderList kan al lopen voor deze regel
+// enkel een volledige naam of een bedrijfsnaam telt: alleen een voornaam mag geen twee klanten samenvoegen
+const kfNamen=k=>{const b=kfNorm((k||{}).bedrijf),v=kfNorm([(k||{}).voornaam,(k||{}).naam].filter(Boolean).join(' '));return [b,v.includes(' ')?v:''].filter(Boolean)};
+function kfMaak(id,email,naam,offId){const F={ids:new Set(),mails:new Set(),namen:new Set(),los:new Set(offId?[offId]:[]),naam:naam||email||'deze klant'};if(id)F.ids.add(id);if(email)F.mails.add(omMail(email));if(kfNorm(naam).includes(' '))F.namen.add(kfNorm(naam));
+  for(let ronde=0;ronde<2;ronde++)for(const o of S.offertes){if(!kfOfferte(o,F))continue;if(o.klantId)F.ids.add(o.klantId);const k=o.klant||{};if(k.email)F.mails.add(omMail(k.email));kfNamen(k).forEach(n=>F.namen.add(n))}
+  return F}
+function kfOfferte(o,F){const k=o.klant||{};return F.los.has(o.id)||(!!o.klantId&&F.ids.has(o.klantId))||(!!k.email&&F.mails.has(omMail(k.email)))||kfNamen(k).some(n=>F.namen.has(n))}
+const kfVoorstel=(x,F)=>(!!x.email&&F.mails.has(omMail(x.email)))||(!!x.klant&&F.namen.has(kfNorm(x.klant)));
+function kfZet(F){KF_KLANT=F;if(F){$('#q').value='';$('#qs').value='';if(window.M2G_VS_RESET)window.M2G_VS_RESET()}renderList();const b=F&&$('#kfBalk');if(b){const t=b.getBoundingClientRect().top;if(t<80||t>innerHeight/2)scrollBy({top:t-80,behavior:'auto'})}}
+window.M2G_KLANTFILTER={zet:kfZet,van:()=>KF_KLANT,maak:kfMaak,voorstel:kfVoorstel};
 function renderList(){const q=($('#q').value||'').toLowerCase(),qs=$('#qs').value;const all=[...S.offertes].sort((a,b)=>(b.created||'').localeCompare(a.created||''));
+ const F=KF_KLANT,origineel=F?new Set(all.filter(o=>kfOfferte(o,F)).map(o=>o.id)):null,vanKlant=o=>!F||origineel.has(o.id)||(!!o.kopieVan&&origineel.has(o.kopieVan));
  const c={concept:0,verzonden:0,ondertekend:0};all.forEach(o=>c[o.status]=(c[o.status]||0)+1);
  $('#kpis').innerHTML=`<div class="kpi">Alle offertes<b>${all.length}</b></div><div class="kpi">Concept<b>${c.concept}</b></div><div class="kpi">Verzonden, wacht op handtekening<b>${c.verzonden}</b></div><div class="kpi">Ondertekend<b>${c.ondertekend}</b></div>`;
- const rows=all.filter(o=>(!qs||o.status===qs)&&(!q||[o.nr,o.klant?.bedrijf,o.klant?.voornaam,o.klant?.naam,o.excel?.merk,o.excel?.model,o.wagen?.chassis].join(' ').toLowerCase().includes(q)));
- $('#olist').innerHTML=rows.length?`<div class="scroll"><table class="l stack"><thead><tr><th class="nf-sel"><input type="checkbox" data-alles aria-label="Alle offertes aanvinken"></th><th>Nummer</th><th>Klant</th><th>Wagen</th><th style="text-align:right">Prijs</th><th>Geldig tot</th><th>Status</th><th>Opvolging</th><th></th></tr></thead><tbody>${rows.map(o=>`<tr class="cl" data-id="${esc(o.id)}" tabindex="0"><td class="nf-sel" data-l=""><input type="checkbox" data-sel="${esc(o.id)}" aria-label="Offerte ${esc(o.nr)} aanvinken"></td><td data-l="Nummer"><b>${esc(o.nr)}</b></td><td data-l="Klant">${ovKN(o.klant)?esc(ovKN(o.klant)):'<span class="note">zonder klantgegevens</span>'}</td><td data-l="Wagen">${esc(o.v===2&&nfKlaar&&o.excel?nfNaam({merk:o.excel.merk,model:o.excel.model}):o.excel?.model)}</td><td class="n" data-l="Prijs">${mprice(o)}${window.M2G_PK&&o.pakket&&window.M2G_PK.meer(o.pakket,'renting')&&window.M2G_PK.aan()?'<br>'+window.M2G_PK.badge(o):''}</td><td data-l="Geldig tot">${esc(fdate(o.geldig))}</td><td data-l="Status"><span class="chip c-${esc(o.status)}">${esc(stLab[o.status]||o.status)}</span></td><td data-l="Opvolging">${(h=>h?`<span class="chip c-verzonden">${esc(h.kort)}</span>`:o.geopend&&o.status==='verzonden'?'<span class="note">Gereageerd</span>':'')(offHerinnering(o))}</td><td class="nf-acts" data-l=""><button type="button" class="btn sm q" data-dup="${esc(o.id)}">Dupliceren</button>${nfMagWissen()?`<button type="button" class="btn sm q" data-wis="${esc(o.id)}">Verwijderen</button>`:''}</td></tr>`).join('')}</tbody></table></div>`
+ const rows=all.filter(o=>vanKlant(o)&&(!qs||o.status===qs)&&(!q||[o.nr,o.klant?.bedrijf,o.klant?.voornaam,o.klant?.naam,o.excel?.merk,o.excel?.model,o.wagen?.chassis].join(' ').toLowerCase().includes(q)));
+ $('#olist').innerHTML=rows.length?`<div class="scroll"><table class="l stack"><thead><tr><th class="nf-sel"><input type="checkbox" data-alles aria-label="Alle offertes aanvinken"></th><th>Nummer</th><th>Klant</th><th>Wagen</th><th style="text-align:right">Prijs</th><th>Geldig tot</th><th>Status</th><th>Opvolging</th><th></th></tr></thead><tbody>${rows.map(o=>`<tr class="cl" data-id="${esc(o.id)}" tabindex="0"><td class="nf-sel" data-l=""><input type="checkbox" data-sel="${esc(o.id)}" aria-label="Offerte ${esc(o.nr)} aanvinken"></td><td data-l="Nummer"><b>${esc(o.nr)}</b></td><td data-l="Klant">${ovKN(o.klant)?`<button type="button" class="kf-naam" data-kf="${esc(o.id)}" title="Alles van deze klant tonen">${esc(ovKN(o.klant))}</button>`:'<span class="note">zonder klantgegevens</span>'}</td><td data-l="Wagen">${esc(o.v===2&&nfKlaar&&o.excel?nfNaam({merk:o.excel.merk,model:o.excel.model}):o.excel?.model)}</td><td class="n" data-l="Prijs">${mprice(o)}${window.M2G_PK&&o.pakket&&window.M2G_PK.meer(o.pakket,'renting')&&window.M2G_PK.aan()?'<br>'+window.M2G_PK.badge(o):''}</td><td data-l="Geldig tot">${esc(fdate(o.geldig))}</td><td data-l="Status"><span class="chip c-${esc(o.status)}">${esc(stLab[o.status]||o.status)}</span></td><td data-l="Opvolging">${(h=>h?`<span class="chip c-verzonden">${esc(h.kort)}</span>`:o.geopend&&o.status==='verzonden'?'<span class="note">Gereageerd</span>':'')(offHerinnering(o))}</td><td class="nf-acts" data-l=""><button type="button" class="btn sm q" data-dup="${esc(o.id)}">Dupliceren</button>${nfMagWissen()?`<button type="button" class="btn sm q" data-wis="${esc(o.id)}">Verwijderen</button>`:''}</td></tr>`).join('')}</tbody></table></div>`
  :`<div class="empty">${all.length?'Geen offertes gevonden.':'Nog geen offertes. Begin met <b>Nieuwe offerte</b> en kies een wagen.'}</div>`;
- if(nfKlaar)nfLijstKnoppen();$$('#olist tr.cl').forEach(r=>{r.onclick=()=>{cur=r.dataset.id;location.hash='offerte';go('offerte')};r.onkeydown=e=>{if(e.key==='Enter')r.click()}});window.M2G_OPMAAK&&window.M2G_OPMAAK();window.M2G_VS&&window.M2G_VS()}
+ if(nfKlaar)nfLijstKnoppen();$$('#olist tr.cl').forEach(r=>{r.onclick=()=>{cur=r.dataset.id;location.hash='offerte';go('offerte')};r.onkeydown=e=>{if(e.key==='Enter')r.click()}});window.M2G_OPMAAK&&window.M2G_OPMAAK();
+ $$('#olist [data-kf]').forEach(b=>{b.addEventListener('keydown',e=>e.stopPropagation());b.onclick=e=>{e.stopPropagation();const o=S.offertes.find(x=>x.id===b.dataset.kf);if(!o)return;const k=o.klant||{};kfZet(kfMaak(o.klantId,k.email,ovKN(k),o.id))}});
+ window.M2G_VS&&window.M2G_VS();kfBalk(rows.length)}
+function kfBalk(n){let b=$('#kfBalk');const F=KF_KLANT;if(!F){b?.remove();return}
+ if(!b){b=document.createElement('div');b.id='kfBalk';b.className='kf-balk';b.setAttribute('role','status');$('#vsOver').before(b)}
+ const v=window.M2G_VS_AANTAL?window.M2G_VS_AANTAL(F):null;
+ b.innerHTML=`<div><b>Alles voor ${esc(F.naam)}</b><small>${n} offerte${n===1?'':'s'}${v===null?'':' · '+v+' voorstel'+(v===1?'':'len')}</small></div><button type="button" class="btn q sm">Toon alle klanten</button>`;
+ b.querySelector('button').onclick=()=>kfZet(null)}
+window.addEventListener('hashchange',()=>{if(KF_KLANT&&!/^#(offertes?|nieuw)$/.test(location.hash)){KF_KLANT=null;$('#kfBalk')?.remove()}});
 $('#q').oninput=renderList;$('#qs').onchange=renderList;
 
 function renderKlanten(){const kq=(window.__kq||'').toLowerCase().trim(),kn=k=>(k.bedrijf||[k.voornaam,k.naam].filter(Boolean).join(' ')||'').trim();
@@ -3617,15 +3638,19 @@ function vsTeken(){
   const el=document.getElementById('vsOver');if(!el)return;
   if(!VS.L){el.innerHTML='';return}
   const q=((document.getElementById('q')||{}).value||'').toLowerCase().trim();
-  const L=VS.L.filter(x=>{const s=vsStand(x);if(VS.f==='gedaan'){if(!['ingevuld','getekend'].includes(s))return false}else if(VS.f&&s!==VS.f)return false;
+  const F=window.M2G_KLANTFILTER&&window.M2G_KLANTFILTER.van();
+  const L=VS.L.filter(x=>{if(F&&!window.M2G_KLANTFILTER.voorstel(x,F))return false;const s=vsStand(x);if(VS.f==='gedaan'){if(!['ingevuld','getekend'].includes(s))return false}else if(VS.f&&s!==VS.f)return false;
     return !q||[x.klant,x.voornaam,x.email,x.wagen,x.nummer].join(' ').toLowerCase().includes(q)});
   const G=new Map();for(const x of L){const k=String(x.email||'').toLowerCase()||vsTok(x);if(!G.has(k))G.set(k,[]);G.get(k).push(x)}
-  const groepen=[...G.values()],tonen=q?groepen:groepen.slice(0,VS.max);
+  const groepen=[...G.values()],tonen=q||F?groepen:groepen.slice(0,VS.max);
   el.innerHTML=`<div class="vs"><div class="vs-kop"><h2>Voorstellen aan klanten</h2><select data-vs-f aria-label="Welke voorstellen">${VS_F.map(([v,t])=>`<option value="${v}"${VS.f===v?' selected':''}>${t}</option>`).join('')}</select></div>
-    ${tonen.length?tonen.map(g=>{const n=g.find(x=>x.klant)||g[0];return `<div class="vs-k"><div class="vs-wie"><b>${esc(vsNaam(n))}</b><small>${esc(n.email||'')}${g.length>1?' · '+g.length+' voorstellen':''}</small></div>${g.map(vsRegel).join('')}</div>`}).join('')
-      :`<p class="note">${VS.L.length?'Niets gevonden'+(q?' voor “'+esc(q)+'”':'')+'.':'Nog geen voorstellen verstuurd.'}</p>`}
+    ${tonen.length?tonen.map(g=>{const n=g.find(x=>x.klant)||g[0];return `<div class="vs-k"><div class="vs-wie"><button type="button" class="kf-naam" data-vs="klant" data-t="${esc(vsTok(n))}" title="Alles van deze klant tonen">${esc(vsNaam(n))}</button><small>${esc(n.email||'')}${g.length>1?' · '+g.length+' voorstellen':''}</small></div>${g.map(vsRegel).join('')}</div>`}).join('')
+      :`<p class="note">${F?'Nog geen voorstel via een link naar deze klant.':VS.L.length?'Niets gevonden'+(q?' voor “'+esc(q)+'”':'')+'.':'Nog geen voorstellen verstuurd.'}</p>`}
     ${groepen.length>tonen.length?`<button type="button" class="btn q sm" data-vs="meer">Toon meer klanten (${groepen.length-tonen.length})</button>`:''}</div>`;
+  if(F){const b=document.querySelector('#kfBalk small');if(b)b.textContent=b.textContent.split(' · ')[0]+' · '+L.length+' voorstel'+(L.length===1?'':'len')}
 }
+window.M2G_VS_RESET=()=>{VS.f='';VS.max=8};
+window.M2G_VS_AANTAL=F=>VS.L?VS.L.filter(x=>window.M2G_KLANTFILTER.voorstel(x,F)).length:null;
 async function vsKopie(t,knop){
   let ok=false;const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0';
   document.body.appendChild(a);a.focus({preventScroll:true});a.select();a.setSelectionRange(0,t.length);try{ok=document.execCommand('copy')}catch(e){}a.remove();
@@ -3653,7 +3678,9 @@ async function vsDoe(a,x,knop){
     catch(e){toast('Intrekken lukte niet: '+e.message,'w')}}}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#vsOver [data-vs]');if(!b)return;
   if(b.dataset.vs==='meer'){VS.max+=20;vsTeken();return}
-  const x=(VS.L||[]).find(y=>vsTok(y)===b.dataset.t);if(x)vsDoe(b.dataset.vs,x,b)});
+  const x=(VS.L||[]).find(y=>vsTok(y)===b.dataset.t);if(!x)return;
+  if(b.dataset.vs==='klant'){const K=window.M2G_KLANTFILTER;K.zet(K.maak('',x.email,x.klant||x.voornaam||x.email));return}
+  vsDoe(b.dataset.vs,x,b)});
 document.addEventListener('change',e=>{if(e.target.matches&&e.target.matches('#vsOver [data-vs-f]')){VS.f=e.target.value;VS.max=8;vsTeken()}});
 
 
@@ -34746,7 +34773,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="729fad224fb2";
+<script>window.M2G_VERSIE="d18653ca6c4c";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
