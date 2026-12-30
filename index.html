@@ -9,6 +9,7 @@ window.M2G_ET=f=>{const M={'44e72688230157e6b2b665fc634b88c9':'44e72688230157e6b
 window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citroen','citroën').replace(/[<>"&]/g,'');return x?x.charAt(0).toUpperCase()+x.slice(1):'Andere'};</script>
 <script src="camera.js?v=0b2a2f00b4" defer></script>
 <script src="voorschot.js?v=5c6d33dbe9" defer></script>
+<script src="contract.js?v=734fe4139b" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
 (()=>{const h=document.documentElement;h.classList.add('m2g-start');let data=false,dom=false,weg=false;
@@ -5515,12 +5516,55 @@ function m2gBestuurderArtikel(a,k,dnl){const x=a.bestuurder,n=typeof x==='string
  if(a.bedrijf||k.bedrijf)return (n?n+'. ':'')+'De huurder geeft de bestuurder(s) op via het platform, met identiteitskaart en rijbewijs. Een wissel van bestuurder gebeurt op dezelfde manier.';
  return (n||[k.voornaam,k.naam].join(' '))+(!n&&k.rbnr?`, rijbewijs ${k.rbnr} (categorie ${k.rbcat||'B'})`:'')+(!n&&k.rbgeldig?', geldig tot '+dnl(k.rbgeldig):'')+'.'}
 window.M2G_CONTRACT=a=>contractText(a);window.M2G_PAYREF=a=>payRef(a);window.M2G_PLAN=a=>betaalPlan(a);
+// de belangrijkste punten uit de digitale huurvoorwaarden, kort op het contract zelf (bij verschil gelden de huurvoorwaarden)
+function m2gHuurArtikels(a,k,s,md){
+ const url=a.av?.url||s.av,CB=window.M2G_CONTRACTBLAD,hv=CB&&CB.voorwaarden(url),versie=(hv&&hv.versie)||(url===s.av&&s.avVersie)||'';
+ const zakelijk=!!(a.bedrijf||k.bedrijf||a.bedrijfNaam),borg=+String(s.borgMax||'').replace(/\./g,'').replace(',','.')||0;
+ const L=[['GEBRUIK VAN DE WAGEN',[
+  '• Niet toegelaten: onderverhuren, betaald personenvervoer, wedstrijden, rijlessen, trekken of duwen, niet-berijdbare wegen en landen buiten de groene kaart of in oorlog (art. 11.3).',
+  '• Roken is verboden. Dieren en gevaarlijke stoffen mogen enkel met akkoord (art. 11.3).',
+  '• Alle laadbeurten en blokkeerkosten zijn voor de klant, ook als ze later op een laadkaart of account van Move2Green worden aangerekend (art. 11.10).',
+  '• Laat de wagen nooit achter met een lege of bijna lege batterij (art. 11.9).',
+  '• Geen herstellingen, onderhoud of aanpassingen zonder schriftelijk akkoord (art. 11.6).']],
+ ['SCHADE, ONGEVAL, DIEFSTAL EN PECH',[
+  '• Meld elk ongeval en elke schade, diefstal of pech binnen 24 uur; doe bij diefstal of een misdrijf ook aangifte bij de politie. Bezorg binnen 24 uur het ingevulde aanrijdingsformulier en, als de politie tussenkwam, het PV-nummer (art. 10.1 en 10.2).',
+  '• Bel bij pech of een ongeval het assistentienummer op het attest in het handschoenkastje. Laat zonder akkoord niet slepen of herstellen, behalve als het dringend is (art. 10.3).',
+  '• Buiten de gevallen van artikel 9.6 betaalt de klant per schadegeval nooit meer dan het eigen risico, de stilstandvergoeding, de dossierkosten en de vergoedingen voor eigen tekortkomingen (art. 9.5).',
+  '• In de gevallen van artikel 9.6 (onder meer alcohol of drugs, vluchtmisdrijf, een niet-toegelaten bestuurder of verboden gebruik) betaalt de klant de volledige schade.',
+  '• Is de wagen niet verhuurbaar door schade waarvoor de klant aansprakelijk is, dan betaalt hij per dag 1/30 van de maandhuur, niet voor dagen die al betaald zijn (art. 10.4).']],
+ ['BOETES EN KOSTEN',[
+  '• Elke bestuurder is persoonlijk aansprakelijk voor zijn eigen overtredingen; de huurder is daarvoor samen met hem hoofdelijk aansprakelijk (art. 14.1 en 14.2).',
+  '• Per boete of kost die Move2Green verwerkt of voorschiet: € 39,65 excl. btw administratiekost, bovenop het bedrag (art. 14.3).',
+  '• Moet Move2Green tussenkomen door een fout van de klant, dan kost dat € 120 excl. btw per tussenkomst (bij een schadedossier gelden de dossierkosten van het pakket). De vaste vergoedingen staan in artikel 14.']],
+ ['INLEVEREN',[
+  '• Breng de wagen uiterlijk op de einddatum, tijdens de openingsuren, naar de Hooistraat 128, 9070 Destelbergen (art. 3.1).'+(a.formule==='maand'||md?'':' Opzeggen is niet nodig.'),
+  '• Komt de wagen niet terug op de einddatum, dan loopt de huur per maand verder tegen dezelfde voorwaarden (art. 3.3). Move2Green kan die verlenging weigeren of stoppen, minstens 14 dagen vooraf per e-mail; komt de wagen dan niet op tijd terug, dan geldt per dag de huurprijs plus € 150 (art. 3.5 en 13).',
+  '• Lever de wagen gewassen en gestofzuigd in, anders € 150 (art. 12.6 en 14).',
+  '• Is de batterij lager geladen dan bij levering: € 0,75 per ontbrekende kWh plus € 25 (art. 14).',
+  '• Wis vóór het inleveren alle telefoon- en persoonlijke gegevens uit de wagen (art. 11.12).']],
+ ['ANNULEREN EN VROEGER STOPPEN',[
+  '• Gratis annuleren kan tot 48 uur vóór het afgesproken startmoment, per e-mail aan rent@move2green.be, behalve bij een speciaal bestelde wagen (art. 16.2, 16.3 en 16.5). Er is geen herroepingsrecht (art. 16.1).',
+  '• Later annuleren, niet opdagen of vroeger stoppen dan dit contract toelaat: 50 % van de huur voor de resterende periode plus € 120, met de grenzen en uitzonderingen van de artikels 4 en 16.']],
+ ['PRIVACY',['Move2Green gebruikt de gegevens van de klant voor dit contract en de wettelijke verplichtingen. De wagen kan een volgsysteem hebben, enkel tegen diefstal en voor de uitvoering van het contract (art. 19).']]];
+ if(zakelijk&&borg)L.push(['PERSOONLIJKE VERBINTENIS VAN DE ONDERTEKENAAR',['Wie dit contract namens de vennootschap of vereniging ondertekent, verklaart daartoe bevoegd te zijn en verbindt zich persoonlijk en hoofdelijk met haar voor alle verplichtingen uit deze huur, tot maximaal € '+borg.toLocaleString('nl-BE')+' (art. 15.2 van de huurvoorwaarden).']]);
+ const laatste=6+L.length;
+ if(a.voorwaardenExtra)L.push(['BIJZONDERE VOORWAARDEN',[a.voorwaardenExtra]]);
+ L.push(['HUURVOORWAARDEN',[
+  'De algemene huurvoorwaarden Move2Green'+(versie?' (versie '+versie+')':'')+', met de bijlage Beschermingspakketten, maken deel uit van deze overeenkomst. De klant kan ze hier digitaal lezen en bewaren:',
+  url,
+  'Met zijn handtekening bevestigt de klant dat hij ze ontvangen, gelezen en aanvaard heeft'+(a.av?.op?' (aanvaard op '+dnl(String(a.av.op).slice(0,10))+')':'')+'. De artikels 7 tot '+laatste+' hierboven vatten de belangrijkste punten samen; bij verschil geldt de tekst van de huurvoorwaarden. Verder geldt de rangorde van artikel 1.3 van de huurvoorwaarden.']]);
+ return L.map(([kop,R],i)=>(7+i)+'. '+kop+'\n'+R.join('\n')).join('\n\n');
+}
 function contractText(a){
  const k=a.klant,s=S.set,c=carVan(a)||{};
  const wb=(a.extraWaarborg||0)+(a.waarborg||0),vs=(a.inbreng||0)+(a.extraVoorschot||0);
  const md=a.formule==='rentright'&&!!a.maandelijksOpzegbaar;
+ const huur=a.formule!=='verkoop';
+ let kmPr=+a.extraKmPrijs||0;
+ if(!kmPr&&(a.formule==='kort'||a.formule==='maand')&&a.carId&&window.M2G_KORTKM){try{kmPr=+(window.M2G_KORTKM(a.carId,a.formule,a.periode)||{}).extraKmPrijs||0}catch(e){}}
+ const kmZin='Extra kilometers: € '+(kmPr||0.35).toLocaleString('nl-BE',{minimumFractionDigits:2,maximumFractionDigits:4})+' excl. btw per km (art. 7 van de huurvoorwaarden).';
  const per=a.formule==='kort'||a.formule==='maand'?a.periode:(md?'maximaal ':'')+a.looptijd+' maanden';
- const einde=a.start?(a.formule==='kort'?(a.eind&&a.eind>=a.start?a.eind:a.start):addDays(addMonths(a.start,a.formule==='maand'?parseInt(a.periode)||1:a.looptijd||12),-1)):null;
+ const einde=a.start?(a.formule==='kort'?(a.eind&&a.eind>=a.start?a.eind:a.start):periodeEinde(a.start,a.formule,a.periode,a.looptijd)):null;
  const prijs=a.formule==='verkoop'?`${eur(a.prijsIncl,2)} incl. btw`:window.M2G_PK&&a.pakket&&+a.pakket.meer?window.M2G_PK.prijsArtikel(a,eur,inc):`${eur(a.prijs)} excl. btw per ${a.eenheid} (${eur(inc(a.prijs))} incl. 21% btw)`;
  const tk=(a.formule==='huurkoop'||(a.formule==='rentright'&&a.rrBasis==='huurkoop'))&&+a.taksen>0&&+a.taksen<+a.prijs?'\nHiervan BIV en verkeersbelasting: '+eur(+a.taksen)+' excl. btw per maand, apart op de factuur.':'';
  const jrPk=a.jaren&&a.jaren.length&&a.pakket&&+a.pakket.meer?'\nIn elke jaarprijs zit '+eur(+a.pakket.meer)+' per maand voor het verlaagde eigen risico ('+a.pakket.naam+').':'';
@@ -5529,9 +5573,9 @@ function contractText(a){
 ${(window.M2G_FNAAM&&window.M2G_FNAAM(a))||F[a.formule].n}
 
 TUSSEN
-${s.naam}, ${s.adres}${s.btw&&s.btw!=='BE'?', btw '+s.btw:''}, hierna "Move2Green",
+${s.naam==='Move2Green'?'T-electro B.V., handelend onder de naam Move2Green':s.naam}, ${s.adres}${s.btw&&s.btw!=='BE'?', btw '+s.btw:''}, hierna "Move2Green"${huur?' (de Verhuurder)':''},
 EN
-${[k.voornaam,k.naam].join(' ')}${k.bedrijf?', voor '+k.bedrijf+(k.btw?' (btw '+k.btw+')':''):''}${[k.straat,[k.postcode,k.gemeente].filter(Boolean).join(' '),k.land].filter(Boolean).map(x=>', '+x).join('')}${k.geboorte&&k.zelf!=='nee'?', geboren op '+dnl(k.geboorte):''}, hierna "de klant".
+${[k.voornaam,k.naam].join(' ')}${k.bedrijf?', voor '+k.bedrijf+(k.btw?' (btw '+k.btw+')':''):''}${[k.straat,[k.postcode,k.gemeente].filter(Boolean).join(' '),k.land].filter(Boolean).map(x=>', '+x).join('')}${k.geboorte&&k.zelf!=='nee'?', geboren op '+dnl(k.geboorte):''}, hierna "de klant"${huur?' (de Huurder)':''}.
 
 1. VOERTUIG
 ${a.wagen}${c.plaat?', nummerplaat '+c.plaat:''}${c.vin?', chassisnummer '+c.vin:''}${toewOpen(a)?' (nummerplaat en chassisnummer volgen na betaling en bevestiging)':''}.
@@ -5541,7 +5585,7 @@ ${a.formule==='verkoop'?'Eigendomsoverdracht bij volledige betaling.':`Start: ${
 
 3. PRIJS
 ${prijs}.${a.formule!=='verkoop'&&a.formule!=='kort'?' Facturatie maandelijks vooraf, per domiciliëring of overschrijving.':''}${tk}${jr}${jrPk}
-${a.km?`Inbegrepen: ${fmt(a.km,0)} km per jaar. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:a.kmMaand?`Inbegrepen: ${fmt(a.kmMaand,0)} km per maand. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:a.formule==='kort'&&a.kmIncl?`Inbegrepen: ${fmt(a.kmIncl,0)} km. Meer gereden km worden na afloop afgerekend volgens het tarief in de algemene voorwaarden.`:''}${a.banden?`
+${a.km?`Inbegrepen: ${fmt(a.km,0)} km per jaar. ${kmZin}`:a.kmMaand?`Inbegrepen: ${fmt(a.kmMaand,0)} km per maand. ${kmZin}`:a.formule==='kort'&&a.kmIncl?`Inbegrepen: ${fmt(a.kmIncl,0)} km. ${kmZin}`:''}${a.banden?`
 Banden: ${String(a.banden).toLowerCase()}, inbegrepen in de prijs.`:''}
 ${a.formule==='huurkoop'?(x=>'Aankoopoptie: '+(x?eur(x)+' excl. btw ('+eur(inc(x))+' incl. 21% btw)':'het bedrag uit de offerte')+'. Het is de bedoeling dat de klant de wagen op het einde van de looptijd daarvoor overneemt, maar hij is daartoe niet verplicht. Neemt hij niet over, dan brengt hij de wagen terug.')(overnameBedrag(a)):''}${window.M2G_LEVERING&&M2G_LEVERING.contractRegel(a)?'\n'+M2G_LEVERING.contractRegel(a):''}
 
@@ -5549,18 +5593,18 @@ ${a.formule==='verkoop'?`4. BETALING
 ${vs?`Voorschot: ${eur(vs,0)}. Saldo: ${eur(Math.max(0,(+a.prijsIncl||0)-vs),0)}.`:`De volledige prijs: ${eur(a.prijsIncl,2)} incl. btw.`}${wb?` Waarborg: ${eur(wb,0)}.`:''} Te betalen vóór de levering${s.iban?' op '+s.iban:''} met mededeling ${payRef(a)}.
 
 5. VOORWAARDEN`:`4. WAARBORG EN VOORSCHOT
-${wb||vs?`Waarborg: ${eur(wb,0)}.${vs?` Voorschot: ${eur(vs,0)}.`:''} Te betalen vóór de levering${s.iban?' op '+s.iban:''} met mededeling ${payRef(a)}.`:'Geen waarborg of voorschot.'}
+${wb||vs?`Waarborg: ${eur(wb,0)}.${vs?` Voorschot: ${eur(vs,0)}.`:''} Te betalen vóór de levering${s.iban?' op '+s.iban:''} met mededeling ${payRef(a)}.${wb?' De waarborg wordt binnen 30 dagen na inname en eindafrekening teruggestort (art. 6 van de huurvoorwaarden).':''}`:'Geen waarborg of voorschot.'}
 
 5. VERZEKERING
 De wagen is verzekerd in omnium, BA, rechtsbijstand en bijstand. ${a.pakket&&window.M2G_PK?window.M2G_PK.contract(a):`Eigen risico bij een ongeval in fout: € ${(+String(a.franchise||s.franchise||'').replace(/\./g,'').replace(',','.')||4000).toLocaleString('nl-BE')}.${a.franchiseDiefstal?' Bij brand en diefstal: € '+(+a.franchiseDiefstal).toLocaleString('nl-BE')+'.':''}${a.franchiseTotalLoss?' Bij total loss in fout: € '+(+a.franchiseTotalLoss).toLocaleString('nl-BE')+'.':''}`}
 Een schadegeval meldt de klant via de Move2Green-schade-app; de gegevens van de bestuurder en de wagen staan daar klaar.
 
 6. BESTUURDER
-${m2gBestuurderArtikel(a,k,dnl)}
+${m2gBestuurderArtikel(a,k,dnl)} Enkel de bestuurders die hier vermeld staan of die Move2Green via het platform toelaat, mogen met de wagen rijden: maximaal 2, minstens 21 jaar. De rijbewijsvoorwaarden en de toeslag voor jonge bestuurders staan in art. 11.2 van de huurvoorwaarden.
 
-7. VOORWAARDEN`}
-Op deze overeenkomst zijn de algemene voorwaarden van Move2Green van toepassing (${a.av?.url||s.av})${a.av?.op?', aanvaard door de klant op '+dnl(String(a.av.op).slice(0,10)):''}.
-${a.voorwaardenExtra?'\nBijzondere voorwaarden: '+a.voorwaardenExtra:''}
+${m2gHuurArtikels(a,k,s,md)}`}
+${a.formule==='verkoop'?`Op deze overeenkomst zijn de algemene voorwaarden van Move2Green van toepassing (${a.av?.url||s.av})${a.av?.op?', aanvaard door de klant op '+dnl(String(a.av.op).slice(0,10)):''}.
+${a.voorwaardenExtra?'\nBijzondere voorwaarden: '+a.voorwaardenExtra:''}`:''}
 
 ${a.docSoort==='bestelbon'?'Move2Green heeft deze bestelbon vooraf ondertekend. De overeenkomst komt tot stand door de ondertekening door de klant.':'De overeenkomst komt tot stand na ondertekening door de klant en de definitieve goedkeuring door Move2Green.'}`.replace(/\n(?:[ \t]*\n){2,}/g,'\n\n');
 }
@@ -5961,7 +6005,7 @@ function rrKlantBlok(a){const k=a.klant||{},c=carById(a.carId)||{},F=a.fleet||{}
  <div class="m-g2" style="margin-top:10px"><div class="fld"><label for="rk_pl">Nummerplaat (nodig om boetes te koppelen)</label><input id="rk_pl" data-rrplaat="1" value="${esc(a.plaat||'')}" placeholder="${esc(plaatVan(a)||'bv. 2-ABC-123')}"></div><div class="fld"><label for="rk_v">Welke voorwaarden gelden</label><select id="rk_v" data-rrversie="1">${Object.entries(RR_VERSIES).map(([k,v])=>`<option value="${k}" ${(a.rrVersie||'jan2027')===k?'selected':''}>${esc(v.naam)}</option>`).join('')}</select></div></div>
  <div class="m-g2" style="margin-top:10px">${[['km','Km per jaar','1000'],['franchise','Eigen risico (€)','50'],['waarborg','Waarborg (€)','50'],['extraKmPrijs','Prijs per extra km (€)','0.01']].map(([k,l,s])=>`<div class="fld"><label for="rk_${k}">${l}</label><input id="rk_${k}" type="text" inputmode="${k==='extraKmPrijs'?'decimal':'numeric'}" autocomplete="off" data-rrveld="${k}" value="${esc(a[k]===undefined||a[k]===null?'':typeof a[k]==='number'?a[k]:String(a[k]).replace(/\./g,'').replace(',','.'))}" placeholder="nog in te vullen"></div>`).join('')}</div>${a.rrOnvolledig&&!(+a.km&&a.franchise)?'<p class="note" style="margin:6px 0 0">Zolang km per jaar en eigen risico leeg zijn, beslist de app niet automatisch op de verjaardag.</p>':''}
  <div class="m-g2" style="margin-top:10px"><div class="fld"><label for="fl_n">Fleetverantwoordelijke (krijgt een kopie van elke melding)</label><input id="fl_n" data-fleet="naam" value="${esc(F.naam||'')}" placeholder="Naam"></div><div class="fld"><label for="fl_e">E-mail fleetverantwoordelijke</label><input id="fl_e" type="email" data-fleet="email" value="${esc(F.email||'')}"></div></div>
- ${(a.contractBestanden||[]).length?`<p style="margin:8px 0 0">Origineel contract: ${a.contractBestanden.map((b,i)=>docLink(b,'bestand '+(i+1))).join(' · ')}</p>`:''}${a.contract?`<details style="margin-top:8px"><summary style="cursor:pointer">Huurovereenkomst lezen</summary><div class="contract" style="max-height:380px;overflow:auto;white-space:pre-wrap;font-size:13px;margin-top:6px">${esc(a.contract)}</div></details>`:'<p class="note">Er staat nog geen overeenkomst in de app voor dit contract.</p>'}
+ ${(a.contractBestanden||[]).length?`<p style="margin:8px 0 0">Origineel contract: ${a.contractBestanden.map((b,i)=>docLink(b,'bestand '+(i+1))).join(' · ')}</p>`:''}${a.contract?`<details style="margin-top:8px"><summary style="cursor:pointer">Huurovereenkomst lezen</summary><div class="contract" style="max-height:380px;overflow:auto;margin-top:6px">${window.M2G_CONTRACTBLAD?M2G_CONTRACTBLAD.html({tekst:a.contract,korteLinks:true}):esc(a.contract)}</div></details>`:'<p class="note">Er staat nog geen overeenkomst in de app voor dit contract.</p>'}
  <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn q" data-rradm="${esc(a.uid)}|${esc(a.id)}">Volledige aanvraag, documenten en handtekeningen openen</button></div></details>`}
 function rrPlanHTML(a){const P=schedule(a),nu=today();if(!P.length)return '';return `<details class="card" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">Betaalplan per maand (${P.length} maanden)</summary><div class="scroll" style="margin-top:8px;max-height:420px"><table class="stack"><thead><tr><th>Maand</th><th>Datum</th><th>Huurjaar</th><th>Beloning</th><th class="num">Bedrag excl. btw</th><th class="num">Incl. btw</th><th>Opmerking</th></tr></thead><tbody>${P.map((p,i)=>{const jr=Math.floor(i/12)+1;return `<tr${p.d<=nu&&(!P[i+1]||P[i+1].d>nu)?' style="background:#EAF6EB;font-weight:600"':''}><td>${i+1}</td><td>${dnl(p.d)}</td><td>${jr}</td><td>${jokerIn(a,jr)}%${(a.rr||{})[jr-1]||jr===1?'':' <span class="note">(nog niet beslist)</span>'}</td><td class="num">${eur(p.b)}</td><td class="num">${eur(p.b*1.21)}</td><td>${esc(p.x)}</td></tr>`}).join('')}</tbody></table></div></details>`}
 function bRR(){
@@ -6486,7 +6530,9 @@ function wijzDiff(a){const k=a.klant||{},z=a.klantZag||{start:k.start||'',vroeg:
  [['waarborg','Waarborg',x=>eur(+x,0)],['looptijd','Looptijd',x=>x+' maanden'],['km','Km per jaar',x=>Number(x).toLocaleString('nl-BE')+' km'],['franchise','Eigen risico',x=>eur(+x,0)],['plaat','Nummerplaat',x=>x]].forEach(([k,l,f])=>{if(z[k]!==undefined&&String(z[k])!==String(nu[k]))V.push({l,oud:toon(z[k],f),nieuw:toon(nu[k],f)})});
  return {V,nu}}
 function wijzStdTekst(V){return V.some(v=>v.l==='Ophaaldatum')?'Spijtig genoeg kunnen we de wagen niet leveren op de door jou voorgestelde datum. Wij stellen de volgende datum voor:':'We hebben iets aangepast in je aanvraag:'}
-async function keurAanvraag(a,mailT,logT,extra){const sg=giftsList().filter(g=>g.moment==='start'&&(!g.formules||!g.formules.length||g.formules.includes(a.formule))).map(g=>g.id);await saveAanvraag(a,{status:'goedgekeurd',goedgekeurdOp:new Date().toISOString(),gifts:sg,...withMail(a,mailT||'goedgekeurd'),...(extra||{})},logT||'Definitief goedgekeurd door Move2Green');await zetPlaat(a); /* websiteaanvraag: de klant kent geen plaat */try{const k=a.klant||{};const ex=k.email?await db.collection('klanten').where('email','==',k.email).limit(1).get():null;if(!ex||ex.empty){const kid=uid();await db.doc('klanten/'+kid).set({id:kid,bedrijf:k.bedrijf||[k.voornaam,k.naam].join(' '),btw:k.btw||'',straat:k.straat||'',postcode:k.postcode||'',gemeente:k.gemeente||'',voornaam:k.voornaam||'',naam:k.naam||'',email:k.email||'',tel:k.tel||'',bron:'Website '+(a.nummer||''),updated:new Date().toISOString()})}}catch(e){}const c=M2G_TEST(a)||(a.categorie&&a.categorie.id)?null:carById(a.carId);if(c&&a.formule!=='verkoop'){const s=schedule(a);await db.doc('cars/'+c.id).update({status:'gereserveerd',bezetTot:s.length?addMonths(s[s.length-1].d,a.formule==='kort'?0:1):null})}if(c&&a.formule==='verkoop')await db.doc('cars/'+c.id).update({status:'gereserveerd',gepubliceerd:false});toast(M2G_TEST(a)?'Goedgekeurd (test: de echte wagen blijft zoals hij is).':a.categorie&&a.categorie.id?(toewOpen(a)?'Goedgekeurd. De wagen wordt gekoppeld na betaling.':'Goedgekeurd.'):'Goedgekeurd. Wagen gereserveerd.')}
+// de bewaarde handtekening van Move2Green, op een contract dat de klant al tekende
+function m2gSigBij(a){const g=(S.set||{}).m2gSig;return !a.m2gSig&&a.handtekening&&g&&g.beeld?{m2gSig:{naam:g.naam||'',functie:g.functie||'',beeld:g.beeld,op:new Date().toISOString()}}:{}}
+async function keurAanvraag(a,mailT,logT,extra){const sg=giftsList().filter(g=>g.moment==='start'&&(!g.formules||!g.formules.length||g.formules.includes(a.formule))).map(g=>g.id);await saveAanvraag(a,{status:'goedgekeurd',goedgekeurdOp:new Date().toISOString(),...m2gSigBij(a),gifts:sg,...withMail(a,mailT||'goedgekeurd'),...(extra||{})},logT||'Definitief goedgekeurd door Move2Green');await zetPlaat(a); /* websiteaanvraag: de klant kent geen plaat */try{const k=a.klant||{};const ex=k.email?await db.collection('klanten').where('email','==',k.email).limit(1).get():null;if(!ex||ex.empty){const kid=uid();await db.doc('klanten/'+kid).set({id:kid,bedrijf:k.bedrijf||[k.voornaam,k.naam].join(' '),btw:k.btw||'',straat:k.straat||'',postcode:k.postcode||'',gemeente:k.gemeente||'',voornaam:k.voornaam||'',naam:k.naam||'',email:k.email||'',tel:k.tel||'',bron:'Website '+(a.nummer||''),updated:new Date().toISOString()})}}catch(e){}const c=M2G_TEST(a)||(a.categorie&&a.categorie.id)?null:carById(a.carId);if(c&&a.formule!=='verkoop'){const s=schedule(a);await db.doc('cars/'+c.id).update({status:'gereserveerd',bezetTot:s.length?addMonths(s[s.length-1].d,a.formule==='kort'?0:1):null})}if(c&&a.formule==='verkoop')await db.doc('cars/'+c.id).update({status:'gereserveerd',gepubliceerd:false});toast(M2G_TEST(a)?'Goedgekeurd (test: de echte wagen blijft zoals hij is).':a.categorie&&a.categorie.id?(toewOpen(a)?'Goedgekeurd. De wagen wordt gekoppeld na betaling.':'Goedgekeurd.'):'Goedgekeurd. Wagen gereserveerd.')}
 const withMail=(a,type,x)=>({mails:[...(a.mails||[]),mailFor(a,type,x)]});
 /* Car-Pass: een professionele verkoper moet de link in elke online verkoopadvertentie van een tweedehandswagen zetten */
 window.M2G_CARPASS=v=>{let u=String(v||'').trim();if(!u)return '';u=u.replace(/^http:\/\//i,'https://');if(!/^https:\/\//i.test(u))u='https://'+u;try{const x=new URL(u);return /(^|\.)car-pass\.be$/i.test(x.hostname)&&x.pathname.length>3?x.href:null}catch(e){return null}};
@@ -6540,7 +6586,7 @@ function dossierView(a,admin){
  ${a.formule==='verkoop'?'':`<dt>Looptijd</dt><dd>${esc(a.periode||(a.looptijd+' maanden'))}</dd>`}<dt>${a.formule==='verkoop'?'Gewenste levering':'Start'}</dt><dd>${dnl(a.start||a.klant?.start)}</dd>${a.pakket&&window.M2G_PK?'<dt>Eigen risico</dt><dd>'+esc(window.M2G_PK.kort(a))+'</dd>':''}${a.formule==='verkoop'&&!(wb>0)?'':`<dt>Waarborg</dt><dd>${eur(wb,0)}</dd>`}${vs?`<dt>Voorschot</dt><dd>${eur(vs,0)}</dd>`:''}
  ${(()=>{const bp=betaalPlan(a),open=(LANGT(a.formule)?['goedgekeurd','actief']:['getekend','goedgekeurd','actief']).includes(a.status);if(a.formule==='verkoop'&&!(bp.totaal>0))return a.prijsOntvangen?'<dt>Betalen</dt><dd><span class="m-tag ok">Betaald</span></dd>':['voorstel','getekend','goedgekeurd'].includes(a.status)?'<dt>Betalen</dt><dd class="note">De volledige prijs vóór de levering. Rekening en mededeling staan in je contract.</dd>':'';if(!(bp.totaal>0))return '';if(a.boeking&&a.boeking.online&&!admin)return `<dt>Betalen</dt><dd>${a.betaald?'<span class="m-tag ok">Betaald</span> '+eur(bp.totaal):'Online, nog te betalen: '+eur(bp.totaal)+' incl. btw'}</dd>`;if(!open&&!admin)return `<dt>Betalen</dt><dd class="note">${a.status==='voorstel'?(LANGT(a.formule)?'Na het tekenen keurt Move2Green je dossier definitief goed. Daarna betaal je ':'Na het tekenen van je contract betaal je ')+eur(bp.totaal)+' incl. btw. Daarna kies je je '+(window.M2G_LEVERING&&M2G_LEVERING.info(a)?'levermoment':'ophaalmoment')+'.':LANGT(a.formule)&&a.status==='getekend'?'Je krijgt de betaalgegevens na de definitieve goedkeuring door Move2Green.':'Je krijgt de betaalgegevens zodra je contract klaarstaat.'}</dd>`;return `${bp.huur?`<dt>Te betalen vóór de start</dt><dd><b>${eur(bp.totaal)}</b> incl. btw<br><span class="note">Waarborg ${eur(bp.wb,0)} + ${esc(bp.tekst)} ${eur(bp.huur)}${bp.vs?' + voorschot '+eur(bp.vs,0):''}</span></dd>`:''}<dt>Betalen met</dt><dd>${S.set.iban?esc(S.set.iban)+'<br>':''}mededeling<br><span class="ogm">${payRef(a)}</span>${a.betaald?' · <span class="m-tag ok">ontvangen</span>':''}</dd>`})()}</dl>
  ${a.boodschap?`<p style="background:var(--soft);padding:12px;border-radius:10px;margin-bottom:0"><strong>Bericht van Move2Green:</strong> ${esc(a.boodschap)}</p>`:''}</div></div>
- ${boekKaart(a,admin)}${bbtBlok(a,admin)}${betaalNu(a,admin)}${a.betaald&&betaalPlan(a).totaal>0?`<div class="card" style="margin-top:16px;border-color:#37B63F"><p style="margin:0"><span class="m-tag ok">✓ Betaling ontvangen</span>${a.betaaldOp?' op '+dnl(a.betaaldOp.slice(0,10)):''} · ${eur(betaalPlan(a).totaal)} incl. btw</p></div>`:''}${window.M2G_LEVERING?M2G_LEVERING.klantBlok(a,admin):''}${admin?'':koopLevKaart(a)}${levBlok(a,admin)}${!admin&&window.M2G_ANNUL?M2G_ANNUL.klantKnop(a):''}${a.contract?`<div class="card" style="margin-top:16px"><h3>Contract</h3><div class="contract">${esc(a.contract)}</div>${sigBlok(a)}${a.goedgekeurdOp?`<p><span class="m-tag ok">Goedgekeurd door Move2Green op ${dnl(a.goedgekeurdOp.slice(0,10))}</span></p>`:''}</div>`:''}
+ ${boekKaart(a,admin)}${bbtBlok(a,admin)}${betaalNu(a,admin)}${a.betaald&&betaalPlan(a).totaal>0?`<div class="card" style="margin-top:16px;border-color:#37B63F"><p style="margin:0"><span class="m-tag ok">✓ Betaling ontvangen</span>${a.betaaldOp?' op '+dnl(a.betaaldOp.slice(0,10)):''} · ${eur(betaalPlan(a).totaal)} incl. btw</p></div>`:''}${window.M2G_LEVERING?M2G_LEVERING.klantBlok(a,admin):''}${admin?'':koopLevKaart(a)}${levBlok(a,admin)}${!admin&&window.M2G_ANNUL?M2G_ANNUL.klantKnop(a):''}${a.contract?`<div class="card" style="margin-top:16px"><h3>Contract</h3><div class="contract">${window.M2G_CONTRACTBLAD?M2G_CONTRACTBLAD.html({tekst:a.contract,korteLinks:true}):esc(a.contract)}</div>${sigBlok(a)}${a.goedgekeurdOp?`<p><span class="m-tag ok">Goedgekeurd door Move2Green op ${dnl(a.goedgekeurdOp.slice(0,10))}</span></p>`:''}</div>`:''}
  ${sign}
  ${rrKlant(a)}${koopBlok(a)}
  ${!admin&&a.formule!=='rentright'&&(a.incidenten||[]).length?`<div class="card" style="margin-top:16px"><h3>Meldingen op je contract</h3>${incList(a,false)}</div>`:''}
@@ -8211,8 +8257,8 @@ function bContracten(){return window.M2G_LOPENDE?window.M2G_LOPENDE(allAanvragen
 function bInst(){return '<div class="card" style="max-width:760px;margin-bottom:14px"><h3>Meten en adverteren</h3><p class="note" style="margin:-4px 0 10px">Je socialmedialinks en je Google-, Meta- en TikTok-nummers staan nu bij Socials &amp; advertenties.</p><button type="button" class="btn sm q" data-naarsocials="1">Openen</button></div>'+bInstKern()}
 function bInstKern(){
  const s=S.set;
- return `<div class="card" style="max-width:760px;margin-bottom:14px"><h3>Handtekening Move2Green</h3><p class="note" style="margin:-4px 0 10px">Deze handtekening komt automatisch op elk contract dat je naar een klant stuurt, met datum en uur.</p>${s.m2gSig&&s.m2gSig.beeld?`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><img src="${/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s.m2gSig.beeld)?s.m2gSig.beeld:''}" alt="Handtekening Move2Green" style="max-height:70px;background:#fff;border-radius:8px;padding:4px"><span>${esc(s.m2gSig.naam||'')}${s.m2gSig.functie?' · '+esc(s.m2gSig.functie):''}</span></div>`:''}<canvas class="sig" id="m2gSigC" width="800" height="200" aria-label="Handtekening Move2Green"></canvas><div class="m-g2" style="margin-top:8px"><div class="fld"><label for="m2gN">Naam</label><input id="m2gN" data-keep="1" value="${esc((s.m2gSig&&s.m2gSig.naam)||'Tim Van den Bussche')}"></div><div class="fld"><label for="m2gF">Functie</label><input id="m2gF" data-keep="1" value="${esc((s.m2gSig&&s.m2gSig.functie)||'Zaakvoerder')}"></div></div><div style="display:flex;gap:8px"><button class="btn sm q" data-m2gclr="1">Wissen</button><button class="btn sm p" data-m2gsave="1">Handtekening bewaren</button></div></div><div class="card" style="max-width:760px"><h3>Waarborg per formule (€)</h3><div class="m-g2">${ORDER.map(k=>`<div class="fld"><label for="w_${k}">${F[k].n}</label><input id="w_${k}" data-w="${k}" data-keep="1" type="number" min="0" step="100" value="${esc(s.waarborg[k]??0)}"></div>`).join('')}</div><h4 style="margin:14px 0 6px">Korte termijn, per periode (€)</h4><div class="m-g2">${[['dag','Een dag'],['weekend','Weekend'],['week','Week (7 dagen)'],['maand','Maand']].map(([k,t])=>`<div class="fld"><label for="wp_${k}">${t}</label><input id="wp_${k}" data-wp="${k}" data-keep="1" type="number" min="0" step="50" placeholder="standaard" value="${esc((s.waarborgPeriode||{})[k]??'')}"></div>`).join('')}</div>
- <div class="m-g2">${[['voorschotVerkoop','Voorschot bij aankoop (%)','number'],['iban','IBAN voor waarborg en voorschot'],['bic','BIC van de bank (voor de betaal-QR)'],['rekeningNaam','Naam rekeninghouder (voor de betaal-QR)'],['btw','Btw-nummer Move2Green'],['franchise','Eigen risico (€)'],['av','Link algemene voorwaarden verhuur'],['avVerkoop','Link voorwaarden verkoop'],['avRentRight','Link RentRight huurformule'],['mailIntern','E-mailadres voor meldingen van nieuwe aanvragen'],['klaarzetDagen','Klaarzetten: hoeveel dagen vóór vertrek melden','number']].map(([k,l,t])=>`<div class="fld"><label for="s_${k}">${l}</label><input id="s_${k}" data-s="${k}" data-keep="1" type="${t||'text'}" value="${esc(s[k]??'')}"></div>`).join('')}</div>
+ return `<div class="card" style="max-width:760px;margin-bottom:14px"><h3>Handtekening Move2Green</h3><p class="note" style="margin:-4px 0 10px">Deze handtekening komt met datum en uur op elk contract dat je naar een klant stuurt, en bij de definitieve goedkeuring van een contract dat de klant al tekende.</p>${s.m2gSig&&s.m2gSig.beeld?`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><img src="${/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s.m2gSig.beeld)?s.m2gSig.beeld:''}" alt="Handtekening Move2Green" style="max-height:70px;background:#fff;border-radius:8px;padding:4px"><span>${esc(s.m2gSig.naam||'')}${s.m2gSig.functie?' · '+esc(s.m2gSig.functie):''}</span></div>`:''}<canvas class="sig" id="m2gSigC" width="800" height="200" aria-label="Handtekening Move2Green"></canvas><div class="m-g2" style="margin-top:8px"><div class="fld"><label for="m2gN">Naam</label><input id="m2gN" data-keep="1" value="${esc((s.m2gSig&&s.m2gSig.naam)||'Tim Van den Bussche')}"></div><div class="fld"><label for="m2gF">Functie</label><input id="m2gF" data-keep="1" value="${esc((s.m2gSig&&s.m2gSig.functie)||'Zaakvoerder')}"></div></div><div style="display:flex;gap:8px"><button class="btn sm q" data-m2gclr="1">Wissen</button><button class="btn sm p" data-m2gsave="1">Handtekening bewaren</button></div></div><div class="card" style="max-width:760px"><h3>Waarborg per formule (€)</h3><div class="m-g2">${ORDER.map(k=>`<div class="fld"><label for="w_${k}">${F[k].n}</label><input id="w_${k}" data-w="${k}" data-keep="1" type="number" min="0" step="100" value="${esc(s.waarborg[k]??0)}"></div>`).join('')}</div><h4 style="margin:14px 0 6px">Korte termijn, per periode (€)</h4><div class="m-g2">${[['dag','Een dag'],['weekend','Weekend'],['week','Week (7 dagen)'],['maand','Maand']].map(([k,t])=>`<div class="fld"><label for="wp_${k}">${t}</label><input id="wp_${k}" data-wp="${k}" data-keep="1" type="number" min="0" step="50" placeholder="standaard" value="${esc((s.waarborgPeriode||{})[k]??'')}"></div>`).join('')}</div>
+ <div class="m-g2">${[['voorschotVerkoop','Voorschot bij aankoop (%)','number'],['iban','IBAN voor waarborg en voorschot'],['bic','BIC van de bank (voor de betaal-QR)'],['rekeningNaam','Naam rekeninghouder (voor de betaal-QR)'],['btw','Btw-nummer Move2Green'],['franchise','Eigen risico (€)'],['borgMax','Persoonlijke borg bij een bedrijf: maximumbedrag (€, leeg = niet)'],['av','Link algemene voorwaarden verhuur'],['avVerkoop','Link voorwaarden verkoop'],['avRentRight','Link RentRight huurformule'],['mailIntern','E-mailadres voor meldingen van nieuwe aanvragen'],['klaarzetDagen','Klaarzetten: hoeveel dagen vóór vertrek melden','number']].map(([k,l,t])=>`<div class="fld"><label for="s_${k}">${l}</label><input id="s_${k}" data-s="${k}" data-keep="1" type="${t||'text'}" value="${esc(s[k]??'')}"></div>`).join('')}</div>
  <div class="fld" style="max-width:420px"><label for="s_autoMail">Mails automatisch versturen</label><select id="s_autoMail" data-s="autoMail"><option value="" ${!s.autoMail?'selected':''}>Nee, ik verstuur ze zelf</option><option value="aanvraag" ${s.autoMail==='aanvraag'?'selected':''}>Nieuwe aanvraag + bevestiging aan de klant</option><option value="alle" ${s.autoMail==='alle'?'selected':''}>Alle mails</option></select><div class="hint">Werkt zolang het platform bij Move2Green open staat; de mails vertrekken vanuit jullie eigen Outlook.</div></div>
  <p class="hint">De standaardwaarborgen zijn een voorstel: pas ze aan naar jullie eigen afspraken.</p>
  <h3 style="margin-top:20px">RentRight-risicoprofiel volgens voorschot (Excel cel C3)</h3><div class="m-g2"><div class="fld"><label for="rk_m">Middel vanaf voorschot (% van onze prijs)</label><input id="rk_m" data-rk="middel" data-keep="1" type="number" min="0" max="100" step="1" value="${esc(rkSet().middel)}"></div><div class="fld"><label for="rk_l">Laag vanaf voorschot (% van onze prijs)</label><input id="rk_l" data-rk="laag" data-keep="1" type="number" min="0" max="100" step="1" value="${esc(rkSet().laag)}"></div><div class="fld"><label for="rk_w">Minimale waarborg bij hoog risico (€)</label><input id="rk_w" data-rk="minWaarborgHoog" data-keep="1" type="number" min="0" step="100" value="${esc(rkSet().minWaarborgHoog)}"></div></div>
@@ -24062,13 +24108,23 @@ a.kz-knop{text-decoration:none;justify-content:center}
   window.M2G_ATTEST_PDF = attestPdf;
   async function contractPdf(pad) {
     const x = contractVan(pad); if (!x) { toast('Contract niet gevonden.'); return; }
-    const a = x.a; let tekst = '';
-    try { if (typeof contractText === 'function') tekst = contractText(a); } catch (e) { tekst = ''; }
-    const lijnen = String(tekst || '').split('\n');
-    const html = tekst ? lijnen.map(l => l.trim() === '' ? '<div style="height:6px"></div>' : /^[A-Z0-9 .,'’()\-–]{6,}$/.test(l.trim()) ? `<h3 style="font-size:11.5pt;margin:12px 0 4px">${esc(l.trim())}</h3>` : `<p style="margin:0 0 3px">${esc(l)}</p>`).join('')
-      : tabel([['Contractnummer', a.nummer || ''], ['Wagen', merkModel(a)], ['Nummerplaat', plaatTekst(a.plaat || '')], ['Formule', FORM[a.formule] || a.formule || ''], ['Start', dnl(a.start || '')], ['Einde', dnl(einde(a))], ['Prijs', prijsRegel(a)]]);
-    try { toast('PDF maken…', 6000); await maakPdf('Contract ' + (a.nummer || ''), `<div style="font-size:10pt">${html}</div>`, bestandsnaam(`Contract ${a.nummer || ''} ${merkModel(a)}.pdf`)); }
-    catch (e) { toast('De PDF kon niet gemaakt worden.'); }
+    const a = x.a, h = a.handtekening || null, CB = window.M2G_CONTRACTBLAD;
+    const bestand = bestandsnaam(`Contract ${a.nummer || ''} ${merkModel(a)}.pdf`);
+    try {
+      toast('PDF maken…', 6000);
+      // getekend: altijd de bewaarde, ondertekende tekst uit het archief, nooit een nieuw opgebouwde
+      let rijen = [];
+      if (h) { try { rijen = (await W().rpc('m2g_tekenarchief', { p_pad: a.path || pad })) || []; } catch (e) { rijen = []; } }
+      const k = rijen.filter(r => r.wie === 'klant').pop(), wg = rijen.filter(r => r.wie === 'werkgever').pop();
+      let tekst = (k && k.contract) || a.contract || '';
+      if (!tekst && !h) { try { if (typeof contractText === 'function') tekst = contractText(a); } catch (e) { tekst = ''; } }
+      if (!tekst || !CB) {
+        await maakPdf('Contract ' + (a.nummer || ''), tabel([['Contractnummer', a.nummer || ''], ['Wagen', merkModel(a)], ['Nummerplaat', plaatTekst(a.plaat || '')], ['Formule', FORM[a.formule] || a.formule || ''], ['Start', dnl(a.start || '')], ['Einde', dnl(einde(a))], ['Prijs', prijsRegel(a)]]), bestand);
+        return;
+      }
+      const sig = r => r ? { naam: r.naam, functie: r.functie, beeld: r.beeld, op: r.ondertekend_op || r.op } : null;
+      await CB.download({ tekst, handtekeningen: true, klant: sig(k || h), m2g: sig((k && k.m2g_sig) || a.m2gSig), werkgever: sig(wg) }, bestand);
+    } catch (e) { toast('De PDF kon niet gemaakt worden.'); }
   }
 
   function tekenBedrijf() {
@@ -28877,6 +28933,7 @@ Move2Green
   const mijnSig = () => { const g = (S().set || {}).m2gSig; return g && g.beeld ? g : null; };
   const zonderSig = L => soortVan(L) === 'bestelbon' && !mijnSig();
   const SIG_EERST = 'Teken eerst zelf: een bestelbon vertrekt met jouw handtekening erop.';
+  window.M2G_TEKEN_ZELF = klaar => tekenZelf(klaar);
   function tekenZelf(klaar) {
     document.getElementById('m2gSigDlg')?.remove();
     const g = (S().set || {}).m2gSig || {}, d = document.createElement('div');
@@ -32674,8 +32731,10 @@ html:not(.m2g-shell) .slot{min-height:44px}
     const p = esc(pad(a)), P = dossier ? 'btn p sm' : 'btn sm p', Q = dossier ? 'd2-btn' : 'btn sm q';
     const k = (soort, label, cls) => `<button type="button" class="${cls || Q}" data-tkx="${soort}" data-pad="${p}">${label}</button>`;
     const open = dossier ? '' : `<button type="button" class="${Q}" data-adm="${esc(a.uid + '|' + a.id)}">Dossier</button>`;
-    if (s.klaar) return k('pdf', 'Getekend contract (pdf)', P) + open;
-    if (s.wg) return k('wg', (a.werkgeverTeken || {}).status === 'verstuurd' ? 'Werkgever opnieuw vragen' : 'Naar de werkgever', P)
+    // nog geen handtekening van Move2Green op een getekend contract: alsnog meetekenen (enkel de beheerder)
+    const m2g = a.handtekening && !a.m2gSig && window.M2G_ROL === 'beheerder' ? k('m2g', 'Teken voor Move2Green', P) : '';
+    if (s.klaar) return m2g + k('pdf', 'Getekend contract (pdf)', m2g ? Q : P) + open;
+    if (s.wg) return m2g + k('wg', (a.werkgeverTeken || {}).status === 'verstuurd' ? 'Werkgever opnieuw vragen' : 'Naar de werkgever', P)
       + ((a.werkgeverTeken || {}).status === 'verstuurd' ? k('wglink', 'Link werkgever') : '') + k('pdf', 'Pdf klant') + open;
     const hoofd = s.opnieuw ? k('opnieuw', 'Opnieuw aanbieden', P) : s.verzonden ? k('herinner', 'Herinnering sturen', P) : k('mail', 'Verzend naar klant', P);
     return hoofd + k('link', 'Link') + k('ter', 'Ter plaatse tekenen') + open;
@@ -32810,7 +32869,21 @@ html:not(.m2g-shell) .slot{min-height:44px}
     if (m) m.onclick = async () => { m.disabled = true; try { const x = await maakLink(nogVers(a), { mail: true }); if (x) { toast('Gemaild naar ' + x.email + (testmodus() ? ' (testmodus: komt op info@move2green.be)' : '') + '.'); d.remove(); } await laad(true); } catch (e) { m.disabled = false; meld(e.message || String(e)); } };
   }
 
+  async function tekenM2G(a) {
+    const g = ((window.M2G_S || {}).set || {}).m2gSig;
+    if (!g || !g.beeld) {
+      if (!window.M2G_TEKEN_ZELF) throw new Error('Bewaar eerst je handtekening bij Instellingen.');
+      return window.M2G_TEKEN_ZELF(() => tekenM2G(nogVers(a)).catch(e => meld(e.message || String(e))));
+    }
+    const ok = await M2G_UI.bevestig('Je bewaarde handtekening (' + (g.naam || '') + ') komt met datum en uur op contract ' + (a.nummer || '') + '.', { titel: 'Tekenen voor Move2Green?', ok: 'Tekenen', annuleer: 'Annuleren' });
+    if (!ok) return;
+    await window.M2G_GELD.save(nogVers(a), { m2gSig: { naam: g.naam || '', functie: g.functie || '', beeld: g.beeld, op: new Date().toISOString() } }, 'Contract getekend voor Move2Green door ' + (g.naam || ''));
+    toast('Getekend voor Move2Green.');
+    window.M2G_RENDER && window.M2G_RENDER();
+  }
+
   async function doeActie(soort, a, nieuwVenster) {
+    if (soort === 'm2g') return tekenM2G(a);
     if (soort === 'pdf') return pdf(a);
     if (soort === 'wg') { if (!window.M2G_WG_VERSTUREN) throw new Error('Open het dossier om de werkgever te vragen.'); await M2G_WG_VERSTUREN(a); return laad(true); }
     if (soort === 'wglink') {
@@ -32868,34 +32941,30 @@ html:not(.m2g-shell) .slot{min-height:44px}
     let tekst = (k && k.contract) || a.contract || '';
     if (!getekend && (!tekst || (window.M2G_STROOM && M2G_STROOM.gewijzigd(a).length)) && window.M2G_VOORSTEL_DATA) { try { tekst = window.M2G_VOORSTEL_DATA(a).tekst || tekst; } catch (e) { } }
     if (!tekst) throw new Error('Er is geen contracttekst bewaard bij dit dossier.');
-    const alinea = tekst.split('\n').map(l => l.trim() ? `<div style="page-break-inside:avoid;white-space:pre-wrap">${esc(l)}</div>` : '<div style="height:7px"></div>').join('');
-    const beeld = src => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(src || '') ? `<img src="${src}" style="display:block;max-width:100%;max-height:90px;margin:6px 0">` : '<div style="height:60px"></div>';
-    const vak = (titel, naam, functie, src, op) => `<div style="flex:1 1 40%;border:1px solid #ddd;border-radius:8px;padding:10px"><b>${titel}</b>${beeld(src)}<div>${esc([naam, functie].filter(Boolean).join(', '))}</div><div style="color:#555;font-size:9.5pt">${esc(op ? dm(op) : '')}</div></div>`;
-    const ms = (k && k.m2g_sig) || a.m2gSig || {};
+    const CB = window.M2G_CONTRACTBLAD;
+    if (!CB) throw new Error('De opmaak van het contract kon niet geladen worden. Herlaad de pagina en probeer opnieuw.');
+    const ms = (k && k.m2g_sig) || a.m2gSig || null;
     const klantSig = k || (h.op ? { naam: h.naam, functie: h.functie, beeld: h.beeld, ondertekend_op: h.op, via: h.via } : null);
-    const bewijs = [klantSig, w].filter(Boolean).map(r => {
-      const R = [['Ondertekend door', [r.naam, r.functie].filter(Boolean).join(', ') + (r === w ? ' (werkgever)' : '')], ['Datum en tijd', r.ondertekend_op ? new Date(r.ondertekend_op).toLocaleString('nl-BE', { dateStyle: 'long', timeStyle: 'medium', ...BE }) : ''],
-        ['Wijze', VIA[r.via] || r.via], ['IP-adres', r.ip], ['Toestel', r.toestel], ['Controlegetal (SHA-256)', r.hash]].filter(x => x[1]);
-      return `<table style="width:100%;border-collapse:collapse;margin:6px 0;font-size:9pt;page-break-inside:avoid">${R.map(([l, v]) => `<tr><td style="padding:3px 7px;border:1px solid #ddd;width:30%;background:#f6f6f4"><b>${esc(l)}</b></td><td style="padding:3px 7px;border:1px solid #ddd;word-break:break-all">${esc(v)}</td></tr>`).join('')}</table>`;
-    }).join('');
-    const binnen = `<div style="font-size:10pt">${alinea}</div>
-      <div style="page-break-inside:avoid;margin-top:16px"><div style="display:flex;gap:12px;flex-wrap:wrap">${vak('Voor akkoord, de klant', klantSig && klantSig.naam, klantSig && klantSig.functie, klantSig && klantSig.beeld, klantSig && klantSig.ondertekend_op)}${vak('Voor Move2Green', ms.naam, ms.functie, ms.beeld, ms.op)}${w ? vak('Voor akkoord, de werkgever', w.naam, w.functie, w.beeld, w.ondertekend_op) : ''}</div></div>
-      ${bewijs ? `<div style="page-break-inside:avoid;margin-top:16px"><b>Ondertekeningsbewijs</b>${bewijs}</div>` : getekend ? '' : '<p style="margin-top:14px;color:#8a5a00"><b>Nog niet ondertekend.</b></p>'}`;
+    const sig = r => r ? { naam: r.naam, functie: r.functie, beeld: r.beeld, op: r.ondertekend_op || r.op } : null;
+    const tijd = v => v ? new Date(v).toLocaleString('nl-BE', { dateStyle: 'long', timeStyle: 'medium', ...BE }) : '';
+    const bewijs = [klantSig, w].filter(Boolean).map(r => [['Ondertekend door', [r.naam, r.functie].filter(Boolean).join(', ') + (r === w ? ' (werkgever)' : '')], ['Datum en tijd', tijd(r.ondertekend_op)],
+      ['Wijze', VIA[r.via] || r.via], ['IP-adres', r.ip], ['Toestel', r.toestel], ['Controlegetal (SHA-256)', r.hash]].filter(x => x[1]));
+    if (ms && ms.op && getekend) bewijs.push([['Voor Move2Green', [ms.naam, ms.functie].filter(Boolean).join(', ')], ['Datum en tijd', tijd(ms.op)]]);
+    const o = { tekst, handtekeningen: true, m2g: sig(ms), klant: sig(klantSig), werkgever: sig(w), bewijs };
     const titel = (getekend ? 'Ondertekend contract ' : 'Contract ') + (a.nummer || '');
     const bestand = (titel + ' ' + wie(a)).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
-    return { titel, binnen, bestand };
+    return { titel, o, bestand };
   }
   async function pdf(a) {
-    if (!window.M2G_MAAKPDF) throw new Error('De pdf kon niet gemaakt worden. Herlaad de pagina en probeer opnieuw.');
     const b = await contractBlad(a);
-    await window.M2G_MAAKPDF(b.titel, b.binnen, b.bestand);
+    await window.M2G_CONTRACTBLAD.download(b.o, b.bestand);
     toast('Pdf gedownload.');
   }
   window.M2G_PRINT_CONTRACT = async p => {
     const a = vind(p);
     if (!a) { meld('Dit contract is niet meer geladen. Herlaad de pagina.'); return; }
     const doel = window.M2G_PRINT.start();
-    try { const b = await contractBlad(a); await doel.toon(window.M2G_PRINT.blad(b.titel, `<div style="font-size:10pt">${b.binnen}</div>`)); }
+    try { const b = await contractBlad(a); await doel.toon(window.M2G_PRINT.blad(b.titel, window.M2G_CONTRACTBLAD.html({ ...b.o, briefhoofd: window.M2G_CONTRACTBLAD.logoAdres() }), { zonderKop: true })); }
     catch (e) { doel.weg(); meld(e.message || String(e)); }
   };
 
@@ -34377,7 +34446,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="6822306d0d88";
+<script>window.M2G_VERSIE="3d8198f39ccd";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
