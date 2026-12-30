@@ -6485,7 +6485,7 @@ function bTaken(){
   else if(!pauze&&a.status==='getekend'&&!a.betaald)T.push([1,'Getekend: wacht op betaling (vink aan zodra ontvangen)',per(a)+' · '+eur(strOpen(a))+' · '+payRef(a),btn('Openen',`data-adm="${ref}"`)]);
   if(pauze)T.push([3,'In wacht: '+esc(a.inWacht.reden),per(a),btn('Openen',`data-adm="${ref}"`)]);
   if(!pauze&&strGewijzigd(a).length)T.push([1,'Contract gewijzigd: opnieuw laten tekenen',per(a),btn('Openen',`data-adm="${ref}"`)]);
-  if(!pauze&&docAlarm(a)&&!['geweigerd','geannuleerd','afgesloten','actief'].includes(a.status))T.push([2,docNog(a)?'Wacht op ID en rijbewijs van de klant':'Documenten onvolledig: opvragen bij levering',per(a)+' · '+esc(docMissing(a.klant).join(', ')),btn('Openen',`data-adm="${ref}"`)]);
+  if(!pauze&&docAlarm(a)&&!(window.M2G_BST_DOCS&&window.M2G_BST_DOCS(a))&&!['geweigerd','geannuleerd','afgesloten','actief'].includes(a.status))T.push([2,docNog(a)?'Wacht op ID en rijbewijs van de klant':'Documenten onvolledig: opvragen bij levering',per(a)+' · '+esc(docMissing(a.klant).join(', ')),btn('Openen',`data-adm="${ref}"`)]);
   if(!pauze&&(LANGT(a.formule)?['goedgekeurd']:['voorstel','getekend','goedgekeurd']).includes(a.status)&&bedr&&!a.betaald&&strOpen(a)>0&&!(a.status==='getekend'&&!LANGT(a.formule)))T.push([2,'Betaling nog niet (volledig) ontvangen ('+eur(strOpen(a))+')',per(a)+' · '+payRef(a),btn('Openen',`data-adm="${ref}"`)]);
   if(!pauze&&a.status==='goedgekeurd'&&(a.betaald||!(betaalPlan(a).totaal>0))){const vk=a.formule==='verkoop',snel=vdHuur(a)&&(vdStart(a)||'9999')<=addDays(today(),1);T.push([snel?1:2,vdHuur(a)?(vdUurVan(a)?'Klaar voor overdracht':'Ophaaluur nog bepalen'):a.levering?(vk?'Levering koper: ':'Levering: ophaling ')+dnl(a.levering.d)+' om '+a.levering.t:vk?(a.klaarVerkoop?'Koper uitgenodigd: kiest nog zijn levering':a.betaald&&betaalPlan(a).totaal>0?'Voorschot betaald: maak de wagen klaar en nodig de koper uit':'Maak de wagen klaar en nodig de koper uit'):'Betaald: klant kiest nog een ophaalmoment',per(a),vk&&!a.klaarVerkoop?`<button class="btn sm p" data-adm="${esc(a.uid+'|'+a.id)}">Dossier openen</button>`:LANGT(a.formule)||vk?`<button type="button" class="btn sm p" data-strm="leverdoc" data-ref="${ref}">Start met levering</button>`:`<a class="btn sm p" href="aflever.html#start=${encodeURIComponent(a.uid+'|'+a.id)}">Start met levering</a>`])}
   if(window.M2G_STOP&&window.M2G_STOP.inlever(a)&&!(window.M2G_RETOUR_VAN&&window.M2G_RETOUR_VAN(a.id)))T.push([a.stop.datum<=today()?1:2,'Contract stopt '+dnl(a.stop.datum)+': neem de wagen in',per(a),a.plaat?`<a class="btn sm p" href="aflever.html#inname=${encodeURIComponent(a.uid+'|'+a.id)}">Inname</a>`:btn('Openen',`data-adm="${ref}"`)]);
@@ -6510,12 +6510,13 @@ function bTaken(){
   if(c.status==='onderhoud')T.push([3,'In onderhoud: na herstel inname registreren om terug online te zetten',esc(label(c)),'<a class="btn sm p" href="aflever.html">Inname</a>']);
  }
  if(window.M2G_TEKEN_TAKEN)for(const t of window.M2G_TEKEN_TAKEN(A,btn,per))T.push(t);
+ if(window.M2G_BST_TAKEN)for(const t of window.M2G_BST_TAKEN(A,btn,per))T.push(t);
  if(window.M2G_PROEF)for(const t of window.M2G_PROEF.taken())T.push(t);
  T.sort((x,y)=>x[0]-y[0]);
  return vdPagina(T);
 }
 /* Vandaag in kaarten: per dringendheid, met gelijke taken samen in één openklapbare kaart */
-const VD_SOORT=[[/nog te ondertekenen|^Ondertekenlink/,'Contract'],[/^RentRight/,'RentRight'],[/klaarzetten:/,'Klaarzetten'],[/^Offerte /,'Offerte'],[/te versturen$/,'Mail'],[/^Contract loopt af/,'Contract'],[/^Factureren/,'Factuur'],[/^(Inkoopdossier|Wagen staat niet|Onze prijs|In onderhoud)/,'Wagen'],[/^(Wacht op ID|Documenten)/,'Documenten'],[/terugstorten|wacht op betaling|nog niet ontvangen/,'Betaling'],[/^(Levering|Betaald:|Koper)/,'Levering'],[/^(Ingeleverde|Terugbrengdatum|Wagen wordt|Klant brengt)/,'Inname'],[/^(Wagen terug|Afgerekend)/,'Eindafrekening']];
+const VD_SOORT=[[/nog te ondertekenen|^Ondertekenlink/,'Contract'],[/^RentRight/,'RentRight'],[/klaarzetten:/,'Klaarzetten'],[/^Offerte /,'Offerte'],[/te versturen$/,'Mail'],[/^Contract loopt af/,'Contract'],[/^Factureren/,'Factuur'],[/^(Inkoopdossier|Wagen staat niet|Onze prijs|In onderhoud)/,'Wagen'],[/^(Wacht op ID|Documenten|ID en rijbewijs)/,'Documenten'],[/terugstorten|wacht op betaling|nog niet ontvangen/,'Betaling'],[/^(Levering|Betaald:|Koper)/,'Levering'],[/^(Ingeleverde|Terugbrengdatum|Wagen wordt|Klant brengt)/,'Inname'],[/^(Wagen terug|Afgerekend)/,'Eindafrekening']];
 const VD_GROEP=[[1,'Dringend','#E5534B'],[2,'Vandaag te doen','#E8A13B'],[3,'Opvolgen','#8a847e']];
 const vdSoort=t=>(VD_SOORT.find(([r])=>r.test(t))||[0,'Aanvraag'])[1];
 const vdHuur=a=>a.formule==='kort'||a.formule==='maand';
@@ -13502,6 +13503,7 @@ render();
     const C = d.firstElementChild; let zoek = window.M2G_BST_Z || '', filt = window.M2G_BST_F || 'aandacht';
     const laad = async () => {
       let L = []; try { L = await W().rpc('m2g_bestuurders_overzicht'); } catch (e) { C.innerHTML = '<p>Geen toegang.</p>'; return; }
+      bvZet(L);
       const ok = c => (c.bestuurders || []).some(b => ['goedgekeurd', 'goedgekeurd_manueel'].includes(b.status));
       const aand = c => !ok(c) || (c.bestuurders || []).some(b => !['goedgekeurd', 'goedgekeurd_manueel'].includes(b.status) || (b.controle && (b.controle.let || []).length));
       const LF = L.filter(c => (filt === 'alle' || aand(c)) && (!zoek || JSON.stringify([c.nummer, c.plaat, c.klant, c.wagen, (c.bestuurders || []).map(b => b.voornaam + ' ' + b.naam)]).toLowerCase().includes(zoek.toLowerCase())));
@@ -13515,6 +13517,37 @@ render();
     laad();
   }
   window.M2G_BESTUURDERS_DLG = dlg;
+
+  /* op Vandaag: opgeladen ID en rijbewijs die nagekeken moeten worden */
+  const BV = { L: null, at: 0, bezig: false };
+  const magV = () => ['beheerder', 'administratie'].includes(window.M2G_ROL);
+  const pad = a => 'dossiers/' + a.uid + '/aanvragen/' + a.id;
+  function bvZet(L) { const oud = JSON.stringify(BV.L); BV.L = L || []; BV.at = Date.now(); if (oud !== JSON.stringify(BV.L)) setTimeout(() => window.M2G_RENDER && window.M2G_RENDER(), 0); }
+  function bvLaad() {
+    if (BV.bezig || !magV() || !W() || !W().rpc || (BV.at && Date.now() - BV.at < 30000)) return;
+    BV.bezig = true;
+    W().rpc('m2g_bestuurders_overzicht').then(bvZet).catch(() => { BV.at = Date.now(); }).finally(() => { BV.bezig = false; });
+  }
+  window.M2G_BST_DOCS = a => (BV.L || []).some(c => c.path === pad(a) && (c.bestuurders || []).some(b => b.rol === 'hoofd' && ['controle', 'goedgekeurd', 'goedgekeurd_manueel'].includes(b.status)));
+  window.M2G_BST_TAKEN = (A, btn, per) => {
+    if (!magV()) return [];
+    bvLaad();
+    const T = [], g = new Date(); g.setDate(g.getDate() + 2);
+    const overmorgen = g.getFullYear() + '-' + String(g.getMonth() + 1).padStart(2, '0') + '-' + String(g.getDate()).padStart(2, '0');
+    for (const c of BV.L || []) {
+      const a = A.find(x => pad(x) === c.path); if (!a) continue;
+      for (const b of (c.bestuurders || []).filter(x => x.status === 'controle')) {
+        const k = b.controle || {}, opm = [...(k.fouten || []), ...(k.let || [])], d = (a.levering || {}).d || a.start || '';
+        const uitleg = esc(([b.voornaam, b.naam].filter(Boolean).join(' ') || 'Bestuurder') + ': ' + (opm.length ? opm.join(', ') : 'wacht op jouw controle'));
+        T.push([d && d <= overmorgen ? 1 : 2, 'ID en rijbewijs nakijken', per(a) + ' · ' + uitleg, btn('Nakijken', `data-bstk="${esc(c.nummer || '')}"`), a, uitleg]);
+      }
+    }
+    return T;
+  };
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-bstk]'); if (!t) return;
+    e.preventDefault(); window.M2G_BST_Z = t.dataset.bstk; window.M2G_BST_F = 'alle'; dlg(); window.M2G_BST_Z = ''; window.M2G_BST_F = undefined;
+  });
 })();
 
 /* Boete op nummerplaat + datum/uur: wie had de wagen op dat moment? Beheer (beheerder + administratie). */
@@ -35282,7 +35315,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="4604a74cb296";
+<script>window.M2G_VERSIE="b183208d0451";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
