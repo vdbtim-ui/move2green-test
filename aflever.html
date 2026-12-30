@@ -2748,8 +2748,9 @@ function idHTML(f,L){
   const docs=f.idDocs||{},di=f.driverId||{};const w=idWarnings(f.driverId);
   const line=(k,v)=>v?`<span><span class="muted">${k}:</span> <b>${esc(v)}</b></span>`:'';
   const info=[line('Naam',di.idNaam||di.rbNaam),line('Geboren',fmtD(di.geboortedatum)),line('Nationaliteit',di.nationaliteit),line('ID-kaart nr',di.idNr),line('ID geldig tot',fmtD(di.idGeldig)),line('Rijbewijs nr',di.rbNr),line('Rijbewijs geldig tot',fmtD(di.rbGeldig)),line('Categorieën',(di.categorieen||[]).join(', ')),line('Cat. B geldig tot',fmtD(di.catBGeldig))].filter(Boolean).join(' · ');
-  return `<div class="sub" style="margin-top:0">🪪 Identiteitskaart & rijbewijs bestuurder</div>${biBlok(f)}
-  <div class="agrid">${IDSLOTS.map(([k,l])=>{const p=docs[k];return `<div class="aslot">${p?`<button type="button" class="aimg" data-idslot="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button>`:(L?'<div class="aempty">–</div>':`<label class="aempty">🪪<input type="file" accept="image/*" data-idin="${k}"></label>`)}<span>${l}</span></div>`}).join('')}</div>
+  const bs=BST[f.id];
+  return `<div class="sub" style="margin-top:0">🪪 Identiteitskaart & rijbewijs bestuurder</div>${bstInfo(f,L)}${biBlok(f)}
+  <div class="agrid">${IDSLOTS.map(([k,l])=>{const p=docs[k];const eigen=!p&&bs&&bs.b&&!bstAnders(f,bs.b)&&bs.urls[k];if(eigen)return `<div class="aslot"><a class="aimg" href="${esc(eigen)}" target="_blank" rel="noopener"><img src="${esc(eigen)}" alt=""></a><span>${l}<br><span class="muted">van de bestuurder</span></span>${L?'':`<label style="text-decoration:underline;cursor:pointer">Nieuwe foto<input type="file" accept="image/*" data-idin="${k}" hidden></label>`}</div>`;return `<div class="aslot">${p?`<button type="button" class="aimg" data-idslot="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button>`:(L?'<div class="aempty">–</div>':`<label class="aempty">🪪<input type="file" accept="image/*" data-idin="${k}"></label>`)}<span>${l}</span></div>`}).join('')}</div>
   ${L?(info?`<div style="font-size:13px;margin-top:8px;line-height:1.7">${info}</div>`:''):idVelden(f)}
   ${w.length?`<div style="background:#fdecea;color:#8a2b20;border-radius:8px;padding:8px 10px;font-size:13px;margin-top:8px"><b>⚠︎ Let op:</b> ${w.map(esc).join(' · ')}</div>`:''}
   <div style="margin-top:6px">${bx('idConsent','Klant gaf uitdrukkelijk toestemming om een kopie van de identiteitskaart te bewaren',f)}</div>
@@ -2757,6 +2758,55 @@ function idHTML(f,L){
 }
 const IDVELD=[['idNr','Nummer identiteitskaart','text','idnr'],['idGeldig','Identiteitskaart geldig tot','date','idgeldig'],['rbNr','Rijbewijsnummer','text','rbnr'],['rbGeldig','Rijbewijs geldig tot','date','rbgeldig']];
 const IDFOTO={idv:'idvoor',ida:'idachter',rbv:'rbvoor',rba:'rbachter'};
+/* bestuurder die zijn identiteitskaart en rijbewijs zelf oplaadde (bestuurder.html): foto's tonen en lege vakken invullen.
+   De foto's blijven één keer bewaard bij de bestuurder; het afleverdocument toont ze, het maakt geen kopie. */
+const BST={};
+const bstKan=()=>['beheerder','administratie'].includes(window.M2G_ROL);
+// staat er op het formulier een andere naam dan die van de bestuurder die oplaadde?
+const bstAnders=(f,b)=>{const n=[b.voornaam,b.naam].filter(Boolean).join(' ').trim(),m=String((f.bestuurder||{}).naam||'').trim();return !!(m&&n&&normName(m)!==normName(n))};
+async function vulBestuurder(f,vers){
+  if(f.kind!=='aflever'||!f.aanvraag||f.verkoop||f.imported||f.oefen||!window.M2G_WEB)return false;
+  const oud=BST[f.id];if(!vers&&oud&&Date.now()-oud.at<60000)return false;
+  const [u,i]=String(f.aanvraag).split('|');if(!u||!i)return false;
+  try{
+    const L=await window.M2G_WEB.rpc('m2g_bestuurders',{p_aanvraag:'dossiers/'+u+'/aanvragen/'+i})||[];
+    const kan=L.filter(x=>x.status!=='afgekeurd');
+    const b=(f.bestuurderCheck&&kan.find(x=>x.id===f.bestuurderCheck.id))||kan.find(x=>x.rol==='hoofd')||kan[0];
+    if(!b){BST[f.id]={at:Date.now(),b:null,urls:{}};return false}
+    const d=b.docs||{},paden=d.bestanden||{},urls={};
+    for(const [slot,veld] of Object.entries(IDFOTO))if(paden[veld]){const r=await window.M2G_WEB.sb.storage.from('m2g-documenten').createSignedUrl(paden[veld],3600);if(r.data&&r.data.signedUrl)urls[slot]=r.data.signedUrl}
+    BST[f.id]={at:Date.now(),b,urls};
+    if(f.status==='afgerond')return false;
+    const naam=[b.voornaam,b.naam].filter(Boolean).join(' ').trim();
+    const st=f.bestuurder=f.bestuurder||{};
+    if(bstAnders(f,b))return false; // op het formulier staat iemand anders: niets mengen
+    let n=0;const zet=(o,k,v)=>{if(v&&!String(o[k]||'').trim()){o[k]=v;n++;return true}return false};
+    zet(st,'naam',naam);zet(st,'tel',d.gsm);zet(st,'email',b.email);
+    if(d.bestanden){
+      const di=f.driverId=f.driverId||{},kd=f.klantDocs=f.klantDocs||{idnr:'',idgeldig:'',rbnr:'',rbgeldig:''};
+      // een geldigheid van meer dan 15 jaar ver is fout uitgelezen: dan blijft het vak leeg
+      const grens=(new Date().getFullYear()+15)+'-12-31',dag=v=>{const x=String(v||'').slice(0,10);return x&&x<=grens?x:''};
+      zet(di,'geboortedatum',d.geboorte);
+      if(zet(di,'idNr',d.id_nr))kd.idnr=di.idNr;
+      if(zet(di,'idGeldig',dag(d.id_geldig)))kd.idgeldig=di.idGeldig;
+      if(zet(di,'rbNr',d.rb_nr))kd.rbnr=di.rbNr;
+      if(zet(di,'rbGeldig',dag(d.rb_geldig)))kd.rbgeldig=di.rbGeldig;
+      if(d.rb_cat&&!(di.categorieen||[]).length){di.categorieen=String(d.rb_cat).split(/[,;]\s*/).filter(Boolean);n++}
+      for(const veld of Object.values(IDFOTO))if(paden[veld]&&!kd[veld]){kd[veld]=true;n++}
+    }
+    if(!n)return false;
+    logEntry(f,'gegevens van de bestuurder overgenomen uit zijn opgeladen documenten');stamp(f);await saveDoc('forms/'+f.id,f);
+    return true;
+  }catch(e){console.warn('bestuurder',e);return false}
+}
+function bstInfo(f,L){
+  const x=BST[f.id];if(!x||!x.b)return '';
+  const b=x.b,naam=[b.voornaam,b.naam].filter(Boolean).join(' '),ok=['goedgekeurd','goedgekeurd_manueel'].includes(b.status),zien=Object.keys(x.urls).length>0;
+  if(!zien&&!Object.keys((b.docs||{}).bestanden||{}).length)return '';
+  if(bstAnders(f,b))return `<div style="background:#fdecea;color:#8a1c1c;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px"><b>${esc(naam)}</b> laadde documenten op, maar op dit formulier staat <b>${esc((f.bestuurder||{}).naam||'')}</b>. Kijk na wie de wagen meeneemt.</div>`;
+  const rbg=String((b.docs||{}).rb_geldig||''),fout=rbg&&rbg.slice(0,4)>String(new Date().getFullYear()+15);
+  return `<div style="background:${ok?'#eef6ee':'#fff4e0'};color:${ok?'#1b4d1b':'#7a4300'};border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px"><b>${esc(naam)}</b> laadde zelf zijn documenten op. ${ok?'Goedgekeurd ✓':zien?'Nog na te kijken: vergelijk de foto’s en de naam.':'Nog na te kijken door een beheerder (enkel die ziet de foto’s).'}${fout?' De geldigheid van het rijbewijs is niet goed uitgelezen: vul ze zelf in.':''}${!ok&&!L&&zien&&bstKan()?'<div style="margin-top:6px"><button type="button" class="btn" data-bstok="1">Nagekeken: goedkeuren</button></div>':''}</div>`;
+}
 function idVelden(f){const di=f.driverId||{},kd=f.klantDocs,dl=f.aanvraag&&f.kind==='aflever'&&!f.bestuurderCheck;
   const mf=dl&&kd?IDSLOTS.filter(([k])=>!kd[IDFOTO[k]]&&!(f.idDocs||{})[k]).map(x=>x[1].toLowerCase()):[];
   const leeg=IDVELD.filter(([k])=>!String(di[k]||'').trim());
@@ -3236,6 +3286,7 @@ async function renderForm(app,id){
   f.around=f.around||{};f.aroundExtra=f.aroundExtra||[];
   cur={form:f};
   await vulKlant(f);
+  await vulBestuurder(f);
   if(f.kind==='inname'&&f.kmAflevering==null)ensureAflKm(f);
   const L=f.status==='afgerond';
   const isA=f.kind==='aflever';
@@ -3883,6 +3934,12 @@ document.addEventListener('click',async e=>{
   const at=e.target.closest('[data-aitake]');if(at&&cur&&cur.form){const f=cur.form;const d=f.damages.find(x=>x.id===at.dataset.aitake);if(!d||!d.claim||!d.claim.ai)return;d.claim.bedrag=Math.round((d.claim.ai.min+d.claim.ai.max)/2);if((d.claim.status||'te')==='te')d.claim.status='begroot';d.claim.at=Date.now();logEntry(f,'inschatting overgenomen zone '+d.zone+': '+eur(d.claim.bedrag));await saveClaim(f);return}
   const avr=e.target.closest('[data-avrm]');if(avr&&cur&&cur.form){if(await ask('Deze video verwijderen?','Verwijderen',true)){cur.form.aroundVideos.splice(+avr.dataset.avrm,1);touchForm();refreshAround()}return}
   const ids=e.target.closest('[data-idslot]');if(ids&&cur&&cur.form){idModal(ids.dataset.idslot);return}
+  if(e.target.closest('[data-bstok]')&&cur&&cur.form){const f=cur.form,x=BST[f.id];if(!x||!x.b)return;
+    if(!await ask('Foto’s en naam nagekeken? De bestuurder wordt goedgekeurd.','Goedkeuren'))return;
+    const [u,i]=String(f.aanvraag).split('|');
+    try{await window.M2G_WEB.rpc('m2g_bestuurder_keur',{p_aanvraag:'dossiers/'+u+'/aanvragen/'+i,p_b:x.b.id,p_ok:true,p_reden:'Nagekeken bij het voorbereiden van de aflevering'});
+      await vulBestuurder(f,true);refreshId();toast('Bestuurder goedgekeurd')}catch(err){M2G_UI.melding(err.message||'Goedkeuren lukte niet')}
+    return}
   const sc=e.target.closest('[data-scan]');if(sc&&cur&&cur.form){const p=cur.form.scans[+sc.dataset.scan];const b=openModal(`<img class="zoomimg" id="scz"><div class="mfoot"><button class="btn primary" data-a="x">Sluiten</button></div>`);$('#scz').src=await photoSrc(p);b.onclick=ev=>{if(ev.target.closest('[data-a]'))closeModal()};return}
   const ai=e.target.closest('[data-aires]');if(ai&&cur&&cur.form){const f=cur.form,k=ai.dataset.aires;const afl=await linkedAfl(f);detectModal(k,afl&&afl.around&&afl.around[k],f.around[k]);return}
   const ar=e.target.closest('[data-around],[data-aextra]');if(ar&&cur&&cur.form){if(ar.dataset.around)aroundModal('slot',ar.dataset.around);else aroundModal('extra',ar.dataset.aextra);return}
