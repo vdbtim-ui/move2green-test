@@ -8,6 +8,7 @@
 window.M2G_ET=f=>{const M={'44e72688230157e6b2b665fc634b88c9':'44e72688230157e6b2b665fc634b88c9','1c2c4b9262b8f68cb070ce3f25945d55':'8b09038669aac1751cbd31c96e504d76','8607f23045fc7a09df8a11dda8b3192c':'8607f23045fc7a09df8a11dda8b3192c','f25741131e112c017b33beac41128c8c':'b11a94dd940c743dd435983d1355b408','be16f9e2bdce1049318501404aa42909':'731966d8ae9f52990b323e808f027749','548315baa72e0925c7c5a59fc8a591f9':'548315baa72e0925c7c5a59fc8a591f9','b00bace28d3bdcc20575100afc13253d':'b00bace28d3bdcc20575100afc13253d','27ff31165b62f9e627ba547cf3eda954':'27ff31165b62f9e627ba547cf3eda954','036849cf494e6ac5b8ae52b841f75041':'036849cf494e6ac5b8ae52b841f75041','f88ea53eba7a3cbc12c83cd2a497d0e3':'f88ea53eba7a3cbc12c83cd2a497d0e3','8c3499007758ee5a3b5c35987fc1269e':'8c3499007758ee5a3b5c35987fc1269e'};return M[f]?'etalage/'+M[f]+'.jpg':'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/'+String(f).replace(/[^\w.\/-]/g,'')};
 window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citroen','citroën').replace(/[<>"&]/g,'');return x?x.charAt(0).toUpperCase()+x.slice(1):'Andere'};</script>
 <script src="camera.js?v=0b2a2f00b4" defer></script>
+<script src="voorschot.js?v=5c6d33dbe9" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
 (()=>{const h=document.documentElement;h.classList.add('m2g-start');let data=false,dom=false,weg=false;
@@ -1945,14 +1946,14 @@ function ovNaBereken(q,oud){if(!ovKan(D))return;
  D._ovTop={looptijd:+q.looptijd,inbreng:+q.inbreng||0};D.excel.per={};ovReken(D)}
 
 /* ---- het keuzescherm in "Nieuwe offerte" ---- */
-function ovKaart(f){const p=D.prod[f],v=OV[f],open=!!(D._ovOpen&&D._ovOpen[f]);
+function ovKaart(f){const p=D.prod[f],v=OV[f],open=D._ovOpen&&f in D._ovOpen?!!D._ovOpen[f]:f==='rentright';
  return `<div class="ov-k" data-ov="${f}">
   <label class="ov-in"><input type="checkbox" data-ovaan="${f}"><span>In de offerte</span></label>
   <button type="button" class="ov-top" data-ovopen="${f}" aria-expanded="${open}"><b>${v.n}</b><span class="ov-p" data-ovp="${f}"></span><span class="ov-s" data-ovs="${f}"></span><span class="ov-meer">Details en aanpassen ${OV_PIJL}</span></button>
   <div class="ov-det" data-ovdet="${f}"${open?'':' hidden'}>
    <div class="ov-velden"><label class="f">Looptijd<select data-ovlt="${f}">${v.lt.map(n=>`<option value="${n}"${+p.looptijd===n?' selected':''}>${n} maanden</option>`).join('')}</select></label>
    <label class="f">Voorschot excl. btw (€)<input data-ovib="${f}" type="number" inputmode="numeric" min="0" step="500" value="${esc(p.inbreng||0)}"></label></div>
-   <div data-ovdyn="${f}"></div></div></div>`}
+   ${v.rr?`<div data-vsb-ov="${f}"></div>`:''}<div data-ovdyn="${f}"></div></div></div>`}
 function ovRij(l,v,c){return `<tr${c?` class="${c}"`:''}><td>${l}</td><td>${v}</td></tr>`}
 function ovOpbouw(f){const D2=window.M2G_PK?window.M2G_PK.metPakket(D):D,d=ovData(D2,f),e=D2.excel,p=ovPrijs(f,d);if(p==null)return '<p class="note">Dit voorstel kan niet berekend worden voor deze wagen.</p>';
  const ib=+d.inbreng||0,n=+d.looptijd;
@@ -1971,8 +1972,14 @@ function ovVul(){const xs=$('#xs');if(!xs||!D||!D.prod||!D.excel)return;const ma
   k.classList.toggle('aan',aan);const c=k.querySelector('[data-ovaan]');c.checked=aan;c.disabled=!mag||p==null;
   k.querySelector('[data-ovp]').innerHTML=!mag||p==null?'—':`${eur(p)}<i>/ maand${OV[f].rr?' in jaar 1':''}</i>`;
   k.querySelector('[data-ovs]').textContent=!mag?'Niet voor wagens van vóór '+(window.M2G_FIN_JAAR||2023):p==null?'Niet te berekenen':(OV[f].rr?'Maximaal ':'')+d.looptijd+' maanden · '+(d.inbreng?'voorschot '+eur(d.inbreng):'geen voorschot')+' · excl. btw';
-  k.querySelector('[data-ovdyn]').innerHTML=mag?ovOpbouw(f):''}
+  k.querySelector('[data-ovdyn]').innerHTML=mag?ovOpbouw(f):'';ovBalk(k,f,D2,d,mag)}
  const rw=xs.querySelector('[data-ovrw]');if(rw&&typeof D.excel.rwR==='number')rw.textContent=eur(D.excel.rwR);intMonteer()}
+function ovBalk(k,f,D2,d,mag){const el=k.querySelector('[data-vsb-ov]');if(!el||!window.M2G_VSB)return;
+ if(!mag||!d||!d.jaren||!d.drempel){el.innerHTML='';el._vsb=null;return}
+ const m=+((D2.excel||{}).pkM)||0,inp=k.querySelector('[data-ovib]'),nu=+D.prod[f].inbreng||0;
+ window.M2G_VSB.mount(el,{waarde:nu,drempel:d.drempel,
+  jaren:v=>{if(v===(+d.inbreng||0))return d.jaren;const x=window.M2G_offerteRR(ovCar(D),{looptijd:D.prod[f].looptijd,km:+D.excel.km||15000,inbreng:v,basis:OV[f].rr,...(D.excel.over||{})});return x&&x.jaren.map(j=>({...j,prijs:Math.round((j.prijs+m)*100)/100}))},
+  kies:(v,klaar)=>{if(inp)inp.value=v;if(klaar){D.prod[f].inbreng=v;ovReken(D,[f]);ovVul();side()}}})}
 function ovBind(g){
  g.querySelectorAll('[data-ovopen]').forEach(b=>b.onclick=()=>{const f=b.dataset.ovopen,open=b.getAttribute('aria-expanded')!=='true';D._ovOpen=D._ovOpen||{};D._ovOpen[f]=open;b.setAttribute('aria-expanded',String(open));g.querySelector(`[data-ovdet="${f}"]`).hidden=!open});
  g.querySelectorAll('[data-ovaan]').forEach(c=>c.onchange=()=>{D.prod[c.dataset.ovaan].aan=c.checked;ovHoofd(D);ovVul();side()});
@@ -5471,6 +5478,7 @@ const rrV=a=>RR_VERSIES[(a&&a.rrVersie)||'jan2027']||RR_VERSIES.jan2027;
 const vwVan=a=>{const v=rrV(a);return VW.filter(([k])=>v.keys.includes(k)).map(([k,l])=>[k,(v.labels||{})[k]||l])};
 const MOMENT={start:'Bij de start van het contract',alle:'Na een jaar met alle voorwaarden gehaald',manueel:'Manueel toe te kennen'};
 const rkSet=()=>({middel:10,laag:20,minWaarborgHoog:1500,...(S.set.risico||{})});
+window.M2G_RISICO=(c,v)=>risicoVoor(c,v);
 function risicoVoor(c,voorschot){if(+c.onzePrijs)return (function(c,voorschot){const p=+c.onzePrijs||0,pct=p?(+voorschot||0)/p*100:0,r=rkSet();return {pct,profiel:pct>=r.laag?'laag':pct>=r.middel?'middel':'hoog',nodigMiddel:Math.max(0,Math.ceil(p*r.middel/100)-(+voorschot||0)),nodigLaag:Math.max(0,Math.ceil(p*r.laag/100)-(+voorschot||0))}})(c,voorschot);const v=+voorschot||0,k=c.rk||{};return {pct:null,profiel:k.laag&&v>=k.laag?'laag':k.middel&&v>=k.middel?'middel':'hoog',nodigMiddel:Math.max(0,(k.middel||0)-v),nodigLaag:Math.max(0,(k.laag||0)-v)}}
 const giftsList=()=>Array.isArray(S.set.gifts)?S.set.gifts:[];
 const gEdit=()=>S.gEdit||(S.gEdit=JSON.parse(JSON.stringify(giftsList())));
@@ -18467,7 +18475,7 @@ ${B} .btn{border-radius:10px}
       <div class="ob-mid">
         <div class="ob-t"><b>${esc(P().label(c))}</b><button type="button" class="ob-x" data-weg="${L.id}" aria-label="Wagen verwijderen">×</button></div>
         <div class="ob-n">${[c.plaat || c.kenteken, beschikbaar].filter(Boolean).map(esc).join(' · ')}</div>
-        ${ctl}
+        ${ctl}${L.f === 'rentright' ? `<div data-vsb-l="${L.id}"></div>` : ''}
         ${window.M2G_PK && window.M2G_PK.aan() && window.M2G_PK.voor(L.f) ? `<div class="ob-r"><label>Eigen risico</label>${window.M2G_PK.knoppen(window.M2G_PK.get(L.pk).id, L.f, L.f === 'kort' ? L.kort : L.maandLt, 'data-obpk')}</div>` : ''}<fieldset class="ob-r ob-inb"><legend>Inbegrepen</legend><span class="ob-n">Banden</span>
           <div class="ob-bd">${BANDEN.map(b => `<label><input type="radio" name="bd-${L.id}" data-k="banden" value="${esc(b)}"${(L.banden || BANDEN[0]) === b ? ' checked' : ''}> ${esc(b)}</label>`).join('')}</div></fieldset>
         ${knVak(L, c)}
@@ -18488,10 +18496,23 @@ ${B} .btn{border-radius:10px}
     const open = B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null || (q.manueel && q.standaard == null && heeftData(P().cars().find(x => x.id === L.carId))); });
     if (!open) { pogingen = 0; return; }
     if (pogingen++ > 12) return;
-    clearTimeout(wachtT); wachtT = setTimeout(() => { document.querySelectorAll('#m2gBouw .ob-k').forEach(el => { const L = B.lijnen.find(x => x.id === el.dataset.l); const p = el.querySelector('.ob-prijs'); if (L && p) p.innerHTML = prijsHtml(L); }); const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0)); naRekenen(); }, 600);
+    clearTimeout(wachtT); wachtT = setTimeout(() => { document.querySelectorAll('#m2gBouw .ob-k').forEach(el => { const L = B.lijnen.find(x => x.id === el.dataset.l); const p = el.querySelector('.ob-prijs'); if (L && p) p.innerHTML = prijsHtml(L); }); const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0)); vsbBouw(); naRekenen(); }, 600);
+  }
+  /* ---------- voorschot-balk per RentRight-wagen (Tim 30/12) ---------- */
+  function vsbBouw() {
+    if (!window.M2G_VSB || !window.M2G_RISICO || !B) return;
+    document.querySelectorAll('#m2gBouw [data-vsb-l]').forEach(el => {
+      const L = B.lijnen.find(x => x.id === el.dataset.vsbL), c = L && P().cars().find(x => x.id === L.carId); if (!c || !heeftData(c)) return;
+      const cc = c.zonderChassis ? { ...c, onzePrijs: +c.onzePrijs || +c.aankoopprijs || 0 } : c, rk = window.M2G_RISICO(cc, 0);
+      const jaren = v => { const q = reken({ ...L, inbreng: v }); return q && q.years; };
+      if (!jaren(+L.inbreng || 0)) return;
+      window.M2G_VSB.mount(el, { waarde: +L.inbreng || 0, prijs: +cc.onzePrijs || 0, drempel: { middel: rk.nodigMiddel, laag: rk.nodigLaag }, jaren,
+        waarborgMin: +(((P().set() || {}).risico || {}).minWaarborgHoog) || 1500, waarborgNu: () => +L.waarborg || 0,
+        kies: v => { L.inbreng = v; const p = el.closest('.ob-k').querySelector('.ob-prijs'); if (p) p.innerHTML = prijsHtml(L); const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((t, x) => { const q = reken(x); return t + (q && q.prijs ? q.prijs * x.aantal : 0); }, 0)); } });
+    });
   }
   /* ---------- het venster ---------- */
-  function teken() { pogingen = 0; setTimeout(naRekenen, 0);
+  function teken() { pogingen = 0; setTimeout(naRekenen, 0); setTimeout(vsbBouw, 0);
     const d = document.getElementById('m2gBouw'); if (!d) return;
     const K = O().S.klanten || [];
     const tot = B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0);
@@ -18522,7 +18543,7 @@ ${B} .btn{border-radius:10px}
         <div class="fld"><label>Persoonlijke boodschap (optioneel)</label><textarea id="obM" rows="3" style="width:100%">${esc(B.boodschap)}</textarea></div>
         <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="obA" ${B.account ? 'checked' : ''}> <span>Klantruimte aanmaken (de klant krijgt een aparte mail om zijn wachtwoord te kiezen)</span></label>
         <p id="obF" role="alert" style="color:#D9534F;min-height:1.2em;margin:6px 0"></p>
-        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn q" type="button" id="obPrev">Voorbeeld bekijken</button><button class="btn p" type="button" id="obGo">Versturen naar de klant</button></div></div>`;
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn q" type="button" id="obPrev">Voorbeeld bekijken</button><button class="btn q" type="button" id="obPdf">PDF downloaden</button><button class="btn p" type="button" id="obGo">Versturen naar de klant</button></div></div>`;
   }
   function leesVelden() {
     const v = id => (document.getElementById(id) || {}).value;
@@ -18607,7 +18628,7 @@ ${B} .btn{border-radius:10px}
       rijen.push(`<div class="w">${src ? `<img src="${src}" alt="">` : '<div class="nf"></div>'}<div class="wi">
         <div class="wt">${B.mode === 'een' && B.lijnen.length > 1 ? `<span class="opt">Optie ${rijen.length + 1}</span>` : ''}${esc(P().label(c))}${L.aantal > 1 ? ` <span class="x">× ${L.aantal}</span>` : ''}</div>
         <div class="ch">${[CAT[B.cat], kortLbl(periodeTekst(L)), c.kleur].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>${knDoc(L, c)}
-        <table>${(() => { const gezien = new Set(); return (q.rows || []).map(r => { let l = r[0]; if (gezien.has(l)) l = l === 'Voorschot' ? 'Keuze voorschot' : l + ' (2)'; gezien.add(r[0]); return `<tr><td>${esc(l)}</td><td>${esc(r[1])}</td></tr>`; }).join(''); })()}${q.years && q.years.length > 1 ? `<tr><td>RentRight: prijs per jaar</td><td>${q.years.map((y, i) => 'jaar ' + (i + 1) + ': ' + eur(y.prijs)).join(' · ')}</td></tr>` : ''}<tr><td>Banden (inbegrepen)</td><td>${esc(L.banden || BANDEN[0])}</td></tr><tr><td>Waarborg</td><td>${L.waarborg > 0 ? eur(L.waarborg, 0) + (L.aantal > 1 ? ' per wagen' : '') : 'geen waarborg'}</td></tr></table></div>
+        <table>${(() => { const gezien = new Set(); return (q.rows || []).map(r => { let l = r[0]; if (gezien.has(l)) l = l === 'Voorschot' ? 'Keuze voorschot' : l + ' (2)'; gezien.add(r[0]); return `<tr><td>${esc(l)}</td><td>${esc(r[1])}</td></tr>`; }).join(''); })()}${q.years && q.years.length > 1 && !window.M2G_VSB ? `<tr><td>RentRight: prijs per jaar</td><td>${q.years.map((y, i) => 'jaar ' + (i + 1) + ': ' + eur(y.prijs)).join(' · ')}</td></tr>` : ''}<tr><td>Banden (inbegrepen)</td><td>${esc(L.banden || BANDEN[0])}</td></tr><tr><td>Waarborg</td><td>${L.waarborg > 0 ? eur(L.waarborg, 0) + (L.aantal > 1 ? ' per wagen' : '') : 'geen waarborg'}</td></tr></table>${L.f === 'rentright' && q.years && q.years.length > 1 && window.M2G_VSB ? window.M2G_VSB.doc(q.years, +L.inbreng > 0 ? (reken({ ...L, inbreng: 0 }) || {}).years : null, +L.inbreng || 0) : ''}</div>
         <div class="pr"><b>${eur(q.prijs)}</b><span>per ${esc(per)} excl. btw</span><span>${eur(q.prijs * 1.21)} incl. btw</span>${L.aantal > 1 ? `<span class="t">${L.aantal} wagens: ${eur(q.prijs * L.aantal)}</span>` : ''}</div></div>`);
     }
     const tot = B.lijnen.reduce((s, L) => { const q = reken(L); return s + (q && q.prijs ? q.prijs * L.aantal : 0); }, 0);
@@ -18701,6 +18722,17 @@ ${B} .btn{border-radius:10px}
       B = null;
     } catch (err) { fout.textContent = err.message || String(err); btn.disabled = false; btn.textContent = 'Versturen naar de klant'; }
   }
+  async function pdfBewaar(btn) {
+    const fout = document.getElementById('obF'); leesVelden();
+    fout.textContent = !B.lijnen.length ? 'Voeg minstens één wagen toe.' : B.lijnen.some(L => { const q = reken(L); return !q || q.prijs == null; }) ? 'Nog niet elke wagen heeft een prijs.' : ''; if (fout.textContent) return;
+    btn.disabled = true; const t = btn.textContent; btn.textContent = 'PDF maken…';
+    try {
+      const blob = await maakPdf(await document_(true)), naam = ('Offerte ' + B.nr + ' ' + (B.klant.bedrijf || B.klant.naam || '')).trim().replace(/[^\w .-]+/g, '') + '.pdf';
+      if (typeof downloads !== 'undefined' && downloads) await downloads.save({ filename: naam, data: blob });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = naam; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+    } catch (e) { console.error(e); fout.textContent = 'De PDF maken lukte niet: ' + (e.message || e); }
+    finally { btn.disabled = false; btn.textContent = t; }
+  }
   async function voorbeeld() {
     const fout = document.getElementById('obF'); leesVelden(); fout.textContent = B.lijnen.length ? '' : 'Voeg minstens één wagen toe.'; if (fout.textContent) return;
     const w = window.open('', '_blank'); if (!w) { fout.textContent = 'Je browser blokkeerde het voorbeeld. Sta pop-ups toe voor deze site.'; return; }
@@ -18732,6 +18764,7 @@ ${B} .btn{border-radius:10px}
       if (t.id === 'obScan') { leesVelden(); if (window.M2G_INSOLVENTIE) window.M2G_INSOLVENTIE({ btw: B.klant.btw, naam: B.klant.bedrijf }); return; }
       if (t.id === 'obAdd') { kiesWagen(); return; }
       if (t.id === 'obPrev') { voorbeeld(); return; }
+      if (t.id === 'obPdf') { pdfBewaar(t); return; }
       if (t.id === 'obGo') { versturen(t); return; }
     });
     d.addEventListener('input', e => {
@@ -18743,6 +18776,7 @@ ${B} .btn{border-radius:10px}
       if (k === 'km' || k === 'kmM' || k === 'waarborg') { L[k] = +e.target.value; leesVelden(); const kd = e.target.closest('.ob-k'); const v = n => kd.querySelector('[data-v="' + n + '"]');
         if (k === 'waarborg') { L.wbHand = true; v('waarborg').textContent = eur(L.waarborg, 0); const std = waarborgStd(L.f, L.kort, L.pk); v('wtag').textContent = L.waarborg !== std ? 'aangepast (standaard ' + eur(std, 0) + ')' : ''; }
         else { v(k).textContent = km(L[k]); kd.querySelector('.ob-prijs').innerHTML = prijsHtml(L); }
+        setTimeout(vsbBouw, 0);
         pogingen = 0; naRekenen(); if (B.mode === 'alles') { const som = document.querySelector('#m2gBouw .ob-som b'); if (som) som.textContent = eur(B.lijnen.reduce((t, x) => { const q = reken(x); return t + (q && q.prijs ? q.prijs * x.aantal : 0); }, 0)); } }
     });
     d.addEventListener('input', e => {
@@ -33909,7 +33943,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="80d77429b6e2";
+<script>window.M2G_VERSIE="d684f146d139";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
