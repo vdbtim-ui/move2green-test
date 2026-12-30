@@ -91,6 +91,14 @@ h1{font-size:clamp(28px,6vw,38px)}
 .h-samen b{font:600 18px "Space Grotesk",Inter,sans-serif}
 .voet{color:var(--mut);font-size:13px;line-height:1.7;margin-top:24px}
 @media (max-width:560px){.kaart{padding:18px}.h-titel{font-size:40px}.h-big{font-size:42px}}
+
+.h-kop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.h-btw{display:inline-flex;align-items:center;gap:7px;border:1px solid #3A3733;background:transparent;border-radius:999px;padding:5px 10px;font:600 12px Inter,sans-serif;color:#8E8A85;cursor:pointer;min-height:34px}
+.h-btw span.on{color:#fff}
+.h-btw i{width:30px;height:18px;border-radius:99px;background:#55514C;position:relative;flex:none}
+.h-btw i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+.h-btw[aria-checked=true] i{background:#37B63F}
+.h-btw[aria-checked=true] i::after{left:14px}
 </style>
 <script src="look.js?v=ee23b21dac" defer></script>
 </head>
@@ -127,6 +135,12 @@ const CONTACT=`<p class="note" style="margin-top:14px">Vragen? Bel <a href="tel:
 const rpc=async(fn,args)=>{let r;try{r=await sb.rpc(fn,args)}catch(x){r={error:{message:'Failed to fetch'}}}
   if(r.error)throw new Error(/fetch|network|load failed/i.test(r.error.message||'')?'Geen verbinding. Controleer je internet en probeer opnieuw.':r.error.message);return r.data};
 let I=null,soort='particulier',tweede=false,bezig=false,vrijNu=true,eindNu='';
+// excl./incl. btw zoals op de advertentie: Move2Green kiest de stand bij het versturen, de klant kan wisselen
+let IN=false;
+const wp=x=>(+x||0)*(IN?1.21:1),bt=()=>IN?'incl. btw':'excl. btw',ander=x=>IN?eur(x)+' excl. btw':eur((+x||0)*1.21)+' incl. btw';
+const btwSw=()=>`<button type="button" class="h-btw" role="switch" aria-checked="${IN}" data-btw><span class="${IN?'':'on'}">Excl. btw</span><i></i><span class="${IN?'on':''}">Incl. btw 21%</span></button>`;
+// huur vóór de start: in de excl.-stand staat de btw apart, zodat de optelling klopt
+const huurDelen=(naam,incl)=>{const h=+incl||0;if(IN)return [[naam+', incl. btw',eur(h)]];const ex=Math.round(h/1.21*100)/100;return [[naam+', excl. btw',eur(ex)],['Btw 21 %',eur(h-ex)]]};
 
 const M=()=>I.formule==='maand';
 const formuleNaam=()=>M()?'Huur per maand':'Korte verhuur';
@@ -148,12 +162,12 @@ function prijsKaart(jong){const p=+(jong?I.prijsJong:I.prijs),V=(jong?I.voorafJo
   if(kmTekst())R.push(['Inbegrepen km',kmTekst()]);
   if(I.extraKmPrijs)R.push(['Extra km',eur(I.extraKmPrijs)+' per km']);
   if(I.pakket)R.push(['Eigen risico',eur(I.pakket.er)+' ('+I.pakket.naam+')']);
-  R.push([(M()?(I.maandfactuur?'Huur eerste maand':'Huur '+(n===1?'1 maand':n+' maanden')+(I.korting5?' (5 % korting)':'')):'Huur')+', incl. btw',eur(V.huur)]);
+  R.push(...huurDelen(M()?(I.maandfactuur?'Huur eerste maand':'Huur '+(n===1?'1 maand':n+' maanden')+(I.korting5?' (5 % korting)':'')):'Huur',V.huur));
   if(+V.waarborg)R.push(['Waarborg (terug na de eindafrekening)',eur(V.waarborg)]);
-  return `<div class="h-dark"><span class="h-dk">Jouw prijs, all-in</span><div><span class="h-big">${eur(p)}</span> <span class="h-dk">/ ${e(eenheid())} excl. btw</span></div>
-    <div class="h-dk">${eur(p*1.21)} incl. btw</div>${R.map(([a,b])=>`<div class="h-rij"><span>${e(a)}</span><span>${e(b)}</span></div>`).join('')}
+  return `<div class="h-dark"><div class="h-kop"><span class="h-dk">Jouw prijs, all-in</span>${btwSw()}</div><div><span class="h-big">${eur(wp(p))}</span> <span class="h-dk">/ ${e(eenheid())} ${bt()}</span></div>
+    <div class="h-dk">${ander(p)}</div>${R.map(([a,b])=>`<div class="h-rij"><span>${e(a)}</span><span>${e(b)}</span></div>`).join('')}
     <div class="h-rij som"><span>Te betalen vóór de start</span><span>${eur(V.totaal)}</span></div>
-    ${M()&&I.maandfactuur?`<p class="h-onder">Daarna betaal je elke maand ${eur(jong?I.maandInclJong:I.maandIncl)} incl. btw, zonder nieuwe waarborg.</p>`:''}</div>`}
+    ${M()&&I.maandfactuur?`<p class="h-onder">Daarna betaal je elke maand ${eur(wp(p))} ${bt()}, zonder nieuwe waarborg.</p>`:''}</div>`}
 function over(){const S=Array.isArray(I.specs)?I.specs:[],K=Array.isArray(I.kenmerken)?I.kenmerken:[];if(!S.length&&!K.length)return '';
   return `<div class="kaart"><h2>Over deze wagen</h2><div class="h-tegels">${S.map(([a,b])=>`<div><span>${e(a)}</span><strong>${e(b)}</strong></div>`).join('')}</div>${K.length?`<div class="h-chips">${K.map(k=>`<span>${e(k)}</span>`).join('')}</div>`:''}</div>`}
 function eigenRisicoTekst(){const p=I.pakket;if(!p)return '';
@@ -249,7 +263,7 @@ function overzicht(){const s2=app.querySelector('[data-s2]');
 function rijen(){const s2=app.querySelector('[data-s2]');if(!s2||s2.hidden)return;const p=gegevens(),j=jong(p),pr=+(j?I.prijsJong:I.prijs);
   const w=I.wagen||{};
   s2.querySelector('[data-o-rijen]').innerHTML=[rij('Wagen',e(w.naam||'')),rij('Formule',e(formuleNaam())),rij('Periode',e(PER(I.periode))),rij('Van – tot en met',e(lang(p.start))+' – '+e(lang(eindNu))),
-    rij('Prijs',e(eur(pr))+' / '+e(eenheid())+' excl. btw'),I.pakket?rij('Eigen risico',e(eur(I.pakket.er))+' ('+e(I.pakket.naam)+')'):'',kmTekst()?rij('Kilometers',e(kmTekst())):''].join('');
+    rij('Prijs',e(eur(wp(pr)))+' / '+e(eenheid())+' '+bt()),I.pakket?rij('Eigen risico',e(eur(I.pakket.er))+' ('+e(I.pakket.naam)+')'):'',kmTekst()?rij('Kilometers',e(kmTekst())):''].join('');
   s2.querySelector('[data-o-prijs]').innerHTML=(j?'<div class="kaart let"><p style="margin:0">Een bestuurder is jonger dan 25: op de huur komt 30 % toeslag (art. 11.2 van de huurvoorwaarden). Die zit in de prijs hieronder.</p></div>':'')+prijsKaart(j);
   s2.querySelector('[data-o-klant]').innerHTML=[rij('Huurder',e((p.soort==='bedrijf'?p.bedrijf+' · ':'')+p.voornaam+' '+p.naam)),p.btw?rij('Ondernemingsnummer',e(p.btw)):'',rij('Adres',e(p.straat+', '+p.postcode+' '+p.gemeente)),rij('Gsm',e(p.gsm)),rij('E-mail',e(I.email)),
     ...p.bestuurders.map((b,k)=>rij(p.bestuurders.length>1?'Bestuurder '+(k+1):'Bestuurder',e(b.naam)+'<br><span style="font-weight:400">rijbewijs B sinds '+e(d(b.rbSinds))+'</span>'))].join('')}
@@ -291,8 +305,8 @@ function samen(){const f=fotoSrc((I.wagen||{}).foto||(Array.isArray(I.fotos)&&I.
 const stand=(nu,titel,tekst,extra)=>{app.innerHTML=`${nu!==false?stappen(nu):''}<h1>${e(titel)}</h1>${tekst?`<p class="sub">${tekst}</p>`:''}${I.nummer?samen():''}${extra||''}${CONTACT}`};
 function kopie(l,w){return `<div class="h-kopie"><div><span>${e(l)}</span><b>${e(w)}</b></div><button type="button" class="btn q" data-kopie="${e(w)}">Kopieer</button></div>`}
 function betalen(){const B=I.betaal||{},k=I.betaalkeuze,iban=String(B.iban||'').replace(/\s+/g,'').replace(/(.{4})(?=.)/g,'$1 ');
-  const huurTekst=I.formule!=='maand'?'Huur, incl. btw':I.maandfactuur?'Huur eerste maand, incl. btw':'Huur '+((+I.aantal||1)===1?'1 maand':I.aantal+' maanden')+', incl. btw';
-  const bedrag=`<div class="kaart"><h2>Te betalen vóór de start</h2>${rij(huurTekst,eur(B.huur))}${+B.waarborg?rij('Waarborg',eur(B.waarborg)):''}${rij('<b>Totaal</b>','<b>'+eur(B.totaal)+'</b>').replace('<span>&lt;b&gt;Totaal&lt;/b&gt;</span>','<span style="color:var(--ink);font-weight:700">Totaal</span>')}${I.maandfactuur&&I.maandIncl?`<p class="note" style="margin-top:10px">Daarna betaal je elke maand ${eur(I.maandIncl)} incl. btw, zonder nieuwe waarborg.</p>`:''}</div>`;
+  const huurNaam=I.formule!=='maand'?'Huur':I.maandfactuur?'Huur eerste maand':'Huur '+((+I.aantal||1)===1?'1 maand':I.aantal+' maanden');
+  const bedrag=`<div class="kaart"><h2>Te betalen vóór de start</h2>${huurDelen(huurNaam,B.huur).map(([a,b])=>rij(a,b)).join('')}${+B.waarborg?rij('Waarborg',eur(B.waarborg)):''}${rij('<b>Totaal</b>','<b>'+eur(B.totaal)+'</b>').replace('<span>&lt;b&gt;Totaal&lt;/b&gt;</span>','<span style="color:var(--ink);font-weight:700">Totaal</span>')}${I.maandfactuur&&I.prijs?`<p class="note" style="margin-top:10px">Daarna betaal je elke maand ${eur(wp(I.prijs))} ${bt()}, zonder nieuwe waarborg.</p>`:''}</div>`;
   const keuze=`<div class="kaart"><h2>Hoe wil je betalen?</h2>
     <button type="button" class="h-kz" data-kz="overschrijving" aria-pressed="${k==='overschrijving'}"><b>Overschrijving</b><span>Je ziet meteen het rekeningnummer en de mededeling.</span></button>
     <button type="button" class="h-kz" data-kz="terplaatse" aria-pressed="${k==='terplaatse'}"><b>Ter plaatse met Bancontact</b><span>Bij het ophalen in Destelbergen.</span></button>
@@ -319,6 +333,7 @@ function vervolg(){const s=I.status;
 
 app.addEventListener('click',ev=>{const t=ev.target;
   if(t.closest('[data-herlaad]')){location.reload();return}
+  if(t.closest('[data-btw]')){IN=!IN;const k=app.querySelector('[data-s1] .h-dark');if(k){k.outerHTML=prijsKaart(false);rijen()}else if(I.status==='betalen')betalen();return}
   const f=t.closest('[data-foto]');if(f){app.querySelector('[data-hoofd]').src=f.dataset.foto;app.querySelectorAll('[data-foto]').forEach(b=>b.setAttribute('aria-pressed',String(b===f)));return}
   if(t.closest('[data-naar-form]')){document.getElementById('gegevens').scrollIntoView({behavior:'smooth'});return}
   const so=t.closest('[data-soort]');if(so){soort=so.dataset.soort;app.querySelectorAll('[data-soort]').forEach(b=>b.setAttribute('aria-pressed',String(b===so)));
@@ -335,7 +350,7 @@ app.addEventListener('change',ev=>{const t=ev.target;if(t.id==='zelf')zelfZet();
 
 async function laad(){
   if(!/^[0-9a-f]{32}$/.test(token)){toonFout('Ongeldige link','Deze link is niet volledig. Open de link uit de mail van Move2Green opnieuw.');return}
-  try{I=await rpc('m2g_invul_info',{p_token:token,p_kijk:medewerker})}
+  try{I=await rpc('m2g_invul_info',{p_token:token,p_kijk:medewerker});IN=I.btw==='in'}
   catch(x){const m=x.message||'';toonFout(/ingetrokken/i.test(m)?'Voorstel ingetrokken':/geldig tot|verlopen/i.test(m)?'Voorstel niet meer geldig':/verbinding/i.test(m)?'Even geen verbinding':'Deze link werkt niet',m,/verbinding/i.test(m));return}
   if(!I||!I.status){toonFout('Deze link werkt niet','Vraag Move2Green om een nieuwe link.');return}
   if(I.status==='open')openZien();else vervolg()}
