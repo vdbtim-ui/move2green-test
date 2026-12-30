@@ -6549,7 +6549,7 @@ function vdPagina(T){
   // ophalen staat in het uurvak: die regel niet herhalen, haar knop onderaan
   const lev=vdKanUur(a)?punten.filter(t=>/^(Ophaaluur nog bepalen|Klaar voor overdracht)$/.test(t[1])):[],rest=punten.filter(t=>!lev.includes(t)),dicht=!u&&(st||'9999')<=addDays(today(),1);
   return `<div class="vd-d"><p class="vd-o">${a.nummer?'<span class="vd-nr">'+esc(a.nummer)+'</span> ':''}${M2G_TEST(a)?'TEST · ':''}${esc(a.wagen||'')}${(c.plaat||a.plaat)&&!String(a.wagen||'').includes(c.plaat||a.plaat)?' · '+esc(c.plaat||a.plaat):''}${a.periode?' · '+esc(a.periode):''}${st?'<br>Start '+esc(vdWanneer(st)):''}${a.pakket&&+a.pakket.meer&&window.M2G_PK?' '+window.M2G_PK.badge(a):''}</p>
-  ${vdKanUur(a)?`<div class="vd-uur${dicht?' vd-mis':''}"><span>Ophalen: <b>${u?esc(u)+' uur':'nog geen uur'}</b></span><button type="button" class="btn sm ${dicht?'p':'q'}" data-vduur="${ref}">${u?'Uur wijzigen':'Uur instellen'}</button></div>`:''}
+  ${vdKanUur(a)?`<div class="vd-uur${dicht?' vd-mis':''}"><span>Ophalen: <b>${u?esc(u)+' uur':'nog geen uur'}</b>${window.M2G_AFTEL&&a.levering&&u?window.M2G_AFTEL(a.levering.d,u):''}</span><button type="button" class="btn sm ${dicht?'p':'q'}" data-vduur="${ref}">${u?'Uur wijzigen':'Uur instellen'}</button></div>`:''}
   ${rest.length?`<ul class="vd-pt">${rest.map(t=>{const kn=alleen(t[3]),uit=/^(Documenten|Wacht op ID)/.test(t[1])?vdDoc(t[5]):t[5];return `<li class="vd-p${t[0]}"><span>${t[1].replace(/^(Wagen klaarzetten):.*/,'$1')}${uit?`<small>${uit}</small>`:''}</span>${kn?`<span class="vd-kn">${kn}</span>`:''}</li>`}).join('')}</ul>`:''}
   <div class="vd-kn vd-voet">${lev.map(t=>alleen(t[3])).join('')}<button type="button" class="btn sm q" data-adm="${ref}">Openen</button>${ann?`<button type="button" class="btn sm q vd-ann m-annul" data-vdannul="${ref}">Annuleren</button>`:''}</div></div>`};
  const klantKaart=(g,k)=>{const D=[...g.D.values()],a=D[0].a,tel=String((a.klant||{}).tel||(a.klant||{}).gsm||'').replace(/[^\d+]/g,'');
@@ -8541,6 +8541,7 @@ function admDlg(){
  if(a.status==='getekend')acts.push('<button class="btn p" data-act="keur">Definitief goedkeuren</button>','<button class="btn q" data-act="weiger">Niet weerhouden</button>');
  if(a.status==='goedgekeurd'){const ok=a.betaald||!(betaalPlan(a).totaal>0);acts.push(!ok?'<span class="note">Start met levering kan zodra de betaling binnen is.</span>':LANGT(a.formule)||a.formule==='verkoop'?`<button type="button" class="btn p" data-strm="leverdoc" data-ref="${esc(a.uid+'|'+a.id)}">Start met levering</button>`:`<a class="btn p" href="aflever.html#start=${encodeURIComponent(a.uid+'|'+a.id)}">Start met levering</a>`,'<button class="btn q" data-act="lever" title="Alleen als je niet via het afleverformulier werkt">Manueel: wagen geleverd</button>')}
  if(vdKanUur(a))acts.push(`<button type="button" class="btn q" data-vduur="${esc(u+'|'+a.id)}">${a.levering&&a.levering.t?'Uur wijzigen':'Dag en uur bevestigen'}</button>`,`<button type="button" class="btn q" data-vdqr="${esc(u+'|'+a.id)}">QR voor de klant</button>`);
+ if(((window.M2G_WEB||{}).st||{}).admin)acts.push(`<button type="button" class="btn q" data-alsklant="${esc(u+'|'+a.id)}">Portaal van de klant</button>`);
  if(a.formule==='verkoop'&&!a.bbtBestelbon&&['getekend','goedgekeurd','actief','afgesloten'].includes(a.status)&&window.M2G_OMZET_BBT&&window.M2G_OMZET_BBT.mag())acts.push('<button class="btn p" data-act="bbtbon">Bestelbon naar BBT</button>');
  if(a.status==='actief')acts.push('<button class="btn q" data-act="sluit">Contract afsluiten</button>');
  if(window.M2G_KAN_GELEVERD&&window.M2G_KAN_GELEVERD(a))acts.push('<button class="btn q" data-geleverd="1">Wagen is al geleverd</button>');
@@ -18020,7 +18021,7 @@ ${a.formule === 'verkoop' ? '' : `<dt>Aankoopoptie</dt><dd>${jaNee(koop)}</dd>${
     if (s.moet && !a.betaald && (LANG.includes(a.formule) ? ['goedgekeurd'] : ['voorstel', 'getekend', 'goedgekeurd']).includes(a.status)) L.push('betaling van ' + eu(window.M2G_STROOM ? M2G_STROOM.open(a) : s.bp.totaal) + ' opvolgen');
     if (window.M2G_STROOM && M2G_STROOM.gewijzigd(a).length) L.push('gewijzigd contract opnieuw laten tekenen');
     else if (a.status === 'getekend' && LANG.includes(a.formule)) L.push('definitieve goedkeuring geven');
-    if (a.status === 'goedgekeurd') L.push(a.levering ? 'aflevering voorbereiden op ' + d(a.levering.d) + (a.levering.t ? ' om ' + a.levering.t : '') : a.formule === 'verkoop' ? (a.klaarVerkoop ? 'wachten op het levermoment van de koper' : 'wagen klaarmaken en de koper uitnodigen') : 'aflevering inplannen (de klant kiest zijn tijdslot)');
+    if (a.status === 'goedgekeurd' && !(a.levering && klaarGemaakt(a))) L.push(a.levering ? 'aflevering voorbereiden op ' + d(a.levering.d) + (a.levering.t ? ' om ' + a.levering.t : '') : a.formule === 'verkoop' ? (a.klaarVerkoop ? 'wachten op het levermoment van de koper' : 'wagen klaarmaken en de koper uitnodigen') : 'aflevering inplannen (de klant kiest zijn tijdslot)');
     if (nogTeTekenen(a) && a.status === 'goedgekeurd') L.push('contract laten tekenen bij het ophalen of leveren');
     if (a.wijziging && !a.wijziging.bevestigd) L.push('wijziging laten bevestigen door de klant');
     const lv = window.M2G_LEVERING && M2G_LEVERING.info(a);
@@ -18130,6 +18131,38 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">B behaald op ${e(d(k.rbsinds))
   /* ---------- opvolging: volgende stap met knop, statussen, stappen en activatie (zelfde motor als takenlijst en klantzone) ---------- */
   const TODAY = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
   const plaatKort = a => String(a.plaat || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  /* is de wagen klaargemaakt? "Auto is klaar" (klaarzetlijst) of de bewaarde checklist in het afleverdocument (Tim 30/12) */
+  const KLM = {};
+  function klaarGemaakt(a) {
+    const kz = ((CX().S || {}).kz || {})['a_' + a.uid + '_' + a.id];
+    if (kz && kz.klaar) return true;
+    const ref = a.uid + '|' + a.id, c = KLM[ref] || (KLM[ref] = { klaar: false, t: 0 });
+    if (Date.now() - c.t > 30000) {
+      c.t = Date.now();
+      (async () => {
+        const db = await window.claude.use('db'); const s = await db.collection('forms').where('aanvraag', '==', ref).get();
+        const k = s.docs.some(x => { const f = x.data() || {}; return f.kind === 'aflever' && !!f.klaargemaakt; });
+        if (k !== c.klaar) { c.klaar = k; CX().render && CX().render(); }
+      })().catch(() => {});
+    }
+    return c.klaar;
+  }
+  window.M2G_KLAARGEMAAKT = klaarGemaakt;
+  /* aftelklok tot het afgesproken uur; loopt vanzelf door */
+  const aftelTekst = iso => { const ms = new Date(iso) - Date.now(); if (!(ms > -3 * 36e5)) return ''; if (ms <= 0) return 'nu'; const min = Math.ceil(ms / 6e4), u = Math.floor(min / 60); return min < 60 ? 'over ' + min + ' min' : u < 48 ? 'over ' + u + ' u ' + String(min % 60).padStart(2, '0') : 'over ' + Math.floor(u / 24) + ' dagen'; };
+  window.M2G_AFTEL = (dag, uur) => dag && uur ? `<span class="m2g-aftel" data-aftel="${String(dag).slice(0, 10)}T${String(uur).slice(0, 5)}">${aftelTekst(String(dag).slice(0, 10) + 'T' + String(uur).slice(0, 5))}</span>` : '';
+  setInterval(() => document.querySelectorAll('[data-aftel]').forEach(el => { const t = aftelTekst(el.dataset.aftel); if (el.textContent !== t) el.textContent = t; }), 15000);
+  { const s = document.createElement('style'); s.textContent = '.m2g-aftel{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:rgba(0,0,0,.2);font-size:12.5px;font-weight:600;white-space:nowrap}.m2g-aftel:empty{display:none}.btn:has(>.m2g-aftel){flex-wrap:wrap;justify-content:center;column-gap:10px;row-gap:5px}.btn:has(>.m2g-aftel)>.m2g-aftel{margin-left:0}'; document.head.appendChild(s); }
+  /* vanuit het dossier meekijken in het portaal van de klant (enkel beheerder, niets wijzigen) */
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-alsklant]'); if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    const [u, i] = t.dataset.alsklant.split('|'), a = (window.M2G_ALLE ? window.M2G_ALLE() : []).find(x => x.uid === u && x.id === i);
+    if (!a || !window.M2G_PORTAAL) return;
+    const k = a.klant || {}; if (window.M2G_S) window.M2G_S.adm = null;
+    document.querySelectorAll('.m-dlg').forEach(z => z.remove());
+    window.M2G_PORTAAL({ uid: a.uid, email: k.email || null, naam: a.bedrijfNaam || k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' ') });
+  }, true);
   function volgende(a, X, st) {
     const ref = a.uid + '|' + a.id, R = e(ref), x = st.nu < 0 ? null : st.L[st.nu];
     const act = (w, t, p = 1) => ({ act: w, h: `<button type="button" class="btn ${p ? 'p' : 'q'}" data-act="${w}">${e(t)}</button>` });
@@ -18163,9 +18196,12 @@ ${w === 'rb' && k.rbsinds ? `<span class="d2-cap">B behaald op ${e(d(k.rbsinds))
         const P = window.M2G_POORT, lv = a.levering || {}, wanneer = lv.d ? d(lv.d) + (lv.t ? ' om ' + lv.t : '') : '';
         const hand = a.status === 'goedgekeurd' ? act('lever', 'Manueel: wagen geleverd', 0) : null;
         if (P && P.kan(a) && !P.bevestigd(a)) return uit('Bevestig eerst dag en uur', (wanneer ? 'De klant koos ' + wanneer + '. ' : '') + 'Pas daarna kan je de wagen klaarmaken en bij de ophaling het afleverdocument invullen.', [{ h: `<button type="button" class="btn p" data-vduur="${e(ref)}">Dag en uur bevestigen</button>` }]);
-        const klaarmaken = a.plaat && !st.lang && a.formule !== 'verkoop';
-        return uit('Lever de wagen af' + (wanneer ? ' · ' + wanneer : ''), 'Dit doe jij (of je collega), niet de klant. ' + (klaarmaken ? 'Vooraf: wagen klaarmaken (checklist en foto’s). ' : '') + 'Bij de ophaling, met de klant erbij: aflevering starten en de klant tekent.',
-          [klaarmaken ? link('aflever.html#klaarmaken=' + encodeURIComponent(ref), 'Wagen klaarmaken') : null, a.plaat ? (st.lang || a.formule === 'verkoop' ? strm('leverdoc', 'Aflevering starten (klant is er)') : link(start, 'Aflevering starten (klant is er)', 0)) : null, hand]);
+        const klaarmaken = a.plaat && !st.lang && a.formule !== 'verkoop', klaar = klaarmaken && klaarGemaakt(a);
+        const klm = klaarmaken ? link('aflever.html#klaarmaken=' + encodeURIComponent(ref), klaar ? 'Wagen klaargemaakt ✓' : 'Wagen klaarmaken', klaar ? 0 : 1) : null;
+        const afl = a.plaat ? (st.lang || a.formule === 'verkoop' ? strm('leverdoc', 'Aflevering starten (klant is er)') : link(start, 'Aflevering starten (klant is er)', klaar ? 1 : 0)) : null;
+        if (afl) afl.h = afl.h.replace(/<\/(a|button)>$/, window.M2G_AFTEL(lv.d, lv.t) + '</$1>');
+        return uit('Lever de wagen af' + (wanneer ? ' · ' + wanneer : ''), 'Dit doe jij (of je collega), niet de klant. ' + (klaar ? 'De wagen is klaargemaakt. ' : klaarmaken ? 'Vooraf: wagen klaarmaken (checklist en foto’s). ' : '') + 'Bij de ophaling, met de klant erbij: aflevering starten en de klant tekent.',
+          klaar ? [afl, klm, hand] : [klm, afl, hand]);
       }
       case 'actief': return uit('Huurcontract wordt actief', '', [a.status === 'goedgekeurd' ? act('lever', 'Manueel: wagen geleverd') : null]);
       case 'terug': case 'voorraad': {
@@ -35634,7 +35670,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="ea028015710f";
+<script>window.M2G_VERSIE="f29203c8cbed";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

@@ -4081,6 +4081,12 @@ async function klaarmakenStart(uidK,aid){
       if(!k.verwittigd){const kk=a.klant||{};kzMelding(await verwittigDlg({...x,plaat:a.plaat,wagen:a.wagen,klant:[kk.voornaam,kk.naam].filter(Boolean).join(' '),bedrijf:kk.bedrijf,start:kk.start||a.start,klaarzet:k}))}}}
   window.M2G_KLAARM=uidK+'|'+aid;
   await startVanAanvraag(uidK,aid)}
+/* aflevering starten: de QR voor de klant komt er meteen bij (Tim 30/12), voor als hij de link niet heeft */
+async function leveringStarten(uidK,aid){
+  window.M2G_KLAARM=null;await startVanAanvraag(uidK,aid);
+  const f=cur&&cur.form;
+  if(view.name==='form'&&f&&f.kind==='aflever'&&f.aanvraag===uidK+'|'+aid&&f.status!=='afgerond'&&!f.dealerLev&&!f.imported&&!$('#modal').classList.contains('open'))await klantQr(f);
+}
 /* enkel voor testboekingen: de boeking en wat eraan hangt gaat naar de Prullenbak (herstelbaar) */
 async function kzWeg(x){
   const ref=x.uid+'|'+x.id,pad='dossiers/'+x.uid+'/aanvragen/'+x.id;
@@ -4110,7 +4116,7 @@ async function teLeverenToon(forms){const el=$('#teLeveren');if(!el)return;
     return `<div class="litem kzrij"><div><b>${esc(x.plaat||(x.formule==='kort'||x.formule==='maand'?'wagen nog te koppelen':'—'))}</b> · ${esc(x.wagen||'')}<div class="muted" style="font-size:14px">${esc([x.klant,x.bedrijf].filter(Boolean).join(' · '))}${x.nummer?' · '+esc(x.nummer):''}</div><div class="kzinfo">${kzLabels(x,doc,km)}</div></div><div class="kzknop">${kn.map(([a,t,c])=>`<button type="button" class="btn ${c}" data-kz="${a}" data-i="${i}">${esc(t)}</button>`).join('')}</div></div>`}).join('')}</div>`;
   el.querySelectorAll('[data-kz]').forEach(b=>b.onclick=async()=>{const x=L[+b.dataset.i],a=b.dataset.kz;b.disabled=true;
     try{
-      if(a==='lever'){window.M2G_KLAARM=null;await startVanAanvraag(x.uid,x.id);return}
+      if(a==='lever'){await leveringStarten(x.uid,x.id);return}
       if(a==='check'){await klaarmakenStart(x.uid,x.id);return}
       if((a==='bezig'||a==='klaar')&&!(await aflPoort(await Store.get('dossiers/'+x.uid+'/aanvragen/'+x.id),x.uid,x.id)))return;
       if(a==='weg'){if(await kzWeg(x))await renderHome($('#app'));return}
@@ -4127,7 +4133,7 @@ document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closes
   const dm=/^#doc=([A-Za-z0-9_-]{1,64})$/.exec(location.hash||'');if(dm){history.replaceState(null,'',location.pathname);view={name:'form',arg:dm[1]}}
   const ig=/^#(ingeleverd|nazicht)(?:=([^&]+))?$/.exec(location.hash||'');if(ig){history.replaceState(null,'',location.pathname);view={name:ig[1],arg:ig[2]?decodeURIComponent(ig[2]):''}}
   const st=/^#start=([^|]+)\|(.+)$/.exec(decodeURIComponent(location.hash||''));
-  if(st){history.replaceState(null,'',location.pathname);try{await startVanAanvraag(st[1],st[2]);return}catch(e){toast('De aanvraag kon niet geopend worden: '+(e&&e.message||e),4000)}}
+  if(st){history.replaceState(null,'',location.pathname);try{await leveringStarten(st[1],st[2]);return}catch(e){toast('De aanvraag kon niet geopend worden: '+(e&&e.message||e),4000)}}
   const klm=/^#klaarmaken=([^|]+)\|(.+)$/.exec(decodeURIComponent(location.hash||''));
   if(klm){history.replaceState(null,'',location.pathname);try{await klaarmakenStart(klm[1],klm[2]);return}catch(e){toast('Klaarmaken lukte niet: '+(e&&e.message||e),4000)}}
   const inn=/^#inname=([^|]+)\|(.+)$/.exec(decodeURIComponent(location.hash||''));
