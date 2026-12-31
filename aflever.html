@@ -580,12 +580,12 @@ window.M2G_WEB = (() => {
   async function knop() {
     await ready; let nav = document.querySelector('nav[aria-label="Hoofdmenu"]');
     const boven = !nav && window.M2G_UITLOG_BOVEN; // aflever-pagina: uitloggen staat in de bovenbalk, niet zwevend
-    if (!nav) { if (!st.user || /^#klant=/.test(location.hash)) return; nav = document.createElement('div'); nav.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:60;background:#fff;border:1px solid #ddd;border-radius:999px;padding:8px 14px;font:600 14px Inter,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12)'; if (!boven) document.body.appendChild(nav); }
+    if (!nav) { if (!st.user || /^#(klant|qr|pub)=/.test(location.hash)) return; nav = document.createElement('div'); nav.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:60;background:#fff;border:1px solid #ddd;border-radius:999px;padding:8px 14px;font:600 14px Inter,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12)'; if (!boven) document.body.appendChild(nav); }
     const a = document.createElement('a'); a.href = '#'; a.id = 'm2gAuth';
     if (st.user) { a.textContent = 'Afmelden'; a.title = st.user.email || ''; a.addEventListener('click', async e => { e.preventDefault(); await sb.auth.signOut(); location.hash = 'aanbod'; location.reload(); }); }
     else { a.textContent = 'Aanmelden'; a.addEventListener('click', e => { e.preventDefault(); dlg('aan'); }); }
     nav.appendChild(a);
-    if (st.user && !/^#klant=/.test(location.hash)) {
+    if (st.user && !/^#(klant|qr|pub)=/.test(location.hash)) {
       const ROLN = { beheerder: 'Beheerder', administratie: 'Administratie', werkplaats: 'Werkplaats', extern: 'Extern (filiaal)' };
       const w = document.createElement('div'); w.id = 'm2gWie'; w.title = 'Met dit account ben je nu aangemeld';
       w.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:59;background:#110F0D;color:#fff;border-radius:999px;padding:6px 12px;font:500 12px Inter,Arial,sans-serif;max-width:calc(100vw - 150px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px rgba(0,0,0,.2)';
@@ -629,6 +629,8 @@ window.M2G_AFL_GUARD = async () => {
   if (m) { await klantModus(m[1], m[2]); return true; }
   const pm = /^#pub=([0-9a-f]{32})$/.exec(location.hash || '');
   if (pm) { await klantModus(null, null, m2gPubBron(pm[1])); return true; }
+  const qm = /^#qr=([0-9a-f]{32})(?:\.(ok|b-[A-Za-z0-9_-]{4,}))?$/.exec(location.hash || '');
+  if (qm) { await qrStart(qm[1], qm[2] || ''); return true; }
   const tm = /^#team=([0-9a-f]{16,40})$/.exec(location.hash || '');
   if (tm) { try { sessionStorage.setItem('m2gTeamCode', tm[1]); } catch (e) { } history.replaceState(null, '', location.pathname); }
   let code = null; try { code = sessionStorage.getItem('m2gTeamCode'); } catch (e) { }
@@ -773,6 +775,22 @@ function m2gPubBron(t) {
   };
 }
 
+/* QR van de medewerker: geen naam typen, enkel bevestigen dat jij het bent (Tim 31/12) */
+async function qrStart(t, bst) {
+  const app = $('#app');
+  const fout = m => { app.innerHTML = `<div class="wrap"><div class="card"><p style="margin-top:0">${esc(m)}</p><a class="btn primary" href="wagen.html#ontvang" style="width:100%">Verder met nummerplaat en naam</a></div></div>`; };
+  try { await M2G_WEB.ready; } catch (e) { }
+  try {
+    const h = await M2G_WEB.rpc('m2g_publiek_hervat', { p_token: t });
+    if (h.gekozen == null) {
+      const r = await M2G_WEB.rpc('m2g_publiek_kies', { p_token: t, p_nr: 0 });
+      if (r.bezet) return fout('Dit document staat nu open op een ander toestel. Probeer over enkele minuten opnieuw, of vraag onze medewerker.');
+    }
+  } catch (e) { return fout((e && e.message) || 'Deze QR is verlopen. Vraag onze medewerker om een nieuwe.'); }
+  const pub = m2gPubBron(t); pub.qr = { t, bst };
+  await klantModus(null, null, pub);
+}
+
 async function klantModus(id, code, pub) {
   const app = $('#app');
   const kop = t => `<div class="topbar"><img src="${LOGO}" alt="Move2Green"><div class="grow"><h2>${t}</h2></div></div>`;
@@ -798,6 +816,29 @@ async function klantModus(id, code, pub) {
   if (!pub) { try { await M2G_WEB.rpc('m2g_publiek_actief'); nieuw = true; } catch (e) { } }
   if (pub) { f.id = r.formId; for (const k of ['bestuurder', 'werkgever', 'punt', 'staat', 'auto']) f[k] = f[k] || {}; f.damages = f.damages || []; }
   const aanvulTot = r.aanvulTot ? new Date(r.aanvulTot) : null, bestekTot = r.bestekTot || null; if (!window.M2G_AANV) window.M2G_AANV = [];
+  /* na het scannen van de QR: eerst "Ben jij ...?" */
+  if (pub && pub.qr && f.kind === 'aflever' && !f.klantBevestigd) {
+    const sleutel = 'm2gJa' + pub.qr.t.slice(0, 8), kaal = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    let ja = false; try { ja = sessionStorage.getItem(sleutel) === '1'; } catch (e) { }
+    if (!ja) {
+      const o = f.ontvanger || {}, naam = [o.voornaam, o.naam].filter(Boolean).join(' ').trim() || r.toon || '', a = f.auto || {};
+      app.innerHTML = kop('Afleverdocument') + `<div class="wrap"><div class="card" style="text-align:center;padding:28px 18px">
+        <p class="muted" style="margin:0"><span class="plate">${esc(a.kenteken || '')}</span> ${esc([a.merk, a.type].filter(Boolean).join(' '))}</p>
+        <p style="font-size:19px;margin:20px 0 4px">Ben jij</p>
+        <p style="font-size:30px;font-weight:800;margin:0;line-height:1.2">${esc(naam)}?</p>
+        ${r.toon && kaal(r.toon) !== kaal(naam) ? `<p class="muted" style="margin:6px 0 0">${esc(r.toon)}</p>` : ''}
+        <button class="btn primary" type="button" id="qrJa" style="width:100%;min-height:64px;font-size:21px;margin-top:24px">Ja, dat ben ik</button>
+        <button class="btn" type="button" id="qrNee" style="width:100%;min-height:48px;margin-top:10px">Neen</button></div></div>`;
+      window.scrollTo(0, 0);
+      const goed = await new Promise(res => { $('#qrJa').onclick = () => res(true); $('#qrNee').onclick = () => res(false); });
+      if (!goed) {
+        try { await M2G_WEB.rpc('m2g_publiek_los', { p_token: pub.qr.t }); } catch (e) { }
+        app.innerHTML = kop('Afleverdocument') + '<div class="wrap"><div class="card"><h3 style="margin-top:0">Geen probleem</h3><p style="margin-bottom:0">Zeg het tegen onze medewerker. Hij past de naam aan en toont je een nieuwe QR-code.</p></div></div>';
+        return;
+      }
+      try { sessionStorage.setItem(sleutel, '1'); } catch (e) { }
+    }
+  }
   const st = document.createElement('style'); st.textContent = '#modal [data-a=nosig],#modal [data-a=rm]{display:none}'; document.head.appendChild(st);
   cur = { form: f };
   const getekend = () => !!(f.sigDriver && f.sigDriver.img && (f.sigDriver.via === 'klantlink' || f._ok || !f._nieuw));
@@ -819,7 +860,7 @@ async function klantModus(id, code, pub) {
     }, () => { }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   };
   /* "ik ben de bestuurder": identiteitskaart en rijbewijs toevoegen; dat blijft openstaan, ook na de nakijktijd */
-  const bstHTML = () => !nieuw || f.kind !== 'aflever' || manueel || !f.id || f.status !== 'afgerond' || f.verkoop ? '' : `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Ben jij de bestuurder?</div>
+  const bstHTML = () => !nieuw || f.kind !== 'aflever' || manueel || !f.id || f.status !== 'afgerond' || f.verkoop || (pub && pub.qr && pub.qr.bst) ? '' : `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Ben jij de bestuurder?</div>
       <p style="margin:4px 0 10px">Voeg je identiteitskaart en rijbewijs toe. Dat hoeft niet meteen, dit blijft openstaan.</p>
       <button class="btn" type="button" id="klBst" style="width:100%;min-height:48px;font-weight:700">Identiteitskaart en rijbewijs toevoegen</button></section>`;
   const bstBind = () => {
@@ -916,7 +957,7 @@ async function klantModus(id, code, pub) {
   /* alles getekend en bevestigd: een duidelijk eindscherm in plaats van het hele document (Tim 31/12) */
   const klaarScherm = () => {
     clearInterval(window._klTik);
-    let meer = false; if (pub) { try { meer = (JSON.parse(localStorage.getItem('m2gWagen') || 'null') || {}).aantal > 1; } catch (e) { } }
+    let meer = false; if (pub && !pub.qr) { try { meer = (JSON.parse(localStorage.getItem('m2gWagen') || 'null') || {}).aantal > 1; } catch (e) { } }
     app.innerHTML = kop(titel) + `<div class="wrap"><div class="card" style="text-align:center;padding:30px 18px">
       <svg viewBox="0 0 48 48" width="76" height="76" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#2e9e3f"/><path d="M13 24.5l7.5 7.5L35 17.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <h2 style="margin:14px 0 8px;font-size:28px">Klaar, bedankt!</h2>
@@ -932,6 +973,23 @@ async function klantModus(id, code, pub) {
     $('#klPdf').onclick = async () => { toast('PDF maken…', 6000); try { const doc = await buildPdf(f); previewPdf(doc.output('blob')); } catch (e) { console.error(e); toast('De PDF kon niet gemaakt worden.'); } };
     $('#klAlles').onclick = () => { app._klAlles = true; render(); };
   };
+  /* QR-route: alles wat de klant moet doen staat bovenaan */
+  const qrBlok = () => {
+    if (!(pub && pub.qr && f.kind === 'aflever' && aanvOpen())) return '';
+    const groot = 'width:100%;min-height:54px;font-weight:700;margin-top:8px';
+    return `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Wat wil je doen?</div>
+      ${pub.qr.bst === 'ok' ? '<p style="margin:4px 0 0;color:#1b6b2a;font-weight:700">✓ Je identiteitskaart en rijbewijs zijn in orde</p>' : pub.qr.bst || bstHTML() ? `<button class="btn" type="button" id="qrId" style="${groot}">Identiteitskaart of rijbewijs toevoegen</button>` : ''}
+      <button class="btn" type="button" id="qrAanv" style="${groot}">Opmerking of foto toevoegen</button>
+      <button class="btn primary" type="button" id="qrTeken" style="${groot}">Nakijken en tekenen</button></section>`;
+  };
+  const qrBind = () => {
+    const naar = el => el && el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const i = $('#qrId'); if (i) i.onclick = () => {
+      if (pub.qr.bst.startsWith('b-')) { try { sessionStorage.setItem('m2gTerugNaar', 'aflever.html' + location.hash); } catch (e) { } location.href = 'bestuurder.html#' + pub.qr.bst.slice(2); return; }
+      const k = $('#klBst'); if (k) k.click(); };
+    const a = $('#qrAanv'); if (a) a.onclick = () => { const t = $('#klAanv'); naar(t); if (t) t.focus({ preventScroll: true }); };
+    const t = $('#qrTeken'); if (t) t.onclick = () => naar($('#klTeken') || $('#klBevestig'));
+  };
   render = async () => {
     if (f.kind === 'aflever' && f.klantBevestigd && f.klantBevestigd.via !== 'beheerder' && !app._klAlles) return klaarScherm();
     const s = f.sigDriver, D = f.damages || [], ns = newSet(f), b = f.bestuurder || {}, w = f.werkgever || {};
@@ -943,7 +1001,7 @@ async function klantModus(id, code, pub) {
       <h2 style="margin:0 0 4px">${esc(String(a.type || '').toLowerCase().startsWith(String(a.merk || '').toLowerCase()) && a.type ? a.type : [a.merk, a.type].filter(Boolean).join(' '))}</h2>
       <p style="margin:0 0 6px"><span class="plate">${esc(a.kenteken || '—')}</span> ${f.datum || f.datumInname ? ' · ' + fmtD(f.datum || f.datumInname) : ''}${a.km ? ' · ' + esc(a.km) + ' km' : ''}</p>
       <p class="muted" style="margin:0">${[b.naam ? (f.verkoop ? 'Koper: ' : 'Bestuurder: ') + esc(b.naam) : f.ontvanger && (f.ontvanger.voornaam || f.ontvanger.naam) ? 'Ontvangen door: ' + esc([f.ontvanger.voornaam, f.ontvanger.naam].filter(Boolean).join(' ')) : '', w.bedrijf && w.bedrijf !== b.naam ? esc(w.bedrijf) : ''].filter(Boolean).join(' · ')}</p>
-      <p style="margin:12px 0 0"><button class="btn" type="button" id="klPdf">Document als PDF</button></p></div>${manueel ? '<div style="border-radius:14px;padding:14px 16px;margin-top:14px;background:#fff6e0;border:1px solid #f3d9a6"><b>Je naam klopte niet met ons dossier.</b><div class="muted">Kijk de wagen na, voeg foto\'s of opmerkingen toe en teken. Move2Green kijkt je gegevens na.</div></div>' : ''}${vensterHTML()}
+      <p style="margin:12px 0 0"><button class="btn" type="button" id="klPdf">Document als PDF</button></p></div>${qrBlok()}${manueel ? '<div style="border-radius:14px;padding:14px 16px;margin-top:14px;background:#fff6e0;border:1px solid #f3d9a6"><b>Je naam klopte niet met ons dossier.</b><div class="muted">Kijk de wagen na, voeg foto\'s of opmerkingen toe en teken. Move2Green kijkt je gegevens na.</div></div>' : ''}${vensterHTML()}
       <section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Schade <span class="muted" style="font-size:13px">${D.length ? 'tik op een schade om de foto\'s groot te bekijken' : 'geen schade genoteerd'}</span></div>
         <div class="schade"><div class="sch-left"><div id="dcols">${damageColumns(D, ns)}</div></div><div class="sch-right">${carHTML(D, ns, true)}${legendHTML()}</div></div></section>
       ${alle.length ? `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Foto's rondom de wagen <span class="muted" style="font-size:13px">tik om te vergroten</span></div>
@@ -955,10 +1013,11 @@ async function klantModus(id, code, pub) {
       <p class="muted" style="margin-bottom:0">Vragen of klopt er iets niet? Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</p></div>${f.kind === 'aflever' ? '' : aanvulHTML()}
       ${venster && f.kind === 'aflever' && aanvOpen() && !manueel ? '<button class="btn primary" type="button" id="klBevestig" style="width:100%;min-height:56px;font-size:19px;margin-top:14px">Bevestigen: document is in orde</button><p class="muted" style="font-size:13px;text-align:center">Daarna kan je niets meer toevoegen.</p>' : ''}
       ${bstHTML()}
-      ${pub ? '<button class="btn" type="button" id="klTerug" style="width:100%;margin-top:10px">‹ Terug</button>' : ''}</div>`;
+      ${pub && !pub.qr ? '<button class="btn" type="button" id="klTerug" style="width:100%;margin-top:10px">‹ Terug</button>' : ''}</div>`;
     const kt = $('#klTerug'); if (kt) kt.onclick = () => pub.terug(manueel);
     aanvBind();
     bstBind();
+    qrBind();
     const bv = $('#klBevestig'); if (bv) bv.onclick = async () => {
       if (!(f.sigDriver && f.sigDriver.img)) { toast('Teken eerst, met je voornaam en naam.', 4000); const t = $('#klTeken'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       if (!(await ask('Bevestigen? Daarna is het document definitief en kan je niets meer toevoegen.', 'Bevestigen'))) return;
@@ -3666,9 +3725,29 @@ async function klaarGezet(){
 /* QR-codes voor de klant: eerst identiteitskaart en rijbewijs, na het afleveren het afleverdocument */
 const qrSvg=u=>{try{const q=window.qrcode(0,'M');q.addData(u);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){return ''}};
 const kqSite=()=>location.origin+location.pathname.replace(/[^/]*$/,'');
+/* QR zonder typen (Tim 31/12): een geldige klantsessie voor precies dit document; de klant tikt enkel "Ja, dat ben ik" */
+const QRS={};
+const qrKaal=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+async function qrSessie(f,a,bst){
+  const o=f.ontvanger||{},k=(a&&a.klant)||{};
+  const namen=[[o.voornaam,o.naam],bst?[bst.voornaam,bst.naam]:[],[k.voornaam,k.naam]].map(x=>x.filter(Boolean).join(' ').trim()).filter((x,i,L)=>x.length>2&&L.indexOf(x)===i);
+  /* bewaren op dit toestel: na herladen dezelfde QR, en een verkeerde naam niet telkens opnieuw proberen (blokkering na 5 keer) */
+  const sleutel='m2gQr'+f.id,merk=namen.map(qrKaal).join('|');
+  let c=QRS[f.id];if(!c){try{c=JSON.parse(localStorage.getItem(sleutel)||'null')}catch(e){}}
+  if(c&&c.merk===merk&&Date.now()-c.at<(c.token?10*3600e3:10*60e3))return c.token;
+  let token=null;
+  for(const n of namen){
+    const r=await M2G_WEB.rpc('m2g_publiek_controle',{p_plaat:(f.auto&&f.auto.kenteken)||'',p_naam:n,p_soort:'ontvang'});
+    if(r&&r.ok){token=r.token;break}
+    if(!r||r.teveel)break;
+  }
+  QRS[f.id]={token,at:Date.now(),merk};try{localStorage.setItem(sleutel,JSON.stringify(QRS[f.id]))}catch(e){}
+  return token}
 async function klantQr(f){
   if(!f||!f.aanvraag)return;
   if(f.status!=='afgerond'&&pendingSave)await saveFormNow().catch(()=>{});
+  /* wat de klant intussen deed (getekend, bevestigd) staat enkel op de server */
+  if(f.status==='afgerond'){try{const v=await Store.get('forms/'+f.id);if(v){for(const k of ['klantBevestigd','klantTot','sigDriver'])if(v[k])f[k]=v[k];if(v.ontvanger&&!(f.ontvanger&&f.ontvanger.naam))f.ontvanger=v.ontvanger}}catch(e){}}
   const a=await aanvraagVan(f),k=(a&&a.klant)||{};
   const tel=String(k.tel||k.gsm||'').replace(/\D/g,''),wa=tel?(tel.startsWith('00')?tel.slice(2):tel.startsWith('32')?tel:'32'+tel.replace(/^0/,'')):'';
   const blok=(u,t)=>`<div class="kq-qr">${qrSvg(u)}</div><div class="kq-kn"><button type="button" class="btn" data-kq="${esc(u)}">Kopieer link</button>${wa?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(t+' '+u)}">WhatsApp</a>`:''}</div>`;
@@ -3676,7 +3755,7 @@ async function klantQr(f){
   const stap2=f.status!=='afgerond'?'<p class="muted" style="margin:0">Deze QR verschijnt na de aflevering, zodra je op <b>✓ Auto afleveren</b> hebt getikt.</p>'
     :f.klantBevestigd?'<p style="margin:0">✓ De klant heeft het document bevestigd.</p>'
     :f.klantTot&&Date.parse(f.klantTot)<Date.now()?'<p class="muted" style="margin:0">De nakijktijd is voorbij.</p>'
-    :'<p class="muted" style="margin:0">De klant scant, zegt voor wie de wagen is, kijkt de wagen na, vult aan en tekent.</p>'+blok(doc,'Je afleverdocument van Move2Green:');
+    :'<div id="kqDoc"><p class="muted" style="margin:0">QR wordt gemaakt…</p></div>';
   const b=openModal(`<h3>📱 Voor de klant</h3><p class="muted" style="margin-top:0">Laat de klant scannen met zijn eigen gsm, of stuur de link.</p>
     <h4 class="kq-h">1. Identiteitskaart en rijbewijs</h4><div id="kqBst"><p class="muted" style="margin:0">Even laden…</p></div>
     <h4 class="kq-h">2. Wagen nakijken en tekenen</h4>${stap2}
@@ -3684,7 +3763,9 @@ async function klantQr(f){
   b.onclick=async e=>{if(e.target.closest('[data-kq-x]'))return closeModal();
     const c=e.target.closest('[data-kq]');if(c){try{await navigator.clipboard.writeText(c.dataset.kq);c.textContent='Gekopieerd'}catch(x){c.textContent='Kopiëren lukte niet'}}};
   const vak=b.querySelector('#kqBst');
+  let drivers=[];
   try{const [u,i]=f.aanvraag.split('|'),L=await M2G_WEB.rpc('m2g_bestuurders',{p_aanvraag:'dossiers/'+u+'/aanvragen/'+i})||[];
+    drivers=L;
     if(!vak.isConnected)return;
     const h=L.find(z=>z.rol==='hoofd')||L[0];
     vak.innerHTML=!h?'<p class="muted" style="margin:0">Nog geen bestuurder. Voeg hem toe in het dossier onder Bestuurders.</p>'
@@ -3692,6 +3773,15 @@ async function klantQr(f){
       :h.link?'<p class="muted" style="margin:0">Nog niet in orde. Dit kan de klant ook al op voorhand doen.</p>'+blok(kqSite()+h.link,'Laad hier je identiteitskaart en rijbewijs op voor Move2Green:')
       :'<p class="muted" style="margin:0">Nog niet in orde. Kijk na in het dossier onder Bestuurders.</p>'}
   catch(e){if(vak.isConnected)vak.innerHTML='<p class="muted" style="margin:0">Niet kunnen laden: '+esc((e&&e.message)||e)+'</p>'}
+  const dv=b.querySelector('#kqDoc');if(!dv)return;
+  /* de bestuurder die de wagen ontvangt; past geen naam, dan niets over zijn documenten beweren */
+  const on=f.ontvanger||{},wie=qrKaal((on.voornaam||'')+(on.naam||''));
+  const ik=drivers.find(z=>wie&&qrKaal((z.voornaam||'')+(z.naam||''))===wie)||drivers.find(z=>on.naam&&qrKaal(z.naam)===qrKaal(on.naam))||(drivers.length===1&&!on.naam?drivers[0]:null);
+  let t=null;try{t=await qrSessie(f,a,ik||drivers.find(z=>z.rol==='hoofd'))}catch(e){console.warn('qr',e)}
+  if(!dv.isConnected)return;
+  const rest=ik&&/^goedgekeurd/.test(ik.status)?'.ok':ik&&ik.link&&ik.link.includes('#')?'.b-'+ik.link.split('#')[1]:'';
+  dv.innerHTML=t?'<p class="muted" style="margin:0">De klant scant en tikt <b>Ja, dat ben ik</b>. Niets typen.</p>'+blok(kqSite()+'aflever.html#qr='+t+rest,'Je afleverdocument van Move2Green:')
+    :'<p class="muted" style="margin:0">De klant scant, typt zijn naam, kijkt na en tekent. (Vul de ontvanger in voor een QR zonder typen.)</p>'+blok(doc,'Je afleverdocument van Move2Green:');
 }
 function doneModal(note){
   const f=cur.form;const sent=(f.mails||[]).length;
