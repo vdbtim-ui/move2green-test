@@ -176,9 +176,16 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
   };
 
   async function api(body) {
-    const r = await fetch(SB + '/functions/v1/m2g-config', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify(publiek ? { publiek: true, ...body } : { token, ...body }) });
-    const j = await r.json().catch(() => null);
-    if (!r.ok || !j) throw Object.assign(new Error((j && j.fout) || 'Dat lukte niet. Probeer opnieuw of bel 0498 54 65 06.'), { status: r.status });
+    // de rekenmotor heeft bij een koude start soms te weinig rekentijd: openen en prijzen vragen we dan zelf nog tot twee keer
+    const extra = body.actie === 'open' || body.actie === 'prijs' ? 2 : 0;
+    let r, poging = 0;
+    for (;;) {
+      r = await fetch(SB + '/functions/v1/m2g-config', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify(publiek ? { publiek: true, ...body } : { token, ...body }) }).catch(() => null);
+      if ((r && r.status < 500) || poging >= extra) break;
+      await new Promise(k => setTimeout(k, 800 * ++poging));
+    }
+    const j = r && await r.json().catch(() => null);
+    if (!r || !r.ok || !j) throw Object.assign(new Error((j && j.fout) || 'Dat lukte niet. Probeer opnieuw of bel 0498 54 65 06.'), { status: r ? r.status : 0 });
     return j;
   }
 
