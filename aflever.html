@@ -196,6 +196,9 @@ h3.sec{margin:22px 0 4px;font-size:17px}
 </head>
 <body><div style="background:#FBC719;color:#110F0D;font:600 14px Inter,sans-serif;text-align:center;padding:6px 12px">Testversie · gegevens uit Supabase</div><script src="supabase.js"></script><script src="camera.js?v=0b2a2f00b4" defer></script><script src="qr.js?v=478abda5b4" defer></script><script src="testomgeving.js?v=244a3124a8"></script><script src="scan.js?v=3"></script>
 <script>
+/* staat de voornaam ook nog eens vooraan in het vak Naam, dan tonen en bewaren we hem maar één keer */
+function zonderDubbel(vn, an) { vn = String(vn || '').trim(); an = String(an || '').trim(); return vn && an.toLowerCase().startsWith(vn.toLowerCase() + ' ') ? an.slice(vn.length + 1).trim() : an; }
+function tekenNaam(s) { return s && s.voornaam && s.achternaam ? s.voornaam + ' ' + zonderDubbel(s.voornaam, s.achternaam) : (s && s.name) || ''; }
 /* Move2Green – vaste vensters voor het hele platform (in plaats van de browser-pop-ups).
    M2G_UI.melding(tekst, {titel, soort})            → Promise<void>
    M2G_UI.bevestig(tekst, {titel, ok, gevaar})      → Promise<boolean>
@@ -1000,14 +1003,14 @@ async function klantModus(id, code, pub) {
       <p class="muted" style="margin-top:0">${esc(titel)} van Move2Green${f.contract ? ' · contract ' + esc(f.contract) : ''}</p>
       <h2 style="margin:0 0 4px">${esc(String(a.type || '').toLowerCase().startsWith(String(a.merk || '').toLowerCase()) && a.type ? a.type : [a.merk, a.type].filter(Boolean).join(' '))}</h2>
       <p style="margin:0 0 6px"><span class="plate">${esc(a.kenteken || '—')}</span> ${f.datum || f.datumInname ? ' · ' + fmtD(f.datum || f.datumInname) : ''}${a.km ? ' · ' + esc(a.km) + ' km' : ''}</p>
-      <p class="muted" style="margin:0">${[b.naam ? (f.verkoop ? 'Koper: ' : 'Bestuurder: ') + esc(b.naam) : f.ontvanger && (f.ontvanger.voornaam || f.ontvanger.naam) ? 'Ontvangen door: ' + esc([f.ontvanger.voornaam, f.ontvanger.naam].filter(Boolean).join(' ')) : '', w.bedrijf && w.bedrijf !== b.naam ? esc(w.bedrijf) : ''].filter(Boolean).join(' · ')}</p>
+      <p class="muted" style="margin:0">${[b.naam ? (f.verkoop ? 'Koper: ' : 'Bestuurder: ') + esc(b.naam) : f.ontvanger && (f.ontvanger.voornaam || f.ontvanger.naam) ? 'Ontvangen door: ' + esc([f.ontvanger.voornaam, zonderDubbel(f.ontvanger.voornaam, f.ontvanger.naam)].filter(Boolean).join(' ')) : '', w.bedrijf && w.bedrijf !== b.naam ? esc(w.bedrijf) : ''].filter(Boolean).join(' · ')}</p>
       <p style="margin:12px 0 0"><button class="btn" type="button" id="klPdf">Document als PDF</button></p></div>${qrBlok()}${manueel ? '<div style="border-radius:14px;padding:14px 16px;margin-top:14px;background:#fff6e0;border:1px solid #f3d9a6"><b>Je naam klopte niet met ons dossier.</b><div class="muted">Kijk de wagen na, voeg foto\'s of opmerkingen toe en teken. Move2Green kijkt je gegevens na.</div></div>' : ''}${vensterHTML()}
       <section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Schade <span class="muted" style="font-size:13px">${D.length ? 'tik op een schade om de foto\'s groot te bekijken' : 'geen schade genoteerd'}</span></div>
         <div class="schade"><div class="sch-left"><div id="dcols">${damageColumns(D, ns)}</div></div><div class="sch-right">${carHTML(D, ns, true)}${legendHTML()}</div></div></section>
       ${alle.length ? `<section class="box" style="margin-top:14px"><div class="sub" style="margin-top:0">Foto's rondom de wagen <span class="muted" style="font-size:13px">tik om te vergroten</span></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${alle.map((p, i) => `<button type="button" data-rond="${i}" style="border:0;padding:0;background:none;cursor:zoom-in;text-align:left"><img src="${esc(p.url)}" alt="${esc(p.l)}" loading="lazy" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px"><span class="muted" style="font-size:13px">${esc(p.l)}</span></button>`).join('')}</div></section>` : ''}
       ${f.kind === 'aflever' ? aanvulHTML() : ''}<div class="card" style="margin-top:14px">
-      ${s && s.img ? `<div class="sigbox" style="cursor:default"><img src="${s.img}" alt="handtekening"><span class="who">Ondertekend door ${esc(s.name || '')} · ${fmtDT(s.at)}</span></div>`
+      ${s && s.img ? `<div class="sigbox" style="cursor:default"><img src="${s.img}" alt="handtekening"><span class="who">Ondertekend door ${esc(tekenNaam(s))} · ${fmtDT(s.at)}</span></div>`
         : f.kind === 'aflever' && venster && !aanvOpen() ? '<p style="margin-top:0">Dit document is definitief. Tekenen kan niet meer.</p>'
         : `<p style="margin-top:0">Kijk de schade en de foto's na. Klopt alles, onderteken dan ${f.kind === 'aflever' ? 'met je voornaam en naam' : 'namens de bestuurder'}.</p><button class="btn primary" type="button" id="klTeken" style="width:100%">Ik heb het document nagekeken en onderteken</button>`}
       <p class="muted" style="margin-bottom:0">Vragen of klopt er iets niet? Neem contact op met Move2Green: info@move2green.be · 0498 54 65 06.</p></div>${f.kind === 'aflever' ? '' : aanvulHTML()}
@@ -3301,7 +3304,7 @@ function damageColumns(damages,formId){
 }
 function sigHTML(s,which,locked,none){
   if(which==='driver'&&none&&!(s&&s.img))return `<button type="button" class="sigbox" ${locked?'disabled':`data-act="sig" data-which="driver"`} style="color:#8a2b20;background:#fff6f5"><b>Niet ondertekend door ${cur&&cur.form&&cur.form.verkoop?'koper':'bestuurder'}</b><span class="who">${esc(none.reason||'')}${none.note?' – '+esc(none.note):''} · ${fmtDT(none.at)}</span>${locked?'':'<span class="who muted">Tik om toch te laten tekenen</span>'}</button>`;
-  return `<button type="button" class="sigbox" ${locked?'disabled':`data-act="sig" data-which="${which}"`}>${s&&s.img?`<img src="${s.img}" alt="handtekening"><span class="who">${esc(s.name||'')} · ${fmtDT(s.at)}${s.plaats?' · '+esc(s.plaats):''}${s.waar?' · GPS':''}</span>`:(locked?'(niet ondertekend)':'✍︎ Tik om te ondertekenen')}</button>`
+  return `<button type="button" class="sigbox" ${locked?'disabled':`data-act="sig" data-which="${which}"`}>${s&&s.img?`<img src="${s.img}" alt="handtekening"><span class="who">${esc(tekenNaam(s))} · ${fmtDT(s.at)}${s.plaats?' · '+esc(s.plaats):''}${s.waar?' · GPS':''}</span>`:(locked?'(niet ondertekend)':'✍︎ Tik om te ondertekenen')}</button>`
 }
 const SLOTS=[['voor','Voorzijde'],['achter','Achterzijde'],['links','Linkerzijde'],['rechts','Rechterzijde'],['dashboard','Dashboard (km + laadniveau)'],['intvoor','Interieur voor'],['intachter','Interieur achter'],['koffer','Kofferbak']];
 const KABELSLOTS=(window.M2G_OVD&&M2G_OVD.KABEL)||[],ALLSLOTS=[...SLOTS,...KABELSLOTS];
@@ -3588,7 +3591,7 @@ function sigModal(which){
   const f=cur.form;const prev=which==='driver'?f.sigDriver:f.sigStaff;const waarP=window.M2G_OVD?M2G_OVD.vraagPlaats():Promise.resolve(null);
   const defName=prev?.name||(which==='driver'?f.bestuurder.naam:currentStaff())||'';
   const b=openModal(`<h3>Handtekening ${which==='driver'?(f.verkoop?'koper':'namens bestuurder'):cur.form&&cur.form.kind==='aflever'?'namens afleverlocatie':'namens innamelocatie'}</h3>
-  ${which==='driver'&&f.kind==='aflever'?(()=>{const o=f.ontvanger||{},d=String(prev?.name||f.bestuurder.naam||'').trim().split(/\s+/);return `<div style="display:flex;gap:8px;flex-wrap:wrap"><div class="field" style="flex:1 1 130px"><label>Voornaam</label><input id="svn" value="${esc(o.voornaam||(d.length>1?d[0]:''))}" autocomplete="off"></div><div class="field" style="flex:1 1 130px"><label>Naam</label><input id="sn" value="${esc(o.naam||(d.length>1?d.slice(1).join(' '):d[0]||''))}" autocomplete="off"></div></div>`})():`<div class="field"><label>Naam ondertekenaar</label><input id="sn" value="${esc(defName)}"></div>`}
+  ${which==='driver'&&f.kind==='aflever'?(()=>{const o=f.ontvanger||{},d=String(prev?.name||f.bestuurder.naam||'').trim().split(/\s+/);return `<div style="display:flex;gap:8px;flex-wrap:wrap"><div class="field" style="flex:1 1 130px"><label>Voornaam</label><input id="svn" value="${esc(o.voornaam||(d.length>1?d[0]:''))}" autocomplete="off"></div><div class="field" style="flex:1 1 130px"><label>Naam</label><input id="sn" value="${esc(zonderDubbel(o.voornaam,o.naam)||(d.length>1?d.slice(1).join(' '):d[0]||''))}" autocomplete="off"></div></div>`})():`<div class="field"><label>Naam ondertekenaar</label><input id="sn" value="${esc(defName)}"></div>`}
   <canvas id="sigC"></canvas><div class="hint">Teken met je vinger of Apple Pencil in het vak.</div>
   ${which==='driver'?'<button type="button" class="btn" style="width:100%;margin-top:10px;border-color:#e5a29a;color:#8a2b20" data-a="nosig">✋ Klant kan niet tekenen (bv. niet aanwezig, levering op adres)</button>':''}
   <div class="mfoot"><button class="btn left" data-a="clr">Wissen</button>${prev&&prev.img?'<button class="btn danger" data-a="rm">Handtekening verwijderen</button>':''}<button class="btn" data-a="no">Annuleren</button><button class="btn primary" data-a="ok">Bevestigen</button></div>`);
@@ -3616,7 +3619,7 @@ function sigModal(which){
     const sigImg=o.toDataURL('image/png'),waar=await (window.M2G_OVD?M2G_OVD.wacht(waarP,4000):waarP);if(!c.isConnected)return;
     const sig={img:sigImg,name:$('#sn').value.trim(),at:Date.now(),plaats:window.M2G_OVD?M2G_OVD.plaatsNaam(f):''};if(waar)sig.waar=waar;
     const vorigeSig=f.sigDriver,vorigeOnt=f.ontvanger;
-    if($('#svn')){const vnm=$('#svn').value.trim(),anm=$('#sn').value.trim();sig.voornaam=vnm;sig.achternaam=anm;sig.name=vnm+' '+anm;f.ontvanger={voornaam:vnm,naam:anm}}
+    if($('#svn')){const vnm=$('#svn').value.trim(),anm=zonderDubbel(vnm,$('#sn').value);sig.voornaam=vnm;sig.achternaam=anm;sig.name=vnm+' '+anm;f.ontvanger={voornaam:vnm,naam:anm}}
     if(which==='driver')f.sigDriver=sig;else{f.sigStaff=sig}
     if(which==='driver')f.sigDriverNone=null;
     closeModal();touchForm();const y=window.scrollY;saveFormNow().catch(e=>{if(which==='driver'&&/betaling is nog niet ontvangen/i.test(String(e&&e.message||e))){f.sigDriver=vorigeSig;f.ontvanger=vorigeOnt;touchForm();M2G_UI.melding('De betaling is nog niet binnen. De handtekening van de klant is niet bewaard.',{titel:'Nog niet betaald',soort:'fout'})}}).then(()=>render()).then(()=>window.scrollTo(0,y))};
@@ -3817,7 +3820,7 @@ ${!isA?(()=>{const nl=claimList(f),ns=newSet(f),old=dmg.filter(d=>!ns.has(d.id))
 <table><tr><td><b>Zone</b></td><td><b>Soort</b></td><td><b>Omschrijving</b></td>${anyB?'<td><b>Bedrag</b></td>':''}</tr>${nl.map(d=>`<tr><td>${d.zone}</td><td>${KIND[d.kind]}${d.ernst?' ('+ERNST[d.ernst].toLowerCase()+')':''}${d.parentId?' – bijkomende schade op een plek met bestaande schade':''}</td><td>${esc(d.note||'')}</td>${anyB?`<td>${d.claim&&d.claim.bedrag?eur(d.claim.bedrag):''}</td>`:''}</tr>`).join('')}</table>${anyB?`<p><b>Totaal: ${eur(tot)}</b></p>`:''}`:'<p>Er werd bij de inname <b>geen nieuwe schade</b> vastgesteld ten opzichte van de aflevering.</p>'}
 <h3>Reeds gekende schade bij de aflevering (${old.length})</h3>${old.length?`<p>Deze schade was al aanwezig bij de aflevering en wordt u niet aangerekend.</p><table><tr><td><b>Zone</b></td><td><b>Soort</b></td><td><b>Omschrijving</b></td></tr>${old.map(d=>`<tr><td>${d.zone}</td><td>${KIND[d.kind]}</td><td>${esc(d.note||'')}</td></tr>`).join('')}</table>`:'<p>Geen.</p>'}`})():`<h3>Vastgestelde schade (${dmg.length})</h3>${dmg.length?`<table><tr><td><b>Zone</b></td><td><b>Soort</b></td><td><b>Omschrijving</b></td><td></td></tr>${dmg.map(d=>`<tr><td>${d.zone}</td><td>${KIND[d.kind]}</td><td>${esc(d.note||'')}</td><td>${d.formId===f.id?'<b>nieuw</b>':'reeds gekend'}</td></tr>`).join('')}</table>`:'<p>Geen schade genoteerd.</p>'}`}
 <p>Rondom-foto's: ${Object.keys(f.around||{}).length+(f.aroundExtra||[]).length} foto('s)${(()=>{const nv=(f.aroundVideos||[]).length+(f.damages||[]).reduce((a,d)=>a+(d.videos||[]).length,0);return nv?' en '+nv+' video(\'s)':''})()} bewaard in ons dossier.<br>
-Handtekening ${f.verkoop?'koper':'bestuurder'}: ${f.sigDriver&&f.sigDriver.img?'ondertekend ('+esc(f.sigDriver.name||'')+', '+fmtDT(f.sigDriver.at)+')':f.sigDriverNone?'niet ondertekend – '+esc(f.sigDriverNone.reason):'niet ondertekend'}<br>
+Handtekening ${f.verkoop?'koper':'bestuurder'}: ${f.sigDriver&&f.sigDriver.img?'ondertekend ('+esc(tekenNaam(f.sigDriver))+', '+fmtDT(f.sigDriver.at)+')':f.sigDriverNone?'niet ondertekend – '+esc(f.sigDriverNone.reason):'niet ondertekend'}<br>
 Handtekening ${esc(f.punt.naam)}: ${f.sigStaff&&f.sigStaff.img?'ondertekend ('+esc(f.sigStaff.name||'')+')':'niet ondertekend'}</p>
 ${!isA?`<p><b>Belangrijk – eerste vaststelling.</b> ${esc(SETTINGS.disclaimerInname||DEFAULT_DISCLAIMER)}</p>`:''}
 <p>Met vriendelijke groeten,<br>${esc(f.sigStaff?.name||currentStaff()||'')}${(f.sigStaff?.name||currentStaff())?'<br>':''}Move2Green – T-electro bv<br>Hooistraat 128, 9070 Heusden<br>+32 498 54 65 06 · info@move2green.be · www.move2green.be</p>`;
@@ -3911,14 +3914,14 @@ async function buildPdf(f,opt={}){
     doc.circle(x,y,4.4,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(6);doc.text(KL[d.kind],x,y+2.1,{align:'center'});doc.setFont('helvetica','normal');doc.setTextColor(15,20,40)}
   // signatures
   const sig=async(sg,x0)=>{if(!sg||!sg.img)return;try{const im=await loadImg(sg.img);const sc=Math.min(240/im.naturalWidth,46/im.naturalHeight);const ww=im.naturalWidth*sc,hh=im.naturalHeight*sc;doc.addImage(sg.img,'PNG',x0,H-106-hh,ww,hh)}catch(e){}
-    doc.setFontSize(7.5);doc.setTextColor(60,60,60);doc.text(fit((sg.name||'')+'  ·  '+fmtDT(sg.at)+(sg.plaats?'  ·  '+sg.plaats:''),250),x0-1,H-82);doc.setTextColor(15,20,40)};
+    doc.setFontSize(7.5);doc.setTextColor(60,60,60);doc.text(fit(tekenNaam(sg)+'  ·  '+fmtDT(sg.at)+(sg.plaats?'  ·  '+sg.plaats:''),250),x0-1,H-82);doc.setTextColor(15,20,40)};
   await sig(f.sigDriver,30);await sig(f.sigStaff,309);
   if(f.imported){const p=f.paperSigned||{};doc.setFont('helvetica','italic');doc.setFontSize(8);doc.setTextColor(80,80,80);
     if(!(f.sigDriver&&f.sigDriver.img))doc.text((p.driver?'Ondertekend op papier':'Niet ondertekend op papier')+(p.driverName?' – '+p.driverName:'')+' (zie origineel)',30,H-118);
     if(!(f.sigStaff&&f.sigStaff.img))doc.text((p.staff?'Ondertekend op papier':'Niet ondertekend op papier')+(p.staffName?' – '+p.staffName:'')+' (zie origineel)',309,H-118);
     doc.setFont('helvetica','normal');doc.setTextColor(15,20,40)}
   if(f.kind==='aflever'){const kb=f.klantBevestigd,o=f.ontvanger||{};doc.setFont('helvetica','normal');doc.setFontSize(7.5);
-    if(!(f.sigDriver&&f.sigDriver.img)&&(o.voornaam||o.naam))doc.text(fit('Ontvangen door: '+[o.voornaam,o.naam].filter(Boolean).join(' '),255),30,H-168);
+    if(!(f.sigDriver&&f.sigDriver.img)&&(o.voornaam||o.naam))doc.text(fit('Ontvangen door: '+[o.voornaam,zonderDubbel(o.voornaam,o.naam)].filter(Boolean).join(' '),255),30,H-168);
     if(kb)doc.text(fit(kb.via==='beheerder'?'Afgevinkt door Move2Green op '+fmtDT(kb.at)+', niet door de klant zelf':'Door de klant bevestigd op '+fmtDT(kb.at),255),30,H-158);
     if(f.verkoop&&f.idNagekeken)doc.text(fit('Identiteit koper nagekeken'+(f.idNagekekenDoor?' door '+f.idNagekekenDoor:''),255),309,H-168)}
   if(!(f.sigDriver&&f.sigDriver.img)&&f.sigDriverNone){const n=f.sigDriverNone;doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(140,40,30);doc.text('Niet ondertekend door '+(f.verkoop?'koper':'bestuurder'),30,H-122);
