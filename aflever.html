@@ -913,7 +913,27 @@ async function klantModus(id, code, pub) {
       } catch (e) { ok.disabled = false; M.textContent = 'Versturen lukte niet: ' + (e && e.message || e); }
     };
   };
+  /* alles getekend en bevestigd: een duidelijk eindscherm in plaats van het hele document (Tim 31/12) */
+  const klaarScherm = () => {
+    clearInterval(window._klTik);
+    let meer = false; if (pub) { try { meer = (JSON.parse(localStorage.getItem('m2gWagen') || 'null') || {}).aantal > 1; } catch (e) { } }
+    app.innerHTML = kop(titel) + `<div class="wrap"><div class="card" style="text-align:center;padding:30px 18px">
+      <svg viewBox="0 0 48 48" width="76" height="76" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#2e9e3f"/><path d="M13 24.5l7.5 7.5L35 17.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2 style="margin:14px 0 8px;font-size:28px">Klaar, bedankt!</h2>
+      <p style="margin:0">Je tekende en bevestigde het afleverdocument van <span class="plate">${esc((f.auto || {}).kenteken || '')}</span></p>
+      <p class="muted" style="margin:6px 0 16px">${fmtDT(f.klantBevestigd.at)}</p>
+      <p style="font-size:20px;font-weight:800;margin:0 0 20px">Je mag deze pagina nu sluiten.<br>Goede rit!</p>
+      ${meer ? '<button class="btn primary" type="button" id="klVolgende" style="width:100%;min-height:52px;margin-bottom:8px">Volgende wagen</button>' : ''}
+      <button class="btn" type="button" id="klPdf" style="width:100%;min-height:48px">Document als PDF</button>
+      <button class="btn" type="button" id="klAlles" style="width:100%;min-height:48px;margin-top:8px">Document bekijken</button>
+      <p class="muted" style="margin:16px 0 0;font-size:13px">Klopt er iets niet? info@move2green.be<br>0498 54 65 06</p></div></div>`;
+    window.scrollTo(0, 0);
+    const v = $('#klVolgende'); if (v) v.onclick = () => pub.terug(false);
+    $('#klPdf').onclick = async () => { toast('PDF maken…', 6000); try { const doc = await buildPdf(f); previewPdf(doc.output('blob')); } catch (e) { console.error(e); toast('De PDF kon niet gemaakt worden.'); } };
+    $('#klAlles').onclick = () => { app._klAlles = true; render(); };
+  };
   render = async () => {
+    if (f.kind === 'aflever' && f.klantBevestigd && f.klantBevestigd.via !== 'beheerder' && !app._klAlles) return klaarScherm();
     const s = f.sigDriver, D = f.damages || [], ns = newSet(f), b = f.bestuurder || {}, w = f.werkgever || {};
     const rond = (typeof ALLSLOTS !== 'undefined' ? ALLSLOTS : []).filter(([k]) => f.around && f.around[k] && f.around[k].url).map(([k, l]) => ({ ...f.around[k], l }));
     const extra = (f.aroundExtra || []).filter(p => p && p.url).map((p, i) => ({ ...p, l: 'Extra foto ' + (i + 1) }));
