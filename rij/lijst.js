@@ -1,0 +1,16 @@
+/* Welke startfoto's binnenrijden: foto-id -> naam van etalage/<naam>.jpg (de vaste studiofoto, neus naar links) en rij/<naam>.mp4.
+   Dit bestand wordt bijgewerkt door rij/maak.py wanneer er een nieuwe foto bijkomt. */
+window.M2G_RIJ = {
+  "44e72688230157e6b2b665fc634b88c9": "44e72688230157e6b2b665fc634b88c9",
+  "1c2c4b9262b8f68cb070ce3f25945d55": "8b09038669aac1751cbd31c96e504d76",
+  "8607f23045fc7a09df8a11dda8b3192c": "8607f23045fc7a09df8a11dda8b3192c",
+  "f25741131e112c017b33beac41128c8c": "b11a94dd940c743dd435983d1355b408",
+  "be16f9e2bdce1049318501404aa42909": "731966d8ae9f52990b323e808f027749",
+  "548315baa72e0925c7c5a59fc8a591f9": "548315baa72e0925c7c5a59fc8a591f9",
+  "b00bace28d3bdcc20575100afc13253d": "b00bace28d3bdcc20575100afc13253d",
+  "27ff31165b62f9e627ba547cf3eda954": "036849cf494e6ac5b8ae52b841f75041",
+  "036849cf494e6ac5b8ae52b841f75041": "036849cf494e6ac5b8ae52b841f75041",
+  "f88ea53eba7a3cbc12c83cd2a497d0e3": "f88ea53eba7a3cbc12c83cd2a497d0e3",
+  "8c3499007758ee5a3b5c35987fc1269e": "8c3499007758ee5a3b5c35987fc1269e",
+  "13f547427196400f909b688f85ae3c11": "13f547427196400f909b688f85ae3c11"
+};
