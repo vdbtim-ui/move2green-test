@@ -1733,13 +1733,13 @@ function renderVk(){const b=$('#vk');if(!b)return;
  <label class="f" style="flex:2;min-width:220px">Wagen uit de voorraad<select id="vkC"><option value="">— Kies een wagen —</option>${[['Klaar om te berekenen',L.filter(c=>c.groep==='klaar')],['Uit BBT: prijs invullen',L.filter(c=>c.groep==='vul')],['Uit BBT: te oud voor je Excel',L.filter(c=>c.groep==='oud')],['Niet in BBT',L.filter(c=>c.groep==='los')]].map(([g,r])=>r.length?`<optgroup label="${g} (${r.length})">${r.map(c=>`<option value="${esc(c.id)}"${c.id===q.carId?' selected':''}>${esc(c.naam)}${c.plaat?' · '+esc(c.plaat):''}</option>`).join('')}</optgroup>`:'').join('')}</select></label>
  <label class="f vk-lease" style="flex:1;min-width:140px">Looptijd<select id="vkL">${VK_LT.map(n=>`<option${+q.looptijd===n?' selected':''} value="${n}">${n} maanden</option>`).join('')}</select></label>
  ${vkBandenVak(q)}
- <label class="f vk-lease" style="flex:1;min-width:120px">Eigen inbreng (€)<input id="vkI" type="number" min="0" step="500" value="${esc(q.inbreng||0)}"></label></div><div id="vkSlotN" class="vk-slotn" role="status" hidden></div>${vkKmBlok(q)}${vkPrijsBlok(q)}<div style="margin-top:10px"><button class="btn q" id="vkGo" type="button"${q.carId&&!(det&&!det.klaar)?'':' disabled'} title="Opnieuw berekenen">Herberekenen</button></div><div class="note" style="margin-top:6px">Kies een wagen: de berekening en de gegevens van de wagen (stap 3 en 4) worden meteen ingevuld. Looptijd en voorschot pas je daarna per voorstel apart aan.</div>${vkPaneel(det,q)}
+ <label class="f vk-lease" style="flex:1;min-width:120px">Eigen inbreng (€)<input id="vkI" type="number" min="0" step="500" value="${esc(q.inbreng||0)}"></label></div><div id="vkSlotN" class="vk-slotn" role="status" hidden></div>${vkKmBlok(q)}${vkPrijsBlok(q)}${vkKortBlok(q)}<div style="margin-top:10px"><button class="btn q" id="vkGo" type="button"${q.carId&&!(det&&!det.klaar)?'':' disabled'} title="Opnieuw berekenen">Herberekenen</button></div><div class="note" style="margin-top:6px">Kies een wagen: de berekening en de gegevens van de wagen (stap 3 en 4) worden meteen ingevuld. Looptijd en voorschot pas je daarna per voorstel apart aan.</div>${vkPaneel(det,q)}
  ${L.length?'':'<div class="msg w">Nog geen wagens met een berekende prijs in je voorraad. Maak ze aan bij Beheer → Voorraad.</div>'}`;
  if(b.dataset.html===html&&b.innerHTML){vkSlot();return} // niets veranderd: niet opnieuw opbouwen (anders klapt een open keuzelijst dicht)
  b.innerHTML=html;b.dataset.html=html;vkSlot();
  const onvolledig=()=>{const d=q.carId&&window.M2G_offerteDetail?window.M2G_offerteDetail(q.carId):null;return !!(d&&!d.klaar)};
  const auto=()=>{if(q.carId&&!onvolledig())setTimeout(()=>{document.activeElement&&document.activeElement.blur&&b.contains(document.activeElement)&&document.activeElement.blur();$('#vkGo')&&$('#vkGo').click()},0)};
- $('#vkC').onchange=e=>{q.carId=e.target.value;q._nieuweWagen=true;delete q._vul;q._vuOpen='';delete q.prijs;delete q.aankoop;q.aankoopUitz=false;if(!q.bandenKeuze)q.banden=VK_STD_BANDEN;
+ $('#vkC').onchange=e=>{q.carId=e.target.value;q._nieuweWagen=true;delete q._vul;q._vuOpen='';delete q.prijs;delete q.aankoop;delete q.korting;q.aankoopUitz=false;if(!q.bandenKeuze)q.banden=VK_STD_BANDEN;
   if(onvolledig()){if(D._vkCar&&D._vkCar===D.carId&&D.carId!==q.carId){D.excel=null;D.carId='';D._vkCar='';e.target.blur();$('#wF').dataset.for='';renderWizard();return}e.target.blur();renderVk();return}
   if($('#vuKaart')){e.target.blur();renderVk()}$('#vkGo').disabled=!q.carId;auto()};$('#vkL').onchange=e=>{q.looptijd=+e.target.value;auto()};vkBind(b,q,auto);$('#vkI').oninput=e=>q.inbreng=Math.max(0,+e.target.value||0);$('#vkI').onchange=()=>auto();
  if($('#vuKaart')){const lees=()=>q._vul={id:q.carId,cat:$('#vuC').value,onze:$('#vuO').value,reg:$('#vuR').value};
@@ -1903,9 +1903,10 @@ var VK_STD_BANDEN='All-season banden';
 var VK_LT=[12,18,24,30,36,42,48,54,60,66,72];
 function vkGetal(n){return Math.round(+n||0).toLocaleString('nl-BE')}
 // eigen prijs en bandenkeuze van deze offerte; de fiche van de wagen en BBT wijzigen niet
-function vkOver(q){const o={};if(+q.prijs>0)o.prijs=+q.prijs;if(+q.aankoop>0)o.aankoop=+q.aankoop;if(q.banden)o.banden=q.banden;return o}
+function vkOver(q){const o={};if(+q.korting>0)o.korting=+q.korting;if(+q.prijs>0)o.prijs=+q.prijs;if(+q.aankoop>0)o.aankoop=+q.aankoop;if(q.banden)o.banden=q.banden;return o}
+const vkKortKey=d=>d&&d.nieuw&&d.nieuw.id===ovCar(d)?d.nieuw.merk+'|'+d.nieuw.model:'';
 function vkStart(d){const e=d.excel||{},o=e.over||{},km=+e.km||15000;
- return {kmPer:d.kmPer==='maand'?'maand':'jaar',kmUitz:km>VK_KM_NORM,prijs:o.prijs,aankoop:o.aankoop,aankoopUitz:+o.aankoop>0,banden:o.banden||e.banden||(d._new||!d.excel?VK_STD_BANDEN:''),bandenKeuze:!!o.banden}}
+ return {kortingModel:vkKortKey(d),kmPer:d.kmPer==='maand'?'maand':'jaar',kmUitz:km>VK_KM_NORM,prijs:o.prijs,korting:o.korting,aankoop:o.aankoop,aankoopUitz:+o.aankoop>0,banden:o.banden||e.banden||(d._new||!d.excel?VK_STD_BANDEN:''),bandenKeuze:!!o.banden}}
 // vinkje all-season (standaard aan); uitgevinkt kies je zomerbanden of zomer + winter
 function vkBandenVak(q){const nu=vkBandenNu(q),as=nu===VK_STD_BANDEN;
  return `<div class="f vk-banden" style="flex:1;min-width:240px"><label class="nf-vk" style="min-height:42px"><input type="checkbox" id="vkAs"${as?' checked':''}><span>All-season banden</span></label>${as?'':`<select id="vkB" aria-label="Welke banden dan?">${VK_BANDEN.filter(x=>x!==VK_STD_BANDEN).map(x=>`<option${nu===x?' selected':''}>${x}</option>`).join('')}</select>`}</div>`}
@@ -1922,7 +1923,11 @@ function vkKmBlok(q){const pm=q.kmPer==='maand',max=q.kmUitz?VK_KM_MAX:VK_KM_NOR
  <div class="okm-kms" id="vkKs">${vkKmUitleg(q)}</div>
  <label class="okm-uitz"><input type="checkbox" id="vkKu"${q.kmUitz?' checked':''}><span>Uitzondering: meer dan ${vkGetal(VK_KM_NORM)} km per jaar (tot ${vkGetal(VK_KM_MAX)}, de grens van je Excel)</span></label></div>`}
 function vkPrijsLet(q,b){const p=+q.prijs>0?+q.prijs:b.onze,a=+q.aankoop>0?+q.aankoop:b.aankoop;
- return a&&p<a?'<p class="okm-let">Let op: de verkoopprijs ligt onder de aankoopprijs.</p>':''}
+ return a&&p-(+q.korting||0)<a?'<p class="okm-let">Let op: de verkoopprijs ligt onder de aankoopprijs.</p>':''}
+// eigen korting op deze offerte: gaat af van het rekenbedrag (en van Kopen en Buy2Rent); de klant ziet enkel de lagere prijzen
+function vkKortBlok(q){if(!intMag())return '';const k=+q.korting>0?+q.korting:0,b=k?vkBasisVan(q):null,p=b&&(+q.prijs>0?+q.prijs:+b.onze),a=+q.aankoop>0?+q.aankoop:b&&+b.aankoop;
+ return `<details class="okm-prijs okm-kort"${q._kortOpen?' open':''}><summary>Korting <span>alleen voor jou${k?' · − € '+vkGetal(k):''}</span></summary>
+ <label class="f">Korting, excl. btw (€)<input id="vkK" type="number" inputmode="decimal" min="0" step="50" value="${k||''}"><small>Gaat af van het rekenbedrag. Niet van korte huur.</small></label>${a&&p&&p-k<a?'<p class="okm-let">Let op: met deze korting zit je onder je aankoopprijs.</p>':''}</details>`}
 function vkPrijsBlok(q){if(!intMag())return '';const b=vkBasisVan(q);if(!b||!b.onze)return '';
  const p=+q.prijs>0?+q.prijs:b.onze,a=+q.aankoop>0?+q.aankoop:b.aankoop,af=+q.prijs>0||+q.aankoop>0;
  return `<details class="okm-prijs"${q._prijsOpen?' open':''}><summary>Prijs aanpassen <span>alleen voor jou${af?' · aangepast voor deze offerte':''}</span></summary>
@@ -1937,8 +1942,8 @@ function vkPrijsBlok(q){if(!intMag())return '';const b=vkBasisVan(q);if(!b||!b.o
 function vkSlotStand(){if(!D||D.v!==2||!D.excel)return '';if(D.excel.bron==='geen')return 'stub';
  if(!ovKan(D)||!D.prod)return '';return OVK.some(f=>D.prod[f]&&D.prod[f].aan)?'':'uit'}
 function vkSlot(){const b=$('#vk'),n=b&&b.querySelector('#vkSlotN');if(!n)return;const s=vkSlotStand(),uit=s!=='',x=D&&D.excel&&D.v===2?nfEx():null,kort=!!(x&&x.kort.aan);
- b.querySelectorAll('#vkL,#vkI,#vkKr,#vkKn,#vkKu,[data-kmper],.okm-prijs input,#vkPr').forEach(i=>{i.disabled=uit});
- b.querySelectorAll('.vk-lease,.okm-km,.okm-prijs').forEach(e=>e.classList.toggle('vk-uit',uit));
+ b.querySelectorAll('#vkL,#vkI,#vkKr,#vkKn,#vkKu,[data-kmper],.okm-prijs:not(.okm-kort) input,#vkPr').forEach(i=>{i.disabled=uit});
+ b.querySelectorAll('.vk-lease,.okm-km,.okm-prijs:not(.okm-kort)').forEach(e=>e.classList.toggle('vk-uit',uit));
  document.querySelectorAll('#xs .xr-chips span').forEach(c=>{if(/km per jaar/.test(c.textContent))c.hidden=uit});
  const h=s==='stub'?'<p>Voor deze wagen rekent je Excel geen renting, RentRight of huurkoop. Looptijd, voorschot en km per jaar tellen dus niet mee.</p>'
   :s==='uit'?`<p><b>Niet nodig voor deze offerte:</b> looptijd, voorschot, km per jaar en prijs aanpassen tellen enkel voor renting, RentRight en huurkoop.${kort?' Voor korte huur kies je de km per maand en de prijzen bij Korte huur.':''}</p>${ovMag(D)?'<button type="button" class="btn sm q" data-vklease="aan">Toch renting en huurkoop aanbieden</button>':''}`
@@ -1964,7 +1969,11 @@ function vkBind(b,q,auto){
  const ku=$('#vkKu');if(ku)ku.onchange=()=>{q.kmUitz=ku.checked;q._kmMsg=false;const te=!q.kmUitz&&q.km>VK_KM_NORM;if(te)q.km=VK_KM_NORM;los(ku);opnieuw();if(te)auto()};
  const bas_=$('#vkAs');if(bas_)bas_.onchange=()=>{q.banden=bas_.checked?VK_STD_BANDEN:'Zomerbanden';q.bandenKeuze=true;los(bas_);auto()};
  const bd=$('#vkB');if(bd)bd.onchange=()=>{q.banden=bd.value;q.bandenKeuze=true;los(bd);auto()};
- const det=b.querySelector('.okm-prijs');if(det)det.ontoggle=()=>{q._prijsOpen=det.open};
+ const det=b.querySelector('.okm-prijs:not(.okm-kort)');if(det)det.ontoggle=()=>{q._prijsOpen=det.open};
+ const kd=b.querySelector('.okm-kort');if(kd)kd.ontoggle=()=>{q._kortOpen=kd.open};
+ const kk=$('#vkK');if(kk)kk.onchange=()=>{const v=Math.round(Math.max(0,+kk.value||0)*100)/100;q.korting=v||undefined;q._kortOpen=true;q.kortingModel=D.nieuw&&D.nieuw.id===q.carId?D.nieuw.merk+'|'+D.nieuw.model:'';los(kk);opnieuw();
+  // wagen zonder maandberekening: Kopen en Buy2Rent meteen opnieuw
+  if(D.excel&&D.excel.bron==='geen'){D.excel.over={...(D.excel.over||{}),korting:v||undefined};const x=nfEx();x.b2r.sig='';x.kopen.auto='';$('#wF').dataset.for='';renderWizard()}else setTimeout(auto,200)};
  const bas=vkBasisVan(q),p=$('#vkP'),a=$('#vkA');
  if(p&&bas)p.onchange=()=>{const v=Math.round(+p.value||0);q.prijs=v>0&&v!==bas.onze?v:undefined;setTimeout(auto,200)};
  if(a&&bas)a.onchange=()=>{if(!q.aankoopUitz)return;const v=Math.round(+a.value||0);q.aankoop=v>0&&v!==bas.aankoop?v:undefined;setTimeout(auto,200)};
@@ -2490,7 +2499,7 @@ function nfKan(c){const OB=window.M2G_OB;if(!c||!OB)return {kort:false,kopen:fal
   return {kort:!weg&&OB.kan(c,'kort'),kopen:!weg,b2r:!weg&&OB.kan(c,'huurkorting'),huur:OB.isHuur(c),bezet:!!OB.hkBezet(c)}}
 function nfBanden(o){const a=(o._vk||{}).banden,b=(o.excel||{}).banden;return NF_BANDEN.includes(a)?a:NF_BANDEN.includes(b)?b:o._new?VK_STD_BANDEN:NF_BANDEN[0]}
 // wat de gebruiker koos; prijsgegevens van de wagen tellen niet mee, zodat een bewaarde prijs niet vanzelf verandert
-function nfSig(o,k){const x=nfEx(o)[k];return JSON.stringify(k==='kort'?[ovCar(o),+x.kmM||2000,o.pakket||'',nfBanden(o)]:[ovCar(o),+x.vk||0,+x.ik||0])}
+function nfSig(o,k){const x=nfEx(o)[k];return JSON.stringify(k==='kort'?[ovCar(o),+x.kmM||2000,o.pakket||'',nfBanden(o)]:[ovCar(o),+x.vk||0,+x.ik||0,...(nfKorting(o)?[nfKorting(o)]:[])])}
 function nfKortReken(o){o=o||D;const x=nfEx(o).kort,c=nfCar(o),P=window.M2G_PRIJS,OB=window.M2G_OB;if(!c||!P||!P.klaar()||!OB)return false;
   const cc={...c,excel:{...(c.excel||{}),'Hoofdblad!I7':nfBanden(o)}};
   if(c.zonderChassis)Object.assign(cc,{onzePrijs:+c.onzePrijs||+c.aankoopprijs||0,risico:c.risico||'hoog',formules:{...(c.formules||{}),rentright:true,renting:true,huurkoop:true}});
@@ -2499,20 +2508,21 @@ function nfKortReken(o){o=o||D;const x=nfEx(o).kort,c=nfCar(o),P=window.M2G_PRIJ
   x.d=d;x.sig=nfSig(o,'kort');return true}
 function nfB2rBasis(c){const OB=window.M2G_OB;const br=c&&OB?OB.hkBron(c):{};return {vk:+br.verkoop||null,ik:+br.inkoop||null,uitBbt:!!br.uitBbt}}
 function nfB2rReken(o){o=o||D;const x=nfEx(o).b2r,c=nfCar(o),H=window.M2G_HK,P=window.M2G_PRIJS;if(!c||!H||!window.M2G_OB||(P&&!P.klaar()))return false;
-  const B=nfB2rBasis(c),vk=+x.vk>0?+x.vk:B.vk,ik=+x.ik>0?+x.ik:B.ik,d={},geen=[],duurder=[];
-  if(vk>0&&ik>0){const dd={merk:c.merk,model:c.model,uitvoering:c.uitvoering,startprijs:vk,dealerPrijs:ik,eersteInschrijving:c.eersteInschrijving||'Nieuw',brandstof:c.brandstof||'Elektrisch'};
+  const B=nfB2rBasis(c),vk=+x.vk>0?+x.vk:B.vk,ik=+x.ik>0?+x.ik:B.ik,kx=+x.vk>0?0:nfKorting(o),d={},geen=[],duurder=[]; // eigen startprijs = eindprijs, dan geen korting erbovenop
+  if(vk>0&&ik>0){const dd={kortingOns:kx,merk:c.merk,model:c.model,uitvoering:c.uitvoering,startprijs:vk,dealerPrijs:ik,eersteInschrijving:c.eersteInschrijving||'Nieuw',brandstof:c.brandstof||'Elektrisch'};
     for(const n of NF_HK){let r=null;try{r=H.alle(dd,n)}catch(e){console.error(e)}
-      if(r&&r.duurder)duurder.push(n);else if(r&&nfR(r.korting)>0)d[n]={n,korting:nfR(r.korting),koper:nfR(r.koper),voorschot:nfR(r.voorschot),huur:r.huur,marge:nfR(r.marge),plafond:!!r.plafond};else if(r)geen.push(n)}}
-  x.d=d;x.geen=geen;x.duurder=duurder;x.vkG=vk>0?vk:null;x.sig=nfSig(o,'b2r');return true}
-function nfKopenStd(c){if(!c)return null;if(+c.verkoopprijsIncl>0)return nfR(c.verkoopprijsIncl/1.21);const B=nfB2rBasis(c);return B.vk>0?nfR(B.vk):null}
+      if(r&&r.duurder)duurder.push(n);else if(r&&nfR(r.kortingHuur??r.korting)>0)d[n]={n,korting:nfR(r.kortingHuur??r.korting),koper:nfR(r.koper),voorschot:nfR(r.voorschot),huur:r.huur,marge:nfR(r.marge),plafond:!!r.plafond};else if(r)geen.push(n)}}
+  x.d=d;x.geen=geen;x.duurder=duurder;x.vkG=vk>0?Math.max(0,nfR(vk-kx)):null;x.kx=kx||undefined;x.sig=nfSig(o,'b2r');return true}
+const nfKorting=o=>+((((o||D)||{}).excel||{}).over||{}).korting||0;
+function nfKopenStd(c,o){if(!c)return null;const k=nfKorting(o),af=v=>Math.max(0,nfR(v-k));if(+c.verkoopprijsIncl>0)return af(c.verkoopprijsIncl/1.21);const B=nfB2rBasis(c);return B.vk>0?af(B.vk):null}
 // ontbrekende berekeningen aanvullen; wat al berekend is blijft staan
 function nfNodig(o){o=o||D;if(!o.excel||!window.M2G_OB)return;const c=nfCar(o);if(!c)return;const x=nfEx(o),K=nfKan(c);nfPkNorm(o);
   if(K.kort&&x.kort.sig!==nfSig(o,'kort'))nfKortReken(o);
   if(K.b2r&&x.b2r.sig!==nfSig(o,'b2r'))nfB2rReken(o);
-  if(x.kopen.auto!==c.id){if(!x.kopen.hand)x.kopen.prijs=nfKopenStd(c);x.kopen.auto=c.id}}
+  if(x.kopen.auto!==c.id){if(!x.kopen.hand)x.kopen.prijs=nfKopenStd(c,o);x.kopen.auto=c.id}}
 // na 'Herberekenen' of een andere wagen: de extra formules opnieuw; bij een andere wagen vervallen eigen bedragen
 function nfNaBereken(q,oud){if(!D||D.v!==2)return;const x=nfEx(),zelfde=oud===q.carId;x.kort.sig='';x.b2r.sig='';delete x.opties;
-  if(!zelfde){x.kort.d={};x.kort.hand={};x.kort.wb={};x.b2r.d={};x.b2r.vkG=null;x.b2r.vk=null;x.b2r.ik=null;x.kopen.hand=false;x.kopen.auto=''}
+  if(!zelfde){x.kort.d={};x.kort.hand={};x.kort.wb={};x.b2r.d={};x.b2r.vkG=null;x.b2r.kx=undefined;x.b2r.vk=null;x.b2r.ik=null;x.kopen.hand=false;x.kopen.auto=''}
   else if(!x.kopen.hand)x.kopen.auto='';
   const c=nfCar();if(c&&window.M2G_OB){const K=nfKan(c);if(!K.kort)x.kort.aan=false;if(!K.b2r)x.b2r.aan=false;if(!K.kopen)x.kopen.aan=false}}
 // Verlaagd eigen risico: het supplement in de dag-, weekend-, week- en maandprijs volgt ALTIJD het gekozen pakket; de basisprijs blijft staan.
@@ -2592,7 +2602,8 @@ function nfKies(id){const q=D._vk;nfOpen=false;D.bron='voorraad';
   setTimeout(()=>{const p=$('#vuKaart')||$('#vk .msg.w')||$('#nfKozen');p&&p.scrollIntoView({block:'nearest',behavior:'smooth'})},80)}
 // een wagen die de Excel niet kan berekenen (te oud, niet elektrisch, prijs ontbreekt): wel korte huur, kopen en Buy2Rent
 function nfStub(id){const C=window.M2G_CTX,c=C&&C.carById(id);if(!c)return;const tw=!!(c.eersteInschrijving&&c.eersteInschrijving!=='Nieuw'),oud=D.carId||'';
-  D.excel={naam:nfNaam(c),gelezen:new Date().toISOString(),bron:'geen',carId:id,merk:String(c.merk||''),model:String(c.model||''),klant:'',looptijd:0,km:0,banden:'',reg:tw?c.eersteInschrijving:'Nieuw',cat:+c.catalogusprijs||null,inbreng:0,brandstof:c.brandstof||'',co2:c.co2??null,pk:null,r:null,h:null,rwR:null,rwH:null,ctl:'',t:null};
+  const q=D._vk,kk=q&&q.carId===id?+q.korting||0:0;if(q&&!kk)delete q.korting;
+  D.excel={...(kk?{over:{korting:kk}}:{}),naam:nfNaam(c),gelezen:new Date().toISOString(),bron:'geen',carId:id,merk:String(c.merk||''),model:String(c.model||''),klant:'',looptijd:0,km:0,banden:'',reg:tw?c.eersteInschrijving:'Nieuw',cat:+c.catalogusprijs||null,inbreng:0,brandstof:c.brandstof||'',co2:c.co2??null,pk:null,r:null,h:null,rwR:null,rwH:null,ctl:'',t:null};
   D.carId=id;D.prod=null;D.tco=null;D.bron='voorraad';
   if(D._vkCar!==id){D.wagen={franchise:D.wagen?.franchise||'',transmissie:D.wagen?.transmissie||'Automaat',...nfWagenVan(c)};nfFotos(nfFotosVan(c));D._vkCar=id}
   nfNaBereken({carId:id},oud);$('#wF').dataset.for='';renderWizard();toast('Offerte zonder maandprijs: kies korte huur, kopen of '+B2R)}
@@ -2639,7 +2650,7 @@ function nfNieuwReken(vak){const n=D.nieuw,msg=vak||$('#nfNMsg'),m=[];for(const 
   const s=[n.merk,n.model,n.uitvoering,n.sig||''].join('|').toLowerCase();if(!n.id||n._s!==s){n.id='n_'+uid();n._s=s}
   nfModelBewaren(n);
   const q=D._vk||(D._vk={carId:'',looptijd:36,km:15000,inbreng:0,...vkStart(D)}),ander=q.carId!==n.id;q.carId=n.id;q._nieuweWagen=D._vkCar!==n.id;
-  if(ander){delete q.prijs;delete q.aankoop;q.aankoopUitz=false;q.banden=VK_STD_BANDEN;q.bandenKeuze=false}delete q._vul;D.bron=vak?'tesla':'nieuw';
+  if(ander){delete q.prijs;delete q.aankoop;q.aankoopUitz=false;q.banden=VK_STD_BANDEN;q.bandenKeuze=false;if(q.kortingModel!==n.merk+'|'+n.model)delete q.korting}delete q._vul;D.bron=vak?'tesla':'nieuw';
   msg.textContent='Berekenen…';$('#vk').dataset.html='';renderVk();setTimeout(()=>{$('#vkGo')&&$('#vkGo').click();nfMonteer()},30)}
 
 /* ---------- Tesla samenstellen: prijzen van tesla.com/nl_be, gelezen op TSL.peil, excl. btw.
@@ -2662,21 +2673,21 @@ const tslOpen=()=>intMag()&&(tslIntern||(tslPctKlaar&&tslPct===null));
 function tslFoto(c){const M=TSL[c.m]||TSL.m3,r=tslRij(M.lak,c.lak),lak=r?r[1]:'',kl=window.M2G_KLEURBASIS?window.M2G_KLEURBASIS(lak):'',F=window.M2G_FAMFOTO;
  const gewoon=F?F('Tesla',M.naam,''):'',metKleur=F&&kl?F('Tesla',M.naam,lak):'',inKleur=!!metKleur&&metKleur!==gewoon;
  return {M,lak,kl,id:inKleur?metKleur:gewoon,inKleur}}
-function tslStd(){return {m:'m3',v:'MT367',lak:'PPSW',velg:'',int:'',opt:[],winter:'',acc:[],kk:''}}
+function tslStd(){return {m:'m3',v:'MT367',lak:'PPSW',velg:'',int:'',opt:[],winter:'',acc:[]}}
 function tslRij(L,k){return L.find(x=>x[0]===k)}
 function tslReken(c){const M=TSL[c.m]||TSL.m3,V=tslRij(M.versies,c.v)||M.versies[0],p=(L,k)=>{const r=tslRij(L,k);return r?r[2]:0},som=(L,K)=>(K||[]).reduce((a,k)=>a+p(L,k),0);
- const lijst=nfR(M.basis+V[2]+p(M.lak,c.lak)+p(M.velg,c.velg)+p(M.int,c.int)+som(M.opt,c.opt)),extra=nfR(p(M.winter,c.winter)+som(M.acc,c.acc)),kost=nfR(TSL.lev+TSL.band),perf=!!V[3],pct=(+tslPct||0)/100,kk=Math.max(0,+c.kk||0);
+ const lijst=nfR(M.basis+V[2]+p(M.lak,c.lak)+p(M.velg,c.velg)+p(M.int,c.int)+som(M.opt,c.opt)),extra=nfR(p(M.winter,c.winter)+som(M.acc,c.acc)),kost=nfR(TSL.lev+TSL.band),perf=!!V[3],pct=(+tslPct||0)/100;
  // korting telt op wagen en fabrieksopties, niet op winterset, toebehoren en leveringskosten
- const reken=nfR((perf?lijst*(1+pct):lijst)+extra+kost-kk),aankoop=nfR((perf?lijst:lijst*(1-pct))+extra+kost);
- return {M,V,lijst,extra,kost,perf,kk,reken,aankoop,teslaIncl:nfR((lijst+extra+kost)*1.21),catIncl:Math.ceil(nfR((lijst+kost)*1.21)-0.01),marge:nfR(reken-aankoop)}}
+ const reken=nfR((perf?lijst*(1+pct):lijst)+extra+kost),aankoop=nfR((perf?lijst:lijst*(1-pct))+extra+kost);
+ return {M,V,lijst,extra,kost,perf,reken,aankoop,teslaIncl:nfR((lijst+extra+kost)*1.21),catIncl:Math.ceil(nfR((lijst+kost)*1.21)-0.01),marge:nfR(reken-aankoop)}}
 function tslLaad(){if(tslPctKlaar||tslPctBezig)return;tslPctBezig=true;(async()=>{try{const db=await window.claude.use('db'),s=await db.doc('settings/tesla').get(),v=s.exists?s.data().korting_pct:null;if(v!==null&&v!==''&&+v>=0&&+v<50&&tslPct===null)tslPct=+v;tslPctKlaar=true}catch(e){console.error(e)}tslPctBezig=false;tslTeken()})()}
 const tslEur=v=>'€ '+(Math.round(v*100)/100).toLocaleString('nl-BE',{maximumFractionDigits:0});
-function tslSom(){const box=$('#tslSom');if(!box||!D||!D.tesla)return;const R=tslReken(D.tesla),open=tslOpen();
+function tslSom(){const box=$('#tslSom');if(!box||!D||!D.tesla)return;const R=tslReken(D.tesla),open=tslOpen(),kk=(D._vk||{}).kortingModel==='Tesla|'+R.M.naam?+D._vk.korting||0:0;
  const rij=(l,v,c)=>`<tr${c?` class="${c}"`:''}><td>${l}</td><td>${v}</td></tr>`;
- box.innerHTML=`<table class="ov-t tsl-som">${rij('Prijs bij Tesla, incl. btw',eur(R.teslaIncl),'t')}${R.kk?rij('Jouw korting voor de klant, excl. btw','− '+eur(R.kk)):''}${open?rij('Rekenbedrag, excl. btw',eur(R.reken))+rij('Onze aankoop, excl. btw',tslPct===null?'vul de korting in':eur(R.aankoop))+rij('Onze marge op de wagen, excl. btw',tslPct===null?'–':`<b class="${R.marge>=0?'int-pos':'int-neg'}">${eur(R.marge)}</b>`,'t'):''}</table>
+ box.innerHTML=`<table class="ov-t tsl-som">${rij('Prijs bij Tesla, incl. btw',eur(R.teslaIncl),'t')}${open?(kk?rij('Korting (stap 2), excl. btw','− '+eur(kk)):'')+rij('Rekenbedrag, excl. btw',eur(R.reken-kk))+rij('Onze aankoop, excl. btw',tslPct===null?'vul de korting in':eur(R.aankoop))+rij('Onze marge op de wagen, excl. btw',tslPct===null?'–':`<b class="${R.marge-kk>=0?'int-pos':'int-neg'}">${eur(R.marge-kk)}</b>`,'t'):''}</table>
  ${R.perf&&open&&tslPct>0?`<p class="note">Performance: de ${String(tslPct).replace('.',',')}% zit achterliggend in de berekening, zonder aparte toeslag voor de klant. Enkel bij Kopen of Buy2Rent ziet hij een hogere koopprijs dan op tesla.com.</p>`:''}`}
 function tslTeken(){const box=$('#nfTesla');if(!box||!D||box.hidden)return;const c=D.tesla||(D.tesla=tslStd()),M=TSL[c.m]||TSL.m3,z=M.zeker[c.v],berekend=!!(D.excel&&D.nieuw&&ovCar(D)===D.nieuw.id);tslLaad();
- const P=tslFoto(c),key=JSON.stringify([D.id,{...c,kk:''},tslPct,berekend&&D.excel.gelezen,intMag(),tslOpen(),P.id,P.inKleur]);if(box.dataset.for===key){tslSom();return}box.dataset.for=key;
+ const P=tslFoto(c),key=JSON.stringify([D.id,c,tslPct,berekend&&D.excel.gelezen,intMag(),tslOpen(),P.id,P.inKleur]);if(box.dataset.for===key){tslSom();return}box.dataset.for=key;
  const incl=v=>tslEur(v*1.21),knop=(g,code,naam,onder,aan)=>`<button type="button" class="tsl-k" data-tsl="${g}" data-code="${code}" aria-pressed="${!!aan}"><b>${esc(naam)}</b><span>${onder}</span></button>`;
  const plus=v=>v?'+ '+incl(v):'inbegrepen';
  const lijst=(L,zk,std)=>z&&zk?L.filter(x=>zk.includes(x[0])):std?[['',std,0],...L.filter(x=>x[2]>0)]:L;
@@ -2694,7 +2705,7 @@ function tslTeken(){const box=$('#nfTesla');if(!box||!D||box.hidden)return;const
   <details class="tsl-meer"${c.winter||c.acc.length?' open':''}><summary>Winterset en toebehoren</summary>
   ${groep('Winterset van Tesla','winter',[['','Geen (all-season bij ons)',0],...M.winter],c.winter,' <span class="tsl-let">kijk na welke set past</span>')}
   ${groep('Toebehoren','acc',M.acc,c.acc)}</details>
-  <div class="grid" style="margin-top:12px"><label class="f">Korting voor de klant, excl. btw (€)<input data-tslv="kk" type="number" inputmode="decimal" min="0" step="50" value="${esc(c.kk)}"></label>
+  <div class="grid" style="margin-top:12px">
   ${tslOpen()?`<label class="f">Onze korting bij Tesla (%)<input data-tslv="pct" type="number" inputmode="decimal" min="0" max="49" step="0.5" value="${tslPct===null?'':tslPct}"><small>Alleen voor jou. Wordt bewaard voor volgende offertes.</small></label>`:''}</div>
   <div id="tslSom"></div>
   ${intMag()?`<div class="row" style="justify-content:flex-end;margin:6px 0"><button type="button" class="int-knop" data-tslint aria-pressed="${tslOpen()}" title="Inkoop en winst, alleen voor jou">${INT_OOG}<span>${tslOpen()?'Verberg':'Intern'}</span></button></div>`:''}
@@ -2706,12 +2717,11 @@ function tslTeken(){const box=$('#nfTesla');if(!box||!D||box.hidden)return;const
      tslTeken();return}
     if(e.target.closest('[data-tslint]')){tslIntern=!tslOpen();tslTeken();return}
     if(e.target.closest('[data-tslreken]'))tslBereken()});
-  box.addEventListener('input',e=>{const k=e.target.dataset.tslv;if(!k||!D||!D.tesla)return;if(k==='kk')D.tesla.kk=e.target.value;else{const v=e.target.value;tslPct=v===''?null:Math.min(49,Math.max(0,+v||0))}tslSom()});
+  box.addEventListener('input',e=>{if(e.target.dataset.tslv!=='pct'||!D||!D.tesla)return;const v=e.target.value;tslPct=v===''?null:Math.min(49,Math.max(0,+v||0));tslSom()});
   box.addEventListener('change',async e=>{const kl=e.target.dataset.tslfoto;if(kl){const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||!D||!D.tesla)return;try{toast('Foto wordt opgeladen…');const id=await window.M2G_FOTOLAAD(f),M=TSL[D.tesla.m]||TSL.m3;await window.M2G_ZETFOTO('tesla-'+M.naam.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'--'+kl,'Tesla',M.naam,id);box.dataset.for='';tslTeken();toast('Foto bewaard')}catch(x){console.error(x);toast('Foto niet opgeladen. Probeer opnieuw.','w')}return}
    if(e.target.dataset.tslv!=='pct'||tslPct===null)return;try{const db=await window.claude.use('db');await db.doc('settings/tesla').set({korting_pct:tslPct,gewijzigd:new Date().toISOString()});toast('Korting bewaard')}catch(x){console.error(x);toast('Korting niet bewaard')}})}}
 function tslBereken(){const c=D.tesla,msg=$('#tslMsg');if(!c)return;if(tslPct===null){msg.innerHTML='<b class="okm-let">'+(tslPctKlaar?'Vul eerst onze korting bij Tesla in (0 mag).':'Even wachten en opnieuw klikken.')+'</b>';return}
  const R=tslReken(c),M=R.M,z=M.zeker[c.v],nm=(L,k)=>{const r=tslRij(L,k);return r?r[1]:''},velg=c.velg||(z?z.velg[0]:''),int=c.int||(z?z.int[0]:'');
- if(R.reken<1000){msg.innerHTML='<b class="okm-let">De korting is te groot.</b>';return}
  const extra=[...c.opt.map(k=>nm(M.opt,k)),int&&int!=='IBB7'?'Interieur '+nm(M.int,int):'',c.winter?nm(M.winter,c.winter):'',...c.acc.map(k=>nm(M.acc,k))].filter(Boolean);
  const v=D.nieuw||{};
  D.nieuw={...nfNieuwStd(),id:v.id||'',_s:v._s,merk:'Tesla',model:M.naam,uitvoering:R.V[1],extra:extra.join(', '),kleur:nm(M.lak,c.lak),velgen:velg?nm(M.velg,velg):'',brandstof:'Elektrisch',range:R.V[4]||'',
@@ -3237,17 +3247,17 @@ async function omB2R(o,oc,x,car,v){
   const zelf=L.find(d=>d.koper&&d.koper.offerteId===o.id);if(zelf)return {dealId:zelf.id,bestond:true};
   const oud=L[0];
   if(oud&&(!oud.flow||!['aangeboden','aanbod'].includes(oud.status)||(oud.koper&&oud.koper.naam)))throw new Error('Deze wagen zit al in een Buy2Rent-dossier'+(oud.koper&&oud.koper.naam?' met koper '+oud.koper.naam:'')+'. Pas dat dossier aan in Buy2Rent.');
-  const ex=nfEx(JSON.parse(JSON.stringify(oc))).b2r,B=nfB2rBasis(car),vk=+ex.vkG>0?+ex.vkG:+ex.vk>0?+ex.vk:B.vk,ink=+ex.ik>0?+ex.ik:B.ik,rij=x.rij,nu=omNu();
+  const ex=nfEx(JSON.parse(JSON.stringify(oc))).b2r,B=nfB2rBasis(car),kx=+ex.kx||0,vk=+ex.vkG>0?+ex.vkG+kx:+ex.vk>0?+ex.vk:B.vk,ink=+ex.ik>0?+ex.ik:B.ik,rij=x.rij,nu=omNu();
   const h=o.handtekening,koper={naam:[v.voornaam,v.naam].filter(Boolean).join(' ')||v.bedrijf,bedrijf:v.bedrijf,btw:v.btw,tel:v.tel,email:omMail(v.email),termijn:x.n,prijs:rij.koper,voorschot:rij.voorschot,garantie:false,garPrijs:0,
     op:nu.replace(/\.\d+Z$/,'Z'),bron:'offerte',offerte:o.nr,offerteId:o.id,klantId:o.klantId||'',...(h&&h.naam?{getekend:{naam:h.naam,ts:h.ts,via:h.via||''}}:{})};
   const log={t:nu,door:omDoor(),x:'Koper uit offerte '+o.nr+': '+koper.naam+', '+x.n+' maanden'};
-  if(oud){const p={status:'koper',online:true,koper,voorKoper:'aangeboden',offerte:{id:o.id,nr:o.nr},gewijzigd:nu,log:[...(oud.log||[]),log]};
+  if(oud){const p={status:'koper',online:true,koper,kortingOns:kx,voorKoper:'aangeboden',offerte:{id:o.id,nr:o.nr},gewijzigd:nu,log:[...(oud.log||[]),log]};
     if(vk&&omR(vk*1.21)!==+oud.startprijsIncl)p.startprijsIncl=omR(vk*1.21);if(ink&&omR(ink*1.21)!==+oud.dealerPrijsIncl)p.dealerPrijsIncl=omR(ink*1.21);
     await db.doc('deals/'+oud.id).update(p);omDealLokaal({...oud,...p});return {dealId:oud.id}}
   const t=new Date(),id='hk'+String(t.getFullYear()).slice(2)+pad2(t.getMonth()+1)+pad2(t.getDate())+pad2(t.getHours())+pad2(t.getMinutes())+pad2(t.getSeconds())+Math.random().toString(16).slice(2,6);
   const d=omKaal({merk:car.merk||'',model:car.model||'',uitvoering:car.uitvoering||'',staat:car.staat||(car.eersteInschrijving&&!/nieuw/i.test(car.eersteInschrijving)?'Tweedehands':'Nieuw'),km:+car.km||0,
     eersteInschrijving:car.eersteInschrijving||'Nieuw',kleur:car.kleur||'',fotos:car.fotos||[],brandstof:car.brandstof||'Elektrisch',status:'koper',flow:2,online:true,bron:'voorraad',carId:car.id,eigen:true,
-    voorKoper:'aangeboden',uitOfferte:true,aangebodenOp:nu,gewijzigd:nu,verkBedrijf:'Move2Green (eigen voorraad)',koper,offerte:{id:o.id,nr:o.nr},log:[log],
+    voorKoper:'aangeboden',uitOfferte:true,kortingOns:kx||undefined,aangebodenOp:nu,gewijzigd:nu,verkBedrijf:'Move2Green (eigen voorraad)',koper,offerte:{id:o.id,nr:o.nr},log:[log],
     startprijsIncl:vk?omR(vk*1.21):undefined,dealerPrijsIncl:ink?omR(ink*1.21):undefined,publiekPrijsIncl:+car.verkoopprijsIncl||undefined,marktprijsIncl:+car.verkoopprijsIncl||undefined,
     vermogenKw:+car.vermogen||undefined,batterijKwh:+car.batterij||undefined,bereikKm:+car.range||undefined,aandrijving:car.aandrijving||undefined,opties:car.opties?String(car.opties):undefined});
   await db.doc('deals/'+id).set(d);omDealLokaal({id,...d});return {dealId:id}}
@@ -4076,6 +4086,7 @@ window.M2G_offerteVul=async(id,v)=>{const c=carById(id);if(!c||!S.eng||!S.owner)
  const a=algemeen(c.stdLooptijd,c.stdKm),r=zf?calc(n,{looptijd:+c.stdLooptijd||36,km:+c.stdKm||15000}):null;
  return {fouten:r&&r.checks?r.checks.filter(x=>x.status!=='WAARSCHUWING'&&!a.includes(x.code)).map(x=>x.naam):[]}};
 function vkWagen(c,o){if(!c)return c;o=o||{};const x={...c};if(+o.prijs>0)x.onzePrijs=+o.prijs;
+ if(+o.korting>0&&+x.onzePrijs>0){x.kortingOns=+o.korting;x.onzePrijs=Math.max(0,Math.round((+x.onzePrijs-o.korting)*100)/100)}
  if(+o.aankoop>0)x.aankoopprijs=+o.aankoop;else if(!(+x.aankoopprijs>0)){const b=+vkInfo(c).aankoop;if(b>=1000)x.aankoopprijs=Math.round(b)}
  if(o.banden)x.excel={...(x.excel||{}),'Hoofdblad!I7':o.banden};return x}
 window.M2G_tcoUitMotor=()=>{try{return S.eng&&window.M2G_tcoParams?window.M2G_tcoParams((sh,a)=>S.eng.get(sh,a)):null}catch(e){return null}};
@@ -4094,9 +4105,9 @@ window.M2G_offerteExcel=(id,o)=>{const los=typeof id==='object',c=los?id:vkWagen
  const excel=!S.wbRaw?offerteServer(c,id,o,r):{naam:label(c)+' (uit voorraad)',gelezen:new Date().toISOString(),bron:typeof id==='object'?'simulatie':'voorraad',carId:typeof id==='object'?'':id,merk:String(g('D6')||''),model:String(g('D7')||''),klant:'',looptijd:g('I5'),km:g('I6'),banden:g('I7')||'',
   reg:typeof reg==='number'?serIso(reg):reg,cat:g('D8'),prijs:g('D9'),korting:g('D10'),inbreng:g('D11')||0,brandstof:g('I10')||g('J10')||'',co2:g('D13'),pk:g('I13'),euro:g('D14')||'',toon:g('I11')||'Beide',
   r:[18,19,20,21,22,23].map(n=>g('D'+n)),h:[18,19,20,21,22,23].map(n=>g('R'+n)),rwR:g('W8'),rwRp:g('W7'),rwH:g('R11'),rwHp:g('R10'),ctl:String(g('A3')||''),fouten:xlFouten(r,g),
-  t:window.M2G_tcoParams?window.M2G_tcoParams(v):null,marge:{renting:g('I22'),rentingRisico:g('I23'),huurkoop:g('W22')},...(o.prijs||o.aankoop||o.banden?{over:vkOver(o)}:{})};
+  t:window.M2G_tcoParams?window.M2G_tcoParams(v):null,marge:{renting:g('I22'),rentingRisico:g('I23'),huurkoop:g('W22')},...(o.prijs||o.aankoop||o.banden||o.korting?{over:vkOver(o)}:{})};
  if(!excel)return null;
- if(c.toeslag&&Math.abs((+c.onzePrijs||0)-c.toeslag)<0.01&&excel.fouten){excel.fouten=excel.fouten.filter(f=>f.code!=='B8');if(!excel.fouten.length&&/FOUT/.test(excel.ctl))excel.ctl='Controle: OK (Tesla-configuratie)'}
+ if(c.toeslag&&Math.abs((+c.onzePrijs||0)+(+c.kortingOns||0)-c.toeslag)<0.01&&excel.fouten){excel.fouten=excel.fouten.filter(f=>f.code!=='B8');if(!excel.fouten.length&&/FOUT/.test(excel.ctl))excel.ctl='Controle: OK (Tesla-configuratie)'}
  const wagen={uitvoering:c.uitvoering||'',staat:c.eersteInschrijving&&c.eersteInschrijving!=='Nieuw'?'Tweedehands':'Nieuw',inschrijving:c.eersteInschrijving&&c.eersteInschrijving!=='Nieuw'?dnl(c.eersteInschrijving):'',bouwjaar:c.eersteInschrijving&&c.eersteInschrijving!=='Nieuw'?String(c.eersteInschrijving).slice(0,4):'',kmstand:c.km!=null?String(c.km):'',chassis:c.vin||'',kleur:c.kleur||'',kw:c.vermogen?String(c.vermogen):'',kwh:nfBatterij(c),range:+c.range>0?String(c.range):'',euronorm:excel.euro||'',velgen:c.velgen||'',extra:c.extra||''};
  const mf=window.M2G_FOTOVAN&&!fotosOf(c).length?window.M2G_FOTOVAN(c):null;const fotos=(mf?[mf.id]:fotosOf(c)).map(f=>({id:f,url:'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/'+f}));
  return {excel,wagen,fotos}};
@@ -7690,7 +7701,11 @@ function hkJs(d,n,k){const s=hkSet(),P=hkNp(d),I=hkInk(d);if(!k||!(P>0)||!(I>0))
  const huur=+d['h'+n]>0?+d['h'+n]:Math.min(max,nodig),netto=huur-ons-kost,korting=netto*n,koper=P-korting;
  return {n,huur,kost,taks,ond,rente,verz:k.verzekering,ander:k.ander,ons,netto,korting,koper,pct:korting/P,marge:inkM+ons*n,inkM,voorschot:koper*(+s.voorschotKoper/100),plafond:huur<nodig}}
 // alle cijfers van een termijn, ook als we die niet aanbieden
-function hkAlle(d,n){const T=hkUitBlad(d);if(T!==undefined)return T&&T[n]||null;const k=hkKosten(d),r=hkJs(d,n,k);if(!r)return null;
+function hkAlle(d,n){return hkEigenKorting(d,hkAlle0(d,n))}
+// eigen korting van ons op de koopprijs (uit een offerte met korting), bovenop de korting uit de huur
+function hkEigenKorting(d,r){const kx=Math.max(0,+((d||{}).kortingOns)||0);if(!r||!kx)return r;const koper=r.koper-kx,korting=r.korting+kx;
+ return {...r,kortingHuur:r.korting,korting,koper,marge:r.marge-kx,voorschot:koper*(+hkSet().voorschotKoper/100),pct:korting/(hkNp(d)||1)}}
+function hkAlle0(d,n){const T=hkUitBlad(d);if(T!==undefined)return T&&T[n]||null;const k=hkKosten(d),r=hkJs(d,n,k);if(!r)return null;
  r.duurder=r.korting>0&&HK_TERM.some(t=>{const x=t<n&&hkJs(d,t,k);return !!x&&x.korting>r.korting+0.005});return r}
 // een langere termijn die de koper meer zou kosten dan een kortere bieden we niet aan (onze marge blijft zo gelijk); wat al afgesproken is blijft staan
 const hkToon=(d,r)=>r&&r.duurder&&r.n!==+((d.koper||{}).termijn)?null:r;
@@ -35755,7 +35770,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="abd4aa837e48";
+<script>window.M2G_VERSIE="14efda3a07d9";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
