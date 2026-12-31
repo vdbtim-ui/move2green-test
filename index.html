@@ -1999,7 +1999,7 @@ window.M2G_LK={
   maak:async k=>{const id=uid();await put('klanten',{...k,id,aangemaakt:new Date().toISOString()});return id},
   lees:async id=>{if(!db)return S.klanten.find(x=>x.id===id)||null;const d=await db.doc('klanten/'+id).get(),v=(d.exists&&d.data())||null;
     if(v){const i=S.klanten.findIndex(x=>x.id===id);if(i>=0)S.klanten[i]={...S.klanten[i],...v,id}}return v},
-  offerte:(klantId,klant,carId,o)=>{newDraft(klantId||'');if(o&&o.model)D.modelVerhuur=true;if(klant&&(!klantId||!ovHeeft(D.klant)))D.klant={...klant};D._contract=true;nfReset();location.hash='nieuw';go('nieuw');renderWizard();
+  offerte:(klantId,klant,carId,o)=>{newDraft(klantId||'');if(o&&o.model)D.modelVerhuur=true;if(o&&o.periode)D.boodschap=o.periode;if(o&&(o.prijs>0||o.wb!=null))D._eigen={carId:carId||'',f:o.f,prijs:o.prijs>0?nfR(o.prijs):0,wb:o.wb!=null?Math.round(+o.wb):null};if(klant&&(!klantId||!ovHeeft(D.klant)))D.klant={...klant};D._contract=true;nfReset();location.hash='nieuw';go('nieuw');renderWizard();
     if(carId)setTimeout(()=>{try{nfKies(carId);if(o){if(o.pk)D.pakket=o.pk;const x=nfEx(D).kort;x.aan=true;x.kmM=o.kmM||2000;
       x.per={dag:o.f==='dag',weekend:o.f==='weekend',week:o.f==='week',maand:o.f==='maand'};
 renderWizard()}}catch(e){console.warn(e)}},80)}
@@ -2009,7 +2009,7 @@ $('#bSave').onclick=async()=>{if(missing().length)return;
  const k={...D.klant},heeft=ovHeeft(k);const kid=heeft?(D.klantId||ovZoekKlant(k)||uid()):'';
  if(heeft)await put('klanten',{...(S.klanten.find(x=>x.id===kid)||{}),...k,id:kid});
  const e=D.excel,key=KEY(e.merk+' '+e.model);if(D.fotos.length)await put('fotos',{id:key,fotos:D.fotos,hoofd:D.hoofd});
- const o={...D,klantId:kid,klant:heeft?{...k,id:kid}:{},tco:D.tcoTonen?tco(e,D.jaar,D.verw):null};delete o._new;delete o._saved;delete o._contract;delete o._ovOpen;delete o._ovTop;if(o._vk){o._vk={...o._vk};delete o._vk._prijsOpen;delete o._vk._kmMsg;delete o._vk._wacht}
+ const o={...D,klantId:kid,klant:heeft?{...k,id:kid}:{},tco:D.tcoTonen?tco(e,D.jaar,D.verw):null};delete o._new;delete o._saved;delete o._contract;delete o._eigen;delete o._ovOpen;delete o._ovTop;if(o._vk){o._vk={...o._vk};delete o._vk._prijsOpen;delete o._vk._kmMsg;delete o._vk._wacht}
  if(!o.nr)o.nr=nextNr(o.datum);if(!o.created)o.created=new Date().toISOString();
  await put('offertes',o);D._saved=true;cur=o.id;history.replaceState({m2gBewerk:o.id},'',location.href);location.hash='offerte';go('offerte');toast('Offerte '+o.nr+' bewaard');
  if(D&&D._contract){D._contract=false;omDlg(S.offertes.find(x=>x.id===o.id)||o)}};
@@ -2700,6 +2700,7 @@ function nfNodig(o){o=o||D;if(!o.excel||!window.M2G_OB)return;const c=nfCar(o);i
 function nfNaBereken(q,oud){if(!D||D.v!==2)return;const x=nfEx(),zelfde=oud===q.carId;x.kort.sig='';x.b2r.sig='';delete x.opties;
   if(!zelfde){x.kort.d={};x.kort.hand={};x.kort.wb={};x.b2r.d={};x.b2r.vkG=null;x.b2r.kx=undefined;x.b2r.vk=null;x.b2r.ik=null;x.kopen.hand=false;x.kopen.auto=''}
   else if(!x.kopen.hand)x.kopen.auto='';
+  const ep=D._eigen;if(ep&&(!ep.carId||ep.carId===q.carId)){x.kort.aan=true;if(ep.prijs>0){x.kort.hand[ep.f]=ep.prijs;(x.kort.handPk=x.kort.handPk||{})[ep.f]=D.pakket||''}if(ep.wb!=null)x.kort.wb[ep.f]=ep.wb;delete D._eigen}
   const c=nfCar();if(c&&window.M2G_OB){const K=nfKan(c);if(!K.kort)x.kort.aan=false;if(!K.b2r)x.b2r.aan=false;if(!K.kopen)x.kopen.aan=false}}
 // Verlaagd eigen risico: het supplement in de dag-, weekend-, week- en maandprijs volgt ALTIJD het gekozen pakket; de basisprijs blijft staan.
 function nfPkBerekend(x){try{const a=JSON.parse(x.sig);return Array.isArray(a)?String(a[2]||''):null}catch(e){return null}}
@@ -10496,6 +10497,7 @@ render();
           <p class="note" style="margin:0 0 8px">Download bij de Nationale Bank het csv-bestand (nauwkeurigst) of de pdf, liefst van de laatste 3 jaar, en kies ze samen. Ze worden in je browser gelezen; de bestanden zelf worden niet bewaard.</p>
           <label class="btn q sm" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">Bestanden kiezen<input type="file" accept="application/pdf,.pdf,.csv,text/csv" multiple data-pdf style="position:absolute;width:1px;height:1px;opacity:0"></label>
           <p class="note" data-pdfinfo role="status" style="margin:8px 0"></p>
+          <div data-laatinfo role="status" hidden style="border:1px solid rgba(232,161,59,.55);background:rgba(232,161,59,.12);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.45"></div>
           <label class="scan-check"><input type="checkbox" data-f="geenJaarrekening"><span>Er is geen jaarrekening (eenmanszaak of pas gestart)</span></label>
           <div class="scan-rij">${veld('scanJaar', 'Boekjaar', 'data-jaar inputmode="numeric" placeholder="bv. 2025"')}
           ${VELDEN.filter(y => !y[4]).map(rubriek).join('')}</div>
@@ -10550,13 +10552,30 @@ render();
       return { c, v: Object.keys(v).length ? v : null, x, h, sig, fout };
     };
     const kanBewaren = () => !!(S.R && nr() && !S.fout.length && (S.R.score != null || S.R.fraude.signalen.length || S.r.faill || S.r.reorg || S.x.geenJaarrekening));
+    /* neerleggen moet binnen 7 maanden na het boekjaar: ontbreekt het volgende jaar na 31 juli, dan waarschuwen (aanvinken doe je zelf, na de NBB) */
+    const tekenLaat = nieuwste => {
+      const el = q('[data-laatinfo]'); if (!el) return;
+      const n = nr(), geen = q('[data-f="geenJaarrekening"]').checked, vink = q('[data-f="laattijdig"]').checked;
+      const nbb = n ? '<a href="https://consult.cbso.nbb.be/consult-enterprise/' + n + '" target="_blank" rel="noopener">Kijk bij de NBB</a>' : '';
+      let html = '';
+      if (!geen && nieuwste >= 2000 && new Date() > new Date(nieuwste + 2, 6, 31, 23, 59))
+        html = '<b>Boekjaar ' + (nieuwste + 1) + ' zie ik niet.</b> Dat moest ten laatste op 31/07/' + (nieuwste + 2) + ' neergelegd zijn' + (nbb ? '. ' + nbb : '') + '.'
+          + (vink ? '<br>Aangevinkt als te laat of niet neergelegd.' : '<br><button type="button" class="btn q sm" data-laatja style="margin-top:8px">Ontbreekt: aanvinken</button>');
+      else if (!geen && !nieuwste && n) html = 'Vul bij ‘Boekjaar’ het laatst neergelegde jaar in (' + nbb + '): dan zie je meteen of ze te laat zijn.';
+      el.hidden = !html; if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+      const k = el.querySelector('[data-laatja]'); if (k) k.onclick = () => { const v = q('[data-f="laattijdig"]'); v.checked = true; v.dataset.door = nieuwste + 1; v.dataset.voor = n; toon(); };
+    };
     const toon = () => {
+      /* het vinkje van die knop vervalt als het jaar er toch is of je een ander bedrijf intikt */
+      const vl = q('[data-f="laattijdig"]');
+      if (vl.dataset.door && (vl.dataset.voor !== nr() || (getal(q('#scanJaar').value) || 0) >= +vl.dataset.door || q('[data-f="geenJaarrekening"]').checked)) { vl.checked = false; delete vl.dataset.door; delete vl.dataset.voor; }
       const { c, v, x, h, sig, fout } = lees(), toestand = q('[data-toestand]').value, jaar = getal(q('#scanJaar').value) || null;
       const jaren = { ...S.jaren };
       if (jaar) { jaren[jaar] = { ...jaren[jaar], ...c }; if (v) jaren[jaar - 1] = { ...jaren[jaar - 1], ...v }; }
       const r = bereken({ cijfers: c, vorig: v, feiten: x, jaren, toestand, btwGeldig: S.btwGeldig, boekjaar: jaar, pdfNummer: S.pdfNummer, nummer: nr() });
       S.r = r; S.c = c; S.v = v; S.x = x; S.alleJaren = jaren; S.fout = fout;
       q('[data-jaren]').innerHTML = jarenTabel(jaren);
+      tekenLaat(Math.max(0, jaar || 0, ...Object.keys(jaren).map(Number).filter(Number.isFinite)));
       const RK = window.M2G_RISICO;
       let R = null;
       if (RK) {
@@ -22636,16 +22655,40 @@ ${d.uit.slice(0, 6000)}
     const alles = B.map(x => x.t).join('\n'), per = periodeUit(B), km = kmUit(B);
     const pk = window.M2G_PK && window.M2G_PK.aan() ? (/premium/i.test(alles) ? 'premium' : /comfort/i.test(alles) ? 'comfort' : /\bbasic\b|\bbasis(?:pakket|verzekering)\b|standaard\s*-?\s*verzekering/i.test(alles) ? 'basic' : '') : '';
     const model = gevraagdModel(g, alles);
-    const lijst = (model ? huurWagens(model) : []).map(c => ({ c, o: prijsOpties(c, per, km, pk) }))
+    const maak = c => ({ c, o: prijsOpties(c, per, km, pk) });
+    const lijst = (model ? huurWagens(model) : []).map(maak)
       .sort((a, b) => (vrij(b.c) - vrij(a.c)) || (heeftPrijs(b.c) - heeftPrijs(a.c)) || (echtePlaat(b.c) - echtePlaat(a.c)) || ((b.c.gepubliceerd !== false) - (a.c.gepubliceerd !== false)) || (((a.o[0] || {}).som || 1e9) - ((b.o[0] || {}).som || 1e9)));
+    const anders = huurWagens(['', /./]).filter(c => !lijst.some(x => x.c.id === c.id)).sort((a, b) => (vrij(b) - vrij(a)) || wagenNaam(a).localeCompare(wagenNaam(b)));
+    let gekozen = carId ? lijst.find(x => x.c.id === carId) || null : null;
+    if (!gekozen && carId) { const c = anders.find(c => c.id === carId); if (c) gekozen = { ...maak(c), ander: true }; }
     const laatst = B.length ? B[0].t : '';
     const eerder = g.items.some(l => l.status === 'opgevolgd') || g.logs.some(x => /^Opgevolgd/.test(String(x.x || '')));
-    return { per, km, pk, model, lijst, keuze: lijst.find(x => x.c.id === carId) || lijst[0] || null,
+    return { per, km, pk, model, lijst, anders, gekozen: !!gekozen, keuze: gekozen || lijst[0] || null,
       eC4: !!model && model[0] === 'C4' && /(?<![a-z])[eë]\s?-?\s?c4\b/i.test(alles), verleng: /verleng|langer\s+(?:huren|gebruiken|houden)|prolong|extend/i.test(alles), klaar: !!(window.M2G_PRIJS && window.M2G_PRIJS.klaar()),
       bevestig: eerder && AKKOORD.test(laatst) && !NIET_AKKOORD.test(laatst), gemist: GEMIST.test(laatst),
       apart: /factu\w*[^.!?\n]{0,40}\bapart\w*|\baparte?\s+factu\w*/i.test(alles) && /waarborg|caution/i.test(alles),
       dagen: (alles.match(/\b(\d{1,2}\/\d{1,2})(?:\/\d{2,4})?\s+(?:of|ou)\s+(?:\p{L}+\s+)?(\d{1,2}\/\d{1,2})\b/iu) || []).slice(1, 3),
       beeld: /\[image|\[cid:/i.test(g.items.length ? String(g.items[g.items.length - 1].tekst || '') : '') };
+  }
+  /* Tims eigen bedrag (en waarborg) gaat voor de berekende prijs: per maand, week, dag of weekend */
+  /* ‘925’, ‘€ 925,50’ en ‘1.250’ allemaal juist lezen */
+  const epGetal = v => { let t = String(v || '').replace(/[€\s]/g, '').replace(/,-$/, ''); if (/,\d{0,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); return /^\d+(\.\d+)?$/.test(t) ? +t : null; };
+  const EP_NAAM = { maand: 'maandhuur', week: 'weekhuur', dag: 'dagprijs', weekend: 'weekendhuur' };
+  const epPer = (A, ep) => (ep && ep.eh) || (A.keuze && A.keuze.o[0] && A.keuze.o[0].f) || 'maand';
+  function metEigenPrijs(A, ep) {
+    const K = A && A.keuze; if (!K || !ep) return A;
+    const prijs = +ep.prijs > 0 ? +ep.prijs : 0, wbHand = ep.wb !== '' && ep.wb != null && +ep.wb >= 0;
+    if (!prijs) { if (wbHand && K.o[0]) A.keuze = { ...K, o: [{ ...K.o[0], waarborg: +ep.wb, wbHand: true }, ...K.o.slice(1)] }; return A; }
+    const f = epPer(A, ep), b = K.o.find(x => x.f === f) || null, per = A.per, n = per.n || 0;
+    const keer = f === 'maand' ? (n ? maandenNodig(per.van, per.tot, n) : 1) : f === 'week' ? Math.max(1, Math.ceil(n / 7)) : f === 'dag' ? Math.max(1, n) : 1;
+    const regel = f === 'maand' ? (keer === 1 ? '1 maand' : keer + ' maanden') : f === 'week' ? keer + (keer === 1 ? ' week' : ' weken') : f === 'dag' ? keer + (keer === 1 ? ' dag' : ' dagen') : 'weekend';
+    const OB = window.M2G_OB, std = OB ? +OB.waarborgStd(f === 'maand' ? 'maand' : 'kort', f === 'dag' ? '1 dag' : f === 'week' ? 'Week (7 dagen)' : f === 'weekend' ? 'Weekend (za + zo)' : '1 maand', A.pk || undefined) || 0 : 0;
+    const bundel = f === 'maand' ? (b && b.bundel) || (A.km ? KMB.find(x => x >= A.km) || KMB[KMB.length - 1] : KM_STD) : 0;
+    const o = { f, naam: EP_NAAM[f], regel, keer, eenheidsprijs: prijs, totaal: Math.round(keer * prijs * 100) / 100, perMaand: f === 'maand' ? prijs : 0, maanden: f === 'maand' ? keer : 0, hand: true, wbHand,
+      over: b ? b.over : 0, extra: b ? b.extra : 0, ekm: b ? b.ekm : 0, kmIn: b ? b.kmIn : bundel, kmPer: f === 'maand' ? 'per maand' : 'voor de periode', bundel, waarborg: wbHand ? +ep.wb : b ? b.waarborg : std, std: b };
+    o.som = o.totaal + o.extra;
+    A.keuze = { ...K, o: [o, ...K.o.filter(x => x !== b)] };
+    return A;
   }
   /* wat BBT nodig heeft om de klant aan te maken */
   const VIES = new Map();
@@ -22693,7 +22736,8 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
   function huurVoorstel(g, A) {
     const fr = frans(g), n = voornaam(g), K = A.keuze, o = K && K.o[0], c = K && K.c, KV = klantVelden(g), P = A.per, ok = !!(A.bevestig && o), np = !!(A.np && o);
     const MODELNAAM = { C4: 'Citroën C4', Born: 'Cupra Born', Berlingo: 'Citroën Berlingo', 'Model 3': 'Tesla Model 3', 'Model Y': 'Tesla Model Y', 'Model S': 'Tesla Model S' };
-    const naam = A.model ? (A.eC4 ? 'Citroën ë-C4' : MODELNAAM[A.model[0]] || A.model[0]) : c ? wagenNaam(c) : g.wagen || '';
+    /* koos Tim zelf een wagen voor zijn eigen voorstel, dan staat die wagen ook met zijn naam in de tekst */
+    const naam = c && A.gekozen && (K.ander || (o && o.hand)) ? wagenNaam(c) : A.model ? (A.eC4 ? 'Citroën ë-C4' : MODELNAAM[A.model[0]] || A.model[0]) : c ? wagenNaam(c) : g.wagen || '';
     const jaarOok = x => x.getFullYear() !== vandaag().getFullYear() ? { year: 'numeric' } : {};
     const lang = x => x.toLocaleDateString(fr ? 'fr-BE' : 'nl-BE', { weekday: 'long', day: 'numeric', month: 'long', ...jaarOok(x) });
     const kortD = x => x.toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit' });
@@ -22709,12 +22753,12 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
     else if (P.n) L.push((fr ? 'Durée : ' : 'Duur: ') + (P.du && P.du.e !== 'dag' ? P.du.n + ' ' + (P.du.e === 'week' ? (fr ? (P.du.n > 1 ? 'semaines' : 'semaine') : (P.du.n > 1 ? 'weken' : 'week')) : fr ? 'mois' : P.du.n > 1 ? 'maanden' : 'maand') : P.n + (fr ? ' jours' : ' dagen')));
     if (o) {
       const incl = !KV.zk ? (o.maanden > 1 ? ' = ' + bedrag(o.totaal * 1.21) + (fr ? ' TVAC' : ' incl. btw') : ' (' + bedrag(o.totaal * 1.21) + (fr ? ' TVAC)' : ' incl. btw)')) : '';
-      L.push((fr ? 'Formule : ' + ({ maand: 'location au mois', week: 'location à la semaine', dag: 'prix par jour', weekend: 'week-end' })[o.f] : 'Formule: ' + o.naam + ' (' + o.regel + ')') + (ok ? '' : fr ? ', la plus avantageuse pour cette période' : ', voor deze periode het voordeligst'));
-      L.push((o.maanden > 1 ? (fr ? 'Total pour ' + o.maanden + ' mois : ' : 'Totaal voor ' + o.maanden + ' maanden: ') : fr ? 'Prix : ' : 'Prijs: ') + bedrag(o.totaal) + (fr ? ' HTVA' : ' excl. btw') + (o.maanden > 1 ? ' (' + o.maanden + ' × ' + bedrag(o.perMaand) + (o.korting5 ? (fr ? ' − 5 % de remise' : ' − 5% korting') : '') + ')' : '') + incl);
+      L.push((fr ? 'Formule : ' + ({ maand: 'location au mois', week: 'location à la semaine', dag: 'prix par jour', weekend: 'week-end' })[o.f] : 'Formule: ' + o.naam + ' (' + o.regel + ')') + (ok || o.hand ? '' : fr ? ', la plus avantageuse pour cette période' : ', voor deze periode het voordeligst'));
+      L.push((o.maanden > 1 ? (fr ? 'Total pour ' + o.maanden + ' mois : ' : 'Totaal voor ' + o.maanden + ' maanden: ') : fr ? 'Prix : ' : 'Prijs: ') + bedrag(o.totaal) + (fr ? ' HTVA' : ' excl. btw') + (o.maanden > 1 ? ' (' + o.maanden + ' × ' + bedrag(o.perMaand) + (o.korting5 ? (fr ? ' − 5 % de remise' : ' − 5% korting') : '') + ')' : o.hand && o.f !== 'maand' && o.keer > 1 ? ' (' + o.keer + ' × ' + bedrag(o.eenheidsprijs) + ')' : '') + incl);
       if (o.kmIn) L.push((fr ? 'Compris : ' : 'Inbegrepen: ') + heel(o.kmIn) + ' km ' + (fr ? (o.kmPer === 'per maand' ? 'par mois' : 'pour la période') + ', assurance et entretien' : o.kmPer + ', verzekering en onderhoud'));
       if (o.over && o.extra) L.push((fr ? 'Kilomètres en plus (estimation) : ' : 'Verwachte extra kilometers: ') + heel(o.over) + ' km, ' + (fr ? 'environ ' : 'ongeveer ') + bedrag(o.extra) + (fr ? ' HTVA' : ' excl. btw'));
       if (pak) L.push((fr ? 'Franchise : ' : 'Eigen risico: ') + bedrag(pak.er) + (fr ? ' par sinistre (formule ' : ' per schadegeval (pakket ') + pak.naam + (meer(pak) ? (fr ? ', supplément compris dans le prix' : ', toeslag zit in de prijs') : '') + ')');
-      const wb = pak ? pak.waarborg : o.waarborg;
+      const wb = o.wbHand || !pak ? o.waarborg : pak.waarborg;
       if (wb) L.push((fr ? 'Caution : ' : 'Waarborg: ') + bedrag(wb) + (fr ? ' (une seule fois)' : ' (eenmalig)'));
       /* de vaste extra bedragen */
       if (o.ekm) X.push((fr ? 'Kilomètre supplémentaire : ' : 'Extra kilometer: ') + bedrag(o.ekm) + (fr ? ' par km' : ' per km'));
@@ -22755,7 +22799,7 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
       else delen.push(fr ? 'Apportez la carte d’identité et le permis de chaque conducteur lors de l’enlèvement.' : 'Neem bij het ophalen de identiteitskaart en het rijbewijs van elke bestuurder mee.');
     }
     if (ok && o) {
-      const perMnd = o.f === 'maand' && o.maanden > 3, eerste = Math.round((perMnd ? o.perMaand : o.totaal) * 121) / 100, wbB = pak ? pak.waarborg : o.waarborg, iban = String(((window.M2G_S || {}).set || {}).iban || '').trim();
+      const perMnd = o.f === 'maand' && o.maanden > 3, eerste = Math.round((perMnd ? o.perMaand : o.totaal) * 121) / 100, wbB = o.wbHand || !pak ? o.waarborg : pak.waarborg, iban = String(((window.M2G_S || {}).set || {}).iban || '').trim();
       const wat = perMnd ? (fr ? 'premier mois TVAC' : 'eerste maand incl. btw') : o.f === 'maand' && o.maanden > 1 ? (fr ? 'loyer des ' + o.maanden + ' mois TVAC' : 'huur voor ' + o.maanden + ' maanden incl. btw') : fr ? 'loyer TVAC' : 'huur incl. btw';
       const melding = [KV.zk ? v.bedrijf : [v.voornaam, v.naam].filter(Boolean).join(' '), naam].filter(Boolean).join(' - ');
       delen.push((fr ? 'À payer avant le départ : ' : 'Te betalen vóór de start: ') + bedrag(eerste) + ' (' + wat + ')' + (wbB ? ' + ' + bedrag(wbB) + (fr ? ' de caution' : ' waarborg') + ' = ' + bedrag(eerste + wbB) : '') + '.\n'
@@ -22776,7 +22820,7 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
     return { s, t };
   }
   const LASTIJL = () => { if (document.getElementById('m2gLaStijl')) return; const x = document.createElement('style'); x.id = 'm2gLaStijl';
-    x.textContent = '#m2gLeads .ld-la{border:1px solid var(--line,#E4E1DC);border-radius:14px;padding:10px 12px;margin:6px 0;font-size:14px;line-height:1.45}#m2gLeads .ld-la p{margin:0 0 6px}#m2gLeads .ld-la select{max-width:100%}#m2gLeads .ld-la ul{margin:2px 0 6px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 10px}#m2gLeads .ld-la li.mist{color:#B3261E;font-weight:600}#m2gLeads .ld-la small{color:var(--muted,#6b6660)}';
+    x.textContent = '#m2gLeads .ld-la{border:1px solid var(--line,#E4E1DC);border-radius:14px;padding:10px 12px;margin:6px 0;font-size:14px;line-height:1.45}#m2gLeads .ld-la p{margin:0 0 6px}#m2gLeads .ld-la select{max-width:100%}#m2gLeads .ld-la ul{margin:2px 0 6px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 10px}#m2gLeads .ld-la li.mist{color:#B3261E;font-weight:600}#m2gLeads .ld-la small{color:var(--muted,#6b6660)}#m2gLeads .ld-ep{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin:4px 0 8px}#m2gLeads .ld-ep label{display:flex;flex-direction:column;justify-content:flex-end;gap:3px;font-size:12px;color:var(--muted,#6b6660);min-width:0}#m2gLeads .ld-ep input,#m2gLeads .ld-ep select{width:100%;min-width:0;min-height:42px;box-sizing:border-box;border:1px solid var(--line,#E4E1DC);border-radius:10px;padding:0 8px;font:600 16px Inter,system-ui,sans-serif;background:transparent;color:inherit}';
     document.head.appendChild(x); };
   function toonChat(vak, g, klaar) {
     const k = g.contact, tel = telLink(k.tel), wa = waNr(k.tel), ander = anderAdres(g), ch = String(((g.wagenItem && (g.wagenItem.contact || {}).wagen) || {}).chassis || '');
@@ -22784,8 +22828,8 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
     const rij = (t, v) => v ? `<dt>${t}</dt><dd>${esc(v)}</dd>` : '';
     const stock = g.wagenItem && inVoorraad(g.wagenItem);
     const key = CONCEPT(g), oud = lees(key), std = standaard(g);
-    let carId = (oud && oud.carId) || '', npKeuze = oud && oud.np != null ? oud.np : null, gevraagd = !!(oud && oud.gevraagd);
-    const analyse = () => { const a = analyseer(g, carId); a.np = npKeuze != null ? npKeuze : prijsVernieuwd(g, a); return a; };
+    let carId = (oud && oud.carId) || '', npKeuze = oud && oud.np != null ? oud.np : null, gevraagd = !!(oud && oud.gevraagd), ep = (oud && oud.ep) || null;
+    const analyse = () => { const a = metEigenPrijs(analyseer(g, carId), ep); a.np = npKeuze != null ? npKeuze : prijsVernieuwd(g, a); return a; };
     let A = g.cat === 'huren' && !opvolgBericht(g) ? analyse() : null, hv = A ? huurVoorstel(g, A) : null;
     const c = oud && (oud.eigen || gevraagd || !hv) ? oud : hv ? { s: hv.s, t: hv.t, ai: '' } : { s: std.s, t: std.t, ai: '' };
     const open = (g.bak === 'doen' && !['bank', 'info', 'auto'].includes(g.cat)) || !!(oud && oud.eigen);
@@ -22842,7 +22886,7 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
       if (m) { m.href = 'mailto:' + encodeURI(naar) + '?subject=' + encodeURIComponent(ond.value) + '&body=' + encodeURIComponent(tx.value.replace(/\r?\n/g, '\r\n')); m.setAttribute('aria-disabled', leeg || !naar); }
       if (a) { a.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(tx.value); a.setAttribute('aria-disabled', leeg); }
     };
-    const onthoud = () => bewaar(key, { s: ond.value, t: tx.value, ai: aiTekst, eigen, kanaal, vbt, carId, np: npKeuze, gevraagd });
+    const onthoud = () => bewaar(key, { s: ond.value, t: tx.value, ai: aiTekst, eigen, kanaal, vbt, carId, np: npKeuze, gevraagd, ep });
     const zetTekst = (s, t) => { if (s) ond.value = s; tx.value = t; links(); meta(); groei(); };
     links(); meta();
     /* als het voorstel ver onder staat, meteen naar het laatste bericht van de klant */
@@ -22928,27 +22972,39 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
       const wagenId = K ? K.c.id : stock && stock.status !== 'verkocht' ? stock.id : '';
       const fiche = id ? await LK.lees(id).catch(() => null) : g.klant ? { bedrijf: g.klant.soort === 'bedrijf' ? g.klant.naam || '' : '', naam: g.klant.soort === 'bedrijf' ? '' : g.klant.naam || '', email: g.klant.email || '', btw: g.klant.btw || '', tel: g.klant.tel || '', gemeente: g.klant.gemeente || '' } : null;
       klaar('sluit'); document.getElementById('m2gWerk')?.remove();
-      LK.offerte(id, fiche, wagenId, o ? { f: o.f, kmM: o.bundel || A.km || 2000, pk: A.pk || (window.M2G_PK && window.M2G_PK.aan() ? window.M2G_PK.standaard() : ''), model: true } : null);
+      const per = A && A.per, lang = x => x.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      LK.offerte(id, fiche, wagenId, o ? { f: o.f, kmM: o.bundel || A.km || 2000, pk: A.pk || (window.M2G_PK && window.M2G_PK.aan() ? window.M2G_PK.standaard() : ''), model: true,
+        ...(o.hand ? { prijs: o.eenheidsprijs } : {}), ...(o.wbHand ? { wb: o.waarborg } : {}), ...(o.hand && per && per.van && per.tot ? { periode: 'Periode: van ' + lang(per.van) + ' tot en met ' + lang(per.tot) + '.' } : {}) } : null);
       window.toast && window.toast(o ? 'Offerte staat klaar: kijk na en tik ‘Offerte opslaan’.' : 'Kies wagen, formule en prijs en tik ‘Offerte opslaan’. Daarna volgt meteen ‘Huurcontract maken’.');
     };
     tekenKlantrij();
     /* paneel: wat de klant vraagt, de voordeligste formule en wat er nog ontbreekt voor BBT */
+    /* de prijsregel apart: zo blijven de invulvelden staan terwijl je typt */
+    const regelLA = () => {
+      const K = A.keuze, o = K && K.o[0], anders = o && !o.hand && K.o.length > 1 ? K.o.slice(1, 3).map(x => x.naam + ' ' + bedrag(x.som)).join(' · ') : '';
+      if (o && o.hand) return `<p><b>Jouw prijs: ${esc(o.naam)} ${esc(bedrag(o.totaal))}</b> excl. btw (${esc(o.regel)}) · waarborg ${esc(bedrag(o.waarborg))}${o.std ? '<br><small>Standaard uit je Excel: ' + esc(bedrag(o.std.totaal)) + '</small>' : ''}</p>`;
+      return o ? `<p><b>Voordeligst: ${esc(o.naam)} ${esc(bedrag(o.som))}</b> excl. btw${o.extra ? ' (incl. ' + esc(bedrag(o.extra)) + ' extra km)' : ''} · waarborg ${esc(bedrag(o.waarborg))}${o.alt ? '<br><small>Met ' + esc(heel(o.alt.bundel)) + ' km-bundel + extra km: ' + esc(bedrag(o.alt.som)) + '</small>' : ''}${anders ? '<br><small>Anders: ' + esc(anders) + '</small>' : ''}</p>` : K && !A.klaar ? '<p><small>Prijzen worden berekend…</small></p>' : K && !heeftPrijs(K.c) ? '<p><b>Geen standaardprijs</b> voor deze wagen. Vul hieronder je eigen prijs in.</p>' : '';
+    };
+    const tekenRegel = () => { const r = $('[data-la-regel]'); if (r) r.innerHTML = regelLA(); };
     const tekenLA = () => {
       const el = $('[data-la]'); if (!el) return;
       if (g.cat !== 'huren' || !A) { el.innerHTML = ''; return; }
+      const bezig = document.activeElement; if (bezig && el.contains(bezig) && bezig.closest('[data-ep]')) { tekenRegel(); return; }
       LASTIJL();
       const P = A.per, K = A.keuze, o = K && K.o[0], KV = klantVelden(g), d = klantDoc(), nr = d && d.bbt && d.bbt.nummer;
       const dm = x => x.toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric' });
       const vraag = [A.eC4 ? 'ë-C4' : A.model ? A.model[0] : g.wagen, P.van && P.tot ? dm(P.van) + ' t/m ' + dm(P.tot) + ' (' + P.n + ' dagen)' : P.van ? 'vanaf ' + dm(P.van) : P.n ? P.n + ' dagen' : 'periode onbekend', A.km ? heel(A.km) + ' km/maand' : 'km onbekend', A.pk].filter(Boolean).join(' · ');
-      const anders = K && K.o.length > 1 ? K.o.slice(1, 3).map(x => x.naam + ' ' + bedrag(x.som)).join(' · ') : '';
       const status = d && d.bbtFout ? 'Klant staat op het platform, maar BBT weigerde: ' + esc(String(d.bbtFout.fout || '').slice(0, 160)) : d || g.klant ? (d && lees('m2gLeadKlant:' + g.id) ? 'Klant automatisch aangemaakt' : 'Klant bestaat al') + (nr ? ' (BBT ' + esc(nr) + ')' : '') + '.' : KV.mist.length ? 'Nog niet aanmaken: ontbreekt ' + esc(KV.mist.join(', ').toLowerCase()) + '.'
         : g.bak === 'doen' && !lees('m2gLeadKlant:' + g.id) ? 'Alle gegevens aanwezig: wordt automatisch aangemaakt.' : 'Alle gegevens aanwezig: tik ‘Klant aanmaken’.';
       const akk = (A.np ? '<p class="ld-let"><b>Nieuwe prijs:</b> het antwoord meldt de nieuwe berekening en vraagt eerst zijn akkoord.</p>' : A.bevestig ? '<p class="ld-let"><b>Klant gaat akkoord:</b> dit antwoord is een bevestiging. Gaf je hem al een andere prijs, zet dan ‘Nieuwe prijs meegeven’ aan.</p>' : '') + (A.apart ? '<p class="ld-let">Klant vraagt een <b>aparte factuur voor de waarborg</b>.</p>' : '')
         + (o ? '<p><button type="button" class="ld-a' + (A.np ? ' p' : '') + '" data-np aria-pressed="' + !!A.np + '">' + (A.np ? '✓ ' : '') + 'Nieuwe prijs meegeven</button></p>' : '');
+      const optie = c => `<option value="${esc(c.id)}"${K && c.id === K.c.id ? ' selected' : ''}>${esc(wagenNaam(c) + ' · ' + (echtePlaat(c) ? c.plaat : 'geen plaat') + (heeftPrijs(c) ? '' : ' · geen prijs') + (vrij(c) ? '' : ' · ' + (VST[c.status] || c.status)))}</option>`;
+      const wagens = A.lijst.length || A.anders.length ? `<p><select data-la-wagen aria-label="Wagen">${K ? '' : '<option value="">Kies een wagen…</option>'}${A.lijst.map(x => optie(x.c)).join('')}${A.anders.length ? `<optgroup label="Andere huurwagens">${A.anders.map(optie).join('')}</optgroup>` : ''}</select></p>` : '';
+      const eh = epPer(A, ep), veldEp = !K ? '' : `<div class="ld-ep" data-ep><label>Eigen prijs excl. btw<input type="text" inputmode="decimal" autocomplete="off" data-la-prijs value="${esc(ep && ep.prijs ? String(ep.prijs).replace('.', ',') : '')}" placeholder="bv. 925"></label><label>Per<select data-la-eh>${['maand', 'week', 'dag', 'weekend'].map(x => `<option value="${x}"${x === eh ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label>Waarborg<input type="text" inputmode="numeric" autocomplete="off" data-la-wb value="${esc(ep && ep.wb !== '' && ep.wb != null ? ep.wb : '')}" placeholder="standaard"></label></div><p class="ld-let" data-la-hint${ep && eigen ? '' : ' hidden'}>Je eigen tekst bleef staan. Tik ‘Standaardtekst’ om deze prijs erin te zetten.</p>`;
       const pkP = window.M2G_PK && window.M2G_PK.aan() ? window.M2G_PK.get(A.pk || window.M2G_PK.standaard()) : null;
       el.innerHTML = akk + `<div class="ld-la"><p><b>Aanvraag:</b> ${esc(vraag)}</p>`
-        + (A.lijst.length > 1 ? `<p><select data-la-wagen aria-label="Wagen">${A.lijst.map(x => `<option value="${esc(x.c.id)}"${K && x.c.id === K.c.id ? ' selected' : ''}>${esc(wagenNaam(x.c) + ' · ' + (echtePlaat(x.c) ? x.c.plaat : 'geen plaat') + (heeftPrijs(x.c) ? '' : ' · geen prijs') + (vrij(x.c) ? '' : ' · ' + (VST[x.c.status] || x.c.status)))}</option>`).join('')}</select></p>` : K ? `<p>${esc(wagenNaam(K.c))} · ${esc(echtePlaat(K.c) ? K.c.plaat : 'geen plaat')}${vrij(K.c) ? '' : ' · <b>' + esc(VST[K.c.status] || K.c.status) + '</b>'}</p>` : A.model ? '<p class="ld-let">Geen huurwagen van dit model gevonden.</p>' : '<p class="ld-let">Welk model? Niet duidelijk in het bericht.</p>')
-        + (o ? `<p><b>Voordeligst: ${esc(o.naam)} ${esc(bedrag(o.som))}</b> excl. btw${o.extra ? ' (incl. ' + esc(bedrag(o.extra)) + ' extra km)' : ''} · waarborg ${esc(bedrag(o.waarborg))}${o.alt ? '<br><small>Met ' + esc(heel(o.alt.bundel)) + ' km-bundel + extra km: ' + esc(bedrag(o.alt.som)) + '</small>' : ''}${anders ? '<br><small>Anders: ' + esc(anders) + '</small>' : ''}</p>` : K && !A.klaar ? '<p><small>Prijzen worden berekend…</small></p>' : K && !heeftPrijs(K.c) ? '<p><b>Geen prijs:</b> voor deze wagen is nog geen prijs ingevuld. Vul die eerst in bij de wagen.</p>' : '')
+        + wagens + (K ? (A.lijst.length ? '' : `<p>${esc(echtePlaat(K.c) ? K.c.plaat : 'geen plaat')}</p>`) : A.model ? '<p class="ld-let">Geen huurwagen van dit model gevonden.</p>' : '')
+        + `<div data-la-regel>${regelLA()}</div>` + veldEp
         + `<p><b>Gegevens voor BBT</b></p><ul>${KV.L.map(([t, v]) => `<li${v ? '' : ' class="mist"'}>${v ? '✓' : '✗'} ${esc(t)}${v ? ': ' + esc(v) : ''}</li>`).join('')}</ul><p><small>${status}</small></p></div>`;
     };
     const herreken = () => {
@@ -23069,7 +23125,15 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
       } catch (x) { b.disabled = false; M2G_UI.melding(String(x.message || x), { soort: 'fout' }); }
     };
     vak.onchange = async e => {
-      const w = e.target.closest('[data-la-wagen]'); if (w) { carId = w.value; if (!eigen) { aiTekst = ''; gevraagd = false; } herreken(); if (!eigen) onthoud(); return; }
+      const w = e.target.closest('[data-la-wagen]'); if (w) { carId = w.value; if (!eigen) { aiTekst = ''; gevraagd = false; } herreken(); onthoud(); return; }
+      if (e.target.closest('[data-la-prijs],[data-la-eh],[data-la-wb]')) {
+        const prijs = epGetal(($('[data-la-prijs]') || {}).value) || 0, wb = epGetal(($('[data-la-wb]') || {}).value);
+        ep = prijs > 0 || wb != null ? { prijs, eh: ($('[data-la-eh]') || {}).value || '', wb: wb == null ? '' : Math.round(wb) } : null;
+        A = analyse(); hv = huurVoorstel(g, A);
+        if (!eigen) { aiTekst = ''; vbt = ''; gevraagd = false; zetTekst(hv.s, hv.t); }
+        const h = $('[data-la-hint]'); if (h) h.hidden = !(ep && eigen);
+        onthoud(); tekenRegel(); return;
+      }
       const s = e.target.closest('[data-soort]'); if (!s) return;
       s.disabled = true;
       try { await W().rpc('m2g_mail_lead_zet', { p_id: g.laatste.id, p_status: g.laatste.status, p_notitie: 'Soort: ' + s.value }); klaar('zelfde'); }
@@ -36632,7 +36696,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="52b0c67cb11e";
+<script>window.M2G_VERSIE="f9dcc4951a11";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
