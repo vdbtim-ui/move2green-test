@@ -2655,7 +2655,9 @@ const TSL={peil:'31/12/2026',lev:818.18,band:8.26,m3:{naam:'Model 3',basis:28917
  acc:[['MC','Mobiele connector',169.42],['CB','Middenconsolebakjes',33.06],['MAT','All-weather-matten',148.76],['KOF','Kofferbakmat achter',103.31],['DAK','Dakdrager',390.91],['LICHT','Projectieverlichting',53.72]],
  // enkel wat in Tesla's configurator per versie is nagekeken
  zeker:{MT367:{lak:['PPSW','PN01','PX02'],velg:['W38G'],int:['IBB7']}}}};
-let tslPct=null,tslPctBezig=false,tslPctKlaar=false;
+let tslPct=null,tslPctBezig=false,tslPctKlaar=false,tslIntern=false;
+// rekenbedrag, onze korting, aankoop en marge staan standaard verborgen (de klant kijkt mee), net als elders achter de knop Intern
+const tslOpen=()=>intMag()&&(tslIntern||(tslPctKlaar&&tslPct===null));
 // enkel eigen foto's uit de fotobibliotheek (per kleur, anders van het model); geen beelden van Tesla zelf
 function tslFoto(c){const M=TSL[c.m]||TSL.m3,r=tslRij(M.lak,c.lak),lak=r?r[1]:'',kl=window.M2G_KLEURBASIS?window.M2G_KLEURBASIS(lak):'',F=window.M2G_FAMFOTO;
  const gewoon=F?F('Tesla',M.naam,''):'',metKleur=F&&kl?F('Tesla',M.naam,lak):'',inKleur=!!metKleur&&metKleur!==gewoon;
@@ -2669,12 +2671,12 @@ function tslReken(c){const M=TSL[c.m]||TSL.m3,V=tslRij(M.versies,c.v)||M.versies
  return {M,V,lijst,extra,kost,perf,kk,reken,aankoop,teslaIncl:nfR((lijst+extra+kost)*1.21),catIncl:Math.ceil(nfR((lijst+kost)*1.21)-0.01),marge:nfR(reken-aankoop)}}
 function tslLaad(){if(tslPctKlaar||tslPctBezig)return;tslPctBezig=true;(async()=>{try{const db=await window.claude.use('db'),s=await db.doc('settings/tesla').get(),v=s.exists?s.data().korting_pct:null;if(v!==null&&v!==''&&+v>=0&&+v<50&&tslPct===null)tslPct=+v;tslPctKlaar=true}catch(e){console.error(e)}tslPctBezig=false;tslTeken()})()}
 const tslEur=v=>'€ '+(Math.round(v*100)/100).toLocaleString('nl-BE',{maximumFractionDigits:0});
-function tslSom(){const box=$('#tslSom');if(!box||!D||!D.tesla)return;const R=tslReken(D.tesla),mag=intMag();
+function tslSom(){const box=$('#tslSom');if(!box||!D||!D.tesla)return;const R=tslReken(D.tesla),open=tslOpen();
  const rij=(l,v,c)=>`<tr${c?` class="${c}"`:''}><td>${l}</td><td>${v}</td></tr>`;
- box.innerHTML=`<table class="ov-t tsl-som">${rij('Prijs bij Tesla, incl. btw',eur(R.teslaIncl))}${rij('Rekenbedrag voor de klant, excl. btw',eur(R.reken),'t')}${R.kk?rij('Daarin jouw korting voor de klant','− '+eur(R.kk)):''}${mag?rij('Onze aankoop, excl. btw',tslPct===null?'vul de korting in':eur(R.aankoop))+rij('Onze marge op de wagen, excl. btw',tslPct===null?'–':`<b class="${R.marge>=0?'int-pos':'int-neg'}">${eur(R.marge)}</b>`,'t'):''}</table>
- ${R.perf&&mag?'<p class="note">Performance: Tesla geeft ons geen korting. Het rekenbedrag ligt daarom even veel procent boven de Tesla-prijs. De klant kan dat op tesla.com zien.</p>':''}`}
+ box.innerHTML=`<table class="ov-t tsl-som">${rij('Prijs bij Tesla, incl. btw',eur(R.teslaIncl),'t')}${R.kk?rij('Jouw korting voor de klant, excl. btw','− '+eur(R.kk)):''}${open?rij('Rekenbedrag, excl. btw',eur(R.reken))+rij('Onze aankoop, excl. btw',tslPct===null?'vul de korting in':eur(R.aankoop))+rij('Onze marge op de wagen, excl. btw',tslPct===null?'–':`<b class="${R.marge>=0?'int-pos':'int-neg'}">${eur(R.marge)}</b>`,'t'):''}</table>
+ ${R.perf&&open&&tslPct>0?`<p class="note">Performance: de ${String(tslPct).replace('.',',')}% zit achterliggend in de berekening, zonder aparte toeslag voor de klant. Enkel bij Kopen of Buy2Rent ziet hij een hogere koopprijs dan op tesla.com.</p>`:''}`}
 function tslTeken(){const box=$('#nfTesla');if(!box||!D||box.hidden)return;const c=D.tesla||(D.tesla=tslStd()),M=TSL[c.m]||TSL.m3,z=M.zeker[c.v],berekend=!!(D.excel&&D.nieuw&&ovCar(D)===D.nieuw.id);tslLaad();
- const P=tslFoto(c),key=JSON.stringify([D.id,{...c,kk:''},tslPct,berekend&&D.excel.gelezen,intMag(),P.id,P.inKleur]);if(box.dataset.for===key){tslSom();return}box.dataset.for=key;
+ const P=tslFoto(c),key=JSON.stringify([D.id,{...c,kk:''},tslPct,berekend&&D.excel.gelezen,intMag(),tslOpen(),P.id,P.inKleur]);if(box.dataset.for===key){tslSom();return}box.dataset.for=key;
  const incl=v=>tslEur(v*1.21),knop=(g,code,naam,onder,aan)=>`<button type="button" class="tsl-k" data-tsl="${g}" data-code="${code}" aria-pressed="${!!aan}"><b>${esc(naam)}</b><span>${onder}</span></button>`;
  const plus=v=>v?'+ '+incl(v):'inbegrepen';
  const lijst=(L,zk,std)=>z&&zk?L.filter(x=>zk.includes(x[0])):std?[['',std,0],...L.filter(x=>x[2]>0)]:L;
@@ -2693,19 +2695,21 @@ function tslTeken(){const box=$('#nfTesla');if(!box||!D||box.hidden)return;const
   ${groep('Winterset van Tesla','winter',[['','Geen (all-season bij ons)',0],...M.winter],c.winter,' <span class="tsl-let">kijk na welke set past</span>')}
   ${groep('Toebehoren','acc',M.acc,c.acc)}</details>
   <div class="grid" style="margin-top:12px"><label class="f">Korting voor de klant, excl. btw (€)<input data-tslv="kk" type="number" inputmode="decimal" min="0" step="50" value="${esc(c.kk)}"></label>
-  ${intMag()?`<label class="f">Onze korting bij Tesla (%)<input data-tslv="pct" type="number" inputmode="decimal" min="0" max="49" step="0.5" value="${tslPct===null?'':tslPct}"><small>Alleen voor jou. Wordt bewaard voor volgende offertes.</small></label>`:''}</div>
+  ${tslOpen()?`<label class="f">Onze korting bij Tesla (%)<input data-tslv="pct" type="number" inputmode="decimal" min="0" max="49" step="0.5" value="${tslPct===null?'':tslPct}"><small>Alleen voor jou. Wordt bewaard voor volgende offertes.</small></label>`:''}</div>
   <div id="tslSom"></div>
+  ${intMag()?`<div class="row" style="justify-content:flex-end;margin:6px 0"><button type="button" class="int-knop" data-tslint aria-pressed="${tslOpen()}" title="Inkoop en winst, alleen voor jou">${INT_OOG}<span>${tslOpen()?'Verberg':'Intern'}</span></button></div>`:''}
   <div class="row" style="gap:12px;align-items:center"><button type="button" class="btn p" data-tslreken>${berekend?'Opnieuw berekenen':'Bereken deze Tesla'}</button><span class="note" id="tslMsg" aria-live="polite"></span></div>`;
  tslSom();
  if(!box._klaar){box._klaar=1;
   box.addEventListener('click',e=>{const k=e.target.closest('[data-tsl]');if(k&&D&&D.tesla){const c=D.tesla,g=k.dataset.tsl,code=k.dataset.code;
      if(g==='opt'||g==='acc')c[g]=c[g].includes(code)?c[g].filter(x=>x!==code):[...c[g],code];else{c[g]=code;if(g==='v'){c.velg='';c.int='';const zz=(TSL[c.m]||TSL.m3).zeker[code];if(zz&&!zz.lak.includes(c.lak))c.lak=zz.lak[0]}}
      tslTeken();return}
+    if(e.target.closest('[data-tslint]')){tslIntern=!tslOpen();tslTeken();return}
     if(e.target.closest('[data-tslreken]'))tslBereken()});
   box.addEventListener('input',e=>{const k=e.target.dataset.tslv;if(!k||!D||!D.tesla)return;if(k==='kk')D.tesla.kk=e.target.value;else{const v=e.target.value;tslPct=v===''?null:Math.min(49,Math.max(0,+v||0))}tslSom()});
   box.addEventListener('change',async e=>{const kl=e.target.dataset.tslfoto;if(kl){const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||!D||!D.tesla)return;try{toast('Foto wordt opgeladen…');const id=await window.M2G_FOTOLAAD(f),M=TSL[D.tesla.m]||TSL.m3;await window.M2G_ZETFOTO('tesla-'+M.naam.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'--'+kl,'Tesla',M.naam,id);box.dataset.for='';tslTeken();toast('Foto bewaard')}catch(x){console.error(x);toast('Foto niet opgeladen. Probeer opnieuw.','w')}return}
    if(e.target.dataset.tslv!=='pct'||tslPct===null)return;try{const db=await window.claude.use('db');await db.doc('settings/tesla').set({korting_pct:tslPct,gewijzigd:new Date().toISOString()});toast('Korting bewaard')}catch(x){console.error(x);toast('Korting niet bewaard')}})}}
-function tslBereken(){const c=D.tesla,msg=$('#tslMsg');if(!c)return;if(tslPct===null){msg.innerHTML='<b class="okm-let">Vul eerst onze korting bij Tesla in (0 mag).</b>';return}
+function tslBereken(){const c=D.tesla,msg=$('#tslMsg');if(!c)return;if(tslPct===null){msg.innerHTML='<b class="okm-let">'+(tslPctKlaar?'Vul eerst onze korting bij Tesla in (0 mag).':'Even wachten en opnieuw klikken.')+'</b>';return}
  const R=tslReken(c),M=R.M,z=M.zeker[c.v],nm=(L,k)=>{const r=tslRij(L,k);return r?r[1]:''},velg=c.velg||(z?z.velg[0]:''),int=c.int||(z?z.int[0]:'');
  if(R.reken<1000){msg.innerHTML='<b class="okm-let">De korting is te groot.</b>';return}
  const extra=[...c.opt.map(k=>nm(M.opt,k)),int&&int!=='IBB7'?'Interieur '+nm(M.int,int):'',c.winter?nm(M.winter,c.winter):'',...c.acc.map(k=>nm(M.acc,k))].filter(Boolean);
@@ -35751,7 +35755,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="947decb03b08";
+<script>window.M2G_VERSIE="abd4aa837e48";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
