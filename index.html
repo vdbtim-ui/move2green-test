@@ -399,21 +399,26 @@ window.M2G_WEB = (() => {
   sb.auth.signOut = (...a) => { try { if (window.M2G_S) window.M2G_S.draft = null; sessionStorage.removeItem('m2gBoeking'); } catch (e) {} return meldAf(...a); };
 
   /* ---------- rekenmotor ---------- */
-  const cache = new Map(), wacht = new Map(); let tm = null;
+  const cache = new Map(), wacht = new Map(), bezig = new Set(); let tm = null;
   const sleutel = (car, opt) => JSON.stringify([car.id, car.risico || null, (car.excel || {})['Korte termijn!B18'] || null, (car.excel || {})['Hoofdblad!I7'] || null, opt || {}]);
   // enkel deze Excel-aanpassingen gaan mee naar de server: km per maand (korte termijn) en de bandenkeuze (Hoofdblad I7)
   const xlMee = car => { const e = car.excel || {}, o = {}; if (e['Korte termijn!B18']) o['Korte termijn!B18'] = e['Korte termijn!B18']; if (e['Hoofdblad!I7']) o['Hoofdblad!I7'] = e['Hoofdblad!I7']; return Object.keys(o).length ? o : undefined; };
   async function flush() {
     tm = null; // per 4 wagens: de server heeft per vraag maar weinig rekentijd
-    const L = [...wacht.entries()].slice(0, 4); for (const [k] of L) wacht.delete(k); if (wacht.size) tm = setTimeout(flush, 20);
-    try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); const j = await r.json(); const R = (j && j.results) || []; L.forEach(([k], i) => { cache.set(k, R[i] || { fout: 1 }); if (!R[i]) setTimeout(() => cache.delete(k), 30000); }); }
-    catch (e) { for (const [k] of L) cache.set(k, { fout: 1 }); }
+    const L = [...wacht.entries()].slice(0, 4); for (const [k] of L) { wacht.delete(k); bezig.add(k); } if (wacht.size) tm = setTimeout(flush, 20);
+    // bij een koude start loopt de server soms uit zijn rekentijd: dan vragen we dit groepje nog tot twee keer
+    let R = null;
+    for (let p = 0; p < 3 && !R; p++) {
+      if (p) await new Promise(k => setTimeout(k, 800 * p));
+      try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); if (r.status < 500) R = (await r.json()).results || []; } catch (e) { }
+    }
+    L.forEach(([k], i) => { const x = R && R[i]; bezig.delete(k); cache.set(k, x || { fout: 1 }); if (!x) setTimeout(() => cache.delete(k), 30000); });
     typeof render === 'function' && render();
   }
   function calcOpServer(car, opt) {
     if (!car || !car.id) return null; const k = sleutel(car, opt);
     if (cache.has(k)) { const v = cache.get(k); return v && v.fout ? null : v; }
-    if (!wacht.has(k)) { wacht.set(k, { carId: car.id, risico: car.risico, excel: xlMee(car), opt }); if (!tm) tm = setTimeout(flush, 15); }
+    if (!wacht.has(k) && !bezig.has(k)) { wacht.set(k, { carId: car.id, risico: car.risico, excel: xlMee(car), opt }); if (!tm) tm = setTimeout(flush, 15); }
     return null;
   }
   /* interne rekenbestanden altijd vers ophalen (nooit uit de browsercache), zodat een nieuwe Excel meteen geldt */
@@ -36030,7 +36035,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="e14a3964acee";
+<script>window.M2G_VERSIE="c05abb0624f6";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
