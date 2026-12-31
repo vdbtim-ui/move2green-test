@@ -19443,6 +19443,7 @@ html.m2g-kz #m2gApp>section.wrap:has(>.kz2){padding-top:0!important}
       docs.push(`<div class="kz2-l"><span>Samenvatting van je aanvraag</span><button class="kz2-dl" data-sprint="1" data-kz2sel="${e(a.id)}">Downloaden ${DL}</button></div>`);
       if (a.contract) docs.push(`<div class="kz2-l"><span>${vk ? 'Verkoopovereenkomst' : 'Huurcontract'}${a.handtekening && a.handtekening.op ? ' (ondertekend ' + e(d(a.handtekening.op)) + ')' : ''}</span><a class="kz2-dl q" href="#kz2meer-${e(a.id)}" data-kz2meer="${e(a.id)}">Bekijken ${OOG}</a></div>`);
       if (open && !vk) window.M2G_ID_STAND('dossiers/' + a.uid + '/aanvragen/' + a.id).forEach(r => docs.push(`<div class="kz2-l"><span>Identiteitskaart en rijbewijs · ${e(r.naam)}</span>${r.link ? `<a class="kz2-dl" href="${e(r.link)}">Opladen</a>` : `<b>${e(r.tekst)}</b>`}</div>`));
+      if (!vk) ((window.M2G_KLANTPORTAAL && window.M2G_KLANTPORTAAL.documenten && window.M2G_KLANTPORTAAL.documenten(a.plaat)) || []).forEach(f => docs.push(`<div class="kz2-l"><span>${f.kind === 'inname' ? 'Innamedocument' : 'Afleverdocument'}${f.datum ? ' · ' + e(d(f.datum)) : ''}${f.getekend ? '' : ' · nog niet ondertekend'}</span><a class="kz2-dl q" href="aflever.html#klant=${encodeURIComponent(f.id)}.${encodeURIComponent(f.code)}">${f.getekend ? 'Bekijken' : 'Openen'} ${OOG}</a></div>`));
       (a.contractBestanden || []).forEach((b, i) => docs.push(`<div class="kz2-l"><span>Origineel contract${(a.contractBestanden || []).length > 1 ? ' ' + (i + 1) : ''}</span><a class="kz2-dl" href="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/${e(b)}" target="_blank" rel="noopener">Downloaden ${DL}</a></div>`));
       if (o.av) docs.push(`<div class="kz2-l"><span>Algemene voorwaarden</span><a class="kz2-dl q" href="${e(o.av)}" target="_blank" rel="noopener">Bekijken ${OOG}</a></div>`);
       return `<div class="kz2-rij${open ? ' open' : ''}">
@@ -25130,7 +25131,17 @@ a.kz-knop{text-decoration:none;justify-content:center}
  .kz-plaat-groot{font-size:24px}
  .kz-wagenkaart .kz-foto,.kz-foto{min-height:170px}
 }
-@media print{#kzNav{display:none}}`;
+.kz-push{border:1px solid var(--line);border-left:6px solid #FBC719;background:var(--card);border-radius:16px;padding:14px 16px;margin:0 0 16px}
+.kz-push.rood{border-color:#D92D20;border-left-color:#D92D20}
+.kz-push-t{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:700}
+.kz-push.rood .kz-push-t .kz-ic{color:#D92D20}
+.kz-push-t .kz-ic{width:22px;height:22px;flex:none}
+.kz-push-n{background:#D92D20;color:#fff;border-radius:999px;font-size:13px;padding:1px 9px}
+.kz-push-r{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.kz-push-r>span{flex:1 1 220px;min-width:0}
+.kz-push-r .kz-knop{justify-content:center;min-height:40px}
+@media (max-width:600px){.kz-push-r .kz-knop{width:100%;min-height:46px}}
+@media print{#kzNav,#kzPush{display:none}}`;
 
   /* ---------- toestand ---------- */
   let INFO = null, LAADT = null, VOOR = null;            // gegevens van de aangemelde klant
@@ -25139,6 +25150,8 @@ a.kz-knop{text-decoration:none;justify-content:center}
   let VERZ = null, VERZ_OP = 0;
   let ATT = null;   // attesten van deze klant (aangevraagd, goedgekeurd, geweigerd)
   let FORMS = null; // aflever- en innamedocumenten die deze klant mag zien (per wagen)
+  let TD = null; // documenten die Move2Green persoonlijk klaarzette (te lezen en te tekenen)
+  let TV = []; // beheerder die meekijkt: open tekenlinks van het bedrijf van deze klant
   const S = () => window.M2G_S || {};
   const wg = () => ((INFO && INFO.bedrijven) || []).filter(b => ['beheerder', 'wagenpark', 'facturatie'].includes(b.rol));
   const RECHT = b => (b && b.B && b.B.rechten) || {};
@@ -25163,7 +25176,7 @@ a.kz-knop{text-decoration:none;justify-content:center}
     })();
     return LAADT;
   }
-  async function herlaad() { INFO = null; VOOR = null; const st = W().st; await laad(st.user && st.user.id); teken(true); laadAtt(); laadForms(); }
+  async function herlaad() { INFO = null; VOOR = null; const st = W().st; await laad(st.user && st.user.id); teken(true); laadAtt(); laadForms(); laadTeken(); }
 
   /* ---------- menu ---------- */
   function menu() {
@@ -25405,7 +25418,7 @@ a.kz-knop{text-decoration:none;justify-content:center}
 
   /* ---------- attesten: aanvragen, status en downloaden (pas na goedkeuring en handtekening door Move2Green) ---------- */
   async function laadAtt() { try { ATT = (await W().rpc('m2g_mijn_attesten')) || []; } catch (e) { ATT = []; } teken(); }
-  async function laadForms() { try { FORMS = (await W().rpc('m2g_mijn_formulieren')) || []; } catch (e) { FORMS = []; } teken(); }
+  async function laadForms() { try { FORMS = (await W().rpc('m2g_mijn_formulieren')) || []; } catch (e) { FORMS = []; } teken(); const C2 = window.M2G_CTX_KZ; if (FORMS.length && C2 && C2.render && location.hash === '#klantzone') C2.render(); }
   const normPl = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   function formRijen(plaatW) {
     if (FORMS === null) return '<p class="note" style="margin:6px 4px">Aflever- en innamedocumenten laden…</p>';
@@ -25564,6 +25577,54 @@ a.kz-knop{text-decoration:none;justify-content:center}
     return `<div class="kz-blok"><h3>${ic('pen')} Contracten van je bedrijf</h3>${L.map(t => `<div class="kz-doc"><span><b>${esc(t.bedrijf || '')}</b>${(t.wagens || []).length ? ' · ' + esc(t.wagens.join(', ')) : ''}<br><span class="note">Klaargezet voor ${esc(t.naam || '')} · link geldig tot ${esc(dnl(String(t.verloopt || '').slice(0, 10)))}</span></span><a class="kz-dl-knop" href="${esc(t.link)}">Bekijken en ondertekenen</a></div>`).join('')}</div>`;
   }
 
+  /* ---------- herinnering: wat nog op een handtekening van de klant wacht, bovenaan elke pagina ---------- */
+  function wachtOpKlant() {
+    const L = [], nu = Date.now(), pn = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), dag = 864e5, kijk = !!window.M2G_ALS_KLANT;
+    // meekijkende beheerder: enkel de gegevens van die klant, niet de bedrijven van de beheerder zelf
+    const C = [...(S().mine || []), ...(kijk ? [] : (INFO && INFO.bedrijven) || []).flatMap(b => (b.B && b.B.contracten) || [])];
+    const rijdt = W2 => C.some(a => (a.status === 'actief' || a.geleverdOp) && pn(a.plaat) && (W2 || []).some(w => pn(w).includes(pn(a.plaat))));
+    // huurcontracten van het bedrijf (enkel voor wie tekenbevoegd is)
+    for (const t of kijk ? TV : (INFO && INFO.teken) || []) L.push({ titel: 'Huurcontract' + (t.bedrijf ? ' · ' + t.bedrijf : ''), uitleg: [(t.wagens || []).join(', '), t.verloopt ? 'link geldig tot ' + dnl(t.verloopt) : ''].filter(Boolean).join(' · '), dringend: rijdt(t.wagens), knop: 'Nu ondertekenen', url: t.link });
+    // eigen contract dat klaarstaat
+    for (const a of (S().mine || [])) if (a.status === 'voorstel' && !a.bedrijf) {
+      const st = a.start || (a.klant || {}).start;
+      L.push({ titel: a.formule === 'verkoop' ? 'Verkoopovereenkomst' : 'Huurcontract', uitleg: [a.wagen, a.plaat].filter(Boolean).join(' '), dringend: !!st && new Date(st + 'T00:00:00').getTime() - nu < 2 * dag, knop: 'Lezen en tekenen', pag: 'eigen' });
+    }
+    // aflever- en innamedocumenten die wij afwerkten en de klant nog niet tekende (tot 30 dagen oud)
+    for (const f of FORMS || []) {
+      if (f.getekend || f.bevestigd || (f.status && f.status !== 'afgerond')) continue;
+      if (f.datum && nu - new Date(String(f.datum).slice(0, 10) + 'T12:00:00').getTime() > 30 * dag) continue;
+      const open = !f.tot || new Date(f.tot).getTime() > nu, url = 'aflever.html#klant=' + encodeURIComponent(f.id) + '.' + encodeURIComponent(f.code);
+      L.push({ titel: (f.kind === 'inname' ? 'Innamedocument' : 'Afleverdocument') + (f.plaat ? ' · ' + f.plaat : ''), uitleg: (f.datum ? dnl(f.datum) + ' · ' : '') + (open ? 'nog niet ondertekend' : 'de tijd om online te tekenen is voorbij'), dringend: true,
+        ...(open ? { knop: window.M2G_ALS_KLANT ? 'Openen' : 'Nu ondertekenen', url } : { knop: 'Vraag een nieuwe link', vraag: true }) });
+    }
+    for (const t of TD || []) if (t.teken_vereist && ['klaar', 'gelezen'].includes(t.status)) L.push({ titel: t.titel, uitleg: 'klaargezet op ' + dnl(t.aangemaakt), dringend: nu - new Date(t.aangemaakt).getTime() > 2 * dag, knop: 'Lezen en tekenen', pag: 'tekenen' });
+    return L;
+  }
+  function herinnering(app, nav) {
+    const L = wachtOpKlant(); let el = app.querySelector('#kzPush');
+    if (!L.length) { if (el) el.remove(); return; }
+    const dringend = L.some(x => x.dringend);
+    const html = `<div class="kz-push${dringend ? ' rood' : ''}" role="status"><div class="kz-push-t">${ic('pen')}<span>${dringend ? 'Dringend: nog te ondertekenen' : 'Nog te ondertekenen'}</span><span class="kz-push-n">${L.length}</span></div>${L.map(x => `<div class="kz-push-r"><span><b>${esc(x.titel)}</b><br><span class="note">${esc(x.uitleg)}</span></span>${x.url && window.M2G_ALS_KLANT ? `<button type="button" class="kz-knop groen">${esc(x.knop)}</button>` : x.url ? `<a class="kz-knop groen" href="${esc(x.url)}">${esc(x.knop)}</a>` : x.vraag ? `<button type="button" class="kz-knop" data-kzvraag="1">${esc(x.knop)}</button>` : `<button type="button" class="kz-knop groen" data-kzg="${esc(x.pag)}">${esc(x.knop)}</button>`}</div>`).join('')}</div>`;
+    if (!el) { el = document.createElement('div'); el.id = 'kzPush'; app.insertBefore(el, app.firstChild === nav ? nav : app.firstChild); }
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  }
+  async function laadTeken() {
+    try {
+      if (!window.M2G_ALS_KLANT) { TV = []; TD = (await W().rpc('m2g_mijn_teken')) || []; }
+      else {
+        const K = window.M2G_ALS_KLANT, A = (K.D && K.D.aanvragen) || [], uit = [];
+        TD = ((await W().rpc('m2g_teken_beheer', { p_klant: K.uid }).catch(() => [])) || []).filter(x => x.status !== 'ingetrokken');
+        for (const id of [...new Set(A.map(a => a.bedrijf).filter(Boolean))]) for (const t of (await W().rpc('m2g_tekenverzoeken', { p_bedrijf: id }).catch(() => [])) || []) {
+          const mijn = A.filter(a => (t.aanvragen || []).includes('dossiers/' + a.uid + '/aanvragen/' + a.id));
+          if (t.status === 'open' && mijn.length) uit.push({ bedrijf: mijn[0].bedrijfNaam, verloopt: t.verloopt, link: t.link, wagens: mijn.map(a => [a.wagen, a.plaat].filter(Boolean).join(' ')) });
+        }
+        TV = uit;
+      }
+    } catch (e) { TD = TD || []; }
+    teken();
+  }
+
   /* ---------- pagina's tekenen ---------- */
   function paginaHTML(k) {
     if (k.startsWith('wgc:')) { const b = bedrijf(k.slice(4)); return b ? wgContracten(b) : ''; }
@@ -25592,7 +25653,7 @@ a.kz-knop{text-decoration:none;justify-content:center}
       let nav = app.querySelector('#kzNav');
       if (!nav) { nav = document.createElement('div'); nav.id = 'kzNav'; nav.setAttribute('role', 'navigation'); nav.setAttribute('aria-label', 'Mijn Move2Green'); app.insertBefore(nav, app.firstChild); nav.innerHTML = navHTML(); }
       else if (volledig) nav.innerHTML = navHTML();
-      tag(app);
+      tag(app); herinnering(app, nav);
       const id = 'kzP-' + PAG.replace(/[^A-Za-z0-9_-]/g, '_');
       app.querySelectorAll('section[id^="kzP-"]').forEach(s => { if (s.id !== id) s.remove(); });
       let sec = app.querySelector('#' + id); const html = paginaHTML(PAG);
@@ -25651,14 +25712,14 @@ a.kz-knop{text-decoration:none;justify-content:center}
     if (location.hash !== '#klantzone') { uit(); return; }
     teken(true);
     if (window.M2G_TOESTEMMING && !window.M2G_ALS_KLANT) window.M2G_TOESTEMMING.poort();
-    laadAtt(); laadForms();
+    laadAtt(); laadForms(); laadTeken();
     if (['wagen', 'documenten'].includes(PAG) || (PAG || '').startsWith('wgc:')) laadVerz();
   }
   function uit() {
     if (!document.documentElement.classList.contains('m2g-kz')) return;
     document.documentElement.classList.remove('m2g-kz');
     const app = document.getElementById('m2gApp'); if (!app) return;
-    app.querySelector('#kzNav')?.remove(); app.querySelectorAll('section[id^="kzP-"]').forEach(s => s.remove());
+    app.querySelector('#kzNav')?.remove(); app.querySelector('#kzPush')?.remove(); app.querySelectorAll('section[id^="kzP-"]').forEach(s => s.remove());
     app.querySelectorAll('.kz-on').forEach(x => x.classList.remove('kz-on'));
   }
   const init = () => {
@@ -25667,7 +25728,7 @@ a.kz-knop{text-decoration:none;justify-content:center}
     start();
   };
   addEventListener('hashchange', start);
-  window.M2G_KLANTPORTAAL = { herlaad, ga, plaat: plaatHTML };
+  window.M2G_KLANTPORTAAL = { herlaad, ga, plaat: plaatHTML, documenten: pl => (FORMS || []).filter(f => pl && normPl(f.plaat) === normPl(pl)) };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 
@@ -36035,7 +36096,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="c05abb0624f6";
+<script>window.M2G_VERSIE="4b35d7723960";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
