@@ -22450,7 +22450,7 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
   const BEZIG = new Map();
   /* AI-voorstel; een eigen aanpassing wordt nooit overschreven */
   function voorstel(g, basis) {
-    const k = CONCEPT(g) + (basis ? ':basis' : '');
+    const k = CONCEPT(g) + (basis ? ':basis:' + basis.t : '');
     if (BEZIG.has(k)) return BEZIG.get(k);
     const p = (async () => {
       const iban = String(((window.M2G_S || {}).set || {}).iban || '').trim(), zonderRek = t => iban ? String(t).split(iban).join('[REKENINGNUMMER]') : String(t);
@@ -22736,8 +22736,8 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
   function huurVoorstel(g, A) {
     const fr = frans(g), n = voornaam(g), K = A.keuze, o = K && K.o[0], c = K && K.c, KV = klantVelden(g), P = A.per, ok = !!(A.bevestig && o), np = !!(A.np && o);
     const MODELNAAM = { C4: 'Citroën C4', Born: 'Cupra Born', Berlingo: 'Citroën Berlingo', 'Model 3': 'Tesla Model 3', 'Model Y': 'Tesla Model Y', 'Model S': 'Tesla Model S' };
-    /* koos Tim zelf een wagen voor zijn eigen voorstel, dan staat die wagen ook met zijn naam in de tekst */
-    const naam = c && A.gekozen && (K.ander || (o && o.hand)) ? wagenNaam(c) : A.model ? (A.eC4 ? 'Citroën ë-C4' : MODELNAAM[A.model[0]] || A.model[0]) : c ? wagenNaam(c) : g.wagen || '';
+    /* bij een eigen prijs, of een zelf gekozen ander model, staat de wagen uit de keuzelijst met zijn naam in de tekst */
+    const naam = c && ((o && o.hand) || (A.gekozen && K.ander)) ? wagenNaam(c) : A.model ? (A.eC4 ? 'Citroën ë-C4' : MODELNAAM[A.model[0]] || A.model[0]) : c ? wagenNaam(c) : g.wagen || '';
     const jaarOok = x => x.getFullYear() !== vandaag().getFullYear() ? { year: 'numeric' } : {};
     const lang = x => x.toLocaleDateString(fr ? 'fr-BE' : 'nl-BE', { weekday: 'long', day: 'numeric', month: 'long', ...jaarOok(x) });
     const kortD = x => x.toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit' });
@@ -22900,12 +22900,15 @@ ${zonderNr(samengevoegd(g.items).map(({ l }) => wanneer(tijd(l)) + ': ' + (klant
     const nog = () => vak.isConnected && vak.dataset.g === String(g.id);
     const ai = async vanzelf => {
       const b = $('[data-ai]'); b.disabled = true; meta(true);
+      /* intussen een andere prijs of wagen gekozen: dan klopt dit AI-antwoord niet meer */
+      const basis = hv, verouderd = () => basis && hv && basis.t !== hv.t;
       try {
-        const u = await voorstel(g, hv);
+        const u = await voorstel(g, basis);
+        if (verouderd()) { if (nog()) meta(); b.disabled = false; return; }
         if (!vanzelf) bewaar(key, { s: u.s, t: u.t, ai: u.ai, eigen: false, kanaal, vbt: '', carId, np: npKeuze, gevraagd: true });
         if (!nog()) return;
         if (!vanzelf || !eigen) { aiTekst = u.ai; eigen = false; gevraagd = !vanzelf; zetTekst(u.s, u.t); onthoud(); } else meta();
-      } catch (x) { if (!nog()) return; meta(); if (!vanzelf) M2G_UI.melding(x && x.message === 'bedragen' ? 'De AI veranderde een bedrag of liet iets weg. Het berekende voorstel blijft staan.' : 'De AI kon nu geen voorstel maken. ' + (hv ? 'Het berekende voorstel' : 'De standaardtekst') + ' staat klaar.', { soort: 'fout' }); }
+      } catch (x) { if (!nog()) return; meta(); if (!vanzelf && !verouderd()) M2G_UI.melding(x && x.message === 'bedragen' ? 'De AI veranderde een bedrag of liet iets weg. Het berekende voorstel blijft staan.' : 'De AI kon nu geen voorstel maken. ' + (hv ? 'Het berekende voorstel' : 'De standaardtekst') + ' staat klaar.', { soort: 'fout' }); }
       b.disabled = false;
     };
     vak.dataset.g = g.id;
@@ -36696,7 +36699,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="f9dcc4951a11";
+<script>window.M2G_VERSIE="202a3dd53310";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
