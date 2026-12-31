@@ -11,6 +11,7 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="camera.js?v=0b2a2f00b4" defer></script>
 <script src="voorschot.js?v=5c6d33dbe9" defer></script>
 <script src="contract.js?v=bd8b6be72d" defer></script>
+<script src="tesla-beheer.js?v=4f6e303802" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
 (()=>{const h=document.documentElement;h.classList.add('m2g-start');let data=false,dom=false,weg=false;
@@ -1254,7 +1255,7 @@ table.l tr.cl{cursor:pointer}table.l tr.cl:hover td{background:var(--soft)}
 .empty{text-align:center;padding:40px 16px;color:var(--mut)}
 </style>
 <section class="view" id="v-offertes">
-<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h1 style="font-size:36px">Offertes</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" id="vsNieuw" onclick="window.M2G_VOORSTEL&&window.M2G_VOORSTEL()">Wagen voorstellen aan klant</button><a class="btn q" href="#nieuw">+ Nieuwe offerte</a></div></div>
+<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h1 style="font-size:36px">Offertes</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" id="vsNieuw" onclick="window.M2G_VOORSTEL&&window.M2G_VOORSTEL()">Wagen voorstellen aan klant</button><button type="button" class="btn q" id="tcLijst" style="display:none">Tesla-configurators</button><a class="btn q" href="#nieuw">+ Nieuwe offerte</a></div></div>
 <div class="kpis" id="kpis"></div>
 <div class="card" style="padding:12px 12px 4px">
 <div class="row" style="padding:4px 6px 10px"><label class="f" style="flex:1 1 260px"><span class="sr" style="position:absolute;left:-9999px">Zoeken</span><input id="q" placeholder="Zoek op klant, wagen of nummer" aria-label="Zoeken"></label>
@@ -2772,6 +2773,7 @@ my:{naam:'Model Y',peil:'30/12/2026',basis:32223.14,
   MTY53:{lak:[['PPSW','Pearl White',0],['PN01','Stealth Grey',1074.38],['PX02','Diamond Black',1074.38],['PB02','Marine Blue',1074.38],['PR01','Ultra Red',2148.76],['PN00','Quicksilver',2148.76]],velg:[['WY21A','21 inch Arachnid 2.0',0]],int:[['IPB14','Zwart premium',0],['IPW14','Zwart en wit premium',991.74]],opt:[['TW01','Trekhaak',1115.7]]}},
  winter:[['WWY13','18 inch winterbandenpakket',1239.67],['WWY00','19 inch winterbanden met sportvelgen',1396.69],['WWY06','19 inch winterwielenpakket',2024.79],['WWY03','21 inch winterbandenset',2223.14],['WWY09','21 inch winterwielenpakket',3223.14]],
  acc:[['MC','Mobiele connector',169.42],['CB','Middenconsolebakje',24.79],['HOED','Hoedenplank',111.57],['MAT','All-weather-matten',198.35]]}};
+window.M2G_TSL=TSL;
 let tslPct=null,tslPctBezig=false,tslPctKlaar=false,tslIntern=false;
 // rekenbedrag, onze korting, aankoop en marge staan standaard verborgen (de klant kijkt mee), net als elders achter de knop Intern
 const tslOpen=()=>intMag()&&(tslIntern||(tslPctKlaar&&tslPct===null));
@@ -2820,7 +2822,7 @@ function tslTeken(){const box=$('#nfTesla');if(!box||!D||box.hidden)return;const
   ${tslOpen()?`<label class="f">Onze korting bij Tesla (%)<input data-tslv="pct" type="number" inputmode="decimal" min="0" max="49" step="0.5" value="${tslPct===null?'':tslPct}"><small>Alleen voor jou. Wordt bewaard voor volgende offertes.</small></label>`:''}</div>
   <div id="tslSom"></div>
   ${intMag()?`<div class="row" style="justify-content:flex-end;margin:6px 0"><button type="button" class="int-knop" data-tslint aria-pressed="${tslOpen()}" title="Inkoop en winst, alleen voor jou">${INT_OOG}<span>${tslOpen()?'Verberg':'Intern'}</span></button></div>`:''}
-  <div class="row" style="gap:12px;align-items:center"><button type="button" class="btn p" data-tslreken>${berekend?'Opnieuw berekenen':'Bereken deze Tesla'}</button><span class="note" id="tslMsg" aria-live="polite"></span></div>`;
+  <div class="row" style="gap:12px;align-items:center"><button type="button" class="btn p" data-tslreken>${berekend?'Opnieuw berekenen':'Bereken deze Tesla'}</button>${intMag()?'<button type="button" class="btn q" data-tslcfg>Stuur configurator naar klant</button>':''}<span class="note" id="tslMsg" aria-live="polite"></span></div>`;
  tslSom();
  if(!box._klaar){box._klaar=1;
   box.addEventListener('click',e=>{const k=e.target.closest('[data-tsl]');if(k&&D&&D.tesla){const c=D.tesla,g=k.dataset.tsl,code=k.dataset.code;
@@ -2829,7 +2831,7 @@ function tslTeken(){const box=$('#nfTesla');if(!box||!D||box.hidden)return;const
      else{c[g]=code;if(g==='v'){c.velg='';c.int=''}}
      tslTeken();return}
     if(e.target.closest('[data-tslint]')){tslIntern=!tslOpen();tslTeken();return}
-    if(e.target.closest('[data-tslreken]'))tslBereken()});
+    if(e.target.closest('[data-tslreken]'))tslBereken();if(e.target.closest('[data-tslcfg]'))tslConfigurator()});
   box.addEventListener('input',e=>{if(e.target.dataset.tslv!=='pct'||!D||!D.tesla)return;const v=e.target.value;tslPct=v===''?null:Math.min(49,Math.max(0,+v||0));tslSom()});
   box.addEventListener('change',async e=>{const kl=e.target.dataset.tslfoto;if(kl){const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||!D||!D.tesla)return;try{toast('Foto wordt opgeladen…');const id=await window.M2G_FOTOLAAD(f),M=TSL[D.tesla.m]||TSL.m3;await window.M2G_ZETFOTO('tesla-'+M.naam.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'--'+kl,'Tesla',M.naam,id);box.dataset.for='';tslTeken();toast('Foto bewaard')}catch(x){console.error(x);toast('Foto niet opgeladen. Probeer opnieuw.','w')}return}
    if(e.target.dataset.tslv!=='pct'||tslPct===null)return;try{const db=await window.claude.use('db');await db.doc('settings/tesla').set({korting_pct:tslPct,gewijzigd:new Date().toISOString()});toast('Korting bewaard')}catch(x){console.error(x);toast('Korting niet bewaard')}})}}
@@ -2840,6 +2842,19 @@ function tslBereken(){const c=D.tesla,msg=$('#tslMsg');if(!c)return;if(tslPct===
  D.nieuw={...nfNieuwStd(),id:v.id||'',_s:v._s,merk:'Tesla',model:M.naam,uitvoering:R.V[1],extra:extra.join(', '),kleur:nm(P.lak,c.lak),velgen:nm(P.velg,velg),brandstof:'Elektrisch',range:tslKm(c)+' km',
    cat:String(R.catIncl),onze:String(R.reken),aankoop:String(R.aankoop),verkoop:String(R.reken),toeslag:R.reken*1.21-R.catIncl>0.0125?String(R.reken):'',sig:JSON.stringify(c)+'|'+R.reken+'|'+R.aankoop};
  nfNieuwReken(msg)}
+
+// de klant stelt zelf samen: zijn gegevens, jouw keuze en jouw korting gaan mee in de link
+function tslConfigurator(){if(!window.M2G_TCFG||!D||!D.tesla)return;const c=tslNorm(D.tesla),q=D._vk||{},M=TSL[c.m],P=M.per[c.v],lt=+q.looptijd,km=+q.km;
+ window.M2G_TCFG.nieuw({klant:D.klant||{},m:c.m,looptijd:[12,24,36,48,60,72].includes(lt)?lt:36,kmJaar:km>=10000&&km<=40000?Math.round(km/5000)*5000:15000,korting:q.kortingModel==='Tesla|'+M.naam?+q.korting||0:0,
+   start:{m:c.m,v:c.v,lak:c.lak,velg:c.velg||P.velg[0][0],int:c.int||P.int[0][0],opt:[...c.opt],winter:c.winter,acc:[...c.acc]}})}
+// een ingediende keuze wordt een gewone Tesla-offerte
+window.M2G_TSL_OFFERTE=o=>{const uit=Object.fromEntries(Object.entries(o.klant||{}).filter(([,v])=>v)),mail=String(uit.email||'').trim().toLowerCase(),k=mail?S.klanten.find(x=>String(x.email||'').trim().toLowerCase()===mail):null,w=o.keuze||{};
+ newDraft(k?k.id:'');D.klant={...(k||{})};for(const [f,v] of Object.entries(uit))if(!D.klant[f])D.klant[f]=v;
+ D.bron='tesla';D.tesla=tslNorm({m:w.m,v:w.v,lak:w.lak,velg:w.velg||'',int:w.int||'',opt:[...(w.opt||[])],winter:w.winter||'',acc:[...(w.acc||[])]});
+ const km=o.km||15000;D._vk={carId:'',looptijd:o.looptijd||36,inbreng:0,...vkStart(D),km,kmUitz:km>VK_KM_NORM};
+ if(o.korting>0){D._vk.korting=o.korting;D._vk.kortingModel='Tesla|'+TSL[D.tesla.m].naam}
+ nfReset();location.hash='nieuw';go('nieuw');renderWizard();
+ const mijn=D.id;let n=0;const wacht=setInterval(()=>{if(!D||D.id!==mijn||++n>40)return clearInterval(wacht);if(tslPct!==null&&$('#tslMsg')){clearInterval(wacht);tslBereken()}},150)};
 
 /* ---------- formulekaarten: korte huur, kopen en Buy2Rent ---------- */
 function nfKaart(k){const x=nfEx()[k],c=nfCar(),K=nfKan(c);if(!c&&k!=='kopen')return '';const kan=(k==='kopen'&&!c)||!!K[k],open=!!(D._nfOpen&&D._nfOpen[k])&&kan,aan=x.aan&&kan;
@@ -7049,6 +7064,19 @@ function bMails(){
 function naarStand(){let zelf=false;const stop=()=>{zelf=true};['touchstart','wheel'].forEach(t=>addEventListener(t,stop,{once:true,passive:true}));
  [500,1700].forEach(ms=>setTimeout(()=>{const el=document.querySelector('.kz2-rij.open');if(zelf||!el||!el.offsetParent)return;const h=document.querySelector('header'),boven=h&&/sticky|fixed/.test(getComputedStyle(h).position)?h.getBoundingClientRect().height:0;
   window.scrollTo({top:el.getBoundingClientRect().top+window.scrollY-boven-10,behavior:'smooth'})},ms))}
+/* ---------- Tesla-configurator: publieke link bij Buy2Rent en de eigen links van de klant ---------- */
+async function tcVraag(body,metLogin){const W=window.M2G_WEB;await W.ready;const h={apikey:W.KEY,'content-type':'application/json'};
+ if(metLogin){const t=(await W.sb.auth.getSession()).data.session;if(!t)return null;h.authorization='Bearer '+t.access_token}
+ const r=await fetch(W.SB+'/functions/v1/m2g-config',{method:'POST',headers:h,body:JSON.stringify(body)});return r.ok?r.json():null}
+function tcPubliek(){if(S.tcPub===undefined){S.tcPub=false;tcVraag({publiek:true,actie:'open'}).then(j=>{if(j&&j.modellen){S.tcPub=true;render()}}).catch(()=>{})}return S.tcPub}
+function tcKlantKaart(){if(!S.me||document.documentElement.classList.contains('m2g-als-klant'))return '';const wie=String(S.me);
+ if(S.tcVoor!==wie){S.tcVoor=wie;S.tcMijn=[];tcVraag({actie:'mijn'},true).then(j=>{if(j&&j.lijst&&j.lijst.length&&S.tcVoor===wie){S.tcMijn=j.lijst;render()}}).catch(()=>{})}
+ const L=(S.tcMijn||[]).slice(0,3);if(!L.length)return '';
+ return '<section class="wrap" style="padding-top:28px">'+L.map(x=>{const k=(x.keuzes||[]).filter(q=>q.status==='ingediend').pop(),o=k&&k.omschrijving;
+   return `<div class="card" style="margin-bottom:16px"><span class="m-lb">Jouw Tesla-configurator</span><h3 style="margin:2px 0 4px">${esc(o?o.model+' '+o.versie:x.modellen.map(m=>'Tesla '+m).join(' en '))}</h3>
+    <p class="muted" style="margin:0 0 10px">${o?esc('Je keuze is ingediend: '+o.kleur+', '+o.velgen+'.'):'Kies je versie, kleur, velgen en opties en dien je keuze in.'}${x.verlopen?' Deze link is verlopen.':''}</p>
+    <a class="btn ${o?'q':'p'}" href="${esc(x.link)}">${o?'Bekijken of aanpassen':'Stel je Tesla samen'}</a></div>`}).join('')+'</section>'}
+
 function vKlant(){slotsLaden()
  const L=S.mine.slice().sort((a,b)=>(b.aangemaakt||'').localeCompare(a.aangemaakt||''));
  if(!S.me)return `<section class="wrap" style="padding-top:36px"><h1>Mijn contracten</h1><p class="muted">Meld je aan om je aanvragen en contracten te zien.</p><p><button class="btn p" data-login="aan">Aanmelden</button> <button class="btn q" data-login="nieuw">Account aanmaken</button></p></section>`;
@@ -7056,7 +7084,7 @@ function vKlant(){slotsLaden()
  if(!S.sel&&L.length){let nb='';try{nb=sessionStorage.getItem('m2gNaBetaling')||''}catch(e){}
   const w=(nb&&L.find(x=>x.nummer===nb))||L.find(x=>voorstelOpen(x));if(w){S.sel=w.id;try{sessionStorage.removeItem('m2gNaBetaling')}catch(e){}if(nb&&w.nummer===nb)naarStand()}}
  const a=L.find(x=>x.id===S.sel)||L[0],kzSel=S.sel==='__geen__'?null:a;
- return `${stopKlantHTML(L)}${hkfKlantKaarten()}<section class="wrap" style="padding-top:36px">${L.length?'':'<h1>Mijn contracten</h1>'}
+ return `${stopKlantHTML(L)}${tcKlantKaart()}${hkfKlantKaarten()}<section class="wrap" style="padding-top:36px">${L.length?'':'<h1>Mijn contracten</h1>'}
  ${!L.length?(hkfHeeft()?'':'<p class="muted">Je hebt nog geen aanvragen. Kies een wagen in het aanbod.</p><a class="btn p" href="#aanbod">Naar het aanbod</a>'):`
  ${S.bevestigd===a.id&&!(a.boeking&&a.boeking.online)?`<section class="m-yes"><video src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/344ecb9fd9f30ee4791b1c04e503e0c8" poster="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/90dc577b4bea9278f772776b11e917a3" autoplay muted loop playsinline aria-hidden="true"></video><div class="m-yes-o"><span class="m-yes-b">✓ Aanvraag ${esc(a.nummer||'')} ontvangen</span><h2>Yes, you did it!<span>We are on our way.</span></h2><p>Bedankt${a.klant?.voornaam?', '+esc(a.klant.voornaam):''}. Je aanvraag voor de <b>${esc(ontdubbel(a.wagen))}</b> is goed bij ons aangekomen. We bekijken ze persoonlijk en nemen snel contact met je op. Een bevestiging volgt per mail naar <b>${esc(a.klant?.email||'')}</b>.</p><ol class="m-yes-s"><li><b>1</b>Wij bekijken je aanvraag</li><li><b>2</b>${LANGT(a.formule)?'Je tekent je contract en laadt je identiteitskaart en rijbewijs op':'Je tekent je contract in je klantzone'}</li><li><b>3</b>We plannen samen de levering</li></ol></div></section>`:''}
 ${(window.M2G_CTX_KZ={S,F,eur,ontdubbel,carById,fotosOf,betaalPlan,periodeEinde,render,docNog},'')}${!window.M2G_KZ2?(document.readyState==='loading'&&document.addEventListener('DOMContentLoaded',()=>render(),{once:true}),''):M2G_KZ2(L,kzSel,{av:a.formule==='rentright'?(S.set.avRentRight||S.set.av):S.set.av,samenv:kzSel?`<details class="card" id="samenvD" style="margin-bottom:16px" ${S.bevestigd===a.id||['aangevraagd','in_beoordeling'].includes(a.status)?'open':''}><summary style="cursor:pointer;font-weight:700">Samenvatting van je aanvraag</summary>${samenvHTML(a)}
@@ -7925,6 +7953,8 @@ ${VR.length?`<section class="b2r-blok"><h2>Langer verhuurd, meer korting</h2>
  <div class="b2r-vb"><p class="b2r-kop">Rekenvoorbeeld: <b>${esc(String(V.model).toLowerCase().startsWith(String(V.merk).toLowerCase())?V.model:V.merk+' '+V.model)}${V.uitvoering?' '+esc(V.uitvoering):''}</b>, startprijs ${eur(inc(hkNp(V)),0)} incl. btw</p>
  ${VR.map(r=>`<div class="b2r-rij"><span class="b2r-tm">${r.n} maanden</span><span class="b2r-balk"><i style="width:${Math.max(12,Math.round(r.korting/VM*100))}%"></i></span><span class="b2r-krt">−${eur(inc(r.korting),0)}</span><span class="b2r-pr">je betaalt <b>${eur(inc(r.koper),0)}</b></span></div>`).join('')}
  <p class="note">Jouw prijs hangt af van de wagen en de termijn.</p></div></section>`:''}
+
+${tcPubliek()?'<section class="b2r-dealer"><div><h3>Nieuwe Tesla via Buy2Rent</h3><p>Kies Model 3 of Model Y, kleur, velgen en opties en zie meteen wat je betaalt.</p></div><a class="btn p" href="configurator.html">Stel je Tesla samen</a></section>':''}
 
 <section class="b2r-blok" id="b2r-wagens"><h2>Het aanbod</h2>
  <div class="m-seg hk-tabs" role="tablist"><button type="button" role="tab" aria-selected="${tab==='koop'}" class="${tab==='koop'?'on':''}" data-hktab="koop">Te koop via Buy2Rent <span class="note">(${K.length})</span></button><button type="button" role="tab" aria-selected="${tab==='huur'}" class="${tab==='huur'?'on':''}" data-hktab="huur">Te huur <span class="note">(${H.length})</span>${H.length?'<span class="hk-new">Nu te huur</span>':''}</button></div>
@@ -36000,7 +36030,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="e0f694f850f5";
+<script>window.M2G_VERSIE="e14a3964acee";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
