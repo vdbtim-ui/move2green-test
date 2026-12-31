@@ -23126,7 +23126,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       const kaarten = X => `<div style="display:grid;gap:8px">${X.map(a => actieKaart(a, L.indexOf(a))).join('')}</div>`;
       return (M.modus === 'uit' ? '<div role="alert" style="border:1px solid #E0A100;background:rgba(224,161,0,.12);border-radius:12px;padding:10px 14px;margin:0 0 8px">De motor staat uit: er kan niets uitgevoerd worden.</div>' : '')
         + (M.bbt_oud ? `<div role="alert" style="border:1px solid #E5534B;background:rgba(229,83,75,.12);border-radius:12px;padding:10px 14px;margin:0 0 8px">De BBT-gegevens zijn niet recent (${esc(M.bbt_oud)}): eerst synchroniseren.</div>` : '')
-        + `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 8px"><p class="note" style="margin:0;flex:1 1 260px">Niets gebeurt vanzelf: elke actie pas na je klik. De motor kijkt opnieuw bij elke keer dat je dit scherm opent.</p>${M.beheerder ? `<button class="btn q sm" type="button" data-modus="${M.modus === 'uit' ? 'klik' : 'uit'}">${M.modus === 'uit' ? 'Motor aanzetten' : 'Motor uitzetten'}</button>` : ''}</div>`
+        + `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 8px"><p class="note" style="margin:0;flex:1 1 260px">${M.auto && M.modus !== 'uit' ? 'Automatisch staat aan: een nieuwe verhuur die volledig in orde is (betaald, wagen vrij, afleverdocument getekend, ID en rijbewijs) gaat binnen 5 minuten vanzelf naar BBT. Stoppen, afsluiten en een extra maand blijven een klik.' : 'Niets gebeurt vanzelf: elke actie pas na je klik. De motor kijkt opnieuw bij elke keer dat je dit scherm opent.'}</p>${M.beheerder && M.modus !== 'uit' && 'auto' in M ? `<button class="btn q sm" type="button" data-auto="${M.auto ? 'uit' : 'aan'}">Automatisch ${M.auto ? 'uitzetten' : 'aanzetten'}</button>` : ''}${M.beheerder ? `<button class="btn q sm" type="button" data-modus="${M.modus === 'uit' ? 'klik' : 'uit'}">${M.modus === 'uit' ? 'Motor aanzetten' : 'Motor uitzetten'}</button>` : ''}</div>`
         + (open.length ? kaarten(open) : '<p class="note">Niets te doen.</p>')
         + (weg.length ? `<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Niet nodig (${weg.length})</summary><div style="margin-top:8px">${kaarten(weg)}</div></details>` : '')
         + (G.length ? `<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Gedaan, laatste 60 dagen (${G.length})</summary>${G.map(g => `<div style="padding:8px 0;border-top:1px solid rgba(127,127,127,.18)"><b>${esc(g.titel || g.soort)}</b> · ${esc(g.plaat || '')} · ${esc(g.klant || '')}<div class="note">${esc([g.contract, g.factuur ? 'factuur ' + g.factuur : '', g.door, dt(g.op)].filter(Boolean).join(' · '))}${g.fout ? ' · ' + esc(g.fout) : ''}</div></div>`).join('')}</details>` : '');
@@ -23152,6 +23152,13 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
         { soort: fout ? 'fout' : uit.waarschuwing ? 'info' : 'ok' });
     };
     const actieKlik = async e => {
+      const au = e.target.closest('[data-auto]');
+      if (au) {
+        const aan = au.dataset.auto === 'aan', vraag = 'Automatisch aanzetten? Elke nieuwe verhuur die volledig in orde is, gaat dan zonder klik naar BBT (contract en factuur), voor afleveringen vanaf vandaag.';
+        if (aan && !(window.M2G_UI ? await M2G_UI.bevestig(vraag, { ok: 'Aanzetten' }) : confirm(vraag))) return true;
+        try { await W().rpc('m2g_motor_auto', { p_aan: aan }); await laad(); } catch (er) { melding('Aanpassen lukte niet: ' + (er.message || er), { soort: 'fout' }); return true; }
+        teken(); return true;
+      }
       const m = e.target.closest('[data-modus]');
       if (m) {
         try { await W().rpc('m2g_motor_modus', { p_modus: m.dataset.modus }); await laad(); } catch (er) { melding('Aanpassen lukte niet: ' + (er.message || er), { soort: 'fout' }); return true; }
@@ -35863,7 +35870,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="9ecc22cf5ce4";
+<script>window.M2G_VERSIE="c79524fb6539";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
