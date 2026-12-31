@@ -323,26 +323,91 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
     document.querySelectorAll('[data-btw]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.btw === 'in') === inBtw)));
   }
 
+  /* prijzen onthouden en vooraf ophalen: de rekenmotor start op de server bij elke vraag koud (±3 s) */
+  const geheugen = new Map(), gevraagd = [];
+  let wachtrij = [], lopend = 0;
+  // vooraf vragen gaat via XMLHttpRequest: het draaiende rondje (bezig.js) telt dat niet mee
+  const stilleVraag = body => new Promise((ok, mis) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', SB + '/functions/v1/m2g-config'); x.timeout = 20000;
+    x.setRequestHeader('apikey', KEY); x.setRequestHeader('content-type', 'application/json');
+    x.onload = () => { let j = null; try { j = JSON.parse(x.responseText); } catch (e) { } if (x.status === 429) wachtrij = []; x.status === 200 && j ? ok(j) : mis(new Error('niet opgehaald')); };
+    x.onerror = x.ontimeout = () => mis(new Error('niet opgehaald'));
+    x.send(JSON.stringify({ publiek: true, ...body }));
+  });
+  const bedrag = (L, codes) => (codes || []).reduce((a, c) => a + ((rij(L, c) || {}).prijs || 0), 0);
+  // bij Buy2Rent hangt de prijs enkel af van de versie en van wat de opties samen kosten
+  function sleutel(k) {
+    if (!publiek || k.formule !== 'buy2rent') return JSON.stringify(k);
+    const M = D.modellen.find(x => x.code === k.m), P = M.per[k.v];
+    return ['b2r', k.m, k.v, Math.round(100 * (bedrag(P.lak, [k.lak]) + bedrag(P.velg, [k.velg]) + bedrag(P.int, [k.int]) + bedrag(P.opt, k.opt))), Math.round(100 * (bedrag(M.winter, [k.winter]) + bedrag(M.acc, k.acc)))].join('|');
+  }
+  // dezelfde terugval als op het scherm, zonder de huidige keuze te wijzigen
+  function genormd(k) { const oud = K; K = JSON.parse(JSON.stringify(k)); normaliseer(); const uit = K; K = oud; return uit; }
+  function onthoud(s, vraag, stil) {
+    const g = { antw: null, stil };
+    g.belofte = vraag.then(j => (g.antw = j), e => { geheugen.delete(s); throw e; });
+    g.belofte.catch(() => { });
+    geheugen.set(s, g);
+    return g;
+  }
+  function haal(k, stil) {
+    const s = sleutel(k);
+    if (geheugen.has(s)) return geheugen.get(s);
+    gevraagd.push(Date.now());
+    return onthoud(s, (stil ? stilleVraag : api)({ actie: 'prijs', keuze: k }), stil);
+  }
+  function pomp() {
+    // ruim onder de grens van de server (90 per minuut) blijven
+    while (gevraagd.length && Date.now() - gevraagd[0] > 60000) gevraagd.shift();
+    while (lopend < 3 && wachtrij.length && gevraagd.length < 50) {
+      const k = wachtrij.shift();
+      if (geheugen.has(sleutel(k))) continue;
+      lopend++; haal(k, true).belofte.catch(() => { }).then(() => { lopend--; pomp(); });
+    }
+  }
+  // de voor de hand liggende volgende keuzes alvast ophalen: versies, kleuren, opties, velgen, ander model
+  function vooruit() {
+    if (!publiek || K.formule !== 'buy2rent') return;
+    const nu = JSON.parse(JSON.stringify(K)), M = model(), P = per();
+    wachtrij = [...M.versies.map(v => ({ ...nu, v: v.code })),
+      ...P.lak.map(x => ({ ...nu, lak: x.code })),
+      ...P.opt.map(x => ({ ...nu, opt: nu.opt.includes(x.code) ? nu.opt.filter(c => c !== x.code) : [...nu.opt, x.code] })),
+      ...P.velg.map(x => ({ ...nu, velg: x.code })),
+      ...P.int.map(x => ({ ...nu, int: x.code })),
+      ...M.winter.map(x => ({ ...nu, winter: nu.winter === x.code ? '' : x.code })),
+      ...D.modellen.filter(m => m.code !== M.code).flatMap(m => m.versies.map(v => ({ ...nu, m: m.code, v: v.code })))].map(genormd);
+    pomp();
+  }
+
+  function zetPrijs(j) {
+    R = j; const voorheen = JSON.stringify([K.inbreng, maxInbreng]);
+    if (!publiek || K.formule !== 'buy2rent') Object.assign(K, j.keuze);
+    sleutelR = sleutel(K); maxInbreng = j.maxInbreng || 0;
+    if (voorheen !== JSON.stringify([K.inbreng, maxInbreng])) tekenFormule();
+    if (termijnen().length && !termijnen().some(t => t.n === termijn)) termijn = termijnen()[termijnen().length - 1].n;
+    tekenPrijsblok(); tekenBalk(); tekenSamen();
+    vooruit();
+  }
   function vraagPrijs() {
-    const s = JSON.stringify(K);
+    const s = sleutel(K);
     if (s === sleutelR && R) { tekenPrijsblok(); tekenBalk(); tekenSamen(); return; }
+    clearTimeout(wacht); const nr = ++volgnr;
+    const klaar = geheugen.get(s);
+    if (klaar && klaar.antw) return zetPrijs(klaar.antw);
     R = null; tekenBalk(); tekenSamen();
-    clearTimeout(wacht);
     wacht = setTimeout(async () => {
-      const nr = ++volgnr;
+      const k = genormd(K);
       try {
-        const j = await api({ actie: 'prijs', keuze: K });
-        if (nr !== volgnr) return;
-        R = j; const voorheen = JSON.stringify([K.inbreng, maxInbreng]);
-        Object.assign(K, j.keuze); sleutelR = JSON.stringify(K); maxInbreng = j.maxInbreng || 0;
-        if (voorheen !== JSON.stringify([K.inbreng, maxInbreng])) tekenFormule();
-        if (termijnen().length && !termijnen().some(t => t.n === termijn)) termijn = termijnen()[termijnen().length - 1].n;
-        tekenPrijsblok(); tekenBalk(); tekenSamen();
+        const g = haal(k, false);
+        // lukte het vooraf ophalen niet, dan vragen we het gewoon opnieuw
+        const j = await g.belofte.catch(e => { if (!g.stil) throw e; return haal(k, false).belofte; });
+        if (nr === volgnr) zetPrijs(j);
       } catch (e) {
         if (nr !== volgnr) return;
         sleutelR = ''; tekenPrijsblok(e.message); $('pBedrag').textContent = 'Geen prijs'; $('pSub').textContent = 'probeer opnieuw';
       }
-    }, 250);
+    }, klaar ? 0 : 250);
   }
 
   function teken() {
@@ -497,6 +562,12 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
     $('terug').href = publiek ? 'index.html#buy2rent' : 'index.html#aanbod';
     $('terug').textContent = publiek ? 'Buy2Rent' : 'Website';
     $('intro').innerHTML = '<p class="zacht">Configurator laden…</p>';
+    // de eerste prijs samen met de pagina ophalen, niet erna
+    let vroeg = null, vroegK = {};
+    if (publiek) {
+      try { vroegK = (JSON.parse(localStorage.getItem(BEWAAR) || 'null') || {}).K || {}; } catch (e) { }
+      vroeg = api({ actie: 'prijs', keuze: vroegK }); vroeg.catch(() => { });
+    }
     try { D = await api({ actie: 'open', voorbeeld }); }
     catch (e) { return melding(e.status === 404 ? 'Niet gevonden' : 'Even niet beschikbaar', e.message); }
     D.pakketten = D.pakketten || []; D.keuzes = D.keuzes || [];
@@ -520,6 +591,7 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
     normaliseer();
     $('raster').hidden = false; $('balk').hidden = false;
     D.modellen.forEach(m => B && B.voorladen(m.code));
+    if (vroeg) { const s = sleutel(genormd({ ...standaard(), ...vroegK })); if (!geheugen.has(s)) onthoud(s, vroeg); }
     tekenOnderaan(); teken();
   }
   addEventListener('hashchange', () => location.reload());
