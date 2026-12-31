@@ -11,6 +11,7 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="camera.js?v=0b2a2f00b4" defer></script>
 <script src="voorschot.js?v=5c6d33dbe9" defer></script>
 <script src="contract.js?v=bd8b6be72d" defer></script>
+<script src="risico.js?v=09acdc521d" defer></script>
 <script src="tesla-beheer.js?v=4f6e303802" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
@@ -10032,6 +10033,7 @@ render();
   /* velden van de jaarrekening: [sleutel, NBB-code, label, verplicht voor de score] */
   const VELDEN = [
     ['totaal', '20/58', 'Totaal van de activa', true],
+    ['immaterieel', '21', 'Immateriële vaste activa', false],
     ['ev', '10/15', 'Eigen vermogen', true],
     ['vlottend', '29/58', 'Vlottende activa', true],
     ['kort', '42/48', 'Schulden op ten hoogste één jaar', true],
@@ -10043,7 +10045,19 @@ render();
     ['marge', '9900', 'Brutomarge', false],
     ['omzet', '70', 'Omzet', false],
     ['belast', '9072', 'Vervallen belastingschulden', false],
-    ['rsz', '9076', 'Vervallen schulden aan de RSZ', false]
+    ['rsz', '9076', 'Vervallen schulden aan de RSZ', false],
+    // extra voor de risicoanalyse (vijfde waarde true: staan ingeklapt)
+    ['voorraad', '3', 'Voorraden', false, true],
+    ['vorderingen', '40', 'Vorderingen op korte termijn', false, true],
+    ['handelsschulden', '44', 'Handelsschulden', false, true],
+    ['fiscaal', '45', 'Schulden voor belastingen, lonen en RSZ', false, true],
+    ['finLang', '170/4', 'Financiële schulden op meer dan een jaar', false, true],
+    ['finKort', '43', 'Financiële schulden op ten hoogste een jaar', false, true],
+    ['afschr', '630', 'Afschrijvingen', false, true],
+    ['personeel', '62', 'Bezoldigingen en sociale lasten', false, true],
+    ['dividend', '694', 'Uitgekeerde winst', false, true],
+    ['eenmaligBedrijf', '76A', 'Eenmalige bedrijfsopbrengsten', false, true],
+    ['eenmaligFin', '76B', 'Eenmalige financiële opbrengsten', false, true]
   ];
   const TOELICHTING = ['9072', '9076'];   // staan in de toelichting: maar één kolom
   const VORIG = [['totaal', 'Totaal van de activa'], ['ev', 'Eigen vermogen'], ['bedrijfsresultaat', 'Bedrijfswinst of -verlies (−)']];
@@ -10071,7 +10085,13 @@ render();
     '13': /reserve|rücklage/i, '14': /overgedragen|report|vorgetragen|carried/i,
     '9901': /bedrijf|exploitation|betrieb|operating/i, '9904': /boekjaar|exercice|geschäftsjahr|period/i,
     '9900': /marge|margin/i, '70': /omzet|chiffre d.affaires|umsatz|turnover/i,
-    '9072': /belasting|fiscal|imp[oô]t|steuer|tax/i, '9076': /zekerheid|rsz|onss|s[eé]curit[eé]|social/i
+    '9072': /belasting|fiscal|imp[oô]t|steuer|tax/i, '9076': /zekerheid|rsz|onss|s[eé]curit[eé]|social/i,
+    '21': /immateri|incorporel|intangible/i,
+    '3': /voorraad|voorraden|stock|vorr[aä]te|inventor/i, '40': /vordering|cr[eé]ance|forderung|receivable/i,
+    '44': /handelsschuld|commercial|trade/i, '45': /belasting|bezoldiging|sociale|lasten|fiscal|social/i,
+    '43': /financi|schuld|dette/i, '170/4': /financi|schuld|dette/i, '630': /afschrijving|amortiss|depreciat/i,
+    '62': /bezoldiging|r[eé]mun[eé]ration|personnel/i, '694': /uit te keren|inbreng|distribuer|apport|r[eé]mun[eé]ration/i,
+    '76A': /recurr|r[eé]curr/i, '76B': /recurr|r[eé]curr/i
   };
   const IS_BEDRAG = s => /^\(?[-−]?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?\)?$/.test(s);
   function regels(items) {
@@ -10132,6 +10152,21 @@ render();
     const nummer = Object.keys(nrs).sort((a, b) => nrs[b] - nrs[a])[0] || null;
     return { cijfers, vorig: vorig.totaal ? vorig : null, boekjaar: einden.length ? Math.max(...einden) : null, nummer, twijfel, gevonden: Object.keys(cijfers).length };
   }
+  /* csv van de Nationale Bank: regels "code","waarde", enkel van het boekjaar zelf. Nauwkeuriger dan de pdf. */
+  function uitCsv(tekst) {
+    const m = {};
+    for (const r of String(tekst || '').split(/\r?\n/)) { const x = r.match(/^\s*"([^"]*)"\s*,\s*"([^"]*)"/); if (x) m[x[1]] = x[2]; }
+    const cijfers = {};
+    for (const [sleutel, code] of VELDEN) if (m[code] != null && m[code] !== '') { const n = Number(m[code]); if (isFinite(n)) cijfers[sleutel] = n; }
+    // kleine modellen geven soms enkel het totaal van de vorderingen
+    if (cijfers.vorderingen == null && m['40/41'] && isFinite(Number(m['40/41']))) cijfers.vorderingen = Number(m['40/41']);
+    const dag = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
+    const eind = dag(m['Accounting period end date']), av = dag(m['General assembly date']);
+    // neerleggen moet binnen 7 maanden na afsluiting; een algemene vergadering daarna betekent dus zeker te laat
+    let laat = null;
+    if (eind && av) { const [j, mm] = eind.split('-').map(Number); if (av > new Date(Date.UTC(j, mm + 7, 0)).toISOString().slice(0, 10)) laat = av; }
+    return { cijfers, vorig: null, boekjaar: eind ? +eind.slice(0, 4) : null, nummer: nummer10(m['Entity number']), laat, gevonden: Object.keys(cijfers).length, twijfel: [] };
+  }
   const KERN = ['totaal', 'ev', 'vlottend', 'kort', 'bedrijfsresultaat'];
   const genoeg = c => KERN.filter(k => c[k] != null).length >= KERN.length - 1;
 
@@ -10177,6 +10212,11 @@ render();
       if (!heeft('bedrijfsresultaat')) let_.push('Code 9901 ontbreekt: gerekend met de winst van het boekjaar.');
       if (c.vlottend > t * 1.001 || c.kort > t * 1.001 && c.ev >= 0) let_.push('De cijfers lijken niet te kloppen (een onderdeel is groter dan het totaal). Controleer ze.');
     } else if (x.geenJaarrekening) { basis = START_ZONDER; basisTekst = 'Geen jaarrekening: startpunt voor een onbekend risico'; }
+    if (heeft('immaterieel') && c.immaterieel > 0 && heeft('ev')) {
+      const zonder = c.ev - c.immaterieel;
+      details.push(['Eigen vermogen zonder immateriële activa', euro(zonder), 'immateriële activa zijn bv. software of goodwill']);
+      if (zonder < 0 && c.ev >= 0) let_.push('Zonder de immateriële activa (' + euro(c.immaterieel) + ') is het eigen vermogen negatief.');
+    }
 
     /* correcties: elk zichtbaar met zijn punten */
     const min = (tekst, punten) => corr.push([tekst, punten]);
@@ -10247,30 +10287,72 @@ render();
   const links = n => [['Gegevens en zaakvoerders (KBO)', 'https://kbopub.economie.fgov.be/kbopub/toonondernemingps.html?ondernemingsnummer=' + n],
     ['Jaarrekeningen (Nationale Bank)', 'https://consult.cbso.nbb.be/consult-enterprise/' + n],
     ['Publicaties (Staatsblad)', 'https://www.ejustice.just.fgov.be/cgi_tsv/list.pl?language=nl&btw=' + n + '&page=1']];
-  const CONTROLE_LINKS = [['Bedrijven op dit adres (KBO)', 'https://kbopub.economie.fgov.be/kbopub/zoekadresform.html'],
-    ['Schulden (checkinhoudingsplicht)', 'https://www.checkinhoudingsplicht.be'],
+  const CONTROLE_LINKS = [['Schulden (checkinhoudingsplicht)', 'https://www.checkinhoudingsplicht.be'],
     ['Bestuursverbod (JustBan)', 'https://justban.just.fgov.be/nl']];
   const knoppen = L => L.map(([t, u]) => `<a class="btn q sm" href="${u}" target="_blank" rel="noopener noreferrer">${t} ↗</a>`).join('');
+  /* tekst die je van de KBO-adreslijst kopieert: elke rij heeft een ondernemingsnummer (vestigingen beginnen met 2.).
+     aantal = andere ondernemingen op dit huisnummer, zelfde = daarvan op exact hetzelfde adres (zelfde busnummer) */
+  function uitKboLijst(tekst, eigen, eigenBus) {
+    const t = String(tekst || ''), T = [...t.matchAll(/(^|[^\d.])([01]\d{3})\.(\d{3})\.(\d{3})(?![\d.])/g)], rijen = new Set(), M = new Map(), B = new Map();
+    T.forEach((m, i) => {
+      const n = m[2] + m[3] + m[4], stuk = t.slice(m.index + m[0].length, i + 1 < T.length ? T[i + 1].index : t.length);
+      rijen.add(n + '|' + (stuk.match(/2\.\d{3}\.\d{3}\.\d{3}/) || ['-'])[0]);
+      const regel = (stuk.match(/([^\t\n]*)\r?\n\s*\d{4}\s+\S/) || [])[1] || '';
+      if (!B.has(n)) B.set(n, new Set());
+      B.get(n).add(((regel.match(/\bbus\s+([\w.\/-]+)\s*$/i) || [])[1] || '').toLowerCase());
+      const naam = stuk.split(/[\t\n]+|\s{3,}/).map(x => x.trim()).find(x => x && !/^2\.[\d.]+$/.test(x) && !/^(actief|stopgezet|ent|ve|rp|np|ent rp|ent np)$/i.test(x) && /[A-Za-zÀ-ÿ]/.test(x)) || '';
+      if (!M.has(n) || !M.get(n)) M.set(n, naam);
+    });
+    const totaal = +((t.match(/(\d+)\s+entiteiten of vestigingseenheden gevonden/i) || [])[1] || 0);
+    // de vereniging van mede-eigenaars van het gebouw is geen bedrijf
+    const mijn = B.get(eigen) || new Set([String(eigenBus || '').toLowerCase()]);
+    const lijst = [...M].filter(([n, naam]) => n !== eigen && !/^(VME\b|vereniging van (de )?mede|association des copropri)/i.test(naam))
+      .map(([n, naam]) => [n, naam, [...B.get(n)].some(b => mijn.has(b))]);
+    return { aantal: lijst.length, zelfde: lijst.filter(x => x[2]).length, lijst, rijen: rijen.size, totaal, gezien: T.length > 0 };
+  }
+  const adresLink = (pc, straat, nr) => 'https://kbopub.economie.fgov.be/kbopub/zoekadresform.html?postcod1=' + encodeURIComponent(pc) + '&straatgemeente1=' + encodeURIComponent(straat) + '&huisnummer=' + encodeURIComponent(nr) + '&filterEnkelActieve=true&_filterEnkelActieve=on&actionLU=Zoek';
   /* "Hooistraat 128 bus 2" → straat en nummer apart, zoals het adresformulier van de KBO ze vraagt */
-  const adresDelen = s => { const m = String(s || '').trim().match(/^(.*?)[\s,]+(\d+\s?[A-Za-z]?)(?:[\s,/]+(?:bus|box|bte|boîte)\s*\S+)?$/i); return m ? { straat: m[1], nr: m[2] } : { straat: String(s || '').trim(), nr: '' }; };
+  const adresDelen = s => { const m = String(s || '').trim().match(/^(.*?)[\s,]+(\d+\s?[A-Za-z]?)(?:[\s,/]+(?:bus|box|bte|boîte)\s*(\S+))?$/i); return m ? { straat: m[1], nr: m[2], bus: m[3] || '' } : { straat: String(s || '').trim(), nr: '', bus: '' }; };
 
   /* ---------- venster ---------- */
-  const CSS = `.scan-meter{display:flex;gap:4px;margin:8px 0 4px}.scan-meter i{flex:1;height:18px;border-radius:5px;background:rgba(127,127,127,.22)}
-.scan-meter i.on{box-shadow:0 0 10px -3px currentColor}.scan-schaal{display:flex;justify-content:space-between;font-size:12px;opacity:.7}
-.scan-kop{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.scan-kop b{font-size:38px;line-height:1}
-.scan-rij{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 12px}
+  const CSS = `.scan-rij{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 12px}
 .scan-rij .fld{margin:0;display:flex;flex-direction:column;justify-content:flex-end}.scan-rij label span{opacity:.6;font-weight:400}
 .scan-blok{border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:12px 14px;margin:12px 0}
 .scan-blok h4{margin:0 0 8px}.scan-blok h5{margin:12px 0 6px;font-size:13.5px}.scan-links{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
 .scan-check{display:flex;gap:9px;align-items:flex-start;margin:10px 0;font-size:14px;cursor:pointer}.scan-check input{width:18px;height:18px;flex:none;margin:1px 0 0}
 .scan-tab{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}.scan-tab td{padding:6px 0;border-bottom:1px solid rgba(127,127,127,.18);vertical-align:top}.scan-tab td:nth-child(2){text-align:right;font-weight:600;padding:6px 10px;white-space:nowrap}
 .scan-jaren{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px;table-layout:fixed}.scan-jaren th,.scan-jaren td{padding:5px 0 5px 4px;border-bottom:1px solid rgba(127,127,127,.18);text-align:right;overflow-wrap:anywhere}.scan-jaren th:first-child,.scan-jaren td:first-child{text-align:left;padding-left:0;width:31%}
-.scan-let{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:rgba(232,161,59,.16);font-size:13.5px}.scan-open{margin:8px 0 0;font-size:13.5px;opacity:.8}`;
+.scan-let{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:rgba(232,161,59,.16);font-size:13.5px}.scan-open{margin:8px 0 0;font-size:13.5px;opacity:.8}
+#m2gScan .vl-card{--card:#171614;--ink:#f3f1ee;--mut:#a9a49c;--line:#34322c;--soft:#221f1b;color-scheme:dark;background:radial-gradient(130% 34% at 100% 0%,rgba(55,182,63,.16),transparent 60%),#121110;color:#f3f1ee;border:1px solid #2b2925;padding:20px;box-shadow:0 30px 80px -30px rgba(0,0,0,.75)}
+#m2gScan .scan-kopbalk{display:flex;gap:13px;align-items:center}#m2gScan .scan-kopbalk>div{flex:1;min-width:0}
+#m2gScan h3{margin:0;font:700 22px/1.2 "Space Grotesk",Inter,sans-serif;color:var(--ink)}#m2gScan .note{color:var(--mut)}
+#m2gScan .scan-badge{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(55,182,63,.14);color:#5fd068;flex:none}
+#m2gScan .scan-sluit{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#1f1d19;color:var(--ink);display:grid;place-items:center;cursor:pointer;flex:none;padding:0}
+#m2gScan .scan-blok{background:#1a1916;border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+#m2gScan .scan-blok h4{margin:0 0 10px;font-size:11.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--mut)}
+#m2gScan h5{font:600 14px "Space Grotesk",Inter,sans-serif;color:var(--ink);margin:18px 0 8px}
+#m2gScan input:not([type=checkbox]):not([type=file]),#m2gScan select{background:#121110;color:#f3f1ee;border-color:var(--line)}
+#m2gScan .scan-rij input,#m2gScan .scan-rij select{width:100%;min-width:0}
+#m2gScan .btn.q{background:#201e1a;color:#f3f1ee;border-color:var(--line)}
+#m2gScan details{margin-top:12px}#m2gScan summary{cursor:pointer;font-size:13.5px;color:#c9c5bc;padding:6px 0}
+#m2gScan .scan-sig{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 16px}
+#m2gScan .rk-top{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+#m2gScan .rk-ring{position:relative;width:132px;height:132px;flex:none}#m2gScan .rk-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+#m2gScan .rk-ring div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#m2gScan .rk-ring b{font:700 42px/1 "Space Grotesk",Inter,sans-serif}#m2gScan .rk-ring span{font-size:12px;color:var(--mut)}
+#m2gScan .rk-uit{flex:1;min-width:200px}#m2gScan .rk-klasse{display:inline-block;padding:3px 11px;border-radius:999px;font-weight:700;font-size:12.5px;border:1px solid}
+#m2gScan .rk-uit>b{display:block;font:700 19px/1.3 "Space Grotesk",Inter,sans-serif;margin:8px 0 4px}#m2gScan .rk-uit small{display:block;font-size:13px;color:var(--mut)}
+#m2gScan .rk-betr{margin:14px 0 0;font-size:12.5px;color:var(--mut)}#m2gScan .rk-betr i{display:block;height:6px;border-radius:6px;background:#2b2925;margin-top:5px;overflow:hidden}#m2gScan .rk-betr i b{display:block;height:100%;border-radius:6px;background:#8d8981}
+#m2gScan .rk-tegels{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:14px 0 0}
+#m2gScan .rk-tegel{padding:11px 12px;border-radius:14px;background:#141311;border:1px solid var(--line)}
+#m2gScan .rk-tegel span{display:block;font-size:12px;color:var(--mut)}#m2gScan .rk-tegel b{display:block;font:700 16px "Space Grotesk",Inter,sans-serif;margin:3px 0 1px}#m2gScan .rk-tegel small{display:block;font-size:12px;color:var(--mut)}
+#m2gScan .rk-deel{padding:9px 0;border-bottom:1px solid #292722}#m2gScan .rk-deel div{display:flex;justify-content:space-between;gap:10px;font-size:14px}#m2gScan .rk-deel div b{white-space:nowrap}
+#m2gScan .rk-deel i{display:block;height:5px;border-radius:5px;background:#2b2925;margin:6px 0 5px;overflow:hidden}#m2gScan .rk-deel i b{display:block;height:100%;border-radius:5px}
+#m2gScan .rk-deel small{display:block;font-size:12.5px;color:var(--mut);line-height:1.45}
+#m2gScan .rk-lijst{list-style:none;margin:0;padding:0}#m2gScan .rk-lijst li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #292722;font-size:14px;line-height:1.4}
+#m2gScan .rk-lijst li>i{width:9px;height:9px;border-radius:50%;flex:none;margin-top:5px}#m2gScan .rk-lijst li>span{flex:1;min-width:0}#m2gScan .rk-lijst li>span small{display:block;font-size:12px;color:var(--mut)}#m2gScan .rk-lijst li>b{font-size:13.5px;text-align:right;white-space:nowrap}
+#m2gScan .rk-disclaimer{margin:16px 0 0;padding:12px 14px;border-radius:12px;border:1px dashed #4a463e;font-size:12.5px;line-height:1.5;color:var(--mut)}#m2gScan .rk-disclaimer b{color:#d9d5ce}`;
   const stijl = () => { if (document.getElementById('m2gScanCss')) return; const s = document.createElement('style'); s.id = 'm2gScanCss'; s.textContent = CSS; document.head.appendChild(s); };
-  const KLEUR = i => `hsl(${Math.round(i * 120 / 9)},72%,48%)`;
-  const meter = s10 => `<div class="scan-meter" role="img" aria-label="Score ${s10 == null ? 'onbekend' : s10 + ' op 10'}">${Array.from({ length: 10 }, (_, i) => `<i class="${s10 != null && i < Math.max(1, s10) ? 'on' : ''}" style="${s10 != null && i < Math.max(1, s10) ? 'background:' + KLEUR(i) + ';color:' + KLEUR(i) : ''}"></i>`).join('')}</div><div class="scan-schaal"><span>Groot risico</span><span>Zeer gezond</span></div>`;
-  const NIVEAU = { rood: 'color:#E5534B', oranje: 'color:#E8A13B', lichtgroen: 'color:#6FBF4A', groen: 'color:#37B63F', grijs: 'opacity:.7' };
-
   const laadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('de pdf-lezer kon niet laden')); }; document.head.appendChild(s); });
   async function pdfItems(file) {
     if (!window.pdfjsLib) await laadScript(PDFJS + 'pdf.min.js');
@@ -10286,11 +10368,66 @@ render();
     } finally { try { await doc.destroy(); } catch (e) { } }
     return items;
   }
-  const AI_VRAAG = 'Dit is een Belgische jaarrekening (Nationale Bank). Neem de cijfers van het BOEKJAAR en apart die van het VORIGE boekjaar over, exact zoals ze er staan, in euro, negatief met een minteken. Staat een code er niet, geef null; verzin niets. Antwoord met JSON: {"ondernemingsnummer": "10 cijfers" of null, "boekjaar": jaartal van de einddatum of null, "20/58": getal, "10/15": getal, "29/58": getal, "42/48": getal, "13": getal, "14": getal, "9901": getal, "9904": getal, "54/58": getal, "9900": getal, "70": getal, "9072": getal, "9076": getal, "vorig": {"20/58": getal, "10/15": getal, "9901": getal, "9904": getal}}';
+  const AI_VRAAG = 'Dit is een Belgische jaarrekening (Nationale Bank). Neem de cijfers van het BOEKJAAR en apart die van het VORIGE boekjaar over, exact zoals ze er staan, in euro, negatief met een minteken. Staat een code er niet, geef null; verzin niets. Antwoord met JSON: {"ondernemingsnummer": "10 cijfers" of null, "boekjaar": jaartal van de einddatum of null, "20/58": getal, "21": getal, "3": getal, "40": getal, "44": getal, "45": getal, "170/4": getal, "43": getal, "630": getal, "62": getal, "694": getal, "76A": getal, "76B": getal, "10/15": getal, "29/58": getal, "42/48": getal, "13": getal, "14": getal, "9901": getal, "9904": getal, "54/58": getal, "9900": getal, "70": getal, "9072": getal, "9076": getal, "vorig": {"20/58": getal, "10/15": getal, "9901": getal, "9904": getal}}';
   function uitAI(j) {
     const neem = (bron, uit) => { for (const [k, code] of VELDEN) { const v = bron && bron[code]; if (isGetal(v)) uit[k] = v; } return uit; };
     const vorig = neem(j && j.vorig, {});
     return { cijfers: neem(j, {}), vorig: vorig.totaal ? vorig : null, boekjaar: j && isGetal(+j.boekjaar) && +j.boekjaar > 1900 ? +j.boekjaar : null, nummer: j && j.ondernemingsnummer ? nummer10(j.ondernemingsnummer) : null };
+  }
+
+  /* ---------- risicoanalyse: gegevens uit het platform en weergave ---------- */
+  const tien = v => { const n = String(v || '').replace(/\D/g, ''); return n.length === 9 ? '0' + n : n.length === 10 ? n : ''; };
+  const RKL = { 'A+': '#37B63F', A: '#6FBF4A', B: '#D9B83B', C: '#E8A13B', D: '#E5734B', E: '#E5534B' };
+  const DOT = { goed: '#5fd068', aandacht: '#E8A13B', risico: '#E5534B' };
+  const alleAanvragen = () => { try { return typeof window.M2G_ALLE === 'function' ? window.M2G_ALLE() : []; } catch (e) { return []; } };
+  const padVan = x => 'dossiers/' + x.uid + '/aanvragen/' + x.id;
+  const perMaand = x => !['verkoop', 'kort'].includes(x.formule) && /^(maand|$)/i.test(String(x.eenheid || ''));
+  /* wat al bij ons loopt voor dit bedrijf, en dezelfde e-mail of telefoon bij een andere bedrijfsnaam */
+  function bijOns(A, nr) {
+    const L = alleAanvragen().filter(x => !(window.M2G_TEST && window.M2G_TEST(x)));
+    const eigen = L.filter(x => nr && tien(x.klant && x.klant.btw) === nr);
+    const lopend = eigen.filter(x => (!A || padVan(x) !== padVan(A)) && ['actief', 'goedgekeurd'].includes(x.status) && perMaand(x) && +x.prijs > 0);
+    const bron = A ? [A, ...eigen] : eigen;
+    const mail = x => { const m = String(x.klant?.email || '').trim().toLowerCase(); return /@move2green\.be$/.test(m) ? '' : m; };
+    const tel = x => { const t = String(x.klant?.tel || '').replace(/\D/g, ''); return t.length >= 9 ? t.slice(-9) : ''; };
+    const mails = new Set(bron.map(mail).filter(Boolean)), tels = new Set(bron.map(tel).filter(Boolean));
+    const dubbel = [...new Set(L.filter(x => { const b = tien(x.klant?.btw); return b && nr && b !== nr && (mails.has(mail(x)) || tels.has(tel(x))); }).map(x => x.klant.bedrijf || [x.klant.voornaam, x.klant.naam].filter(Boolean).join(' ')))];
+    return { lopend: lopend.reduce((som, x) => som + +x.prijs, 0), aantal: lopend.length, dubbel };
+  }
+  const ring = (score, kleur) => { const O = 2 * Math.PI * 58; return `<div class="rk-ring"><svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="58" fill="none" stroke="#2b2925" stroke-width="11"/>${score == null ? '' : `<circle cx="66" cy="66" r="58" fill="none" stroke="${kleur}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(O * score / 100).toFixed(1)} ${O.toFixed(1)}"/>`}</svg><div><b style="color:${kleur}">${score == null ? '—' : score}</b><span>op 100</span></div></div>`; };
+  function risicoHTML(R, extra) {
+    const RK = window.M2G_RISICO, kleur = R.klasse ? RKL[R.klasse] : '#8d8981', B = R.blootstelling, hist = extra.hist, n = R.fraude.signalen.length;
+    const FR = { geen: ['Geen signalen', '#5fd068'], verhoogd: ['Verhoogd', '#E8A13B'], hoog: ['Hoog', '#E5734B'], blokkeren: ['Blokkeren', '#E5534B'] }[R.fraude.niveau];
+    const tegel = (kop, waarde, onder, k) => `<div class="rk-tegel"><span>${kop}</span><b${k ? ` style="color:${k}"` : ''}>${waarde}</b><small>${onder}</small></div>`;
+    const punt = (k, tekst, onder, rechts) => `<li><i style="background:${k}"></i><span>${esc(tekst)}${onder ? `<small>${esc(onder)}</small>` : ''}</span>${rechts != null ? `<b>${esc(rechts)}</b>` : ''}</li>`;
+    const rij = (a, b) => b == null ? '' : `<tr><td>${a}</td><td>${esc(b)}</td></tr>`;
+    const ratios = extra.z ? [...R.ratios, extra.z] : R.ratios;
+    return `<h4>6 · Oordeel</h4>
+      <div class="rk-top">${ring(R.score, kleur)}<div class="rk-uit"><span class="rk-klasse" style="color:${kleur};border-color:${kleur}">${R.klasse ? 'Klasse ' + R.klasse : 'Nog geen klasse'}</span>
+        <b>${esc(R.beslissing || 'Nog geen betrouwbare score')}</b><small>${R.score == null ? 'Te weinig gegevens: laad de jaarrekening op of beoordeel dit manueel.' : 'Voorstel. Niets wordt automatisch op een contract gezet.'}</small></div></div>
+      <div class="rk-betr">Gekende gegevens: ${R.betrouwbaarheid} %${R.voorlopig ? ' · voorlopige score' : ''}<i><b style="width:${R.betrouwbaarheid}%"></b></i></div>
+      ${R.grenzen.length ? `<p class="scan-let">${R.grenzen.map(esc).join('<br>')}</p>` : ''}
+      ${extra.letOp.length ? `<p class="scan-let">${extra.letOp.map(esc).join('<br>')}</p>` : ''}
+      <div class="rk-tegels">
+        ${tegel('Fraude', FR[0], n ? n + (n > 1 ? ' signalen' : ' signaal') : 'apart beoordeeld', FR[1])}
+        ${tegel('Betalingscapaciteit', R.capaciteit ? { goed: 'Goed', aandacht: 'Aandacht', risico: 'Risico' }[R.capaciteit] : 'Niet gekend', 'uit de liquiditeit', R.capaciteit && DOT[R.capaciteit])}
+        ${tegel('Betaalt bij ons', hist[0], hist[1], hist[2])}
+        ${tegel('Op dit adres', R.adres == null ? 'Niet geteld' : R.adres + (R.adres === 1 ? ' bedrijf' : ' bedrijven'), R.adres == null ? 'zie stap 2' : R.adres >= 50 || R.adresGebouw >= 50 ? 'mogelijk postbusadres' : R.adres >= 10 ? 'veel bedrijven' : R.adresGebouw > R.adres ? R.adresGebouw + ' in het hele gebouw' : 'geen postbussignaal', R.adres == null ? '' : R.adres >= 50 || R.adresGebouw >= 50 ? '#E5534B' : R.adres >= 10 ? '#E8A13B' : '#5fd068')}
+        ${tegel('Risico na waarborg', B.netto == null ? 'Niet gekend' : RK.eur(B.netto), B.netto == null ? 'vul de waarde van de wagen in' : 'waarde wagen' + (B.wagens > 1 ? 's' : '') + ' min waarborg')}
+      </div>
+      <h5>Opbouw van de score</h5>
+      ${R.onderdelen.map(o => { const f = o.punten == null ? 0 : o.punten / o.gekend, k = f >= 0.7 ? '#5fd068' : f >= 0.4 ? '#E8A13B' : '#E5534B'; return `<div class="rk-deel"><div><span>${o.naam}</span><b>${o.punten == null ? 'niet gekend' : RK.nl(o.punten, o.punten % 1 ? 1 : 0) + ' / ' + o.gekend}</b></div><i><b style="width:${Math.round(f * 100)}%;background:${k}"></b></i><small>${o.uitleg.map(esc).join(' · ')}</small></div>`; }).join('')}
+      <h5>Kengetallen</h5><ul class="rk-lijst">${ratios.map(r => punt(r.niveau ? DOT[r.niveau] : '#5b574f', r.naam, r.norm, r.waarde == null ? '—' : r.waarde)).join('')}</ul>
+      ${R.waarschuwingen.length ? `<h5>Waarschuwingen</h5><ul class="rk-lijst">${R.waarschuwingen.map(w => punt('#E8A13B', w)).join('')}</ul>` : ''}
+      <h5>Fraudesignalen</h5>${n ? `<ul class="rk-lijst">${R.fraude.signalen.map(f => punt(f.ernst === 'blok' ? '#E5534B' : f.ernst === 'hoog' ? '#E5734B' : '#E8A13B', f.tekst, (f.auto ? 'uit de gegevens' : 'zelf aangevinkt') + ' · ' + f.actie)).join('')}</ul>` : '<p class="note" style="margin:0">Geen signalen uit de gegevens of de aangevinkte punten.</p>'}
+      ${R.fraude.nietNagekeken.length ? `<p class="scan-open">Nog te doen: ${esc(R.fraude.nietNagekeken.map(x => x.toLowerCase()).join(' · '))}.</p>` : ''}
+      <h5>Wat Move2Green riskeert</h5><table class="scan-tab"><tbody>
+        ${rij('Huur per maand', B.nieuw == null ? null : RK.eur(B.nieuw))}${rij('Loopt al bij ons, per maand', B.lopend ? RK.eur(B.lopend) : null)}${rij('Huur per jaar', B.jaar == null ? null : RK.eur(B.jaar))}
+        ${rij('Jaarhuur tegenover brutomarge', B.tegenMarge == null ? null : RK.pct(B.tegenMarge, 1))}${rij('Jaarhuur tegenover omzet', B.tegenOmzet == null ? null : RK.pct(B.tegenOmzet, 1))}${rij('Jaarhuur tegenover cashflow', B.tegenCashflow == null ? null : RK.pct(B.tegenCashflow))}
+        ${rij('Cash op de balans', B.cashMaanden == null ? null : RK.nl(Math.max(0, B.cashMaanden), 1) + ' maanden huur')}${rij('Waarde van de wagen' + (B.wagens > 1 ? 's' : ''), B.waarde == null ? null : RK.eur(B.waarde))}${rij('Waarborg', B.waarborg ? RK.eur(B.waarborg) : null)}
+      </tbody></table>${B.jaar == null && B.waarde == null ? '<p class="note" style="margin:6px 0 0">Vul bij 4 de huur en de waarde in om dit te berekenen.</p>' : ''}
+      ${R.openstaand.length ? `<p class="scan-open">Nog niet nagekeken: ${esc(R.openstaand.join(', '))}.</p>` : ''}
+      <div class="rk-disclaimer"><b>Disclaimer.</b> Eigen inschatting van Move2Green, geen officiële kredietscore.<br><b>Punten:</b> ${R.onderdelen.map(o => o.naam.toLowerCase() + ' ' + o.max).join(' · ')}.<br><b>Nagekeken:</b> btw-nummer (VIES), de opgeladen jaarrekeningen, onze facturen in BBT en wat hierboven zelf is ingevuld.<br><b>Adres:</b> 5 punten minder vanaf 10 andere bedrijven op exact hetzelfde adres (of 50 in het gebouw), 10 punten minder vanaf 50 op het adres.<br><b>Niet inbegrepen:</b> externe betaalervaringen, RegSol, attesten en opzoekingen op personen.<br>Wat niet gekend is telt niet als nul; onder ${RK.DREMPEL} van de 100 gekende punten is er geen score. Grenzen en waarborgen zijn een voorstel dat nog niet op wanbetalers is getest. Een medewerker beslist.</div>`;
   }
 
   function open(o = {}) {
@@ -10299,10 +10436,21 @@ render();
     const d = document.createElement('div'); d.id = 'm2gScan'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Insolventiescan');
     const veld = (id, label, attr, waarde) => `<div class="fld"><label for="${id}">${label}</label><input id="${id}" ${attr}${waarde != null ? ` value="${esc(waarde)}"` : ''}></div>`;
     const keuze = (id, label, attr, opties) => `<div class="fld"><label for="${id}">${label}</label><select id="${id}" ${attr}>${opties.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`;
+    const rubriek = ([k, code, label, moet]) => veld('scan_' + k, `${label}${moet ? ' *' : ''} <span>${code}</span>`, `data-c="${k}" inputmode="decimal"`);
+    const CTX = window.M2G_CTX || {}, A = o.aanvraag ? alleAanvragen().find(x => padVan(x) === o.aanvraag) || null : null;
+    const auto = A && A.carId && CTX.carById ? CTX.carById(A.carId) : null;
+    const bedrag = n => n > 0 ? (Math.round(n * 100) / 100).toLocaleString('nl-BE', { maximumFractionDigits: 2 }) : null;
+    const vooraf = {
+      maand: A && perMaand(A) ? bedrag(+A.prijs) : null,
+      waarde: auto ? bedrag(Math.round(+auto.verkoopprijsEx || (+auto.verkoopprijsIncl || 0) / 1.21)) : null,
+      waarborg: A ? bedrag((+A.waarborg || 0) + (+A.extraWaarborg || 0)) : null
+    };
+    const vink = ([k, t]) => `<label class="scan-check"><input type="checkbox" data-sig="${k}"><span>${t}</span></label>`;
+    const RKn = window.M2G_RISICO;
     d.innerHTML = `<div class="card vl-card" style="max-width:760px">
-      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="flex:1 1 0;min-width:0"><h3 style="margin:0">Insolventiescan</h3>
-        <p class="note" style="margin:2px 0 0">Eigen inschatting op basis van officiële gegevens en de jaarrekening. Geen officiële kredietscore.</p></div>
-        <button class="btn q sm" type="button" data-x>Sluiten</button></div>
+      <div class="scan-kopbalk"><span class="scan-badge"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.4-3.3 7.9-8 9-4.7-1.1-8-4.6-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><div><h3>Insolventiescan</h3>
+        <p class="note" style="margin:2px 0 0">Kan deze klant betalen, en klopt het? Eigen inschatting, geen officiële kredietscore.</p></div>
+        <button class="scan-sluit" type="button" data-x aria-label="Sluiten"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div style="overflow:auto;flex:1;min-height:0;-webkit-overflow-scrolling:touch">
         <div class="scan-blok"><h4>1 · Onderneming</h4>
           <div style="display:flex;gap:6px;flex-wrap:wrap"><input data-btw aria-label="Btw- of ondernemingsnummer" placeholder="Btw- of ondernemingsnummer" value="${esc(o.btw || '')}" style="flex:1 1 200px;min-width:0"><button type="button" class="btn p sm" data-zoek>Controleer</button></div>
@@ -10310,18 +10458,20 @@ render();
           <div class="scan-links" data-links></div>
           <div data-stap hidden style="margin:10px 0 0;padding:12px;border:1.5px solid #37B63F;border-radius:12px;background:rgba(55,182,63,.08)">
             <b>Nog geen score: daarvoor is de jaarrekening nodig</b>
-            <p class="note" style="margin:4px 0 10px">Tik hierboven op “Jaarrekeningen (Nationale Bank)” en download de pdf’s (liefst 3 jaar). Kies ze daarna hier: de score verschijnt vanzelf.</p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p sm" data-kiespdf>Jaarrekeningen kiezen (pdf)</button><button type="button" class="btn q sm" data-geenjr>Eenmanszaak (geen jaarrekening)</button></div>
+            <p class="note" style="margin:4px 0 10px">Tik hierboven op “Jaarrekeningen (Nationale Bank)” en download de csv-bestanden of pdf’s (liefst 3 jaar). Kies ze daarna hier: de score verschijnt vanzelf.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p sm" data-kiespdf>Jaarrekeningen kiezen (csv of pdf)</button><button type="button" class="btn q sm" data-geenjr>Eenmanszaak (geen jaarrekening)</button></div>
           </div>
           <div class="scan-rij" style="margin:10px 0 0">${keuze('scanToestand', 'Rechtstoestand volgens de KBO', 'data-toestand', TOESTAND)}
           ${veld('scanOpgericht', 'Opgericht in (jaar, volgens de KBO)', 'data-f="opgericht" inputmode="numeric" placeholder="bv. 2019"')}</div>
         </div>
         <div class="scan-blok"><h4>2 · Adres, zaakvoerders en schulden</h4>
           <p class="note" style="margin:0">Kijk het na in de officiële bronnen en vul in wat je ziet. Leeg = nog niet nagekeken.</p>
-          <div class="scan-links">${knoppen(CONTROLE_LINKS)}</div>
+          <div class="scan-links"><a class="btn q sm" data-adreslink href="https://kbopub.economie.fgov.be/kbopub/zoekadresform.html" target="_blank" rel="noopener noreferrer">Bedrijven op dit adres (KBO) ↗</a>${knoppen(CONTROLE_LINKS)}</div>
           <p class="note" data-adres style="margin:8px 0"></p>
+          <div class="fld" style="margin:0 0 4px"><label for="scanLijst">Plak hier de adreslijst van de KBO (alle pagina’s): de bedrijven worden geteld</label><textarea id="scanLijst" data-lijst rows="3" style="width:100%;background:#121110;color:#f3f1ee;border:1px solid #34322c;border-radius:10px;padding:8px 10px;font:13px/1.4 inherit" placeholder="Kopieer de tabel uit de KBO en plak ze hier"></textarea></div>
+          <p class="note" data-lijstinfo role="status" style="margin:0 0 10px"></p>
           <div class="scan-rij">
-          ${veld('scanAdres', 'Bedrijven op hetzelfde adres', 'data-f="adres" inputmode="numeric"')}
+          ${veld('scanAdres', 'Andere bedrijven op hetzelfde adres', 'data-f="adres" inputmode="numeric"')}
           ${veld('scanAndere', 'Andere vennootschappen van de zaakvoerder(s)', 'data-f="andere" inputmode="numeric"')}
           ${veld('scanFailliet', 'Waarvan failliet of ontbonden (laatste 5 jaar)', 'data-f="failliet" inputmode="numeric"')}
           ${keuze('scanVerbod', 'Bestuursverbod (JustBan)', 'data-f="verbod"', [['', 'Nog niet nagekeken'], ['geen', 'Geen gevonden'], ['wel', 'Wel een verbod']])}
@@ -10331,23 +10481,38 @@ render();
           <p class="note" style="margin:0">Andere vennootschappen van een zaakvoerder vind je het snelst in Companyweb (betalend). JustBan mag je enkel raadplegen over iemand die echt bestuurder is of wil worden. Checkinhoudingsplicht zegt vooral iets voor bouw, schoonmaak, bewaking en vlees.</p>
         </div>
         <div class="scan-blok"><h4>3 · Jaarrekeningen</h4>
-          <p class="note" style="margin:0 0 8px">Download de jaarrekeningen als pdf bij de Nationale Bank, liefst van de laatste 3 jaar, en kies ze samen. Ze worden in je browser gelezen en nergens bewaard.</p>
-          <label class="btn q sm" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">Pdf's kiezen<input type="file" accept="application/pdf,.pdf" multiple data-pdf style="position:absolute;width:1px;height:1px;opacity:0"></label>
+          <p class="note" style="margin:0 0 8px">Download bij de Nationale Bank het csv-bestand (nauwkeurigst) of de pdf, liefst van de laatste 3 jaar, en kies ze samen. Ze worden in je browser gelezen; de bestanden zelf worden niet bewaard.</p>
+          <label class="btn q sm" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">Bestanden kiezen<input type="file" accept="application/pdf,.pdf,.csv,text/csv" multiple data-pdf style="position:absolute;width:1px;height:1px;opacity:0"></label>
           <p class="note" data-pdfinfo role="status" style="margin:8px 0"></p>
           <label class="scan-check"><input type="checkbox" data-f="geenJaarrekening"><span>Er is geen jaarrekening (eenmanszaak of pas gestart)</span></label>
           <div class="scan-rij">${veld('scanJaar', 'Boekjaar', 'data-jaar inputmode="numeric" placeholder="bv. 2025"')}
-          ${VELDEN.map(([k, code, label, moet]) => veld('scan_' + k, `${label}${moet ? ' *' : ''} <span>${code}</span>`, `data-c="${k}" inputmode="decimal"`)).join('')}</div>
+          ${VELDEN.filter(y => !y[4]).map(rubriek).join('')}</div>
+          <details><summary>Extra cijfers voor de risicoanalyse (komen vanzelf uit het csv-bestand)</summary><div class="scan-rij">${VELDEN.filter(y => y[4]).map(rubriek).join('')}</div></details>
           <h5>Jaar voordien (voor de evolutie)</h5>
           <div class="scan-rij">${VORIG.map(([k, label]) => veld('scanv_' + k, label, `data-v="${k}" inputmode="decimal"`)).join('')}</div>
           <div data-jaren></div>
         </div>
-        <div class="scan-blok" data-uitslag aria-live="polite"></div>
+        <div class="scan-blok"><h4>4 · Wat wil de klant huren?</h4>
+          <div class="scan-rij">
+          ${veld('scanWagens', 'Aantal wagens', 'data-h="wagens" inputmode="numeric"', '1')}
+          ${veld('scanHuur', 'Huur per wagen per maand, excl. btw', 'data-h="maand" inputmode="decimal"', vooraf.maand)}
+          ${veld('scanWaarde', 'Waarde per wagen', 'data-h="waarde" inputmode="decimal"', vooraf.waarde)}
+          ${veld('scanWaarborg', 'Waarborg in totaal', 'data-h="waarborg" inputmode="decimal"', vooraf.waarborg)}
+          </div>
+          <p class="note" data-lopend style="margin:8px 0 0"></p>
+        </div>
+        ${RKn ? `<div class="scan-blok"><h4>5 · Identiteit en fraude</h4>
+          <p class="note" style="margin:0">Vink enkel aan wat je zelf vastgesteld hebt. Eén signaal is nog geen bewijs.</p>
+          <h5 style="margin-top:12px">Nagekeken</h5><div class="scan-sig">${RKn.CONTROLES.map(vink).join('')}</div>
+          <details><summary>Iets verdachts gezien? Vink het aan</summary><div class="scan-sig">${RKn.SIGNALEN.map(vink).join('')}</div></details>
+        </div>` : ''}
+        <div class="scan-blok" data-risico aria-live="polite"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn p" data-bewaar disabled>Score bewaren</button><span class="note" data-bewaarinfo role="status"></span></div>
         <div data-hist></div>
       </div></div>`;
     document.body.appendChild(d);
     const q = s => d.querySelector(s);
-    const S = { btwGeldig: null, naam: o.naam || '', bron: 'zelf ingevuld', pdfNummer: null, jaren: {}, r: null };
+    const S = { btwGeldig: null, naam: o.naam || '', bron: 'zelf ingevuld', pdfNummer: null, jaren: {}, r: null, R: null, hist: undefined, histVoor: null, fout: [], x: {} };
     const nr = () => nummer10(q('[data-btw]').value);
     const sluit = () => d.remove();
     const naamVan = i => (d.querySelector(`label[for="${i.id}"]`) || i).textContent.trim();
@@ -10364,27 +10529,35 @@ render();
         const t = i.value.trim(); if (!t) return;
         if (!/^\d{1,4}$/.test(t) || (k === 'opgericht' && (+t < 1800 || +t > new Date().getFullYear()))) fout.push(naamVan(i)); else x[k] = +t;
       });
-      return { c, v: Object.keys(v).length ? v : null, x, fout };
+      const h = {}, sig = {};
+      d.querySelectorAll('[data-h]').forEach(i => { const w = getal(i.value); if (w == null) return; if (isNaN(w) || w < 0) fout.push(naamVan(i)); else h[i.dataset.h] = w; });
+      d.querySelectorAll('[data-sig]').forEach(i => { if (i.checked) sig[i.dataset.sig] = true; });
+      return { c, v: Object.keys(v).length ? v : null, x, h, sig, fout };
     };
+    const kanBewaren = () => !!(S.R && nr() && !S.fout.length && (S.R.score != null || S.R.fraude.signalen.length || S.r.faill || S.r.reorg || S.x.geenJaarrekening));
     const toon = () => {
-      const { c, v, x, fout } = lees(), toestand = q('[data-toestand]').value, jaar = getal(q('#scanJaar').value) || null;
+      const { c, v, x, h, sig, fout } = lees(), toestand = q('[data-toestand]').value, jaar = getal(q('#scanJaar').value) || null;
       const jaren = { ...S.jaren };
       if (jaar) { jaren[jaar] = { ...jaren[jaar], ...c }; if (v) jaren[jaar - 1] = { ...jaren[jaar - 1], ...v }; }
       const r = bereken({ cijfers: c, vorig: v, feiten: x, jaren, toestand, btwGeldig: S.btwGeldig, boekjaar: jaar, pdfNummer: S.pdfNummer, nummer: nr() });
       S.r = r; S.c = c; S.v = v; S.x = x; S.alleJaren = jaren; S.fout = fout;
       q('[data-jaren]').innerHTML = jarenTabel(jaren);
-      const punten = r.basis == null ? '' : `<h5 style="margin:12px 0 0">Zo is de score opgebouwd</h5><table class="scan-tab"><tbody><tr><td>${esc(r.basisTekst)}</td><td>${r.basis}</td></tr>${r.correcties.map(([t, p]) => `<tr><td>${esc(t)}</td><td>−${Math.abs(p)}</td></tr>`).join('')}${r.grenzen.map(([t, m]) => `<tr><td>${esc(t)}</td><td>max. ${m}</td></tr>`).join('')}</tbody></table>`;
-      q('[data-uitslag]').innerHTML = `<h4>4 · Score</h4>
-        <div class="scan-kop"><b style="${NIVEAU[r.niveau]}">${r.score == null ? '—' : r.score}</b><span>${r.score == null ? '' : 'op 100'}</span></div>
-        ${meter(r.s10)}
-        <p style="margin:8px 0 0;font-weight:600;${NIVEAU[r.niveau]}">${esc(r.advies)}</p>
-        ${r.score != null && r.open.length ? `<p class="scan-open">Voorlopige score: ${r.gedaan} van ${r.controles} controles gedaan. Nog niet nagekeken: ${esc(r.open.join(', '))}.</p>` : ''}
-        ${fout.length ? `<p class="scan-let">Geen geldig getal bij: ${esc(fout.join(', '))}</p>` : ''}
-        ${r.letOp.length ? `<div class="scan-let">${r.letOp.map(esc).join('<br>')}</div>` : ''}
-        ${punten}
-        ${r.details.length ? `<h5 style="margin:12px 0 0">Kengetallen</h5><table class="scan-tab"><tbody>${r.details.map(([n, w, u]) => `<tr><td>${esc(n)}<br><span class="note">${esc(u)}</span></td><td>${esc(w)}</td></tr>`).join('')}</tbody></table>` : ''}`;
-      q('[data-bewaar]').disabled = r.score == null || fout.length > 0 || !nr();
-      q('[data-stap]').hidden = !(S.gezocht && r.score == null);
+      const RK = window.M2G_RISICO;
+      let R = null;
+      if (RK) {
+        const nu = new Date().getFullYear(), J = Object.keys(jaren).length ? jaren : Object.keys(c).length ? { [nu - 1]: c, ...(v ? { [nu - 2]: v } : {}) } : {};
+        const M = bijOns(A, tien(q('[data-btw]').value));
+        R = RK.bereken({ jaren: J, csv: /^csv/.test(S.bron), opgericht: x.opgericht, toestand, verbod: x.verbod, schulden: x.schulden, failliet: x.failliet, adres: x.adres, adresGebouw: S.opGebouw,
+          laattijdig: !!x.laattijdig, btwGeldig: S.btwGeldig, signalen: sig, dubbel: M.dubbel, betaal: S.hist || null, huur: { ...h, lopend: M.lopend } });
+        q('[data-lopend]').textContent = M.aantal ? 'Loopt al bij ons voor dit bedrijf: ' + M.aantal + (M.aantal > 1 ? ' contracten' : ' contract') + ', ' + euro(M.lopend) + ' per maand.' : '';
+        const z = r.z == null ? null : { naam: 'Z″-waarde (Altman)', norm: 'veilig boven 2,6, gevaar onder 1,1', waarde: dec(r.z), niveau: r.z < 1.1 ? 'risico' : r.z <= 2.6 ? 'aandacht' : 'goed' };
+        const H = S.hist, hist = H === undefined ? [S.histVoor ? 'Ophalen…' : 'Niet gekend', ''] : !H ? ['Niet gekend', 'niet opvraagbaar'] : !H.aantal ? ['Nieuwe klant', 'nog geen facturen']
+          : H.open ? [H.open + ' open', 'van ' + H.aantal + ' facturen', '#E8A13B'] : ['Niets open', H.aantal + ' facturen', '#5fd068'];
+        q('[data-risico]').innerHTML = risicoHTML(R, { z, hist, letOp: [...(fout.length ? ['Geen geldig getal bij: ' + fout.join(', ')] : []), ...r.letOp.filter(t => !/^Rechtstoestand|begrensd op/.test(t))] });
+      } else q('[data-risico]').innerHTML = '<h4>6 · Oordeel</h4><p class="note" style="margin:0">De rekenmodule kon niet geladen worden. Ververs de pagina.</p>';
+      S.R = R; S.sig = sig; S.h = h;
+      q('[data-bewaar]').disabled = !kanBewaren();
+      q('[data-stap]').hidden = !(S.gezocht && (!R || R.score == null) && !x.geenJaarrekening);
       q('[data-bewaarinfo]').textContent = '';
     };
     const historiek = async () => {
@@ -10392,12 +10565,19 @@ render();
       if (String(v).replace(/\D/g, '').length < 8 || !W() || !W().rpc) return;
       let L; try { L = await W().rpc('m2g_kredietcheck_lijst', { p_btw: v }); } catch (e) { return; }
       if (!d.isConnected || !L || !L.length) return;
-      el.innerHTML = `<div class="scan-blok"><h4>Eerdere controles</h4><table class="scan-tab"><tbody>${L.slice(0, 10).map(x => `<tr><td>${esc(new Date(x.op).toLocaleDateString('nl-BE'))}${x.door ? ' · <span class="note">' + esc(x.door) + '</span>' : ''}<br><span class="note">${esc(x.opmerking || (x.bron === 'companyweb' ? 'Companyweb' : 'manueel'))}</span></td><td>${x.faillissement ? 'faillissement' : x.reorganisatie ? 'reorganisatie' : x.score != null ? x.score + '/10' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+      el.innerHTML = `<div class="scan-blok"><h4>Eerdere controles</h4><table class="scan-tab"><tbody>${L.slice(0, 10).map(x => `<tr><td>${esc(new Date(x.op).toLocaleDateString('nl-BE'))}${x.door ? ' · <span class="note">' + esc(x.door) + '</span>' : ''}<br><span class="note">${esc(x.opmerking || (x.bron === 'companyweb' ? 'Companyweb' : 'manueel'))}</span></td><td>${x.faillissement ? 'faillissement' : x.reorganisatie ? 'reorganisatie' : /^risico \d/.test(x.barometer || '') ? esc(x.barometer.slice(7)) : x.score != null ? x.score + '/10' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+    };
+    const haalHist = async () => {
+      const n = tien(q('[data-btw]').value); if (!n || S.histVoor === n || !window.M2G_KLANT_HIST) return;
+      S.histVoor = n; S.hist = undefined;
+      let h; try { h = await window.M2G_KLANT_HIST({ btw: 'BE' + n, email: A?.klant?.email || '' }); } catch (e) { h = null; }
+      if (S.histVoor !== n || !d.isConnected) return;
+      S.hist = h; toon();
     };
     let zoekNr = 0;
     const controleer = async () => {
       const v = q('[data-btw]').value.trim(), info = q('[data-info]'), mijn = ++zoekNr;
-      tekenLinks(); S.btwGeldig = null; q('[data-adres]').textContent = '';
+      tekenLinks(); S.btwGeldig = null; S.bus = ''; q('[data-adres]').textContent = ''; q('[data-adreslink]').href = 'https://kbopub.economie.fgov.be/kbopub/zoekadresform.html';
       if (v.replace(/\D/g, '').length < 8) { info.textContent = 'Vul eerst een volledig nummer in.'; toon(); return; }
       info.textContent = 'Opzoeken in de EU-btw-databank…';
       const btw = /^\s*[A-Z]{2}/i.test(v) ? v : 'BE' + (nummer10(v) || v.replace(/\D/g, ''));
@@ -10409,11 +10589,15 @@ render();
       else {
         S.btwGeldig = true; S.naam = j.naam || S.naam; info.textContent = [j.naam, j.straat, [j.postcode, j.stad].filter(Boolean).join(' ')].filter(Boolean).join(' · ') + ' · btw actief';
         const a = adresDelen(j.straat);
-        if (a.straat && j.postcode) q('[data-adres]').textContent = 'Zoek in de KBO op adres met: postcode ' + j.postcode + ' · straat ' + a.straat + (a.nr ? ' · nummer ' + a.nr : '') + '.';
+        S.bus = a.bus; if (q('[data-lijst]').value.trim()) telLijst();
+        if (a.straat && a.nr && j.postcode) {
+          q('[data-adreslink]').href = adresLink(j.postcode, a.straat, a.nr);
+          q('[data-adres]').textContent = 'De knop opent de KBO meteen op ' + a.straat + ' ' + a.nr + ', ' + j.postcode + '. Selecteer daar de tabel, kopieer en plak hieronder.';
+        } else if (a.straat && j.postcode) q('[data-adres]').textContent = 'Zoek in de KBO op adres met: postcode ' + j.postcode + ' · straat ' + a.straat + '.';
       }
-      S.gezocht = true; toon(); historiek();
+      S.gezocht = true; haalHist(); toon(); historiek();
     };
-    const naar = sel => { const el = q(sel); if (el) el.scrollIntoView({ behavior: 'smooth', block: sel === '[data-uitslag]' ? 'start' : 'center' }); };
+    const naar = sel => { const el = q(sel); if (el) el.scrollIntoView({ behavior: 'smooth', block: sel === '[data-risico]' ? 'start' : 'center' }); };
     const vulIn = (c, jaar, vorig) => {
       const toon_ = n => isGetal(n) ? n.toLocaleString('nl-BE', { maximumFractionDigits: 2 }) : '';
       d.querySelectorAll('[data-c]').forEach(i => { i.value = toon_(c[i.dataset.c]); });
@@ -10423,19 +10607,20 @@ render();
     let pdfNr = 0;
     const pdf = async files => {
       const info = q('[data-pdfinfo]'), mijn = ++pdfNr; if (!files.length) return;
-      info.textContent = files.length > 1 ? "Pdf's lezen…" : 'Pdf lezen…'; S.pdfNummer = null;
+      info.textContent = files.length > 1 ? 'Bestanden lezen…' : 'Bestand lezen…'; S.pdfNummer = null;
       const uit = [], mislukt = [];
       for (const f of files) {
-        let u = null; try { u = uitPdfItems(await pdfItems(f)); } catch (e) { u = null; }
+        const csv = /\.csv$/i.test(f.name) || f.type === 'text/csv';
+        let u = null; try { u = csv ? uitCsv(await f.text()) : uitPdfItems(await pdfItems(f)); } catch (e) { u = null; }
         if (mijn !== pdfNr || !d.isConnected) return;
-        if (u && genoeg(u.cijfers)) uit.push({ ...u, bron: 'pdf' }); else mislukt.push({ f, u });
+        if (u && genoeg(u.cijfers)) uit.push({ ...u, bron: csv ? 'csv' : 'pdf' }); else mislukt.push({ f, u, csv });
       }
       // gescande of afwijkende pdf: de AI-lezer proberen, als die aan staat
       if (mislukt.length) try {
         const sm = window.claude && await window.claude.use('sample');
         if (!sm) throw new Error('niet beschikbaar');
         info.textContent = 'Pdf met AI lezen…';
-        for (const m of mislukt) {
+        for (const m of mislukt.filter(y => !y.csv)) {
           const j = uitAI(await sm.json(AI_VRAAG, { images: [m.f] }));
           if (mijn !== pdfNr || !d.isConnected) return;
           if (Object.keys(j.cijfers).length) { uit.push({ ...j, bron: 'pdf (AI)' }); m.ok = true; }
@@ -10446,7 +10631,7 @@ render();
       if (!uit.length) {
         const m = rest.find(y => y.u && y.u.gevonden);
         if (m) { vulIn(m.u.cijfers, m.u.boekjaar, m.u.vorig); S.pdfNummer = m.u.nummer; S.bron = 'pdf'; S.jaren = {}; }
-        info.textContent = (m ? 'Maar ' + m.u.gevonden + ' cijfers gevonden in de pdf. ' : 'Geen cijfers gevonden in de pdf. ') + 'Vul de rest zelf in.';
+        info.textContent = (m ? 'Maar ' + m.u.gevonden + ' cijfers gevonden in het bestand. ' : 'Geen cijfers gevonden in het bestand. ') + 'Vul de rest zelf in.';
         toon(); naar('[data-pdfinfo]'); return;
       }
       // alle pdf's moeten van hetzelfde bedrijf zijn
@@ -10457,25 +10642,33 @@ render();
       const top = bij[0], jaren = {};
       bij.forEach(u => { if (u.boekjaar && u.vorig) jaren[u.boekjaar - 1] = u.vorig; });
       bij.forEach(u => { if (u.boekjaar) jaren[u.boekjaar] = u.cijfers; });
-      S.jaren = jaren; S.pdfNummer = top.nummer; S.bron = bij.some(u => u.bron === 'pdf (AI)') ? 'pdf (AI)' : 'pdf';
+      S.jaren = jaren; S.pdfNummer = top.nummer; S.bron = bij.some(u => u.bron === 'pdf (AI)') ? 'pdf (AI)' : bij.every(u => u.bron === 'csv') ? 'csv van de NBB' : 'pdf';
+      const teLaat = bij.filter(u => u.laat);
+      if (top.laat) q('[data-f="laattijdig"]').checked = true;
       vulIn(top.cijfers, top.boekjaar, (top.boekjaar && jaren[top.boekjaar - 1]) || top.vorig);
       const vreemd = uit.length - bij.length;
       info.textContent = (files.length === 1
-        ? Object.keys(top.cijfers).length + ' cijfers gelezen ' + (top.bron === 'pdf' ? 'uit de pdf' : 'door de AI') + (top.boekjaar ? ' (boekjaar ' + top.boekjaar + ')' : '')
+        ? Object.keys(top.cijfers).length + ' cijfers gelezen ' + (top.bron === 'csv' ? 'uit het csv-bestand' : top.bron === 'pdf' ? 'uit de pdf' : 'door de AI') + (top.boekjaar ? ' (boekjaar ' + top.boekjaar + ')' : '')
         : bij.length + ' jaarrekeningen gelezen (' + bij.map(u => u.boekjaar || '?').join(', ') + ')')
-        + '. Vergelijk ze even met de pdf.' + (rest.length ? ' ' + rest.length + ' pdf kon ik niet lezen.' : '') + (vreemd ? ' ' + vreemd + ' pdf is van een ander bedrijf en telt niet mee.' : '');
+        + '. Vergelijk ze even met de Nationale Bank.' + (teLaat.length ? ' Te laat neergelegd: boekjaar ' + teLaat.map(u => u.boekjaar).join(' en ') + '.' : '')
+        + (rest.length ? ' ' + rest.length + ' bestand(en) kon ik niet lezen.' : '') + (vreemd ? ' ' + vreemd + ' bestand(en) van een ander bedrijf tellen niet mee.' : '');
       if (top.nummer && !nr()) { q('[data-btw]').value = 'BE' + top.nummer; controleer(); }
-      toon(); naar(S.r && S.r.score != null ? '[data-uitslag]' : '[data-pdfinfo]');
+      toon(); naar(S.R && S.R.score != null ? '[data-risico]' : '[data-pdfinfo]');
     };
     const bewaar = async () => {
-      const r = S.r, knop = q('[data-bewaar]'), info = q('[data-bewaarinfo]'); if (!r || r.score == null) return;
+      const r = S.r, R = S.R, knop = q('[data-bewaar]'), info = q('[data-bewaarinfo]'); if (!r || !kanBewaren()) return;
       const jaar = getal(q('#scanJaar').value) || null, toestand = q('[data-toestand]').value, btw = q('[data-btw]').value.trim();
-      const opm = 'Insolventiescan ' + r.score + '/100' + (r.z != null ? ' (Z″ ' + dec(r.z) + ')' : '') + (jaar ? ', boekjaar ' + jaar : '') + ', ' + (TOESTAND.find(t => t[0] === toestand) || [])[1].toLowerCase() + ', cijfers: ' + (Object.keys(S.c).length ? S.bron : 'geen')
-        + (r.correcties.length ? '; ' + r.correcties.map(([t, p]) => '−' + Math.abs(p) + ' ' + t).join(', ') : '') + '; ' + r.gedaan + '/' + r.controles + ' controles';
+      const opm = ['Risicoscore ' + (R.score == null ? '—' : R.score) + '/100' + (R.klasse ? ' (' + R.klasse + '): ' + R.beslissing : ''),
+        'fraude ' + R.fraude.niveau + (R.fraude.signalen.length ? ' (' + R.fraude.signalen.map(f => f.tekst).join('; ') + ')' : ''),
+        'gekende gegevens ' + R.betrouwbaarheid + ' %', jaar ? 'boekjaar ' + jaar : '',
+        S.x.geenJaarrekening ? 'geen jaarrekening' : 'cijfers: ' + (Object.keys(S.c).length ? S.bron : 'geen'),
+        R.openstaand.length ? R.openstaand.length + ' punten niet nagekeken' : ''].filter(Boolean).join(' · ');
       knop.disabled = true; info.textContent = 'Bewaren…';
       try {
-        const L = await W().rpc('m2g_kredietcheck_bewaar', { p_aanvraag: o.aanvraag || null, p_btw: btw, p_score: r.s10, p_limiet: null, p_faill: r.faill, p_reorg: r.reorg, p_opm: opm, p_bron: 'manueel', p_barometer: 'scan ' + r.score + '/100',
-          p_data: { soort: 'insolventiescan', versie: 2, score: r.score, z: r.z, basis: r.basis, correcties: r.correcties, grenzen: r.grenzen, controles: r.gedaan + '/' + r.controles, open: r.open, boekjaar: jaar, toestand, btwGeldig: S.btwGeldig, cijfers: S.c, vorig: S.v, jaren: S.alleJaren, feiten: S.x, naam: S.naam || null } });
+        const L = await W().rpc('m2g_kredietcheck_bewaar', { p_aanvraag: o.aanvraag || null, p_btw: btw, p_score: window.M2G_RISICO.opTien(R), p_limiet: null, p_faill: r.faill, p_reorg: r.reorg, p_opm: opm, p_bron: 'manueel',
+          p_barometer: R.score == null ? null : 'risico ' + R.score + '/100' + (R.klasse ? ' ' + R.klasse : ''),
+          p_data: { soort: 'insolventiescan', versie: 3, risico: { score: R.score, klasse: R.klasse, beslissing: R.beslissing, betrouwbaarheid: R.betrouwbaarheid, fraude: R.fraude, onderdelen: R.onderdelen, grenzen: R.grenzen, waarschuwingen: R.waarschuwingen, blootstelling: R.blootstelling },
+            z: r.z, boekjaar: jaar, toestand, btwGeldig: S.btwGeldig, cijfers: S.c, vorig: S.v, jaren: S.alleJaren, feiten: S.x, signalen: S.sig, huur: S.h, naam: S.naam || null } });
         info.textContent = 'Bewaard' + (o.aanvraag ? ' in het dossier.' : ' bij dit btw-nummer.');
         if (o.na) o.na((L || [])[0] || null);
         historiek();
@@ -10489,16 +10682,24 @@ render();
       if (e.target === d || e.target.closest('[data-x]')) { sluit(); return; }
       if (e.target.closest('[data-zoek]')) { controleer(); return; }
       if (e.target.closest('[data-kiespdf]')) { q('[data-pdf]').click(); return; }
-      if (e.target.closest('[data-geenjr]')) { const c = q('[data-f="geenJaarrekening"]'); c.checked = true; toon(); naar('[data-uitslag]'); return; }
+      if (e.target.closest('[data-geenjr]')) { const c = q('[data-f="geenJaarrekening"]'); c.checked = true; toon(); naar('[data-risico]'); return; }
       if (e.target.closest('[data-bewaar]')) bewaar();
     });
+    const telLijst = () => {
+      const r = uitKboLijst(q('[data-lijst]').value, tien(q('[data-btw]').value), S.bus), el = q('[data-lijstinfo]');
+      S.opAdres = r.lijst; S.opGebouw = r.gezien ? r.aantal : null;
+      if (!r.gezien) { el.textContent = q('[data-lijst]').value.trim() ? 'Geen ondernemingsnummers gevonden in de geplakte tekst.' : ''; return; }
+      q('#scanAdres').value = String(r.zelfde);
+      el.textContent = r.zelfde + ' andere ' + (r.zelfde === 1 ? 'onderneming' : 'ondernemingen') + ' op exact dit adres' + (r.aantal > r.zelfde ? ', ' + r.aantal + ' in het hele gebouw (andere busnummers).' : '.') + (r.totaal > r.rijen ? ' De KBO vond ' + r.totaal + ' regels en je plakte er ' + r.rijen + ': plak ook de volgende pagina’s eronder.' : '');
+    };
     d.addEventListener('input', e => {
-      if (e.target.matches('[data-btw]')) { S.btwGeldig = null; tekenLinks(); toon(); return; }
+      if (e.target.matches('[data-lijst]')) { telLijst(); toon(); return; }
+      if (e.target.matches('[data-btw]')) { S.btwGeldig = null; S.hist = undefined; S.histVoor = null; tekenLinks(); toon(); return; }
       if (e.target.matches('[data-c],[data-v]')) { if (S.bron !== 'zelf ingevuld' && !/aangepast/.test(S.bron)) S.bron += ', aangepast'; toon(); return; }
-      if (e.target.matches('#scanJaar,input[data-f]:not([type=checkbox])')) toon();
+      if (e.target.matches('#scanJaar,input[data-h],input[data-f]:not([type=checkbox])')) toon();
     });
     d.addEventListener('change', e => {
-      if (e.target.matches('[data-toestand],select[data-f],input[type=checkbox][data-f]')) toon();
+      if (e.target.matches('[data-toestand],select[data-f],input[type=checkbox][data-f],input[data-sig]')) toon();
       if (e.target.matches('[data-pdf]')) { const f = [...(e.target.files || [])]; e.target.value = ''; pdf(f); }
     });
     d.addEventListener('keydown', e => {
@@ -10510,7 +10711,7 @@ render();
   }
 
   window.M2G_INSOLVENTIE = open;
-  window.M2G_INSOLVENTIE_REKEN = { getal, uitPdfItems, bereken, scoreVanZ };
+  window.M2G_INSOLVENTIE_REKEN = { getal, uitPdfItems, uitCsv, uitKboLijst, bereken, scoreVanZ };
 })();
 
 /* Klantcheck (Tim 30/12): één knop die de klant en de bestuurder nakijkt en een duidelijk oordeel geeft.
@@ -10588,10 +10789,15 @@ render();
       if (x.toestand === 'normaal') p('Bedrijf', 'ok', 'Rechtstoestand normaal (KBO)');
       else if (x.toestand) p('Bedrijf', 'stop', (TOESTAND.find(t => t[0] === x.toestand) || [])[1] || x.toestand);
       else p('Bedrijf', 'info', 'Rechtstoestand niet nagekeken (zie KBO)');
-      const c = (x.checks || []).find(c => c.score != null || c.faillissement || c.reorganisatie);
+      const c = (x.checks || []).find(c => c.score != null || c.faillissement || c.reorganisatie || /^Risicoscore/.test(c.opmerking || ''));
       if (!c) p('Financieel', 'info', 'Nog geen score uit de jaarrekening');
       else if (c.faillissement) p('Financieel', 'stop', 'Faillissement gemeld (' + dnl(c.op) + ')');
       else if (c.reorganisatie) p('Financieel', 'stop', 'Gerechtelijke reorganisatie gemeld (' + dnl(c.op) + ')');
+      else if (/^Risicoscore/.test(c.opmerking || '')) {
+        const kop = c.opmerking.split(' · ')[0], kl = (kop.match(/\((A\+|[A-E])\)/) || [])[1], fr = (c.opmerking.match(/ fraude (geen|verhoogd|hoog|blokkeren)/) || [])[1];
+        const niv = fr === 'blokkeren' || kl === 'D' || kl === 'E' ? 'stop' : !kl || kl === 'B' || kl === 'C' || fr === 'hoog' || fr === 'verhoogd' ? 'let' : 'ok';
+        p('Financieel', niv, kop + (fr && fr !== 'geen' ? ' · fraude: ' + fr : '') + ' (' + dnl(c.op) + ')');
+      }
       else if (c.score <= 3) p('Financieel', 'stop', 'Score ' + c.score + '/10: enkel met extra waarborg (' + dnl(c.op) + ')');
       else p('Financieel', c.score <= 5 ? 'let' : 'ok', 'Score ' + c.score + '/10 (' + dnl(c.op) + ')');
     }
@@ -10790,6 +10996,7 @@ render();
     laadChecks();
   }
 
+  window.M2G_KLANT_HIST = geschiedenis;
   window.M2G_KLANTCHECK = open;
   window.M2G_KLANTCHECK_OORDEEL = oordeel;
   window.M2G_KC_KNOP = (a, klasse, dossier) => { laad(); return `<button type="button" class="${klasse || 'btn q sm'}" data-kcheck="${esc(a.uid + '|' + a.id)}"${dossier ? ' data-kcd="1"' : ''}>${knopTekst(a, dossier)}</button>`; };
@@ -36321,7 +36528,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="e33cb95c78ce";
+<script>window.M2G_VERSIE="042730604eb5";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
