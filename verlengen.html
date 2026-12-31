@@ -76,10 +76,12 @@ main button:disabled{opacity:.5;box-shadow:none;cursor:default}
   const fout = t => { const f = document.getElementById('fout'); if (f) f.textContent = t || ''; };
 
   const proefBalk = x => x.proef ? '<div class="proef">Proefbetaling: dit is de testomgeving, er gaat geen echt geld van je rekening.</div>' : '';
-  const NAAM = { dagen: 'Enkele dagen langer', weekend: 'Het weekend erbij', week: 'Een week langer', maand: 'Een maand langer', terug: 'Ik breng de wagen terug' };
+  const NAAM = { dagen: '1 dag of enkele dagen', weekend: 'Het weekend erbij', week: '7 dagen', maand: '1 maand', terug: 'Ik breng de wagen terug' };
   const incl = (u, n) => Math.round(Math.round(u * 1.21 * 10000) / 10000 * n * 100) / 100;
   const extraKm = x => x.km && x.km.teveel > 0 ? incl(x.km.prijs, x.km.teveel) : 0;
   let gekozen = null, dagen = 1;
+  // de knop in de mail kiest al: 1 dag, 7 dagen of 1 maand
+  let wens = new URLSearchParams((location.hash || '').replace(/^#/, '')).get('k');
 
   const kop = x => `<div class="kaart"><h2>${esc(x.wagen || 'Je huurwagen')}${x.plaat ? ' · ' + esc(x.plaat) : ''}</h2><div class="zacht">${x.nummer ? 'Contract ' + esc(x.nummer) + ' · ' : ''}huur tot en met <b>${dnl(x.status === 'betaald' && x.tot ? x.tot : x.vervaldag)}</b></div></div>`;
 
@@ -97,12 +99,14 @@ main button:disabled{opacity:.5;box-shadow:none;cursor:default}
       : terug && b.status === 'mislukt' ? '<div class="kaart let"><p>De betaling is niet gelukt. Je kan het meteen opnieuw proberen.</p></div>'
       : geannuleerdPP && b.status === 'open' ? '<div class="kaart let"><p>Je hebt de betaling bij PayPal geannuleerd. Kies hieronder opnieuw.</p></div>'
       : b.status === 'open' && b.url ? `<div class="kaart let"><p>Je koos <b>${esc((NAAM[b.keuze] || '').toLowerCase())}</b> (${eur(b.bedrag)}), maar we hebben nog geen betaling. Betaalde je net? Wacht dan even; betaal niet twee keer.</p><a class="knop" href="${esc(b.url)}">Deze betaling afwerken</a></div>` : '';
-    const inname = x.inname ? `<div class="kaart ok"><h2>Je brengt de wagen terug</h2><p>Doe bij het terugbrengen de inname: km-stand, batterij en foto's.</p><a class="knop" href="${esc(x.inname)}">Start de inname</a><p class="zacht">Toch liever langer rijden? Kies hieronder.</p></div>` : '';
+    const inname = x.inname ? `<div class="kaart ok"><h2>Je brengt de wagen terug</h2><p>Doe bij het terugbrengen de inname: km-stand, batterij en foto's. In het weekend mag de sleutel in de sleutelbox naast de brievenbus.</p><p class="zacht">Je waarborg verrekenen we pas nadat wij de inname nakeken. Daarna krijg je je eindrapport.</p><a class="knop" href="${esc(x.inname)}">Start de inname</a><p class="zacht">Toch liever langer rijden? Kies hieronder.</p></div>` : '';
     const km = x.km || {};
     const opties = (x.opties || []);
     const prijs = o => o.keuze === 'terug' ? '' : o.keuze === 'dagen' ? eur(incl(o.prijs, 1)) + ' per dag' : eur(incl(o.prijs, 1));
-    const uitleg = o => o.keuze === 'terug' ? 'Uiterlijk ' + dnl(x.vervaldag) + '. Niets te betalen voor verlenging.'
+    const uitleg = o => o.keuze === 'terug' ? 'Uiterlijk ' + dnl(x.vervaldag) + '. Niets te betalen voor verlenging. In het weekend mag de sleutel in de sleutelbox naast de brievenbus.'
       : o.keuze === 'dagen' ? 'Vanaf ' + dnl(o.van) + ', tot ' + o.max + ' dagen.' : 'Van ' + dnl(o.van) + ' tot en met ' + dnl(o.tot) + '.';
+    if (wens && opties.some(o => o.keuze === wens)) gekozen = wens;
+    wens = null;
     if (!opties.length) { app.innerHTML = `${proefBalk(x)}${vorige}${inname}${kop(x)}<div class="kaart"><p>Online verlengen kan nu niet. ${HELP}</p></div>`; return; }
     app.innerHTML = `${proefBalk(x)}${vorige}${inname}${kop(x)}
       ${laat ? '<div class="kaart let"><p><b>Je huurtermijn is voorbij.</b> Betaal de volgende maand, of breng de wagen meteen terug. Bel ons als je hem terugbrengt.</p></div>' : ''}

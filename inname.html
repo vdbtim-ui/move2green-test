@@ -214,7 +214,7 @@ const m=location.hash.match(/^#([A-Za-z0-9]+)\.([0-9a-f]{20,})$/);
 // openbare link (wagen.html): geen aanmelding, wel de sessie van na de naamcontrole
 const mp=location.hash.match(/^#pub=([0-9a-f]{32})$/),PUB=mp?mp[1]:'';
 const TERUG=PUB?BASE+'wagen.html':BASE+'index.html#klantzone',TERUGT=PUB?'Terug naar start':'Naar je klantzone';
-const AFR=PUB?'Eventuele extra kilometers of schade bezorgen we je nadien als afrekening.':'Eventuele extra kilometers of schade zie je nadien als afrekening in je klantzone.';
+const AFR='Je waarborg en eventuele extra kilometers of schade verrekenen we pas nadat wij de wagen nakeken. Daarna krijg je je eindafrekening of eindrapport.';
 if(!m&&!PUB){app.innerHTML='<div class="card"><h2>Link niet geldig</h2><p>Open het inname-document via je klantzone.</p><a class="btn p" href="'+BASE+'index.html#klantzone">Naar je klantzone</a></div>';return}
 const [,ID,CODE]=m||[null,'',''];
 const {data:{session}}=PUB?{data:{session:1}}:await sb.auth.getSession();
@@ -231,10 +231,10 @@ if(D.status!=='aangemeld'){
   return;
 }
 
-app.innerHTML=kop+`
+app.innerHTML=kop+(D.demo&&D.demo!=='false'?'<div class="warn"><b>PROEF (DEMO).</b> De controle op nummerplaat en wagen blokkeert hier niet, je mag om het even welke wagen fotograferen.</div>':'')+`
 <div class="card"><h2>Zo breng je de wagen terug</h2><ul class="chk">
 <li>Batterij minstens 60% geladen</li><li>Gewassen buiten en gepoetst binnen</li><li>Alle documenten terug in de wagen (boorddocumenten, verzekeringsattest)</li>
-<li>Beide laadkabels terug in de wagen: de laadkabel type 2 en de laadkabel met adapter en 230V-stekker</li><li>Sleutel afgeven aan een medewerker, of na de kantooruren in de sleutelkluis</li></ul>
+<li>Beide laadkabels terug in de wagen: de laadkabel type 2 en de laadkabel met adapter en 230V-stekker</li><li>Sleutel afgeven aan een medewerker. In het weekend of na de kantooruren: in de sleutelbox naast de brievenbus</li></ul>
 <p class="note" style="margin:8px 0 0">Vul dit document in als de wagen klaarstaat. Je ingevulde gegevens worden bewaard: je kan later verdergaan.</p></div>
 
 <div class="card"><h2>1. Kilometers en batterij</h2>
@@ -255,7 +255,7 @@ ${[['gewassen','De wagen is buiten gewassen'],['gepoetst','De wagen is binnen ge
 
 <div class="card"><h2>5. Sleutel *</h2><div class="seg">
 <label><input type="radio" name="sl" value="medewerker" ${I.sleutel==='medewerker'?'checked':''}><span>Afgegeven aan een medewerker</span></label>
-<label><input type="radio" name="sl" value="kluis" ${I.sleutel==='kluis'?'checked':''}><span>In de sleutelkluis (na de kantooruren)</span></label></div></div>
+<label><input type="radio" name="sl" value="kluis" ${I.sleutel==='kluis'?'checked':''}><span>In de sleutelbox naast de brievenbus (weekend of na de uren)</span></label></div></div>
 
 <button class="btn p" id="dien">Inname-document indienen</button><div id="fout" role="alert"></div>
 <p class="note" id="bew" style="text-align:center;margin-top:8px"></p>`;
@@ -290,7 +290,7 @@ $('#dien').onclick=async()=>{const b=$('#dien');b.disabled=true;$('#fout').textC
   const {data,error}=await bewaarRpc(lees(),true);b.disabled=false;
   if(error){$('#fout').textContent=error.message;return}
   if(!data.ok){$('#fout').textContent='Nog nodig: '+data.ontbreekt.map(x=>NAAM[x]||x).join(', ')+'.';return}
-  app.innerHTML=kop+`<div class="card" style="text-align:center"><div class="ok-big">✓</div><h2>Bedankt${D.voornaam?', '+esc(D.voornaam):''}!</h2><p>We ontvingen je inname-document. ${lees().sleutel==='kluis'?'Leg de sleutel in de sleutelkluis.':'Geef de sleutel af aan een medewerker.'} Een medewerker van Move2Green kijkt de wagen nog zelf na. ${AFR}</p><a class="btn s" href="${TERUG}">${TERUGT}</a></div>`;scrollTo(0,0)};
+  app.innerHTML=kop+`<div class="card" style="text-align:center"><div class="ok-big">✓</div><h2>Bedankt${D.voornaam?', '+esc(D.voornaam):''}!</h2><p>We ontvingen je inname-document. ${lees().sleutel==='kluis'?'Leg de sleutel in de sleutelbox naast de brievenbus.':'Geef de sleutel af aan een medewerker.'} Een medewerker van Move2Green kijkt de wagen nog zelf na. ${AFR}</p><a class="btn s" href="${TERUG}">${TERUGT}</a></div>`;scrollTo(0,0)};
 })();
 </script>
 </body>
