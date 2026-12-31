@@ -143,8 +143,8 @@
     }
     const hoogstens = (tekst, m) => { if (score != null && score > m) { score = m; grenzen.push(tekst + ': score begrensd op ' + m); } };
     if (G(c.ev) && c.ev < 0) hoogstens('Negatief eigen vermogen', 39);
-    if (o.failliet >= 2) hoogstens(o.failliet + ' vennootschappen van de zaakvoerder failliet of ontbonden', 39);
-    else if (o.failliet === 1) hoogstens('1 vennootschap van de zaakvoerder failliet of ontbonden', 54);
+    if (o.failliet >= 2) hoogstens(o.failliet + ' bedrijven van de zaakvoerder failliet of ontbonden', 39);
+    else if (o.failliet === 1) hoogstens('1 bedrijf van de zaakvoerder failliet of ontbonden', 54);
     if (o.schulden === 'wel') hoogstens('Openstaande fiscale of sociale schulden gemeld', 54);
     if (c.belast > 0 || c.rsz > 0) hoogstens('Vervallen fiscale of sociale schulden in de jaarrekening', 54);
     if (o.verbod === 'wel') hoogstens('Bestuursverbod', 10);
@@ -181,7 +181,7 @@
       if (s0 > 0 && (s1 - s0) / s0 >= 0.5) waarschuwingen.push('Schulden +' + pct((s1 - s0) / s0) + ' (' + eur(s0) + ' → ' + eur(s1) + ')');
     }
     if (totaalGekend && imm > 0.25 * c.totaal) waarschuwingen.push('Veel moeilijk verkoopbare activa: ' + eur(imm) + ' immaterieel (' + pct(imm / c.totaal) + ' van het totaal)');
-    if (o.failliet >= 1) waarschuwingen.push(o.failliet + (o.failliet > 1 ? ' vennootschappen' : ' vennootschap') + ' van de zaakvoerder failliet of ontbonden');
+    if (o.failliet >= 1) waarschuwingen.push(o.failliet + (o.failliet > 1 ? ' bedrijven' : ' bedrijf') + ' van de zaakvoerder failliet of ontbonden');
     if (o.adres >= 10) waarschuwingen.push(o.adres + ' bedrijven op hetzelfde adres');
     if (o.schulden === 'wel') waarschuwingen.push('Fiscale of sociale schulden gemeld (checkinhoudingsplicht)');
     if (c.belast > 0) waarschuwingen.push('Vervallen belastingschulden: ' + eur(c.belast));
@@ -206,7 +206,7 @@
     if (!o.toestand) openstaand.push('Rechtstoestand in de KBO');
     if (!G(o.opgericht)) openstaand.push('Oprichtingsjaar');
     if (!o.verbod) openstaand.push('Bestuursverbod (JustBan)');
-    if (!G(o.failliet)) openstaand.push('Andere vennootschappen van de zaakvoerder');
+    if (!G(o.failliet)) openstaand.push('Andere bedrijven van de zaakvoerder');
     if (!o.schulden) openstaand.push('Fiscale en sociale schulden');
     if (!G(o.adres)) openstaand.push('Aantal bedrijven op het adres');
     if (maand == null) openstaand.push('Huur per maand (voor de draagkracht)');

@@ -11,7 +11,8 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="camera.js?v=0b2a2f00b4" defer></script>
 <script src="voorschot.js?v=5c6d33dbe9" defer></script>
 <script src="contract.js?v=bd8b6be72d" defer></script>
-<script src="risico.js?v=09acdc521d" defer></script>
+<script src="risico.js?v=9adc208d9a" defer></script>
+<script src="netwerk.js?v=4f0621792a" defer></script>
 <script src="tesla-beheer.js?v=4f6e303802" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
@@ -10427,13 +10428,17 @@ render();
         ${rij('Cash op de balans', B.cashMaanden == null ? null : RK.nl(Math.max(0, B.cashMaanden), 1) + ' maanden huur')}${rij('Waarde van de wagen' + (B.wagens > 1 ? 's' : ''), B.waarde == null ? null : RK.eur(B.waarde))}${rij('Waarborg', B.waarborg ? RK.eur(B.waarborg) : null)}
       </tbody></table>${B.jaar == null && B.waarde == null ? '<p class="note" style="margin:6px 0 0">Vul bij 4 de huur en de waarde in om dit te berekenen.</p>' : ''}
       ${R.openstaand.length ? `<p class="scan-open">Nog niet nagekeken: ${esc(R.openstaand.join(', '))}.</p>` : ''}
-      <div class="rk-disclaimer"><b>Disclaimer.</b> Eigen inschatting van Move2Green, geen officiële kredietscore.<br><b>Punten:</b> ${R.onderdelen.map(o => o.naam.toLowerCase() + ' ' + o.max).join(' · ')}.<br><b>Nagekeken:</b> btw-nummer (VIES), de opgeladen jaarrekeningen, onze facturen in BBT en wat hierboven zelf is ingevuld.<br><b>Adres:</b> 5 punten minder vanaf 10 andere bedrijven op exact hetzelfde adres (of 50 in het gebouw), 10 punten minder vanaf 50 op het adres.<br><b>Niet inbegrepen:</b> externe betaalervaringen, RegSol, attesten en opzoekingen op personen.<br>Wat niet gekend is telt niet als nul; onder ${RK.DREMPEL} van de 100 gekende punten is er geen score. Grenzen en waarborgen zijn een voorstel dat nog niet op wanbetalers is getest. Een medewerker beslist.</div>`;
+      <div class="rk-disclaimer"><b>Disclaimer.</b> Eigen inschatting van Move2Green, geen officiële kredietscore.<br><b>Punten:</b> ${R.onderdelen.map(o => o.naam.toLowerCase() + ' ' + o.max).join(' · ')}.<br><b>Nagekeken:</b> btw-nummer (VIES), de opgeladen jaarrekeningen, onze facturen in BBT, de geplakte KBO-pagina’s en wat hierboven zelf is ingevuld.<br><b>Adres:</b> 5 punten minder vanaf 10 andere bedrijven op exact hetzelfde adres (of 50 in het gebouw), 10 punten minder vanaf 50 op het adres.<br><b>Zaakvoerders:</b> enkel de bedrijven die aan het schema zijn toegevoegd; gekoppeld op naam. Online nakijken telt niet mee in de score.<br><b>Niet inbegrepen:</b> externe betaalervaringen, RegSol, attesten en privéprofielen van personen.<br>Wat niet gekend is telt niet als nul; onder ${RK.DREMPEL} van de 100 gekende punten is er geen score. Grenzen en waarborgen zijn een voorstel dat nog niet op wanbetalers is getest. Een medewerker beslist.</div>`;
   }
 
   function open(o = {}) {
     stijl();
-    document.getElementById('m2gScan')?.remove();
+    /* boven: een verbonden bedrijf bovenop de huidige scan; die blijft ingevuld en komt terug bij sluiten */
+    const onder = o.boven ? document.getElementById('m2gScan') : null;
+    if (onder) { onder.removeAttribute('id'); onder.setAttribute('data-scanonder', ''); onder.style.display = 'none'; }
+    else document.querySelectorAll('#m2gScan,[data-scanonder]').forEach(x => x.remove());
     const d = document.createElement('div'); d.id = 'm2gScan'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Insolventiescan');
+    if (onder) d.style.zIndex = onder.style.zIndex;
     const veld = (id, label, attr, waarde) => `<div class="fld"><label for="${id}">${label}</label><input id="${id}" ${attr}${waarde != null ? ` value="${esc(waarde)}"` : ''}></div>`;
     const keuze = (id, label, attr, opties) => `<div class="fld"><label for="${id}">${label}</label><select id="${id}" ${attr}>${opties.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`;
     const rubriek = ([k, code, label, moet]) => veld('scan_' + k, `${label}${moet ? ' *' : ''} <span>${code}</span>`, `data-c="${k}" inputmode="decimal"`);
@@ -10466,19 +10471,26 @@ render();
         </div>
         <div class="scan-blok"><h4>2 · Adres, zaakvoerders en schulden</h4>
           <p class="note" style="margin:0">Kijk het na in de officiële bronnen en vul in wat je ziet. Leeg = nog niet nagekeken.</p>
+          ${window.M2G_NETWERK ? `<h5 style="margin:12px 0 4px">Zaakvoerders en hun bedrijven</h5>
+          <div class="fld" style="margin:0"><label for="scanKbo">Open “Gegevens en zaakvoerders (KBO)” hierboven, kopieer de hele pagina en plak ze hier. Doe hetzelfde voor elk ander bedrijf of elke eenmanszaak.</label><textarea id="scanKbo" data-kbo rows="2" placeholder="Plak hier een KBO-pagina" style="width:100%;background:#121110;color:#f3f1ee;border:1px solid #34322c;border-radius:10px;padding:9px 11px;font:inherit"></textarea></div>
+          <p class="note" data-kboinfo role="status" style="margin:6px 0 0"></p>
+          <div data-netwerk></div>
+          <div data-onlineblok hidden><h5 style="margin:12px 0 4px">De zaak online nakijken</h5><div class="scan-links" data-online></div>
+          <textarea data-nota rows="2" aria-label="Wat je online vond" placeholder="Wat je online vond: reviews, website, klachten over betalen" style="width:100%;background:#121110;color:#f3f1ee;border:1px solid #34322c;border-radius:10px;padding:9px 11px;font:inherit;margin-top:6px"></textarea></div>
+          <h5 style="margin:14px 0 4px">Adres en controles</h5>` : ''}
           <div class="scan-links"><a class="btn q sm" data-adreslink href="https://kbopub.economie.fgov.be/kbopub/zoekadresform.html" target="_blank" rel="noopener noreferrer">Bedrijven op dit adres (KBO) ↗</a>${knoppen(CONTROLE_LINKS)}</div>
           <p class="note" data-adres style="margin:8px 0"></p>
           <div class="fld" style="margin:0 0 4px"><label for="scanLijst">Plak hier de adreslijst van de KBO (alle pagina’s): de bedrijven worden geteld</label><textarea id="scanLijst" data-lijst rows="3" style="width:100%;background:#121110;color:#f3f1ee;border:1px solid #34322c;border-radius:10px;padding:8px 10px;font:13px/1.4 inherit" placeholder="Kopieer de tabel uit de KBO en plak ze hier"></textarea></div>
           <p class="note" data-lijstinfo role="status" style="margin:0 0 10px"></p>
           <div class="scan-rij">
           ${veld('scanAdres', 'Andere bedrijven op hetzelfde adres', 'data-f="adres" inputmode="numeric"')}
-          ${veld('scanAndere', 'Andere vennootschappen van de zaakvoerder(s)', 'data-f="andere" inputmode="numeric"')}
+          ${veld('scanAndere', 'Andere bedrijven van de zaakvoerder(s)', 'data-f="andere" inputmode="numeric"')}
           ${veld('scanFailliet', 'Waarvan failliet of ontbonden (laatste 5 jaar)', 'data-f="failliet" inputmode="numeric"')}
           ${keuze('scanVerbod', 'Bestuursverbod (JustBan)', 'data-f="verbod"', [['', 'Nog niet nagekeken'], ['geen', 'Geen gevonden'], ['wel', 'Wel een verbod']])}
           ${keuze('scanSchulden', 'Fiscale of sociale schulden', 'data-f="schulden"', [['', 'Nog niet nagekeken'], ['geen', 'Geen gemeld'], ['wel', 'Wel schulden']])}
           </div>
           <label class="scan-check"><input type="checkbox" data-f="laattijdig"><span>Jaarrekening te laat of niet neergelegd</span></label>
-          <p class="note" style="margin:0">Andere vennootschappen van een zaakvoerder vind je het snelst in Companyweb (betalend). JustBan mag je enkel raadplegen over iemand die echt bestuurder is of wil worden. Checkinhoudingsplicht zegt vooral iets voor bouw, schoonmaak, bewaking en vlees.</p>
+          <p class="note" style="margin:0">De KBO zoekt niet op persoon: je voegt elk ander bedrijf zelf toe in het schema (Companyweb doet dat automatisch, betalend). JustBan mag je enkel raadplegen over iemand die echt bestuurder is of wil worden. Checkinhoudingsplicht zegt vooral iets voor bouw, schoonmaak, bewaking en vlees.</p>
         </div>
         <div class="scan-blok"><h4>3 · Jaarrekeningen</h4>
           <p class="note" style="margin:0 0 8px">Download bij de Nationale Bank het csv-bestand (nauwkeurigst) of de pdf, liefst van de laatste 3 jaar, en kies ze samen. Ze worden in je browser gelezen; de bestanden zelf worden niet bewaard.</p>
@@ -10512,9 +10524,12 @@ render();
       </div></div>`;
     document.body.appendChild(d);
     const q = s => d.querySelector(s);
-    const S = { btwGeldig: null, naam: o.naam || '', bron: 'zelf ingevuld', pdfNummer: null, jaren: {}, r: null, R: null, hist: undefined, histVoor: null, fout: [], x: {} };
+    const S = { net: { E: {}, nota: '' }, netVoor: null, netScores: {}, btwGeldig: null, naam: o.naam || '', bron: 'zelf ingevuld', pdfNummer: null, jaren: {}, r: null, R: null, hist: undefined, histVoor: null, fout: [], x: {} };
     const nr = () => nummer10(q('[data-btw]').value);
-    const sluit = () => d.remove();
+    const sluit = () => {
+      d.remove();
+      if (onder && onder.isConnected) { onder.id = 'm2gScan'; onder.removeAttribute('data-scanonder'); onder.style.display = ''; o.naSluiten && o.naSluiten(); }
+    };
     const naamVan = i => (d.querySelector(`label[for="${i.id}"]`) || i).textContent.trim();
 
     const tekenLinks = () => { const n = nr(); q('[data-links]').innerHTML = n ? knoppen(links(n)) : ''; };
@@ -10587,7 +10602,7 @@ render();
       if (err || !j) info.textContent = 'Opzoeken lukte niet. De links hieronder werken wel.';
       else if (!j.geldig) { S.btwGeldig = false; info.textContent = 'Niet actief als btw-nummer in de EU-databank (VIES). Kijk zeker in de KBO.'; }
       else {
-        S.btwGeldig = true; S.naam = j.naam || S.naam; info.textContent = [j.naam, j.straat, [j.postcode, j.stad].filter(Boolean).join(' ')].filter(Boolean).join(' · ') + ' · btw actief';
+        S.btwGeldig = true; S.naam = j.naam || S.naam; S.stad = j.stad || ''; info.textContent = [j.naam, j.straat, [j.postcode, j.stad].filter(Boolean).join(' ')].filter(Boolean).join(' · ') + ' · btw actief';
         const a = adresDelen(j.straat);
         S.bus = a.bus; if (q('[data-lijst]').value.trim()) telLijst();
         if (a.straat && a.nr && j.postcode) {
@@ -10595,7 +10610,84 @@ render();
           q('[data-adres]').textContent = 'De knop opent de KBO meteen op ' + a.straat + ' ' + a.nr + ', ' + j.postcode + '. Selecteer daar de tabel, kopieer en plak hieronder.';
         } else if (a.straat && j.postcode) q('[data-adres]').textContent = 'Zoek in de KBO op adres met: postcode ' + j.postcode + ' · straat ' + a.straat + '.';
       }
-      S.gezocht = true; haalHist(); toon(); historiek();
+      S.gezocht = true; haalHist(); toon(); historiek(); netLaad();
+    };
+    /* ---- schema: zaakvoerders en verbonden bedrijven (netwerk.js) ---- */
+    const NW = window.M2G_NETWERK, netNr = () => tien(q('[data-btw]').value);
+    const netTeken = () => {
+      if (!NW || !q('[data-netwerk]')) return;
+      const h = netNr(), e = S.net.E[h];
+      q('[data-netwerk]').innerHTML = NW.html(S.net.E, h, { scores: S.netScores });
+      const L = NW.online(e, S.naam, S.stad);
+      q('[data-onlineblok]').hidden = !L.length;
+      q('[data-online]').innerHTML = knoppen(L.map(([t, u]) => [esc(t), esc(u)]));
+    };
+    /* aantallen uit het schema in de twee velden, zolang je ze niet zelf invulde */
+    const netVelden = () => {
+      if (!NW) return;
+      const B = NW.bouw(S.net.E, netNr());
+      for (const [id, n] of [['#scanAndere', B.andere], ['#scanFailliet', B.failliet]]) {
+        const i = q(id); if (!i || (i.value.trim() && !i.dataset.uitSchema)) continue;
+        i.value = B.andere ? String(n) : ''; if (B.andere) i.dataset.uitSchema = '1'; else delete i.dataset.uitSchema;
+      }
+      toon();
+    };
+    const netHoofd = () => {   // wat de KBO over dit bedrijf zelf zegt, in de lege velden van stap 1
+      const e = S.net.E[netNr()]; if (!e) return;
+      const t = q('[data-toestand]'), j = q('#scanOpgericht'), g = q('[data-f="geenJaarrekening"]');
+      const zet = (i, v) => { if (i && v && (!i.value.trim() || i.dataset.uitSchema)) { i.value = v; i.dataset.uitSchema = '1'; } };
+      zet(t, /faillissement/i.test(e.toestand) ? 'faillissement' : /reorganisatie/i.test(e.toestand) ? 'reorganisatie'
+        : /ontbinding|vereffening/i.test(e.toestand) || e.status === 'Stopgezet' ? 'ontbinding' : /normale toestand/i.test(e.toestand) ? 'normaal' : '');
+      zet(j, e.begin ? e.begin.slice(0, 4) : '');
+      if (e.type === 'np' && !g.checked) { g.checked = true; g.dataset.uitSchema = '1'; }
+      if (!S.naam) S.naam = e.handelsnaam || e.naam;
+    };
+    const netLeeg = () => {   // ander nummer: wat uit het vorige schema kwam weer weghalen
+      S.netVoor = null; S.net = { E: {}, nota: '' }; S.netScores = {};
+      d.querySelectorAll('[data-uit-schema]').forEach(i => { if (i.type === 'checkbox') i.checked = false; else i.value = ''; delete i.dataset.uitSchema; });
+      if (q('[data-nota]')) q('[data-nota]').value = '';
+      netTeken();
+    };
+    const netCijfers = async () => {
+      for (const n of Object.keys(S.net.E)) {
+        if (n in S.netScores) continue; S.netScores[n] = '';
+        try {
+          const x = ((await W().rpc('m2g_kredietcheck_lijst', { p_btw: 'BE' + n })) || [])[0];
+          if (x) S.netScores[n] = x.barometer ? String(x.barometer).replace(/^risico/i, 'Score') : x.score != null ? 'Score ' + x.score + '/10' : '';
+        } catch (e) { }
+      }
+      if (d.isConnected) netTeken();
+    };
+    let netP = Promise.resolve();
+    const netLaad = () => {
+      const h = netNr(); if (!NW || !h || S.netVoor === h) return netP;
+      S.netVoor = h; S.net = { E: {}, nota: '' }; S.netScores = {}; S.netFout = false;
+      if (q('[data-nota]')) q('[data-nota]').value = '';
+      return netP = (async () => {
+        try {
+          const db = await window.claude.use('db'), s = await db.doc('netwerk/' + h).get();
+          if (S.netVoor !== h || !d.isConnected) return;
+          if (s.exists) { const v = s.data() || {}; S.net = { E: { ...(v.entiteiten || {}), ...S.net.E }, nota: S.net.nota || v.nota || '' }; q('[data-nota]').value = S.net.nota; }
+        } catch (e) { S.netFout = true; }
+        if (d.isConnected) { netHoofd(); netTeken(); netVelden(); netCijfers(); }
+      })();
+    };
+    const netBewaar = async () => {
+      const h = netNr(); if (!h) return;
+      if (S.netFout) { q('[data-kboinfo]').textContent += ' Het bewaarde schema kon niet geladen worden, dus ik overschrijf niets.'; return; }
+      try { const db = await window.claude.use('db'); await db.doc('netwerk/' + h).set({ v: 1, entiteiten: S.net.E, nota: S.net.nota, op: new Date().toISOString() }); }
+      catch (e) { if (d.isConnected) q('[data-kboinfo]').textContent += ' Niet bewaard: enkel de beheerder kan het schema bewaren.'; }
+    };
+    const netPlak = async () => {
+      const ta = q('[data-kbo]'), info = q('[data-kboinfo]'), tekst = ta.value; if (tekst.trim().length < 60) return;
+      const e = NW.lees(tekst);
+      if (!e) { info.textContent = 'Dit herken ik niet als KBO-pagina van een onderneming. Selecteer de hele pagina en plak opnieuw.'; return; }
+      ta.value = '';
+      if (!netNr()) { q('[data-btw]').value = 'BE' + e.nr; controleer(); }
+      await netLaad(); if (!d.isConnected) return;
+      S.net.E[e.nr] = e; delete S.netScores[e.nr];
+      info.textContent = (e.nr === netNr() ? 'Dit bedrijf gelezen: ' : 'Toegevoegd: ') + (e.handelsnaam || e.naam) + '.' + (e.verborgen ? ' De functiehouders staan er niet bij: tik op de KBO op “Toon de functiehouders” en plak de pagina opnieuw.' : '');
+      netHoofd(); netTeken(); netVelden(); netCijfers(); netBewaar();
     };
     const naar = sel => { const el = q(sel); if (el) el.scrollIntoView({ behavior: 'smooth', block: sel === '[data-risico]' ? 'start' : 'center' }); };
     const vulIn = (c, jaar, vorig) => {
@@ -10662,12 +10754,14 @@ render();
         'fraude ' + R.fraude.niveau + (R.fraude.signalen.length ? ' (' + R.fraude.signalen.map(f => f.tekst).join('; ') + ')' : ''),
         'gekende gegevens ' + R.betrouwbaarheid + ' %', jaar ? 'boekjaar ' + jaar : '',
         S.x.geenJaarrekening ? 'geen jaarrekening' : 'cijfers: ' + (Object.keys(S.c).length ? S.bron : 'geen'),
-        R.openstaand.length ? R.openstaand.length + ' punten niet nagekeken' : ''].filter(Boolean).join(' · ');
+        R.openstaand.length ? R.openstaand.length + ' punten niet nagekeken' : '',
+        S.net.nota.trim() ? 'online: ' + S.net.nota.trim().slice(0, 200) : ''].filter(Boolean).join(' · ');
       knop.disabled = true; info.textContent = 'Bewaren…';
       try {
         const L = await W().rpc('m2g_kredietcheck_bewaar', { p_aanvraag: o.aanvraag || null, p_btw: btw, p_score: window.M2G_RISICO.opTien(R), p_limiet: null, p_faill: r.faill, p_reorg: r.reorg, p_opm: opm, p_bron: 'manueel',
           p_barometer: R.score == null ? null : 'risico ' + R.score + '/100' + (R.klasse ? ' ' + R.klasse : ''),
           p_data: { soort: 'insolventiescan', versie: 3, risico: { score: R.score, klasse: R.klasse, beslissing: R.beslissing, betrouwbaarheid: R.betrouwbaarheid, fraude: R.fraude, onderdelen: R.onderdelen, grenzen: R.grenzen, waarschuwingen: R.waarschuwingen, blootstelling: R.blootstelling },
+            netwerk: Object.values(S.net.E).map(x => ({ nr: x.nr, naam: x.naam, status: x.status, toestand: x.toestand })),
             z: r.z, boekjaar: jaar, toestand, btwGeldig: S.btwGeldig, cijfers: S.c, vorig: S.v, jaren: S.alleJaren, feiten: S.x, signalen: S.sig, huur: S.h, naam: S.naam || null } });
         info.textContent = 'Bewaard' + (o.aanvraag ? ' in het dossier.' : ' bij dit btw-nummer.');
         if (o.na) o.na((L || [])[0] || null);
@@ -10683,6 +10777,10 @@ render();
       if (e.target.closest('[data-zoek]')) { controleer(); return; }
       if (e.target.closest('[data-kiespdf]')) { q('[data-pdf]').click(); return; }
       if (e.target.closest('[data-geenjr]')) { const c = q('[data-f="geenJaarrekening"]'); c.checked = true; toon(); naar('[data-risico]'); return; }
+      const weg = e.target.closest('[data-nwweg]');
+      if (weg) { delete S.net.E[weg.dataset.nwweg]; netTeken(); netVelden(); netBewaar(); return; }
+      const ander = e.target.closest('[data-nwscan]');
+      if (ander) { const n = ander.dataset.nwscan; open({ btw: 'BE' + n, naam: (S.net.E[n] || {}).naam, boven: true, naSluiten: () => { delete S.netScores[n]; netCijfers(); } }); return; }
       if (e.target.closest('[data-bewaar]')) bewaar();
     });
     const telLijst = () => {
@@ -10693,12 +10791,18 @@ render();
       el.textContent = r.zelfde + ' andere ' + (r.zelfde === 1 ? 'onderneming' : 'ondernemingen') + ' op exact dit adres' + (r.aantal > r.zelfde ? ', ' + r.aantal + ' in het hele gebouw (andere busnummers).' : '.') + (r.totaal > r.rijen ? ' De KBO vond ' + r.totaal + ' regels en je plakte er ' + r.rijen + ': plak ook de volgende pagina’s eronder.' : '');
     };
     d.addEventListener('input', e => {
+      if (e.target.matches('[data-kbo]')) { netPlak(); return; }
+      if (e.target.matches('[data-nota]')) { S.net.nota = e.target.value; return; }
+      if (e.target.matches('#scanAndere,#scanFailliet')) delete e.target.dataset.uitSchema;
       if (e.target.matches('[data-lijst]')) { telLijst(); toon(); return; }
-      if (e.target.matches('[data-btw]')) { S.btwGeldig = null; S.hist = undefined; S.histVoor = null; tekenLinks(); toon(); return; }
+      if (e.target.matches('[data-btw]')) { S.btwGeldig = null; S.hist = undefined; S.histVoor = null; tekenLinks(); netLeeg(); toon(); return; }
+      if (e.target.matches('#scanOpgericht,[data-toestand],[data-f="geenJaarrekening"]')) delete e.target.dataset.uitSchema;
       if (e.target.matches('[data-c],[data-v]')) { if (S.bron !== 'zelf ingevuld' && !/aangepast/.test(S.bron)) S.bron += ', aangepast'; toon(); return; }
       if (e.target.matches('#scanJaar,input[data-h],input[data-f]:not([type=checkbox])')) toon();
     });
     d.addEventListener('change', e => {
+      if (e.target.matches('[data-nota]')) { netBewaar(); return; }
+      if (e.target.matches('[data-toestand],[data-f="geenJaarrekening"]')) delete e.target.dataset.uitSchema;
       if (e.target.matches('[data-toestand],select[data-f],input[type=checkbox][data-f],input[data-sig]')) toon();
       if (e.target.matches('[data-pdf]')) { const f = [...(e.target.files || [])]; e.target.value = ''; pdf(f); }
     });
@@ -36528,7 +36632,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="042730604eb5";
+<script>window.M2G_VERSIE="543c6bd67724";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
