@@ -363,7 +363,17 @@ window.M2G_WEB = (() => {
   const SB = 'https://yxqpvbtqcjikaqytugty.supabase.co', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj', PUB = 'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/';
   const sb = window.supabase.createClient(SB, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   const fix = v => typeof v === 'string' ? v.split('/_blob/').join(PUB) : Array.isArray(v) ? v.map(fix) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fix(k === 'bezet' && Array.isArray(x) ? x.filter(Boolean) : x)])) : v; // een lege plek in 'bezet' liet de wagenpagina vastlopen
-  const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw Object.assign(new Error(error.message), { code: error.code }); return data; };
+  const rpc0 = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw Object.assign(new Error(error.message), { code: error.code }); return data; };
+  /* zware tellers die meerdere schermen tegelijk vragen: wie hetzelfde vraagt terwijl het al loopt, deelt het antwoord */
+  const DEEL = new Set(['m2g_keuring_tel', 'm2g_facturatie_tel', 'm2g_werkoverzicht', 'm2g_foto_import_wacht', 'm2g_bbt_bezetting', 'm2g_bedrijven']);
+  const loopt = new Map();
+  const rpc = (fn, args) => {
+    if (!DEEL.has(fn)) return rpc0(fn, args);
+    const k = fn + JSON.stringify(args || {});
+    let p = loopt.get(k);
+    if (!p) { p = rpc0(fn, args).finally(() => loopt.delete(k)); loopt.set(k, p); }
+    return p;
+  };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------- wie is aangemeld ---------- */
@@ -512,15 +522,35 @@ window.M2G_WEB = (() => {
   const docSnap = (path, row) => ({ id: path.split('/').pop(), ref: { path }, exists: !!row, data: () => row ? heel(path, clone(row.data)) : undefined });
   const qSnap = rows => { const docs = rows.map(r => docSnap(r.path, r)); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false } }; };
   const luisteraars = new Set();
-  // na een schrijfactie één keer verversen: meerdere schrijfacties vlak na elkaar worden gebundeld (hoogstens 3 s uitstel)
-  let herT = null, herSinds = 0;
-  const opnieuw = () => { const nu = Date.now(); if (!herT) herSinds = nu; else if (nu - herSinds > 2600) return; clearTimeout(herT); herT = setTimeout(() => { herT = null; for (const l of luisteraars) l('schrijf'); }, 400); };
-  /* verversen: elke 30 s (gespreid), nooit twee keer tegelijk, en niet zolang het tabblad verborgen is.
+  /* na een schrijfactie één keer verversen: meerdere schrijfacties vlak na elkaar worden gebundeld (hoogstens 3 s uitstel).
+     Is het geschreven document gekend, dan verversen enkel de lijsten en documenten die het raakt, niet het hele scherm. */
+  let herT = null, herSinds = 0, herAlles = false; const herPad = new Set();
+  const raakt = (lpad, pad) => pad === lpad || pad.slice(0, pad.lastIndexOf('/')) === lpad;
+  const opnieuw = pad => {
+    if (typeof pad === 'string') herPad.add(pad); else herAlles = true;
+    const nu = Date.now(); if (!herT) herSinds = nu; else if (nu - herSinds > 2600) return;
+    clearTimeout(herT);
+    herT = setTimeout(() => { herT = null; const alles = herAlles, P = [...herPad]; herAlles = false; herPad.clear(); for (const l of luisteraars) if (alles || P.some(x => raakt(l.pad, x))) l('schrijf'); }, 400);
+  };
+  /* hoogstens 4 verversingen tegelijk: een scherm met tientallen lijsten mag de databank niet overspoelen.
+     Eerste keer laden en verversen na een eigen wijziging gaan voor op het gewone minuutje. */
+  const TEGELIJK = 4, eerst = [], later = []; let aantal = 0;
+  const pomp = () => { while (aantal < TEGELIJK && (eerst.length || later.length)) { aantal++; (eerst.shift() || later.shift())(); } };
+  const inRij = (voorrang, werk) => new Promise((ok, nee) => {
+    (voorrang ? eerst : later).push(() => {
+      let vrij = false; const geef = () => { if (vrij) return; vrij = true; clearTimeout(wacht); aantal--; pomp(); };
+      const wacht = setTimeout(geef, 20000); /* een trage vraag houdt de rij niet tegen */
+      Promise.resolve().then(werk).then(ok, nee).finally(geef);
+    });
+    pomp();
+  });
+  /* verversen: elke minuut (gespreid), nooit twee keer tegelijk, en niet zolang het tabblad verborgen is.
      Een scherm dat 5 minuten niet aangeraakt is, haalt nog maar om de 5 minuten op; bij de eerste beweging meteen. */
   const RUST = window.M2G_RUST_MS || 5 * 60 * 1000;
   let actie = Date.now();
   const stil = () => Date.now() - actie > RUST;
-  const wakker = () => { opnieuw(); dispatchEvent(new Event('m2gwakker')); };
+  /* terug op het scherm: enkel wat ouder is dan een minuut opnieuw ophalen */
+  const wakker = () => { for (const l of luisteraars) if (Date.now() - l.toen() > 60000) l('wakker'); dispatchEvent(new Event('m2gwakker')); };
   /* voor de tellers elders: true = nu niet ophalen (verborgen, of stil en korter dan `elke` geleden gedaan) */
   window.M2G_RUSTIG = (vorige, elke) => (document.hidden || stil()) && Date.now() - vorige < (elke || RUST);
   if (!window.__m2gZicht) {
@@ -528,8 +558,14 @@ window.M2G_WEB = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { actie = Date.now(); wakker(); } });
     ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(t => addEventListener(t, () => { const was = stil(); actie = Date.now(); if (was) wakker(); }, { capture: true, passive: true }));
   }
-  function poll(fire) { let stop = false, laatst = '', bezig = false, toen = 0, nog = false; const run = async (geforceerd) => { if (stop) return; if (bezig) { if (geforceerd === 'schrijf') nog = true; return; } if (document.hidden && geforceerd !== true) return; bezig = true; toen = Date.now(); try { await fire(h => { if (h === laatst) return false; laatst = h; return true; }); } finally { bezig = false; if (nog) { nog = false; run('schrijf'); } } };
-    run(true); let iv = null; const tik = () => { if (!(stil() && Date.now() - toen < RUST)) run(); }; const t0 = setTimeout(() => { tik(); iv = setInterval(tik, 30000); }, 5000 + Math.random() * 25000);
+  function poll(fire, pad) { let stop = false, laatst = '', bezig = false, toen = 0, nog = false;
+    /* bestanden per klantaccount die zelden wijzigen: om de 3 minuten, de rest om de minuut */
+    const elke = /^dossiers\/[^/]+\/(interesse|huurkoop|inlevering)$/.test(pad) ? 180000 : 60000;
+    const run = async (geforceerd) => { if (stop) return; if (bezig) { if (geforceerd === 'schrijf') nog = true; return; } if (document.hidden && geforceerd !== true) return; bezig = true; toen = Date.now();
+      try { await inRij(geforceerd === true || geforceerd === 'schrijf', () => stop ? null : fire(h => { if (h === laatst) return false; laatst = h; return true; })); }
+      finally { bezig = false; if (nog) { nog = false; run('schrijf'); } } };
+    run.pad = pad; run.toen = () => toen;
+    run(true); let iv = null; const tik = () => { if (!(stil() && Date.now() - toen < RUST)) run(); }; const t0 = setTimeout(() => { tik(); iv = setInterval(tik, elke); }, elke * (0.2 + 0.8 * Math.random()));
     luisteraars.add(run); return () => { stop = true; clearTimeout(t0); clearInterval(iv); luisteraars.delete(run); }; }
   const nieuwId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   function docRef(path) {
@@ -538,10 +574,10 @@ window.M2G_WEB = (() => {
     return {
       id: path.split('/').pop(), path,
       get,
-      set: async data => { await rpc('m2g_put', { p_path: path, p_data: canon(data) || {} }); opnieuw(); },
-      update: async patch => { const ok = await rpc('m2g_patch', { p_path: path, p_patch: canon(patch) || {} }); if (!ok) throw new Error('Document bestaat niet: ' + path); opnieuw(); },
-      delete: async () => { await rpc('m2g_delete', { p_path: path }); opnieuw(); },
-      onSnapshot: (cb, fout) => poll(async veranderd => { try { const s = await get(); if (veranderd(JSON.stringify(s.exists ? s.data() : null))) cb(s); } catch (e) { fout && fout(e); } }),
+      set: async data => { await rpc('m2g_put', { p_path: path, p_data: canon(data) || {} }); opnieuw(path); },
+      update: async patch => { const ok = await rpc('m2g_patch', { p_path: path, p_patch: canon(patch) || {} }); if (!ok) throw new Error('Document bestaat niet: ' + path); opnieuw(path); },
+      delete: async () => { await rpc('m2g_delete', { p_path: path }); opnieuw(path); },
+      onSnapshot: (cb, fout) => poll(async veranderd => { try { const s = await get(); if (veranderd(JSON.stringify(s.exists ? s.data() : null))) cb(s); } catch (e) { fout && fout(e); } }, path),
       collection: sub => colRef(path + '/' + sub)
     };
   }
@@ -562,7 +598,7 @@ window.M2G_WEB = (() => {
       orderBy: (f, dir) => colRef(path, { ...q, order: [f, dir === 'desc' ? 'desc' : 'asc'] }),
       limit: n => colRef(path, { ...q, limit: n }),
       get,
-      onSnapshot: (cb, fout) => poll(async veranderd => { try { const s = await get(); if (veranderd(JSON.stringify(s.docs.map(d => [d.id, d.data()])))) cb(s); } catch (e) { fout && fout(e); } })
+      onSnapshot: (cb, fout) => poll(async veranderd => { try { const s = await get(); if (veranderd(JSON.stringify(s.docs.map(d => [d.id, d.data()])))) cb(s); } catch (e) { fout && fout(e); } }, path)
     };
   }
   const db = { doc: docRef, collection: colRef };
@@ -10999,7 +11035,7 @@ render();
     laad();
   }
 
-  window.M2G_INNAMES_BADGE = async () => { const n = window.M2G_INNAMES_TEL ? await window.M2G_INNAMES_TEL() : 0; document.querySelectorAll('[data-xin]').forEach(x => x.textContent = n ? '(' + n + ')' : ''); };
+  window.M2G_INNAMES_BADGE = async vers => { const n = window.M2G_INNAMES_TEL ? await window.M2G_INNAMES_TEL(vers) : 0; document.querySelectorAll('[data-xin]').forEach(x => x.textContent = n ? '(' + n + ')' : ''); };
   /* ---------- knoppen in Beheer ---------- */
   function beheerKnoppen() {
     const st = W() && W().st; if (!st || !(st.admin || st.personeel)) return;
@@ -11340,7 +11376,11 @@ render();
     const r = await fetch(W().SB + '/functions/v1/m2g-inname', { method: 'POST', headers: { apikey: W().KEY || '', authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ actie: 'beheer' }) });
     const j = await r.json().catch(() => ({})); L = j.innames || []; return L;
   }
-  window.M2G_INNAMES_TEL = async () => { try { await laad(); } catch (e) { L = []; } return L.filter(x => x.status === 'ingediend').length; };
+  let innTijd = 0, innTel = null;
+  window.M2G_INNAMES_TEL = vers => {
+    if (vers || !innTel || Date.now() - innTijd > 120000) { innTijd = Date.now(); innTel = (async () => { try { await laad(); } catch (e) { L = []; innTijd = 0; } return L.filter(x => x.status === 'ingediend').length; })(); }
+    return innTel;
+  };
 
   async function dlg(openId) {
     document.getElementById('m2gInDlg')?.remove();
@@ -11405,7 +11445,7 @@ render();
             if (vf) await db.doc('vehicles/' + vf.id).update({ status: a === 'vrijgeven' ? 'beschikbaar' : 'apart', currentAflever: null, huurder: '', updatedAt: Date.now() });
           } catch (e) { console.warn('voertuigfiche', e); }
           if (typeof window.toast === 'function') window.toast(a === 'vrijgeven' ? 'Vrijgegeven: de wagen staat terug in voorraad en online.' : a === 'onderhoud' ? 'Wagen staat op onderhoud.' : 'Inname geannuleerd.');
-          await laad(); detail(x.id); window.M2G_INNAMES_BADGE && window.M2G_INNAMES_BADGE();
+          await laad(); detail(x.id); window.M2G_INNAMES_BADGE && window.M2G_INNAMES_BADGE(true);
         } catch (err) { b.disabled = false; M.textContent = 'Dat lukte niet: ' + err.message; }
       });
     };
@@ -11565,7 +11605,7 @@ render();
   const vdRijen = () => (cache ? cache.R.filter(r => !r.demo && (r.map === 'beoordelen' || r.map === 'afgemeld')) : []);
   window.M2G_RETOUR_VAN = aid => vdRijen().some(r => (r.oInn || []).some(i => i.aanvraag === aid));
   window.M2G_RETOUR_TAKEN = () => {
-    if (!cache || Date.now() - cacheT > 30000) laad().then(() => { const sg = vdRijen().map(r => r.k + r.map + ((r.i || {}).datum || '')).join(); if (sg !== vdSig) { vdSig = sg; window.M2G_RENDER && window.M2G_RENDER(); } }).catch(() => { });
+    if (!cache || Date.now() - cacheT > 120000) laad().then(() => { const sg = vdRijen().map(r => r.k + r.map + ((r.i || {}).datum || '')).join(); if (sg !== vdSig) { vdSig = sg; window.M2G_RENDER && window.M2G_RENDER(); } }).catch(() => { });
     const d0 = new Date(); const vandaag = new Date(d0.getTime() - d0.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const dm = d => String(d || '').slice(0, 10).split('-').reverse().join('/');
     return vdRijen().map(r => {
@@ -14889,9 +14929,9 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
       ['<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg>', 'Overzetten uit BBT', 'Bestaande contracten eenmalig overnemen', open('M2G_MIGRATIE_DLG'), 'admin']]]
   ];
 
-  /* het werkoverzicht wordt hoogstens om de 45 seconden opgehaald, hoe vaak de knop ook opnieuw getekend wordt (belasting van de database) */
+  /* het werkoverzicht wordt hoogstens om de 3 minuten opgehaald, hoe vaak de knop ook opnieuw getekend wordt (belasting van de database) */
   let tCache = null, tTijd = 0;
-  function tellen(vers) { if (!vers && tCache && Date.now() - tTijd < 45000) return tCache; tTijd = Date.now(); tCache = tellen0().catch(e => { tTijd = 0; throw e; }); return tCache; }
+  function tellen(vers) { if (!vers && tCache && Date.now() - tTijd < 180000) return tCache; tTijd = Date.now(); tCache = tellen0().catch(e => { tTijd = 0; throw e; }); return tCache; }
   async function tellen0() {
     const [o, fw, inn, kr, ret, fk] = await Promise.all([W().rpc('m2g_werkoverzicht').catch(() => null), W().rpc('m2g_foto_import_wacht').catch(() => 0), (window.M2G_INNAMES_TEL ? window.M2G_INNAMES_TEL() : Promise.resolve(0)).catch(() => 0), W().rpc('m2g_keuring_tel').catch(() => null), (window.M2G_RETOUR ? window.M2G_RETOUR.tel() : Promise.resolve(null)).catch(() => null), W().rpc('m2g_facturatie_tel').catch(() => null)]);
     // betaalde online boekingen die op onze bevestiging wachten (zelfde regel als het tabblad Boekingen)
@@ -27791,7 +27831,7 @@ Move2Green
   /* ===================== teller in het menu ===================== */
   let telCache = null, telTijd = 0;
   const telRpc = async vers => {
-    if (!vers && telCache && Date.now() - telTijd < 45000) return telCache;
+    if (!vers && telCache && Date.now() - telTijd < 300000) return telCache;
     telTijd = Date.now(); telCache = (await W().rpc('m2g_keuring_tel')) || {}; return telCache;
   };
   async function badge(vers) {
@@ -35885,7 +35925,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="2d6cb9227994";
+<script>window.M2G_VERSIE="69a1b3abfce1";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
