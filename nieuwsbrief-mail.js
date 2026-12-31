@@ -1,6 +1,6 @@
 /* Move2Green – opmaak van de nieuwsbrief. Dezelfde functie maakt het voorbeeld in Beheer en de mail die de server
    verstuurt (de serverfunctie m2g-nieuwsbrief krijgt een kopie van dit bestand), zodat beide altijd gelijk zijn.
-   M2G_NB_MAIL(onderwerp, inhoud, { afmeldUrl, reden: 'ingeschreven' | 'klant', proef: '' }) → { html, tekst } */
+   M2G_NB_MAIL(onderwerp, inhoud, { afmeldUrl, reden: 'ingeschreven' | 'klant' | 'rijdt' | 'gestopt', proef: '' }) → { html, tekst } */
 (function (root) {
   const SITE = 'https://vdbtim-ui.github.io/move2green-test/';
   const LOGO = 'https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/mail-logo.png';
@@ -55,7 +55,7 @@
     const titel = String(c.titel || onderwerp || '').trim(), intro = String(c.intro || '').trim(), slot = String(c.slot || '').trim();
     const delen = (Array.isArray(c.blokken) ? c.blokken : []).slice(0, 30).map(blok).filter(x => x.html);
     const afmeld = link(o.afmeldUrl) || SITE + 'uitschrijven.html';
-    const reden = o.reden === 'ingeschreven' ? 'Je krijgt deze mail omdat je je inschreef op onze nieuwsbrief.' : 'Je krijgt deze mail omdat je klant bent bij Move2Green.';
+    const reden = o.reden === 'ingeschreven' ? 'Je krijgt deze mail omdat je je inschreef op onze nieuwsbrief.' : o.reden === 'gestopt' ? 'Je krijgt deze mail omdat je eerder klant was bij Move2Green.' : 'Je krijgt deze mail omdat je klant bent bij Move2Green.';
     const voor = (intro || titel).replace(/\s+/g, ' ').slice(0, 140);
     const html = `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
 <body style="margin:0;padding:0;background:#F6F4F1;font-family:Arial,Helvetica,sans-serif;color:#110F0D">

@@ -14,8 +14,8 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="risico.js?v=9adc208d9a" defer></script>
 <script src="netwerk.js?v=4f0621792a" defer></script>
 <script src="tesla-beheer.js?v=4f6e303802" defer></script>
-<script src="nieuwsbrief-mail.js?v=8d22bd75d6" defer></script>
-<script src="nieuwsbrief.js?v=6539eb7daf" defer></script>
+<script src="nieuwsbrief-mail.js?v=177e34bb82" defer></script>
+<script src="nieuwsbrief.js?v=278d27c6a2" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
 (()=>{const h=document.documentElement;h.classList.add('m2g-start');let data=false,dom=false,weg=false;
@@ -23613,8 +23613,30 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
   const KSYS = { bbt_klant: 'BBT-klant', klanten_doc: 'Klant op het platform', platform: 'Platformaccount', bedrijf: 'Bedrijfsaccount', twikey: 'Twikey' };
   async function klantenDlg(o = {}) {
     const [d, C] = venster('m2gKlanten', 1250);
-    let tab = o.tab || 'actief', zoek = '', data = {}, tellers = null;
-    const laad = async () => { if (data[tab]) return; const r = await W().rpc('m2g_klanten', { p_tab: tab }); data[tab] = r.lijst || []; tellers = r.tellers; };
+    let tab = !o.tab || o.tab === 'actief' ? 'rijdt' : o.tab, zoek = '', data = {}, tellers = null, rtellers = null;
+    // 'rijdt' en 'gestopt' komen uit de BBT-contracten (ook gearchiveerde), huurfacturen en dossiers
+    const RIT = { rijdt: 'Actieve klanten', gestopt: 'Klanten die niet meer rijden' };
+    const laad = async () => {
+      const taken = [];
+      if (!tellers) taken.push(W().rpc('m2g_klanten', { p_tab: 'dubbel' }).then(r => { data.dubbel = r.lijst || []; tellers = r.tellers; }));
+      if (!data[tab] && !(tab === 'dubbel' && !tellers)) taken.push(RIT[tab]
+        ? W().rpc('m2g_klant_ritten', { p_tab: tab }).then(r => { data[tab] = r.lijst || []; rtellers = r.tellers; })
+        : W().rpc('m2g_klanten', { p_tab: tab }).then(r => { data[tab] = r.lijst || []; tellers = r.tellers; }));
+      await Promise.all(taken);
+    };
+    // lijsten van wie rijdt of niet meer rijdt: eigen kolommen (wagen, sinds of tot)
+    const ritPillen = k => [tab === 'rijdt' ? (k.sinds ? pil('sinds ' + d8(k.sinds), 'groen') : '') : (k.tot ? pil('tot ' + d8(k.tot), 'oranje') : ''),
+      tab === 'gestopt' && k.reden === 'geen huurcontract meer' ? pil('zonder contract', 'grijs') : '', k.niet_mailen ? pil('niet mailen', 'rood') : ''].filter(Boolean).join('');
+    const ritKaart = k => `<div data-k="${esc(k.id)}" style="cursor:pointer;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(k.naam || 'Zonder naam')}</b><span style="flex:0 0 auto">${pil(...(KSOORT[k.soort] || KSOORT.onbekend))}</span></div>
+      <div class="note" style="margin:2px 0 4px">${esc([k.wagens, k.gemeente].filter(Boolean).join(' · '))}</div>
+      <div style="font-size:13.5px;overflow-wrap:anywhere">${esc(k.email || '')}${k.tel ? (k.email ? ' · ' : '') + esc(k.tel) : ''}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${ritPillen(k)}</div></div>`;
+    const ritTabel = R => `<div class="ka-wrap"><table class="ka-t"><thead><tr><th>Klant</th><th>Contact</th><th>Gemeente</th><th>${tab === 'rijdt' ? 'Wagen(s)' : 'Laatste wagen'}</th><th>${tab === 'rijdt' ? 'Sinds' : 'Tot'}</th><th></th></tr></thead><tbody>
+      ${R.map(k => `<tr data-k="${esc(k.id)}" style="cursor:pointer"><td><b>${esc(k.naam || 'Zonder naam')}</b><br>${pil(...(KSOORT[k.soort] || KSOORT.onbekend))}</td>
+        <td>${esc(k.email || '')}${k.tel ? `<br><span class="note">${esc(k.tel)}</span>` : ''}</td><td>${esc(k.gemeente || '')}</td><td>${esc(k.wagens || '')}</td>
+        <td style="white-space:nowrap">${esc(d8(tab === 'rijdt' ? k.sinds : k.tot))}${tab === 'gestopt' && k.reden === 'geen huurcontract meer' ? '<br><span class="note">zonder contract</span>' : ''}</td>
+        <td>${k.niet_mailen ? pil('niet mailen', 'rood') : ''}${k.platform ? ' ' + pil('platform', 'blauw') : ''}</td></tr>`).join('')}</tbody></table></div>`;
     // zoeken gaat altijd door alle klanten (ook zonder lopend contract), ook op contactpersoon
     let extra = null, zoekers = new Map(), bijna = false, getoond = [];
     const laadExtra = async () => {
@@ -23638,10 +23660,10 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       if (zoek && PRO && window.M2G_ZOEK && !window.M2G_KLANT_CENTRAAL) { const u = zoekProspect(PRO, zoek); getoond = (u.lijst.length ? u.lijst : bijna || !R.length ? u.bijna : []).slice(0, 20); }
       const pros = getoond.length ? `<div style="margin:14px 0 8px"><b>Nog geen klant in BBT (${getoond.length})</b></div><div style="display:grid;gap:8px">${getoond.map((p, i) => `<div data-pro="${i}" style="cursor:pointer;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px"><b>${esc(p.g.naam || p.g.email)}</b><div class="note">${esc(prospectSub(p))}</div></div>`).join('')}</div>` : '';
       C.innerHTML = kop('Klanten', 'Eén fiche per klant: bedrijven per btw-nummer, particulieren per BBT-klant. Een platformaccount, bedrijfsaccount of Twikey-mandaat hangt aan dezelfde fiche. Klanten worden nooit automatisch samengevoegd op e-mail.', '<button class="btn p sm" type="button" data-uitnodig>Klant uitnodigen</button><button class="btn q sm" type="button" data-scan>Insolventiescan</button><button class="btn q sm" type="button" data-xls>Excel</button>')
-        + tabs([['actief', `Actief (${T.actief ?? '…'})`], ['dubbel', `Dubbel in BBT (${T.dubbel ?? '…'})`], ['email', `Zelfde e-mail (${T.email ?? '…'})`], ['alle', `Alle (${T.alle ?? '…'})`]], tab)
+        + tabs([['rijdt', `Actief (${rtellers ? rtellers.rijdt : '…'})`], ['gestopt', `Rijdt niet meer (${rtellers ? rtellers.gestopt : '…'})`], ['dubbel', `Dubbel in BBT (${T.dubbel ?? '…'})`], ['email', `Zelfde e-mail (${T.email ?? '…'})`], ['alle', `Alle (${T.alle ?? '…'})`]], tab)
         + `<div style="display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap"><input data-zoek placeholder="Zoek naam, btw, e-mail of gsm…" value="${esc(zoek)}" style="max-width:360px;flex:1 1 240px">
-            <span class="note">${zoek ? (!data.alle ? 'Alle klanten laden…' : bijna ? '<b>Niets exact gevonden. Bedoelde je:</b>' : !R.length && getoond.length ? 'Nog geen klantfiche, wel hieronder' : R.length + (R.length === 1 ? ' klant' : ' klanten') + ' gevonden in alle klanten') : tab === 'actief' ? 'Met een lopend BBT-contract of een account op het platform.' : tab === 'dubbel' ? 'Hetzelfde btw-nummer staat in BBT bij meer dan één klant. Voeg ze in BBT samen of archiveer de oude.' : tab === 'email' ? 'Verschillende klanten met hetzelfde e-mailadres, bv. een zaakvoerder en zijn bedrijf. Dat kan kloppen; kijk na of het dezelfde klant is.' : ''}</span></div>`
-        + lijf((!data[tab] ? '<p class="note">Laden…</p>' : !R.length ? (pros ? '' : '<p class="note">Niets gevonden.</p>') : smal()
+            <span class="note">${zoek ? (!data.alle ? 'Alle klanten laden…' : bijna ? '<b>Niets exact gevonden. Bedoelde je:</b>' : !R.length && getoond.length ? 'Nog geen klantfiche, wel hieronder' : R.length + (R.length === 1 ? ' klant' : ' klanten') + ' gevonden in alle klanten') : tab === 'rijdt' ? 'Lopend huurcontract in BBT of actief dossier. Wordt vanzelf bijgewerkt.' : tab === 'gestopt' ? 'Huurde vroeger (contract of huurfactuur sinds 2022), nu niets lopend. Kijk na voor je mailt: ook wie na een geschil of wanbetaling stopte, staat hierin.' : tab === 'dubbel' ? 'Hetzelfde btw-nummer staat in BBT bij meer dan één klant. Voeg ze in BBT samen of archiveer de oude.' : tab === 'email' ? 'Verschillende klanten met hetzelfde e-mailadres, bv. een zaakvoerder en zijn bedrijf. Dat kan kloppen; kijk na of het dezelfde klant is.' : ''}</span></div>`
+        + lijf((!data[tab] ? '<p class="note">Laden…</p>' : !R.length ? (pros ? '' : '<p class="note">Niets gevonden.</p>') : !zoek && RIT[tab] ? (smal() ? `<div style="display:grid;gap:8px">${R.slice(0, MAX).map(ritKaart).join('')}</div>` : ritTabel(R.slice(0, MAX))) : smal()
           ? `<div style="display:grid;gap:8px">${R.slice(0, MAX).map(k => `<div data-k="${esc(k.id)}" style="cursor:pointer;border:1px solid rgba(127,127,127,.25);border-radius:12px;padding:10px 12px">
               <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(k.naam || 'Zonder naam')}</b><span style="flex:0 0 auto">${pil(...(KSOORT[k.soort] || KSOORT.onbekend))}</span></div>
               <div class="note" style="margin:2px 0 6px">${esc([persoon(k), k.btw, k.gemeente].filter(Boolean).join(' · '))}</div>
@@ -23663,6 +23685,12 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       const pr = e.target.closest('[data-pro]'); if (pr) { prospectDlg(getoond[+pr.dataset.pro]); return; }
       const r = e.target.closest('[data-k]'); if (r) { klantDlg({ id: r.dataset.k }); return; }
       if (e.target.closest('[data-xls]') && window.M2G_EXCEL) {
+        if (RIT[tab]) {
+          window.M2G_EXCEL(RIT[tab], [{ t: 'Klant', k: 'naam' }, { t: 'Soort', x: k => (KSOORT[k.soort] || KSOORT.onbekend)[0] }, { t: 'Btw-nummer', k: 'btw' }, { t: 'E-mail', k: 'email' }, { t: 'Telefoon', k: 'tel' }, { t: 'Gemeente', k: 'gemeente' },
+            ...(tab === 'rijdt' ? [{ t: 'Wagen(s)', k: 'wagens' }, { t: 'Rijdt sinds', x: k => d8(k.sinds) }] : [{ t: 'Laatste wagen', k: 'wagens' }, { t: 'Klant vanaf', x: k => d8(k.sinds) }, { t: 'Gestopt op', x: k => d8(k.tot) }, { t: 'Reden', k: 'reden' }]),
+            { t: 'BBT-klantnummers', x: k => (k.nummers || []).filter(Boolean).join(', ') }, { t: 'Niet mailen', x: k => k.niet_mailen ? 'ja' : '' }], filter(data[tab] || []));
+          return;
+        }
         window.M2G_EXCEL('Klanten ' + tab, [{ t: 'Klant', k: 'naam' }, { t: 'Soort', x: k => (KSOORT[k.soort] || KSOORT.onbekend)[0] }, { t: 'Btw-nummer', k: 'btw' }, { t: 'E-mail', k: 'email' }, { t: 'Telefoon', k: 'tel' },
           { t: 'Gemeente', k: 'gemeente' }, { t: 'Lopende contracten', k: 'lopend' }, { t: 'BBT-klantnummers', x: k => (k.nummers || []).filter(Boolean).join(', ') }, { t: 'Platformaccount', x: k => k.platform ? 'ja' : '' }], filter(data[tab] || []));
       }
@@ -36716,7 +36744,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="ac613bd748ac";
+<script>window.M2G_VERSIE="43baba5ec98a";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

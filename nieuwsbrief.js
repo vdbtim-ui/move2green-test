@@ -54,7 +54,8 @@
     const S = { ov: null, tab: 'schrijf', id: null, onderwerp: '', inhoud: leeg(), groep: 'ingeschreven', filter: 'alle', wagens: null, vuil: false, bezig: false };
     const rpc = (n, p) => W().rpc(n, p);
     const laad = async () => { S.ov = await rpc('m2g_nb_overzicht'); };
-    const aantal = () => { const g = (S.ov && S.ov.groepen) || {}; return S.groep === 'klant' ? +((g.klant || {})[S.filter] || 0) : +(g.ingeschreven || 0); };
+    const KLANTGROEP = { rijdt: 'Actieve klanten (rijden nu)', gestopt: 'Klanten die niet meer rijden', klant: 'Alle klanten met een factuur' };
+    const aantal = () => { const g = (S.ov && S.ov.groepen) || {}; return S.groep === 'ingeschreven' ? +(g.ingeschreven || 0) : +((g[S.groep] || {})[S.filter] || 0); };
 
     try { await laad(); } catch (e) { C.innerHTML = `<p>De nieuwsbrief kon niet geladen worden: ${esc(fout(e))}</p><button class="btn q" type="button" data-a="sluit">Sluiten</button>`; C.onclick = ev => { if (ev.target.closest('[data-a="sluit"]')) d.remove(); }; return; }
 
@@ -90,12 +91,12 @@
 
     const knopTekst = () => S.ov.echt ? `Verzenden naar ${aantal()}` : 'Verzenden (enkel proef)';
     function ontvangers() {
-      const g = S.ov.groepen || {}, k = g.klant || {};
+      const g = S.ov.groepen || {}, k = g[S.groep] || {};
       return `<div class="nb-aan"><h4 style="margin:0 0 6px">Aan wie?</h4>
         <label class="nb-keuze"><input type="radio" name="nbg" value="ingeschreven" ${S.groep === 'ingeschreven' ? 'checked' : ''}><span>Ingeschreven op de nieuwsbrief <b>(${+g.ingeschreven || 0})</b></span></label>
-        <label class="nb-keuze"><input type="radio" name="nbg" value="klant" ${S.groep === 'klant' ? 'checked' : ''}><span>Klanten met een factuur <b>(${+k.alle || 0})</b></span></label>
-        ${S.groep === 'klant' ? `<label class="nb-f"><span>Welke klanten</span><select data-filter><option value="alle" ${S.filter === 'alle' ? 'selected' : ''}>Allemaal (${+k.alle || 0})</option><option value="particulier" ${S.filter === 'particulier' ? 'selected' : ''}>Particulieren (${+k.particulier || 0})</option><option value="bedrijf" ${S.filter === 'bedrijf' ? 'selected' : ''}>Bedrijven (${+k.bedrijf || 0})</option></select></label>
-          <p class="note" style="margin:0">Facturen in het platform sinds ${esc(S.ov.facturen_sinds ? dt(S.ov.facturen_sinds).slice(0, 10) : '–')}. Wie niet zelf inschreef, mail je enkel over gelijkaardige diensten, en alleen als die bij de verkoop kon weigeren.</p>` : ''}
+        ${Object.entries(KLANTGROEP).map(([v, l]) => `<label class="nb-keuze"><input type="radio" name="nbg" value="${v}" ${S.groep === v ? 'checked' : ''}><span>${l} <b>(${+((g[v] || {}).alle || 0)})</b></span></label>`).join('')}
+        ${KLANTGROEP[S.groep] ? `<label class="nb-f"><span>Welke klanten</span><select data-filter><option value="alle" ${S.filter === 'alle' ? 'selected' : ''}>Allemaal (${+k.alle || 0})</option><option value="particulier" ${S.filter === 'particulier' ? 'selected' : ''}>Particulieren (${+k.particulier || 0})</option><option value="bedrijf" ${S.filter === 'bedrijf' ? 'selected' : ''}>Bedrijven (${+k.bedrijf || 0})</option></select></label>
+          <p class="note" style="margin:0">${S.groep === 'klant' ? `Facturen in het platform sinds ${esc(S.ov.facturen_sinds ? dt(S.ov.facturen_sinds).slice(0, 10) : '–')}. ` : S.groep === 'gestopt' ? 'Kijk de lijst eerst na: ook wie na een geschil of wanbetaling stopte, staat erin. ' : ''}Wie niet zelf inschreef, mail je enkel over gelijkaardige diensten, en alleen als die bij de verkoop kon weigeren.</p>` : ''}
         <p class="note" style="margin:8px 0 0">${+S.ov.afgemeld || 0} adres${+S.ov.afgemeld === 1 ? '' : 'sen'} uitgeschreven; die krijgen niets.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn sm q" data-xl="ontvangers">Wie krijgt dit (Excel)</button><button type="button" class="btn sm q" data-a="uitadres">Adres nooit meer mailen</button></div>
         ${S.ov.echt ? '' : `<div class="nb-let">Echt verzenden staat uit. Verzenden stuurt nu enkel één proef naar rent@. <button type="button" class="btn sm q" data-a="aan" style="margin-top:8px">Echt verzenden aanzetten</button></div>`}
@@ -119,7 +120,7 @@
     function verstuurd() {
       const L = S.ov.brieven || [];
       return L.length ? L.map(x => {
-        const wie = x.groep === 'klant' ? 'Klanten' : 'Ingeschreven';
+        const wie = { klant: 'Klanten', rijdt: 'Actieve klanten', gestopt: 'Niet meer rijdend' }[x.groep] || 'Ingeschreven';
         const stand = x.status === 'concept' ? 'Bewaard ' + dt(x.bijgewerkt) : `${+x.verzonden || 0} van ${+x.aantal || 0} verzonden${x.fout ? ' · ' + x.fout + ' mislukt' : ''}${x.afgemeld ? ' · ' + x.afgemeld + ' uitgeschreven' : ''}${x.echt ? '' : ' · enkel proef'}`;
         return `<div class="nb-rij"><div style="min-width:0;flex:1 1 220px"><b>${esc(x.onderwerp || '(zonder onderwerp)')}</b><span class="nb-pil${x.status === 'verzonden' ? ' ok' : ''}">${STATUS[x.status] || x.status}</span><p class="note">${wie} · ${stand}${x.gestart ? ' · ' + dt(x.gestart) : ''}</p></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm q" data-open="${esc(x.id)}">${x.status === 'concept' ? 'Openen' : 'Kopie maken'}</button>${+x.verzonden || +x.fout ? `<button type="button" class="btn sm q" data-xl="post" data-id="${esc(x.id)}">Excel</button>` : ''}${x.status === 'verzenden' ? `<button type="button" class="btn sm m-red" data-stop="${esc(x.id)}">Stoppen</button>` : ''}</div></div>`;
