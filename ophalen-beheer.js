@@ -188,7 +188,7 @@
       const duur = (a, b) => T[a] && (T[b] || actief) ? Math.round(((T[b] ? new Date(T[b]) : Date.now()) - new Date(T[a])) / 60000) + ' min' : '–';
       const km = D.km || {};
       d.querySelector('h2').textContent = D.nummer + ' · ' + D.plaat;
-      if (!box.querySelector('[data-kop]')) box.innerHTML = '<div data-kop></div><div class="oph-kaart" data-kaart></div><div data-onder></div>';
+      if (!box.querySelector('[data-kop]')) box.innerHTML = '<div data-kop></div><div class="oph-kaart" data-kaart></div><p class="note" data-legende style="margin:6px 0 0"></p><div data-onder></div>';
       box.querySelector('[data-kop]').innerHTML = `<p style="margin:0">${esc([D.wagen?.model, D.huurder?.naam || D.huurder?.bestuurder, REDEN[D.reden]].filter(Boolean).join(' · '))}<span class="oph-st ${kl}">${esc(st)}</span></p>
         <p class="note" style="margin:4px 0 0">${D.ophaler ? 'Ophaler: <b>' + esc(D.ophaler.naam) + '</b> · <a href="tel:' + esc(D.ophaler.gsm) + '">' + esc(D.ophaler.gsm) + '</a>' : 'Nog niet aanvaard'} ·
           <span class="oph-keten ${D.controle.ok ? 'ok' : 'nok'}">${D.controle.ok ? 'Bewijslog in orde (' + D.controle.aantal + ' regels)' : 'Bewijslog aangepast vanaf regel ' + D.controle.fout_bij + '!'}</span></p>
@@ -216,14 +216,26 @@
     const tekenKaart = async () => {
       const el = box.querySelector('[data-kaart]'); if (!el) return;
       try { await laadKaart(); } catch (e) { el.textContent = fouttekst(e); return; }
-      const L = window.L, punten = D.log.filter(l => l.plek && l.wie === 'ophaler').map(l => [l.plek.lat, l.plek.lon]);
+      const L = window.L, spoor = D.log.filter(l => l.plek && l.wie === 'ophaler'), punten = spoor.map(l => [l.plek.lat, l.plek.lon]);
       if (!kaart) { kaart = L.map(el); tegels(kaart); lagen = L.layerGroup().addTo(kaart); }
       lagen.clearLayers();
       const alle = [[D.bestemming.lat, D.bestemming.lon]];
       L.marker([D.bestemming.lat, D.bestemming.lon], { icon: icoon('oph-doel', 22, 22, 11, 11), title: 'Move2Green' }).addTo(lagen);
       if (D.locatie) { L.marker([D.locatie.lat, D.locatie.lon], { icon: icoon('oph-pin', 28, 28, 14, 32), title: 'Wagen' }).addTo(lagen); alle.push([D.locatie.lat, D.locatie.lon]); }
-      if (punten.length) { L.polyline(punten, { color: '#1E6FD9', weight: 4, opacity: .75 }).addTo(lagen); punten.forEach(p => L.circleMarker(p, { radius: 3, color: '#1E6FD9' }).addTo(lagen));
-        L.marker(punten.at(-1), { icon: icoon('oph-man', 18, 18, 9, 9), title: 'Ophaler' }).addTo(lagen); alle.push(...punten); }
+      /* meer dan 3 minuten én meer dan 200 m tussen twee metingen: de weg daartussen is niet gemeten (scherm uit of andere app) */
+      let gaten = false;
+      if (punten.length) {
+        for (let i = 1; i < punten.length; i++) {
+          const gat = new Date(spoor[i].op) - new Date(spoor[i - 1].op) > 180000 && kaart.distance(punten[i - 1], punten[i]) > 200;
+          if (gat) gaten = true;
+          L.polyline([punten[i - 1], punten[i]], gat ? { color: '#1E6FD9', weight: 3, opacity: .6, dashArray: '3 9' } : { color: '#1E6FD9', weight: 4, opacity: .8 }).addTo(lagen);
+        }
+        punten.forEach(p => L.circleMarker(p, { radius: 3, color: '#1E6FD9' }).addTo(lagen));
+        L.marker(punten.at(-1), { icon: icoon('oph-man', 18, 18, 9, 9), title: 'Ophaler' }).addTo(lagen); alle.push(...punten);
+      }
+      const leg = box.querySelector('[data-legende]');
+      if (leg) leg.textContent = !punten.length ? 'Rood: plek van de wagen · groen: Move2Green · nog geen positie van de ophaler.'
+        : 'Blauw: weg van de ophaler · rood: plek van de wagen · groen: Move2Green' + (gaten ? ' · stippellijn: niet gemeten (scherm uit of andere app)' : '');
       if (!kaart._gezet) { kaart.fitBounds(L.latLngBounds(alle).pad(.2), { maxZoom: 16 }); kaart._gezet = true; }
     };
     box.addEventListener('click', async e => {
