@@ -75,8 +75,8 @@
       const k = a.klant || {}, dicht = a.status === 'geweigerd' || a.status === 'geannuleerd', verkoop = a.formule === 'verkoop';
       const bedrag = verkoop ? a.prijsIncl : a.prijs;
       const it = {
-        key: 'a-' + a.uid + '-' + a.id, soort: 'a', ref: a.uid + '|' + a.id, a, cat: VAN[a.formule] || 'overig',
-        extra: SUB[a.formule] || (VAN[a.formule] === 'kort' ? a.periode || '' : ''),
+        key: 'a-' + a.uid + '-' + a.id, soort: 'a', ref: a.uid + '|' + a.id, a, cat: a.b2r ? 'buy2rent' : VAN[a.formule] || 'overig',
+        extra: a.b2r ? 'huren ' + a.looptijd + ' maanden' : SUB[a.formule] || (VAN[a.formule] === 'kort' ? a.periode || '' : ''),
         naam: [k.voornaam, k.naam].filter(Boolean).join(' ') || k.bedrijf || '', bedrijf: k.bedrijf, email: k.email, tel: k.tel,
         wagen: X().ontdubbel ? X().ontdubbel(a.wagen) : a.wagen,
         prijs: bedrag ? eur(bedrag, 0) + (['maand', 'rentright', 'renting', 'huurkoop'].includes(a.formule) ? ' p/m' : '') : '',
@@ -100,20 +100,22 @@
         wagen: wagenNaam(k.omschrijving), details: wagenDetails(k.omschrijving), prijs: k.prijs != null ? eur(k.prijs, 0) + (maandelijks ? ' p/m' : '') + ' excl. btw' : '',
         opm: k.opmerking, nr: r.nr, op: k.op
       };
-      const o = offerteVan(r, k), om = !!(o && (o.omgezet || []).length), getekend = !!(o && o.status === 'ondertekend'), verstuurd = !!(o && (o.status === 'verzonden' || getekend));
+      const o = offerteVan(r, k), hc = huurt ? (window.M2G_ALLE ? window.M2G_ALLE() : []).find(a => a.cfgId === r.id && a.b2r && !['geweigerd', 'geannuleerd'].includes(a.status)) : null;
+      const om = !!(o && (o.omgezet || []).length) || !!hc, getekend = !!(o && o.status === 'ondertekend'), verstuurd = !!(o && (o.status === 'verzonden' || getekend));
       const contact = (inbox[it.key] || {}).contact || null, dossier = dossierNaam(f, huurt);
       zet(it, k.op + '|' + (om ? 'rond' : getekend ? 'getekend' : verstuurd ? 'verstuurd' : 'open'), om ? 'dicht' : verstuurd && !getekend ? 'opv' : 'nieuw');
       if (om && it.staat === 'dicht' && !it.reden) it.reden = 'rond';
       if (getekend && !om) { it.staat = 'nieuw'; it.moet = 'De klant tekende: zet de offerte om'; }
-      it.off = o; it.om = om; it.getekend = getekend; it.verstuurd = verstuurd; it.contact = contact; it.f = f; it.huurt = huurt;
+      it.hc = hc; it.off = o; it.om = om; it.getekend = getekend; it.verstuurd = verstuurd; it.contact = contact; it.f = f; it.huurt = huurt;
       it.stappen = [['Binnen', true], ['Contact', !!(contact || verstuurd || om)], ['Offerte', verstuurd || om], ['Getekend', getekend || om], [dossier, om]];
       it.volgende = om ? 'Rond' : getekend ? 'Omzetten naar ' + dossier.toLowerCase() : verstuurd ? 'Wacht op de handtekening van de klant' : o ? 'Offerte afwerken en versturen' : contact ? 'Offerte maken' : 'Klant contacteren en offerte maken';
       if (f === 'buy2rent' && !huurt) {
         it.stappen = [['Aanvraag', true], ['Bellen', !!(contact || verstuurd || om)], ['Overeenkomst', getekend || om], ['10% voorschot', false], ['Huurder gevonden', false], ['Levering', false]];
         it.volgende = om ? 'Verder in het Buy2Rent-dossier' : getekend ? 'Omzetten: 10% voorschot en huurder zoeken' : verstuurd ? 'Wacht op het akkoord van de koper' : o ? 'Overeenkomst versturen' : contact ? 'Overeenkomst maken' : 'Bellen en overeenkomst maken';
       } else if (huurt) {
-        it.stappen = [['Aanvraag', true], ['Bellen', !!(contact || om)], ['Huurcontract', om], ['Start huur', false]];
-        it.volgende = om ? 'Verder in het Buy2Rent-dossier' : contact ? 'Huurcontract maken' : 'Bellen';
+        const st = hc ? hc.status : '';
+        it.stappen = [['Aanvraag', true], ['Bellen', !!(contact || om)], ['Huurcontract', om], ['Start huur', st === 'actief' || st === 'afgesloten']];
+        it.volgende = hc ? (st === 'actief' ? 'Rond' : 'Verder in het huurcontract ' + (hc.nummer || '')) : om ? 'Verder in het Buy2Rent-dossier' : contact ? 'Huurcontract maken' : 'Bellen';
       }
       if (r.status === 'ingetrokken') { it.staat = 'dicht'; it.reden = 'ingetrokken'; it.moet = ''; }
     }
@@ -121,7 +123,7 @@
       const it = {
         key: 'i-' + u + '-' + x.id, soort: 'i', ref: u + '|' + x.id, x, cat: 'buy2rent',
         extra: (x.soort === 'koop' ? 'kopen' : 'huren') + (x.termijn ? ' ' + x.termijn + ' maanden' : ''),
-        naam: x.naam, bedrijf: x.bedrijf, email: x.email, tel: x.tel, wagen: x.wagen, prijs: x.huur ? eur(x.huur) + ' p/m' : '',
+        naam: x.naam, bedrijf: x.bedrijf, email: x.email, tel: x.tel, wagen: x.wagen, prijs: x.huur ? eur(x.huur) + ' p/m incl. btw' : '',
         opm: x.opmerking, op: x.aangemaakt
       };
       zet(it, x.aangemaakt + '|' + x.status, x.status === 'nieuw' ? 'nieuw' : 'dicht');
@@ -265,18 +267,29 @@
   function offerteKnoppen(it) {
     const K = [];
     if (it.soort === 'c') {
-      if (it.om) K.push(knop('Open de offerte', `data-avopen="${esc(it.off.id)}"`, 'p'));
+      if (it.hc) K.push(knop('Open het huurcontract', `data-avhc="${esc(it.hc.uid + '|' + it.hc.id)}"`, 'p'));
+      else if (it.om) K.push(knop('Open de offerte', `data-avopen="${esc(it.off.id)}"`, 'p'));
       else if (it.getekend) K.push(knop('Offerte omzetten in een dossier', `data-avomzet="${esc(it.off.id)}"`, 'p'));
       else if (it.off) K.push(knop(it.verstuurd ? 'Open de offerte' : 'Offerte afwerken en versturen', `data-avopen="${esc(it.off.id)}"`, 'p'));
-      else if (it.huurt) K.push(knop('Naar Buy2Rent', 'data-avb2r="1"'));
+      else if (it.huurt) K.push(...huurKnoppen(it));
       else K.push(knop('Offerte voor deze keuze', `data-avoff="${esc(it.key)}"`, 'p'));
-      if (!it.om && !it.getekend) K.push(knop('Alle formules aanbieden', `data-avalle="${esc(it.key)}"`));
+      if (!it.om && !it.getekend && !it.huurt) K.push(knop('Alle formules aanbieden', `data-avalle="${esc(it.key)}"`));
     } else if (it.soort === 'i') {
       const d = X().hkfD ? X().hkfD(it.x.dealId) : null, st = d && X().hkSt ? X().hkSt(d) : '';
       if (it.x.status === 'nieuw' && d && (it.x.soort === 'koop' ? st === 'aanbod' : st === 'tehuur')) K.push(knop(it.x.soort === 'koop' ? 'Koper registreren' : 'Huurder registreren', `data-hkx="neem|${esc(it.ref)}"`, 'p'));
+      const H = window.M2G_B2RH, dl = H && it.x.soort !== 'koop' && it.x.status === 'nieuw' ? H.deal(it.x.dealId) : null;
+      if (dl && dl.car && !dl.contract && ['aanbod', 'koper'].includes(dl.status)) K.push(knop('Huurcontract maken (nog geen koper)', `data-avzk="${esc(it.key)}"`, 'p'));
       K.push(knop('Bekijk in Buy2Rent', 'data-avb2r="1"'));
     }
     return K.join('');
+  }
+  /* een huurder: bij een koper die wacht, of meteen een huurcontract als er nog geen koper is */
+  function huurKnoppen(it) {
+    const H = window.M2G_B2RH;
+    if (!H) return [knop('Naar Buy2Rent', 'data-avb2r="1"')];
+    const L = H.deals(model(it));
+    return L.map(d => knop('Huurder bij koper ' + esc(d.koper || d.naam) + (d.n !== +it.k.termijn ? ' (' + d.n + ' mnd)' : ''), `data-avneem="${esc(it.key)}|${esc(d.id)}"`, d.n === +it.k.termijn ? 'p' : 'q'))
+      .concat(knop(L.length ? 'Apart huurcontract (zonder koper)' : 'Huurcontract maken (nog geen koper)', `data-avzk="${esc(it.key)}"`, L.length ? 'q' : 'p'));
   }
   /* de andere kant van de match: wie er al is voor dezelfde wagen */
   function andereKantHtml(it) {
@@ -359,7 +372,7 @@
     if (c) { const [key, hoe] = c.dataset.avcontact.split('|'); zetContact(key, hoe); return; } // de link zelf gaat gewoon door
     if (e.target.id === 'avFiche') { sluitFiche(); return; }
     if (e.target.closest && e.target.closest('#avFiche [data-hkx]')) { sluitFiche(); return; }
-    const b = e.target.closest && e.target.closest('[data-avtab],[data-avcat],[data-avsluit],[data-avzet],[data-avfiche],[data-avdicht],[data-avoff],[data-avalle],[data-avopen],[data-avomzet],[data-avb2r],[data-avbeheer]');
+    const b = e.target.closest && e.target.closest('[data-avtab],[data-avcat],[data-avsluit],[data-avzet],[data-avfiche],[data-avdicht],[data-avoff],[data-avalle],[data-avopen],[data-avomzet],[data-avb2r],[data-avbeheer],[data-avhc],[data-avneem],[data-avzk]');
     if (!b) return;
     e.preventDefault();
     const d = b.dataset;
@@ -367,6 +380,16 @@
     if (d.avcat !== undefined) { cat = d.avcat; herteken(); return; }
     if (d.avsluit !== undefined) { sluit = d.avsluit; herteken(); return; }
     if (d.avbeheer) { window.M2G_TCFG && window.M2G_TCFG.lijst(); return; }
+    if (d.avhc) { sluitFiche(); const [u, id] = d.avhc.split('|'); window.M2G_B2RH && window.M2G_B2RH.open(u, id); return; }
+    if (d.avneem) { const [key, dealId] = d.avneem.split('|'), it = items().find(i => i.key === key); if (it && window.M2G_B2RH) { sluitFiche(); zetContact(key, 'bel'); window.M2G_B2RH.neem(dealId, it.r.klant || {}, it.k.termijn); } return; }
+    if (d.avzk) {
+      const it = items().find(i => i.key === d.avzk), H = window.M2G_B2RH; if (!it || !H) return;
+      const dl = it.soort === 'i' ? H.deal(it.x.dealId) : null, kl = it.soort === 'c' ? it.r.klant || {} : { voornaam: String(it.naam || '').split(' ')[0], naam: String(it.naam || '').split(' ').slice(1).join(' '), bedrijf: it.bedrijf, btw: (it.x && it.x.btw) || '', email: it.email, tel: it.tel };
+      sluitFiche();
+      const res = await H.zonderKoper({ klant: kl, n: +(it.soort === 'c' ? it.k.termijn : it.x.termijn) || 6, huur: it.soort === 'c' ? +it.k.prijs || 0 : 0, gezien: it.soort === 'i' ? +it.x.huur || 0 : 0, model: it.soort === 'c' ? model(it) : dl && dl.model, dealId: it.soort === 'i' ? it.x.dealId : '', uid: it.soort === 'i' ? String(it.ref).split('|')[0] : '', cfgId: it.soort === 'c' ? it.r.id : '', start: it.soort === 'i' ? it.x.start : '' });
+      if (res) { if (it.soort === 'i') await zetStaat(it, 'dicht', 'rond'); H.open(res.uid, res.id); }
+      return;
+    }
     if (d.avfiche) { fiche = d.avfiche; sluit = ''; tekenFiche(); return; }
     if (d.avdicht) { sluitFiche(); return; }
     if (d.avb2r) { sluitFiche(); const st = S(); st.btab = 'huurkorting'; if (location.hash !== '#beheer') location.hash = '#beheer'; else X().render && X().render(); return; }
