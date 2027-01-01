@@ -108,6 +108,7 @@
       rest.innerHTML = `<p class="note">Gegevens uit: ${esc(V.bron)}${V.nummer ? ' · ' + esc(V.nummer) : ''}. Kijk ze na; de ophaler ziet dit, zonder bedragen of ID-kaarten.</p>
         <div class="oph-form">
           <div class="fld"><label for="oph_r">Reden</label><select id="oph_r">${Object.entries(REDEN).map(([k, t]) => `<option value="${k}" ${V.reden === k ? 'selected' : ''}>${esc(t)}${k === 'andere' ? ' (bv. op vraag van de huurder)' : ''}</option>`).join('')}</select></div>
+          <div class="fld" data-weiger style="${V.reden === 'niet_ingeleverd' ? '' : 'display:none'}"><label for="oph_vw">Verlenging per mail geweigerd op</label><input type="date" id="oph_vw"><small class="note" style="margin:0">Minstens 14 dagen vóór de inleverdatum (art. 3.5).</small></div>
           <div class="fld"><label for="oph_i">Ingebrekestelling verstuurd op</label><input type="date" id="oph_i" value="${esc(V.ingebrekestelling || '')}"></div>
           <div class="fld"><label for="oph_hn">Huurder</label><input id="oph_hn" value="${esc(h.naam || h.bestuurder || '')}"></div>
           <div class="fld"><label for="oph_hg">Gsm huurder</label><input id="oph_hg" value="${esc(h.gsm || '')}"></div>
@@ -127,6 +128,7 @@
         kaart = window.L.map(el).setView([V.bestemming.lat, V.bestemming.lon], 11); tegels(kaart);
         window.L.marker([V.bestemming.lat, V.bestemming.lon], { icon: icoon('oph-doel', 22, 22, 11, 11) }).addTo(kaart);
         kaart.on('click', e => zetPlek(e.latlng.lat, e.latlng.lng, true)); } catch (e) { rest.querySelector('[data-kaart]').textContent = fouttekst(e); }
+      rest.querySelector('#oph_r').addEventListener('change', e => { rest.querySelector('[data-weiger]').style.display = e.target.value === 'niet_ingeleverd' ? '' : 'none'; });
       rest.querySelector('#oph_co').addEventListener('input', e => { const m = e.target.value.match(/(-?\d{1,2}[.,]\d{3,})\s*[,;\s]\s*(-?\d{1,3}[.,]\d{3,})/); if (m) zetPlek(+m[1].replace(',', '.'), +m[2].replace(',', '.'), false); else if (!e.target.value.trim()) plek = null; });
     };
     const zetPlek = (lat, lon, invullen) => {
@@ -143,10 +145,11 @@
       const val = id => (rest.querySelector('#' + id)?.value || '').trim(), fout = rest.querySelector('[data-fout]');
       fout.textContent = '';
       if (!val('oph_sl')) { fout.textContent = 'Vul in waar de sleutel is.'; return; }
-      const p = { aanvraag: V.aanvraag, car_path: V.car_path, plaat: V.plaat, reden: val('oph_r'), ingebrekestelling: val('oph_i'), toelichting: val('oph_to'), sleutel: val('oph_sl'), instructies: val('oph_in'),
+      const p = { aanvraag: V.aanvraag, car_path: V.car_path, plaat: V.plaat, reden: val('oph_r'), verlenging_geweigerd: val('oph_r') === 'niet_ingeleverd' ? val('oph_vw') : '', ingebrekestelling: val('oph_i'), toelichting: val('oph_to'), sleutel: val('oph_sl'), instructies: val('oph_in'),
         huurder: { naam: val('oph_hn'), gsm: val('oph_hg'), adres: val('oph_ha') }, wagen: Object.assign({}, V.wagen, { model: val('oph_wm'), merk: '' }),
         locatie: plek ? Object.assign({}, plek, { adres: val('oph_ad'), bron: val('oph_bron') }) : null };
-      if (!await UI().bevestig(`Ophaalopdracht uitschrijven voor ${V.plaat}?\nReden: ${REDEN[p.reden]}${p.ingebrekestelling ? ' · ingebrekestelling ' + p.ingebrekestelling.split('-').reverse().join('/') : ''}\n\nKosten voor de huurder volgens art. 13 en 14 van de huurvoorwaarden.`, { titel: 'Opdracht uitschrijven', ok: 'Uitschrijven' })) return;
+      if (p.reden === 'niet_ingeleverd' && !p.verlenging_geweigerd) { fout.textContent = 'Vul in wanneer je de verlenging geweigerd hebt (art. 3.5).'; return; }
+      if (!await UI().bevestig(`Ophaalopdracht uitschrijven voor ${V.plaat}?\nReden: ${REDEN[p.reden]}${p.verlenging_geweigerd ? ' · verlenging geweigerd ' + p.verlenging_geweigerd.split('-').reverse().join('/') : ''}${p.ingebrekestelling ? ' · ingebrekestelling ' + p.ingebrekestelling.split('-').reverse().join('/') : ''}\n\nKosten voor de huurder volgens art. 13 en 14 van de huurvoorwaarden.`, { titel: 'Opdracht uitschrijven', ok: 'Uitschrijven' })) return;
       b.disabled = true;
       try { const r = await rpc('m2g_ophaal_maak', { p }); d.remove(); deel(r.nummer, r.link, na); if (na) na(); }
       catch (x) { b.disabled = false; fout.textContent = fouttekst(x); }
@@ -277,7 +280,7 @@
       <h1>Bewijsdossier ophaalopdracht ${esc(D.nummer)}</h1><p>Move2Green (T-electro bv) · opgemaakt op ${new Date().toLocaleString('nl-BE', { timeZone: 'Europe/Brussels' })}</p>
       <table><tr><th>Wagen</th><td>${esc([D.wagen?.model, D.plaat, D.vin].filter(Boolean).join(' · '))}</td></tr>
       <tr><th>Huurder</th><td>${esc([D.huurder?.naam, D.huurder?.bestuurder, D.huurder?.gsm, D.huurder?.adres].filter(Boolean).join(' · '))}</td></tr>
-      <tr><th>Grond</th><td>${esc(REDEN[D.reden])}${D.ingebrekestelling ? ' · ingebrekestelling van ' + D.ingebrekestelling.split('-').reverse().join('/') : ''} · art. 13.3 en 14 van de huurvoorwaarden</td></tr>
+      <tr><th>Grond</th><td>${esc(REDEN[D.reden])}${D.verlenging_geweigerd ? ' · verlenging geweigerd op ' + D.verlenging_geweigerd.split('-').reverse().join('/') : ''}${D.ingebrekestelling ? ' · ingebrekestelling van ' + D.ingebrekestelling.split('-').reverse().join('/') : ''} · art. 13.3 en 14 van de huurvoorwaarden</td></tr>
       <tr><th>Ophaler</th><td>${D.ophaler ? esc(D.ophaler.naam + ' · ' + D.ophaler.gsm + ' · aanvaard en getekend op ' + new Date(D.ophaler.aanvaard_op).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels' })) : 'niet aanvaard'}</td></tr>
       <tr><th>Kilometerstand</th><td>${km.bij_wagen ? 'bij het ophalen ' + km.bij_wagen : '–'}${km.bij_aankomst ? ' · bij aankomst ' + km.bij_aankomst : ''}</td></tr>
       <tr><th>Controle bewijslog</th><td>${D.controle.ok ? 'In orde: ' + D.controle.aantal + ' regels, niet aangepast. Laatste controlegetal: <span class="h">' + esc(D.controle.laatste || '') + '</span>' : 'NIET in orde vanaf regel ' + D.controle.fout_bij}</td></tr></table>
