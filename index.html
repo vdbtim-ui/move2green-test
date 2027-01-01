@@ -14,6 +14,7 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="risico.js?v=9adc208d9a" defer></script>
 <script src="netwerk.js?v=4f0621792a" defer></script>
 <script src="tesla-beheer.js?v=4f6e303802" defer></script>
+<script src="aanvragen.js?v=647c4820dc" defer></script>
 <script src="ophalen-beheer.js?v=13ea701ac3" defer></script>
 <script src="nieuwsbrief-mail.js?v=177e34bb82" defer></script>
 <script src="nieuwsbrief.js?v=278d27c6a2" defer></script>
@@ -1355,7 +1356,7 @@ table.l tr.cl{cursor:pointer}table.l tr.cl:hover td{background:var(--soft)}
 .empty{text-align:center;padding:40px 16px;color:var(--mut)}
 </style>
 <section class="view" id="v-offertes">
-<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h1 style="font-size:36px">Offertes</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" id="vsNieuw" onclick="window.M2G_VOORSTEL&&window.M2G_VOORSTEL()">Wagen voorstellen aan klant</button><button type="button" class="btn q" id="tcLijst" style="display:none">Tesla-configurators</button><a class="btn q" href="#nieuw">+ Nieuwe offerte</a></div></div>
+<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h1 style="font-size:36px">Offertes</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" id="vsNieuw" onclick="window.M2G_VOORSTEL&&window.M2G_VOORSTEL()">Wagen voorstellen aan klant</button><a class="btn q" href="#nieuw">+ Nieuwe offerte</a></div></div>
 <div class="kpis" id="kpis"></div>
 <div class="card" style="padding:12px 12px 4px">
 <div class="row" style="padding:4px 6px 10px"><label class="f" style="flex:1 1 260px"><span class="sr" style="position:absolute;left:-9999px">Zoeken</span><input id="q" placeholder="Zoek op klant, wagen of nummer" aria-label="Zoeken"></label>
@@ -2951,11 +2952,16 @@ function tslConfigurator(){if(!window.M2G_TCFG||!D||!D.tesla)return;const c=tslN
 // een ingediende keuze wordt een gewone Tesla-offerte
 window.M2G_TSL_OFFERTE=o=>{const uit=Object.fromEntries(Object.entries(o.klant||{}).filter(([,v])=>v)),mail=String(uit.email||'').trim().toLowerCase(),k=mail?S.klanten.find(x=>String(x.email||'').trim().toLowerCase()===mail):null,w=o.keuze||{};
  newDraft(k?k.id:'');D.klant={...(k||{})};for(const [f,v] of Object.entries(uit))if(!D.klant[f])D.klant[f]=v;
- D.bron='tesla';D.tesla=tslNorm({m:w.m,v:w.v,lak:w.lak,velg:w.velg||'',int:w.int||'',opt:[...(w.opt||[])],winter:w.winter||'',acc:[...(w.acc||[])]});
+ D.bron='tesla';if(o.cfgId)D.cfgId=o.cfgId;D.tesla=tslNorm({m:w.m,v:w.v,lak:w.lak,velg:w.velg||'',int:w.int||'',opt:[...(w.opt||[])],winter:w.winter||'',acc:[...(w.acc||[])]});
  const km=o.km||15000;D._vk={carId:'',looptijd:o.looptijd||36,inbreng:0,...vkStart(D),km,kmUitz:km>VK_KM_NORM};
  if(o.korting>0){D._vk.korting=o.korting;D._vk.kortingModel='Tesla|'+TSL[D.tesla.m].naam}
  nfReset();location.hash='nieuw';go('nieuw');renderWizard();
- const mijn=D.id;let n=0;const wacht=setInterval(()=>{if(!D||D.id!==mijn||++n>40)return clearInterval(wacht);if(tslPct!==null&&$('#tslMsg')){clearInterval(wacht);tslBereken()}},150)};
+ const mijn=D.id;let n=0;const wacht=setInterval(()=>{if(!D||D.id!==mijn||++n>40)return clearInterval(wacht);if(tslPct!==null&&$('#tslMsg')){clearInterval(wacht);tslBereken();if(o.focus)tslFocus(o.focus,mijn)}},150)};
+// offerte vanuit een aanvraag: alleen wat de klant koos staat aan (vraag Tim 1/1)
+function tslFocus(F,id){let n=0;const w=setInterval(()=>{if(!D||D.id!==id||++n>60)return clearInterval(w);const nw=D.nieuw;if(!D.excel||!nw||!D._vk||D._vk.carId!==nw.id||(ovKan(D)&&!D.prod))return;clearInterval(w);
+ const x=nfEx(),huur=['renting','rentright','huurkoop'].includes(F.f);if(D.prod)for(const k of OVK){if(D.prod[k])D.prod[k].aan=huur&&k===F.f}x.kort.aan=false;
+ x.kopen.aan=F.f==='kopen';if(x.kopen.aan&&!(+x.kopen.prijs>0))x.kopen.prijs=nfKopenStd(nfCar());
+ x.b2r.aan=F.f==='buy2rent'&&F.wens!=='huren';for(const t of NF_HK)x.b2r.n[t]=x.b2r.aan&&t===+F.termijn;renderWizard();nfMonteer()},200)}
 
 /* ---------- formulekaarten: korte huur, kopen en Buy2Rent ---------- */
 function nfKaart(k){const x=nfEx()[k],c=nfCar(),K=nfKan(c);if(!c&&k!=='kopen')return '';const kan=(k==='kopen'&&!c)||!!K[k],open=!!(D._nfOpen&&D._nfOpen[k])&&kan,aan=x.aan&&kan;
@@ -4533,7 +4539,7 @@ async function saveAanvraag(a,patch,log){
 /* ---------- router ---------- */
 function route(){return location.hash.slice(1)}
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
-window.M2G_S=S;window.M2G_RENDER=()=>render();window.M2G_ALLE=()=>allAanvragen();window.M2G_RR_KLANT_HTML=a=>rrKlant(a);window.M2G_GELD={keur:(...x)=>keurAanvraag(...x),save:(...x)=>saveAanvraag(...x),ref:a=>payRef(a),plan:a=>betaalPlan(a)};let rT=0;function render(){cancelAnimationFrame(rT);rT=requestAnimationFrame(draw)}
+window.M2G_S=S;window.M2G_AANV_CTX={get eur(){return eur},get ontdubbel(){return ontdubbel},get STAT(){return STAT},get docAlarm(){return docAlarm},get hkfD(){return hkfD},get hkSt(){return hkSt},get klantStappen(){return klantStappen},get hkSet(){return hkSet},get render(){return ()=>render()}};window.M2G_RENDER=()=>render();window.M2G_ALLE=()=>allAanvragen();window.M2G_RR_KLANT_HTML=a=>rrKlant(a);window.M2G_GELD={keur:(...x)=>keurAanvraag(...x),save:(...x)=>saveAanvraag(...x),ref:a=>payRef(a),plan:a=>betaalPlan(a)};let rT=0;function render(){cancelAnimationFrame(rT);rT=requestAnimationFrame(draw)}
 const MINE=h=>/^(aanbod|formules|wagen-|aanvragen$|klantzone|inname|beheer|huurkorting|buy2rent|hk-|verkoop$|dealer$|dealer-uitnodiging-|inleveren-|laadpas$|batterijtest$|wij-zijn-move2green$|bescherming$|proefritvoorwaarden$|documenten-|financieel-)/.test(h);
 window.M2G_ROUTE=MINE;
 function draw(){
@@ -8964,11 +8970,7 @@ document.head.appendChild(Object.assign(document.createElement('style'),{textCon
 .bk-leg{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 10px;font-size:12px;color:var(--mut)}.bk-leg span{display:inline-flex;align-items:center;gap:5px}.bk-leg i{width:14px;height:5px;border-radius:2px;display:inline-block;background:var(--line)}
 .bk-leg i.ok{background:#37B63F}.bk-leg i.jij{background:#F97316}.bk-leg i.klant{background:#3B82F6}.bk-leg i.plan{background:#FBC719}.bk-leg i.x{background:#E5483B}
 `}));
-function bAanvragen(){
- const L=allAanvragen().filter(a=>!CONTRACT_ST.includes(a.status)),n=allAanvragen().length-L.length;
- return `<p class="note" style="margin:0 0 10px">Ondertekende contracten staan in <button type="button" class="btn q sm" data-bt="contracten">Lopende contracten (${n})</button>. Veeg een aanvraag opzij om ze te verwijderen.</p><div class="scroll"><table class="stack"><thead><tr><th>Datum</th><th>Klant</th><th>Wagen</th><th>Formule</th><th class="num">Prijs</th><th>Status</th><th></th></tr></thead><tbody>
- ${L.map(a=>`<tr><td>${dnl((a.aangemaakt||'').slice(0,10))}</td><td>${esc([a.klant?.voornaam,a.klant?.naam].join(' '))}${M2G_TEST(a)?' <span class="m-tag warn">TEST</span>':''}${a.klant?.bedrijf?'<br><span class="muted">'+esc(a.klant.bedrijf)+'</span>':''}${a.nummer?'<br><span class="muted">'+esc(a.nummer)+'</span>':''}</td><td>${esc(ontdubbel(a.wagen))}</td><td>${F[a.formule]?.n||''}${window.M2G_PK&&a.pakket?'<br>'+window.M2G_PK.badge(a):''}</td><td class="num">${a.formule==='verkoop'?eur(a.prijsIncl,0):eur(a.prijs,0)}</td><td><span class="m-tag ${['aangevraagd','getekend'].includes(a.status)?'warn':a.status==='geweigerd'?'bad':'ok'}">${esc(isStop(a)?'Stopgezet':STAT[a.status]||a.status)}</span>${['getekend','goedgekeurd'].includes(a.status)&&betaalPlan(a).totaal>0?(a.betaald?'<br><span class="m-tag ok">Betaald</span>':'<br><span class="m-tag warn">Wacht op betaling</span>'):''}${a.wijziging&&!a.wijziging.bevestigd?'<br><span class="m-tag warn">Wijziging niet bevestigd</span>':''}${a.boeking&&a.boeking.online&&['aangevraagd','in_beoordeling'].includes(a.status)?(a.betaald?'<br><span class="m-tag warn">Betaald · te bevestigen</span>':'<br><span class="m-tag warn">Niet betaald · nog geen order</span>'):''}${a.bbt?'<br><span class="note">BBT '+esc(a.bbt.klantnr)+(a.bbt.proforma?' · PF '+esc(a.bbt.proforma.nr):'')+'</span>':''}${docAlarm(a)?'<br><span class="m-tag bad">Documenten onvolledig</span>':''}</td><td><button class="btn sm q" data-adm="${esc(a.uid)}|${esc(a.id)}">Openen</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">Nog geen aanvragen.</td></tr>'}</tbody></table></div>`;
-}
+function bAanvragen(){return window.M2G_AANV?window.M2G_AANV.html():'<p class="note">Aanvragen laden…</p>'}
 function bContracten(){return window.M2G_LOPENDE?window.M2G_LOPENDE(allAanvragen(),{schedule,dnl,eur,esc,F,STAT,ontdubbel,betaalPlan,today,S,docRest,docVroeg}):'<p class="note">Laden…</p>'}
 function bInst(){return '<div class="card" style="max-width:760px;margin-bottom:14px"><h3>Meten en adverteren</h3><p class="note" style="margin:-4px 0 10px">Je socialmedialinks en je Google-, Meta- en TikTok-nummers staan nu bij Socials &amp; advertenties.</p><button type="button" class="btn sm q" data-naarsocials="1">Openen</button></div>'+bInstKern()}
 function bInstKern(){
@@ -15799,6 +15801,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   const PUNTEN = t => { const adm = !!(W().st || {}).admin, lv = window.M2G_LEVERING ? M2G_LEVERING.tel() : {}; return [
     [t.controle_stil, () => 'De automatische uurcontrole draait niet' + (t.controle_laatst ? ' (laatst gelukt ' + new Date(t.controle_laatst).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ')' : '') + ': nieuwe problemen worden niet gemeld', 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_CONTROLE_DLG && window.M2G_CONTROLE_DLG({}); }],
     [t.boekingen, n => `${n} betaalde ${n === 1 ? 'boeking' : 'boekingen'} te bevestigen`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); const S = (window.M2G_CAT_CTX || {}).S; if (S) { S.btab = 'boekingen'; S.bkF = 'jij'; } if (location.hash !== '#beheer') location.hash = '#beheer'; else window.dispatchEvent(new HashChangeEvent('hashchange')); }],
+    [window.M2G_AANV ? window.M2G_AANV.tel() : 0, n => `${n} ${n === 1 ? 'aanvraag' : 'aanvragen'} te behandelen`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); const S = window.M2G_S || {}; S.btab = 'aanvragen'; if (location.hash !== '#beheer') location.hash = '#beheer'; else window.M2G_RENDER && window.M2G_RENDER(); }],
     [t.terug, n => `${n} ${n === 1 ? 'geannuleerde boeking' : 'geannuleerde boekingen'}: bedrag terugstorten`, 'rood', open('M2G_ANNUL_DLG')],
     [window.M2G_STOP ? window.M2G_STOP.aantal() : 0, n => `${n} ${n === 1 ? 'wagen' : 'wagens'} terug te halen (contract stopgezet)`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_STOP.lijst(); }],
     [adm ? t.hk_offerte : 0, n => `${n} ondertekende ${n === 1 ? 'offerte' : 'offertes'} via Buy2Rent: koper niet automatisch geregistreerd`, 'rood', () => { document.getElementById('m2gWerk')?.remove(); window.M2G_OFFERTES_SAMENGESTELD && window.M2G_OFFERTES_SAMENGESTELD(); }],
@@ -25576,7 +25579,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     const h1 = document.querySelector('#m2gApp > section.wrap > h1');
     if (h1 && bt) { const t = TITEL[bt] || 'Beheer'; if (h1.textContent !== t) h1.textContent = t; }
     const alle = typeof window.M2G_ALLE === 'function' ? window.M2G_ALLE() : [];
-    const n = alle.filter(a => ['aangevraagd', 'in_beoordeling'].includes(a.status)).length, nc = alle.filter(a => a.status === 'getekend').length;
+    const n = window.M2G_AANV ? window.M2G_AANV.tel() : alle.filter(a => ['aangevraagd', 'in_beoordeling'].includes(a.status)).length, nc = alle.filter(a => a.status === 'getekend').length;
     nav.querySelectorAll('[data-aanv]').forEach(x => { x.textContent = n; x.style.display = n ? '' : 'none'; });
     nav.querySelectorAll('[data-ctr]').forEach(x => { x.textContent = nc; x.style.display = nc ? '' : 'none'; });
     catTel();
@@ -36938,7 +36941,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="184ae0162f03";
+<script>window.M2G_VERSIE="bf394e1363e2";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
