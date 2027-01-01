@@ -833,7 +833,7 @@ window.M2G_WEB = (() => {
   document.addEventListener('click', e => { const t = e.target.closest('[data-login]'); if (t) { e.preventDefault(); dlg(t.dataset.login || 'aan'); } }, true);
 
   /* #login=aan|nieuw&terug=<adres>: vanuit levering.html of aflever.html eerst aanmelden */
-  (async () => { const m = location.hash.match(/^#login=(aan|nieuw)(?:&terug=(.+))?$/); if (!m) return; await ready; const tg = m[2] ? decodeURIComponent(m[2]) : null; const veilig = tg && tg.startsWith(location.origin + '/') ? tg : null; if (st.user && veilig) { location.href = veilig; return; } location.hash = 'aanbod'; const go = () => dlg(m[1], veilig); if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(go, 300)); else setTimeout(go, 300); })();
+  (async () => { const m = location.hash.match(/^#login=(aan|nieuw)(?:&terug=(.+))?$/); if (!m) return; await ready; let tg = m[2] ? decodeURIComponent(m[2]) : null; if (tg === '#klantzone') tg = location.origin + location.pathname + tg; const veilig = tg && tg.startsWith(location.origin + '/') ? tg : null; if (st.user && veilig) { location.href = veilig; return; } location.hash = 'aanbod'; const go = () => dlg(m[1], veilig); if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(go, 300)); else setTimeout(go, 300); })();
 
   return { sb, SB, KEY, isMw, docBewaar, docPrive, finBewaar, docLokaal, docUrl, rpc, engine, ready, st, ververs: () => opnieuw(), login: (m, terug) => dlg(m || 'aan', terug), publiek: async () => { await ready; return st.pub; } };
 })();
@@ -7282,8 +7282,8 @@ function vKlant(){slotsLaden()
  if(!S.sel&&L.length){let nb='';try{nb=sessionStorage.getItem('m2gNaBetaling')||''}catch(e){}
   const w=(nb&&L.find(x=>x.nummer===nb))||L.find(x=>voorstelOpen(x));if(w){S.sel=w.id;try{sessionStorage.removeItem('m2gNaBetaling')}catch(e){}if(nb&&w.nummer===nb)naarStand()}}
  const a=L.find(x=>x.id===S.sel)||L[0],kzSel=S.sel==='__geen__'?null:a;
- return `${stopKlantHTML(L)}${tcKlantKaart()}${hkfKlantKaarten()}<section class="wrap" style="padding-top:36px">${L.length?'':'<h1>Mijn contracten</h1>'}
- ${!L.length?(hkfHeeft()?'':'<p class="muted">Je hebt nog geen aanvragen. Kies een wagen in het aanbod.</p><a class="btn p" href="#aanbod">Naar het aanbod</a>'):`
+ return `${stopKlantHTML(L)}${tcKlantKaart()}${hkfKlantKaarten()}<section class="wrap" style="padding-top:36px">${L.length||(S.tcMijn||[]).length?'':'<h1>Mijn contracten</h1>'}
+ ${!L.length?(hkfHeeft()||(S.tcMijn||[]).length?'':'<p class="muted">Je hebt nog geen aanvragen. Kies een wagen in het aanbod.</p><a class="btn p" href="#aanbod">Naar het aanbod</a>'):`
  ${S.bevestigd===a.id&&!(a.boeking&&a.boeking.online)?`<section class="m-yes"><video src="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/344ecb9fd9f30ee4791b1c04e503e0c8" poster="https://yxqpvbtqcjikaqytugty.supabase.co/storage/v1/object/public/m2g-fotos/90dc577b4bea9278f772776b11e917a3" autoplay muted loop playsinline aria-hidden="true"></video><div class="m-yes-o"><span class="m-yes-b">✓ Aanvraag ${esc(a.nummer||'')} ontvangen</span><h2>Yes, you did it!<span>We are on our way.</span></h2><p>Bedankt${a.klant?.voornaam?', '+esc(a.klant.voornaam):''}. Je aanvraag voor de <b>${esc(ontdubbel(a.wagen))}</b> is goed bij ons aangekomen. We bekijken ze persoonlijk en nemen snel contact met je op. Een bevestiging volgt per mail naar <b>${esc(a.klant?.email||'')}</b>.</p><ol class="m-yes-s"><li><b>1</b>Wij bekijken je aanvraag</li><li><b>2</b>${LANGT(a.formule)?'Je tekent je contract en laadt je identiteitskaart en rijbewijs op':'Je tekent je contract in je klantzone'}</li><li><b>3</b>We plannen samen de levering</li></ol></div></section>`:''}
 ${(window.M2G_CTX_KZ={S,F,eur,ontdubbel,carById,fotosOf,betaalPlan,periodeEinde,render,docNog,finStand:a=>({kan:finKan(a),open:finOpen(a),heb:finMoet(a).filter(s=>finLijst(a,s).length).length,tot:finMoet(a).length})},'')}${!window.M2G_KZ2?(document.readyState==='loading'&&document.addEventListener('DOMContentLoaded',()=>render(),{once:true}),''):M2G_KZ2(L,kzSel,{av:a.formule==='rentright'?(S.set.avRentRight||S.set.av):S.set.av,samenv:kzSel?`<details class="card" id="samenvD" style="margin-bottom:16px" ${S.bevestigd===a.id||['aangevraagd','in_beoordeling'].includes(a.status)?'open':''}><summary style="cursor:pointer;font-weight:700">Samenvatting van je aanvraag</summary>${samenvHTML(a)}
  <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn p" data-sprint="1">Als PDF downloaden</button>${a.klant?.email?`<a class="btn q" href="mailto:${encodeURIComponent(a.klant.email)}?subject=${encodeURIComponent('Mijn aanvraag '+a.nummer+' bij Move2Green')}&body=${encodeURIComponent(samenvTekst(a))}">Samenvatting naar mezelf mailen</a>`:''}</div></details>`:'',detail:kzSel?dossierView(a,false):''})}`}</section>${(()=>{const w=a&&a.wijziging;if(!w||w.bevestigd)return '';return `<div class="m-dlg" role="dialog" aria-modal="true" aria-label="Wijziging"><div class="card" style="max-width:540px"><span class="m-yes-b">Wijziging in je aanvraag ${esc(a.nummer||'')}</span><h3 style="margin:10px 0 6px">Er is iets gewijzigd in je huuraanvraag</h3><p style="margin:0 0 8px">${esc(w.tekst||'')}</p><ul style="margin:0 0 12px;padding-left:18px">${(w.velden||[]).map(v=>`<li><b>${esc(v.l)}</b>: <s>${esc(v.oud)}</s> → <b>${esc(v.nieuw)}</b></li>`).join('')}</ul><label style="display:flex;gap:10px;font-weight:500;margin:0 0 12px"><input type="checkbox" id="wzLees" style="width:22px;min-height:22px"> Ik heb deze wijziging gelezen en ga akkoord.</label><div class="m-sb"><a class="btn q" href="tel:0498546506">Bellen: 0498 54 65 06</a><button class="btn p" data-wijzok="${esc(a.id)}">Bevestigen</button></div></div></div>`})()}`;
@@ -12162,6 +12162,8 @@ body:has(.om-dlg) #m2gMeld,body:has(#m2gXdlg) #m2gMeld{display:none}
   function registreer(terug) {
     document.getElementById('m2gLogin')?.remove();
     const p = leeg();
+    // gegevens die de klant zonet zelf intikte (bv. in de configurator): al ingevuld
+    try { const v = JSON.parse(sessionStorage.getItem('m2gVooraf') || 'null') || {}; for (const k of ['type', 'naam', 'contactpersoon', 'voornaam', 'achternaam', 'straat', 'postcode', 'stad', 'gsm', 'btw', 'email']) if (typeof v[k] === 'string' && v[k]) p[k] = v[k].slice(0, 200); } catch (e) { }
     const d = document.createElement('div'); d.id = 'm2gLogin'; d.className = 'm-dlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
     document.body.appendChild(d);
     const teken = () => {
@@ -12182,6 +12184,7 @@ body:has(.om-dlg) #m2gMeld,body:has(#m2gXdlg) #m2gMeld{display:none}
         try {
           const { data, error } = await W().sb.auth.signUp({ email: p.email, password: pw, options: { data: { naam: p.naam, voornaam: p.voornaam || '', profiel: p, terug: terug || '', toestemming: { voorwaarden: true, privacy: true, nieuwsbrief: !!p.gdprMail, email: p.email, op: new Date().toISOString() } }, emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'bevestigd.html' + (terug ? '?terug=' + encodeURIComponent(terug) : '') } });
           if (error) throw error;
+          try { sessionStorage.removeItem('m2gVooraf'); } catch (x) { }
           if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) { window.M2G_BESTAAT(p.email, terug); return; }
           if (data.session) { await bewaar(p, data.session.user.id); try { await W().rpc('m2g_toestemming_mijn'); } catch (x) { } window.M2G_GA(terug); return; }
           d.querySelector('.card').innerHTML = `<h3 style="margin:0 0 8px">Bijna klaar</h3><p>We stuurden een mail naar <b>${esc(p.email)}</b>. Klik op de link in die mail om je account te bevestigen. Daarna ben je meteen aangemeld en ga je verder waar je was.</p><p class="note">Geen mail gekregen? Kijk ook in je map met ongewenste mail.</p><button class="btn p" type="button" data-lx="1">Sluiten</button>`;
@@ -37099,7 +37102,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="8e14c909e2c6";
+<script>window.M2G_VERSIE="8bafa8801058";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';

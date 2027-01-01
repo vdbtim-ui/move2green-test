@@ -515,16 +515,20 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
     const knoppen = [...document.querySelectorAll('#stuur button')]; knoppen.forEach(b => b.disabled = true);
     try {
       const j = await api({ actie, keuze: K, opmerking: waarde('opm'), klant: k });
-      if (publiek) return klaar(j);
+      if (publiek) return klaar(j, k);
       D = await api({ actie: 'open' }); tekenEerder();
       const e = $('sFout'); e.hidden = false; e.style.color = 'var(--gd)'; e.textContent = actie === 'indien' ? 'Gelukt: je keuze is doorgestuurd. We nemen contact met je op.' : 'Bewaard. Je vindt ze hieronder terug.';
       setTimeout(() => { e.style.color = ''; e.hidden = true; }, 8000);
     } catch (e) { foutje(e.message); }
     finally { knoppen.forEach(b => b.disabled = false); }
   }
-  function klaar(j) {
+  function klaar(j, k) {
     const link = new URL(j.link || 'configurator.html', location.href).href;
-    $('onderaan').innerHTML = `<div class="kaart ok"><h2>Gelukt!</h2><p>We hebben je keuze ontvangen${j.nr ? ' (nr. ' + esc(j.nr) + ')' : ''}. We nemen contact met je op om ze te bevestigen.</p>${j.link ? `<p>Met deze persoonlijke link zie je je keuze terug en kan je ze aanpassen. Bewaar ze goed:</p><p style="word-break:break-all"><a href="${esc(link)}" id="eigenLink">${esc(link)}</a></p><div class="knoppen"><button type="button" class="knop tweede" data-g="kopieer" data-c="${esc(link)}">Kopieer de link</button></div>` : ''}</div>`;
+    // wat de klant net intikte, klaarzetten voor het aanmaken van zijn account (blijft in deze browsertab)
+    const voor = k && k.email ? { type: k.bedrijf ? 'bedrijf' : 'particulier', naam: k.bedrijf || '', contactpersoon: k.bedrijf ? [k.voornaam, k.naam].join(' ').trim() : '', voornaam: k.voornaam || '', achternaam: k.naam || '', straat: k.straat || '', postcode: k.postcode || '', stad: k.gemeente || '', gsm: k.tel || '', btw: k.btw || '', email: k.email } : null;
+    if (voor) try { sessionStorage.setItem('m2gVooraf', JSON.stringify(voor)); } catch (x) { }
+    const account = voor ? `<p style="margin-top:14px"><b>Volg je aanvraag in je eigen account.</b> Maak een gratis account aan met ${esc(voor.email)}: je aanvraag staat er dan in.</p><div class="knoppen"><a class="knop" href="index.html#login=nieuw&terug=%23klantzone">Maak mijn account aan</a></div>` : '';
+    $('onderaan').innerHTML = `<div class="kaart ok"><h2>Gelukt!</h2><p>We hebben je keuze ontvangen${j.nr ? ' (nr. ' + esc(j.nr) + ')' : ''}. We nemen contact met je op om ze te bevestigen.${j.mail && voor ? ' Je krijgt ook een bevestiging per e-mail.' : ''}</p>${account}${j.link ? `<p>Met deze persoonlijke link zie je je keuze terug en kan je ze aanpassen. Bewaar ze goed:</p><p style="word-break:break-all"><a href="${esc(link)}" id="eigenLink">${esc(link)}</a></p><div class="knoppen"><button type="button" class="knop tweede" data-g="kopieer" data-c="${esc(link)}">Kopieer de link</button></div>` : ''}</div>`;
     $('onderaan').scrollIntoView({ behavior: 'smooth' });
   }
 
