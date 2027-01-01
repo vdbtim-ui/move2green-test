@@ -79,8 +79,9 @@
           <select id="bzSort" aria-label="Volgorde">${Object.entries(SORT).map(([k, [t]]) => `<option value="${k}"${S.sort === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
           <button class="btn q" type="button" data-a="excel">Excel</button></div>
         <div id="bzRijen">${rijen()}</div>
-        <div class="bz-voet"><p class="note">Opbrengst: huurfacturen uit BBT, excl. btw, zonder waarborgen en doorgerekende boetes. Bezetting: BBT-contracten, huurders op het platform en korte verhuur met een periode op de factuur.</p>
-          <p class="note">Niet aan een wagen te koppelen: ${euro(x.niet_gekoppeld.bedrag)} (${x.niet_gekoppeld.facturen} facturen). Wagens die niet meer in je vloot zitten: ${euro(x.uit_vloot.bedrag)} (${x.uit_vloot.facturen} facturen).</p></div>`;
+        <div class="bz-voet"><p class="note">Opbrengst: wat via BBT gefactureerd is voor de verhuur (huur, extra kilometers, schade en kosten), excl. btw, zonder waarborgen en doorgerekende boetes. Bezetting: BBT-contracten, huurders op het platform en korte verhuur met een periode op de factuur.</p>
+          <p class="note">Niet aan een wagen te koppelen: ${euro(x.niet_gekoppeld.bedrag)} (${x.niet_gekoppeld.facturen} facturen). Wagens die niet meer in je vloot zitten: ${euro(x.uit_vloot.bedrag)} (${x.uit_vloot.facturen} facturen).</p>
+          <p class="note">Ontbreekt er iets bij een wagen? Kijk in BBT of op het contract de nummerplaat, het chassisnummer en de startdatum staan.</p></div>`;
     }
     async function excel() {
       const x = S.data;
