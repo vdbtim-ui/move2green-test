@@ -18,6 +18,12 @@
     if (qs.get('testklant') === '0') sessionStorage.removeItem('m2gTestklant');
     klant = sessionStorage.getItem('m2gTestklant') === '1';
   } catch (e) { klant = qs.get('testklant') === '1'; }
+  // vinkjes in het testpaneel; dezelfde stand als testklant en als beheerder (standaard aan)
+  const AUTO_ID = 'm2g-testklant-auto-id', AUTO_VELD = 'm2g-testklant-auto-velden';
+  const staatAan = k => { try { return localStorage.getItem(k) !== 'uit'; } catch (e) { return true; } };
+  const zetAan = (k, aan) => { try { localStorage.setItem(k, aan ? 'aan' : 'uit'); } catch (e) { } };
+  const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => x.toString(16).padStart(2, '0')).join('');
+  const TESTFOTO = /-7e57[0-9a-f]{28}\.jpg$/; // herkenbaar als testbeeld
 
   // De testklant krijgt eigen instellingen in de browser, los van die van de beheerder.
   if (klant) try {
@@ -153,38 +159,87 @@
     x.fillStyle = '#222'; x.font = '38px sans-serif'; x.fillText(titel, 40, 220); x.fillText('Geen echt document', 40, 290);
     return new Promise(r => c.toBlob(b => r(new File([b], 'test-' + titel.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.85));
   }
+  // gemerkte testbeelden van identiteitskaart en rijbewijs; een testklant kan zelf niet opladen, dus doet de beheerder dat
+  let fotoProbleem = '';
+  async function testFotos(k, meld) {
+    const bs = await sessie(beheer());
+    if (!bs) { fotoProbleem = 'Testbeelden van ID en rijbewijs niet ingeladen: meld je op dit toestel aan als beheerder.'; return 0; }
+    let n = 0;
+    for (const [sleutel, titel] of [['idvoor', 'identiteitskaart voorkant'], ['idachter', 'identiteitskaart achterkant'], ['rbvoor', 'rijbewijs voorkant'], ['rbachter', 'rijbewijs achterkant']]) {
+      if (k[sleutel]) continue;
+      meld('Testbeeld opladen: ' + titel + '…');
+      const pad = 'klantdocs/aanvraag/' + new Date().toISOString().slice(0, 7) + '/' + sleutel + '-7e57' + hex(14) + '.jpg';
+      const { error } = await beheer().storage.from('m2g-intern').upload(pad, await testFoto(titel), { contentType: 'image/jpeg', upsert: false });
+      if (error) { noteer('testfoto: ' + error.message); fotoProbleem = 'Testbeeld niet opgeladen: ' + error.message; break; }
+      k[sleutel] = 'intern:' + pad; n++;
+    }
+    return n;
+  }
+  // documenten na goedkeuring (lange termijn): zelfde testgegevens, Bewaren blijft jouw klik
+  async function vulDocumenten(p, meld, wat) {
+    const S = window.M2G_S, x = S.naDoc, a = (S.mine || []).find(y => y.id === x.id), k = x.klant;
+    let n = 0; const z = (sleutel, v) => { if (!k[sleutel] && v) { k[sleutel] = v; n++; } };
+    if (wat.velden && !((a && a.klant) || {}).geboorte) z('geboorte', '1990-01-01');
+    if (wat.id) {
+      z('idsoort', 'Identiteitskaart'); z('idnr', 'TEST-ID-000001'); z('idgeldig', plus(5 * 365)); z('idland', p.land);
+      z('rbnr', 'TEST-RB-000001'); z('rbcat', 'B'); z('rbland', p.land); z('rbsinds', '2010-06-15'); z('rbgeldig', plus(5 * 365));
+      n += await testFotos(k, meld);
+    }
+    window.M2G_RENDER && window.M2G_RENDER();
+    return n;
+  }
+  // testklant: elk scherm dat gegevens vraagt vult zichzelf, eenmaal per stap
+  const gedaan = new Set();
+  function zelfInvullen() {
+    let bezig = false;
+    setInterval(async () => {
+      const S = window.M2G_S;
+      if (bezig || !S) return;
+      const d = S.draft, wiz = d && d.klant && !d.sending && document.querySelector('#dNext,#dSend');
+      const nd = S.naDoc, doc = nd && nd.klant && !nd.bezig && document.querySelector('[data-documentenpagina]');
+      if (!wiz && !doc) return;
+      const sleutel = doc ? 'doc|' + nd.id : ['w', d.car || d.cid || '', d.formule, d.periode || '', d.step, d.klant.type || ''].join('|');
+      const wat = { velden: staatAan(AUTO_VELD), id: staatAan(AUTO_ID) };
+      if ((!wat.velden && !wat.id) || gedaan.has(sleutel)) return;
+      bezig = true; gedaan.add(sleutel); fotoProbleem = '';
+      try {
+        await info();
+        const p = profiel((doc ? nd : d).klant.type === 'bedrijf' ? 'bedrijf' : 'particulier');
+        if (!p) return;
+        const n = doc ? await vulDocumenten(p, flits, wat) : await vulAanvraag(p, flits, wat);
+        const beeld = ['idvoor', 'rbvoor'].some(v => TESTFOTO.test(((doc ? nd : d).klant || {})[v] || ''));
+        if (fotoProbleem) flits(fotoProbleem, true);
+        else if (n) flits(!wat.velden ? 'Testbeelden van identiteitskaart en rijbewijs ingeladen.' : beeld ? 'Testgegevens ingevuld, met testbeelden van identiteitskaart en rijbewijs.' : 'Testgegevens ingevuld.');
+      } catch (e) { noteer(e.message || e); }
+      finally { bezig = false; }
+    }, 900);
+  }
   // de aanvraag van de klant: alle stappen in één keer, enkel wat nog leeg is (voorwaarden aanvinken blijft jouw klik)
-  async function vulAanvraag(p, meld) {
+  async function vulAanvraag(p, meld, wat) {
     const S = window.M2G_S, d = S && S.draft;
     if (!d || !d.klant || !document.querySelector('#dNext,#dSend')) return null;
     const k = d.klant; let n = 0;
     const z = (sleutel, v) => { if (!k[sleutel] && v) { k[sleutel] = v; n++; } };
-    k.type = p.soort;
-    z('voornaam', p.voornaam); z('naam', p.naam); z('email', p.email); z('tel', p.tel); z('geboorte', '1990-01-01');
-    z('straat', p.straat); z('postcode', p.postcode); z('gemeente', p.gemeente); z('land', p.land);
-    if (p.soort === 'bedrijf') { z('bedrijf', p.bedrijf); z('btw', p.btw); }
-    if (d.formule !== 'verkoop') {
+    if (wat.velden) {
+      k.type = p.soort;
+      z('voornaam', p.voornaam); z('naam', p.naam); z('email', p.email); z('tel', p.tel); z('geboorte', '1990-01-01');
+      z('straat', p.straat); z('postcode', p.postcode); z('gemeente', p.gemeente); z('land', p.land);
+      if (p.soort === 'bedrijf') { z('bedrijf', p.bedrijf); z('btw', p.btw); }
+    }
+    const metId = wat.id && d.formule !== 'verkoop';
+    if (metId) {
       z('idsoort', 'Identiteitskaart'); z('idnr', 'TEST-ID-000001'); z('idgeldig', plus(5 * 365)); z('idland', p.land);
       z('rbnr', 'TEST-RB-000001'); z('rbcat', 'B'); z('rbland', p.land); z('rbsinds', '2010-06-15'); z('rbgeldig', plus(5 * 365));
     }
     const per = String(d.periode || '');
-    z('start', /weekend/i.test(per) ? volgende(5) : d.formule === 'kort' ? volgende(1) : plus(7, true));
-    // documentfoto's: een testklant kan zelf niet opladen, dus laadt de beheerder duidelijk gemerkte testbeelden op
-    if (klant && d.formule !== 'verkoop') {
-      const bs = await sessie(beheer());
-      if (bs) for (const [sleutel, titel] of [['idvoor', 'identiteitskaart voorkant'], ['idachter', 'identiteitskaart achterkant'], ['rbvoor', 'rijbewijs voorkant'], ['rbachter', 'rijbewijs achterkant']]) {
-        if (k[sleutel]) continue;
-        meld('Testfoto opladen: ' + titel + '…');
-        const pad = 'klantdocs/aanvraag/test/' + sleutel + '-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('') + '.jpg';
-        const { error } = await beheer().storage.from('m2g-intern').upload(pad, await testFoto(titel), { contentType: 'image/jpeg', upsert: false });
-        if (error) { noteer('testfoto: ' + error.message); break; }
-        k[sleutel] = 'intern:' + pad; n++;
-      }
-    }
+    if (wat.velden) z('start', /weekend/i.test(per) ? volgende(5) : d.formule === 'kort' ? volgende(1) : plus(7, true));
+    if (metId) n += await testFotos(k, meld);
     window.M2G_RENDER && window.M2G_RENDER();
     await new Promise(r => setTimeout(r, 350));
     const uur = document.getElementById('k_uur');
-    if (uur && !uur.value) { const o = [...uur.options].find(o => o.value); if (o) { zet(uur, o.value); n++; } }
+    if (wat.velden && uur && !uur.value) { // een vrij uur, geen dat al geboekt is
+      const o = [...uur.options].find(o => o.value && !o.disabled && !(window.uurBezet && window.uurBezet(k.start, o.value)));
+      if (o) { zet(uur, o.value); n++; } }
     return n;
   }
   // inname door de klant: testfoto's in elk leeg vak
@@ -209,12 +264,30 @@
     await info();
     const p = profiel(soort);
     if (!p) { meld('Er is nog geen testaccount ingesteld.'); return; }
-    let n = 0;
-    const a = await vulAanvraag(p, meld);
+    let n = 0; fotoProbleem = '';
+    const a = await vulAanvraag(p, meld, { velden: true, id: staatAan(AUTO_ID) });
     if (a != null) n += a;
     if (klant && /inname\.html$/.test(location.pathname)) { const i = await vulInname(meld); if (i != null) n += i; }
     if (a == null) { n += vulZichtbaar(p); await new Promise(r => setTimeout(r, 300)); n += vulZichtbaar(p); }
+    if (fotoProbleem) { meld(fotoProbleem, true); return; }
     meld(n ? n + ' lege velden ingevuld met testgegevens. Controleer en bevestig zelf.' : 'Geen lege velden gevonden om in te vullen op dit scherm.');
+  }
+
+  function haalTestIdWeg() {
+    const S = window.M2G_S; if (!S) return;
+    for (const k of [S.draft && S.draft.klant, S.naDoc && S.naDoc.klant]) {
+      if (!k) continue;
+      for (const v of ['idvoor', 'idachter', 'rbvoor', 'rbachter']) if (TESTFOTO.test(k[v] || '')) delete k[v];
+      if (k.idnr === 'TEST-ID-000001') for (const v of ['idsoort', 'idnr', 'idgeldig', 'idland']) delete k[v];
+      if (k.rbnr === 'TEST-RB-000001') for (const v of ['rbnr', 'rbcat', 'rbland', 'rbsinds', 'rbgeldig']) delete k[v];
+    }
+    window.boekBewaar && window.boekBewaar();
+    window.M2G_RENDER && window.M2G_RENDER();
+  }
+  function vinkGewijzigd(sleutel, aan) {
+    zetAan(sleutel, aan);
+    if (aan) gedaan.clear();
+    else if (sleutel === AUTO_ID) haalTestIdWeg();
   }
 
   /* ---------- wat staat er op het scherm (voor de hulp) ---------- */
@@ -260,6 +333,8 @@
   .tijd{color:#8d8d92;font-size:11px;white-space:nowrap}
   .lijn{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-bottom:1px solid #232325;font-size:12.5px;line-height:1.4}
   .lijn button{min-height:30px;padding:0 10px;font-size:12px;flex:none}
+  .vink{display:flex;align-items:center;gap:10px;min-height:38px;font-size:13.5px;font-weight:600;cursor:pointer}
+  .vink input{width:20px;height:20px;margin:0;accent-color:#2f8a3a;flex:none}
   select{min-height:40px;border-radius:10px;border:1px solid #3a3a3d;background:#0d0d0e;color:#f2f2f2;padding:0 10px;font-size:14px;flex:1;min-width:190px}
   textarea{width:100%;min-height:74px;border-radius:10px;border:1px solid #3a3a3d;background:#0d0d0e;color:#f2f2f2;padding:9px 10px;font-size:14px;resize:vertical}
   details{margin:0}summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}
@@ -340,6 +415,13 @@
       el('button', { class: klant ? '' : 'aan', tekst: 'Beheerder', on: { click: () => { if (klant) naarBeheer(); } } }),
       el('button', { tekst: 'Website', on: { click: () => { if (/(\/|index\.html)$/.test(location.pathname)) { location.hash = 'aanbod'; sluit(); } else location.href = 'index.html#aanbod'; } } })
     ]));
+    const vink = (sleutel, tekst) => {
+      const c = el('input', { type: 'checkbox' }); c.checked = staatAan(sleutel);
+      c.addEventListener('change', () => vinkGewijzigd(sleutel, c.checked));
+      return el('label', { class: 'vink' }, [c, el('span', { tekst: tekst })]);
+    };
+    b.append(el('h4', { tekst: 'Vanzelf invullen' }), vink(AUTO_ID, 'ID en rijbewijs inladen (testbeelden)'), vink(AUTO_VELD, 'Gegevens invullen (naam, adres, datum)'),
+      el('p', { class: 'stil', tekst: (klant ? 'Gebeurt vanzelf tijdens het boeken.' : 'Werkt wanneer je boekt als Testaccount Sara (knop hierboven).') + ' Voorwaarden en handtekening blijven jouw klik.' }));
     const keuze = el('select', { 'aria-label': 'Rol van het testaccount' }, ROLLEN.map(([k, n]) => el('option', { value: k, tekst: n })));
     try { const v = sessionStorage.getItem('m2gTestRol'); if (v) keuze.value = v; } catch (e) { }
     let nu = '';
@@ -486,7 +568,7 @@
         // herladen zodat de site de aanmelding meteen gebruikt (één keer)
         let al = false; try { al = sessionStorage.getItem('m2gTestHerladen') === '1'; sessionStorage.setItem('m2gTestHerladen', r === 'nieuw' ? '1' : ''); } catch (e) { }
         if (r === 'nieuw' && !al) { location.reload(); return; }
-        if (r === 'geen-beheer') toonLade();
+        if (r === 'geen-beheer') toonLade(); else zelfInvullen();
       } catch (e) { noteer(e.message || e); toonLade(); }
       return;
     }
