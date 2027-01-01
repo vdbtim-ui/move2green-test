@@ -1,6 +1,7 @@
 # Elke nacht: staat er op de startpagina een foto zonder rijfilmpje, dan maakt deze taak de studiofoto en het
 # filmpje, vult rij/lijst.js aan en zet de site opnieuw online. Een foto die niet geschikt is, blijft gewoon de
 # originele foto (de reden staat in rij/overslaan.json).
+# Daarna worden de Google-pagina's per wagen (map wagens/) bijgewerkt met de lijst en prijzen van dat moment.
 # Na een wijziging aan de code draait ze als proef: zoeken en een filmpje maken, zonder iets aan de site te veranderen.
 name: Nieuwe startfoto's laten rijden
 
@@ -10,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/rijden.yml', 'rij/*.py', 'rij/vereisten.txt']
+    paths: ['.github/workflows/rijden.yml', 'rij/*.py', 'rij/vereisten.txt', 'seo/*.py']
 
 permissions:
   contents: write
@@ -84,5 +85,28 @@ jobs:
           if git diff --cached --quiet; then echo 'niets veranderd'; exit 0; fi
           git commit -q -m "Startfoto's: nieuwe wagens rijden binnen"
           git pull -q --rebase origin main
+          git push -q origin HEAD:main
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+
+      - name: Wagenpagina's bijwerken
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            python seo/paginas.py --uit "$RUNNER_TEMP/wagens" | tee "$RUNNER_TEMP/paginas.txt"
+            echo "::notice title=Wagenpagina's (proef)::$(tail -n 1 "$RUNNER_TEMP/paginas.txt")"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git pull -q --rebase --autostash origin main
+          python seo/paginas.py | tee "$RUNNER_TEMP/paginas.txt"
+          echo "::notice title=Wagenpagina's::$(tail -n 1 "$RUNNER_TEMP/paginas.txt")"
+          git add wagens
+          for f in sitemap.xml robots.txt; do if [ -f "$f" ]; then git add "$f"; fi; done
+          if git diff --cached --quiet; then echo 'niets veranderd'; exit 0; fi
+          git commit -q -m "Wagenpagina's bijgewerkt"
+          git pull -q --rebase --autostash origin main
           git push -q origin HEAD:main
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
