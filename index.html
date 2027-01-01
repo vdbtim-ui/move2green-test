@@ -20,7 +20,7 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="bezetting.js?v=5c24ed6816" defer></script>
 <script src="tweestap.js?v=12a299c6da" defer></script>
 <script src="inname_km.js?v=8029abfa25" defer></script>
-<script src="taal.js?v=62b488bad5" data-woorden="taal-woorden.js?v=aeb0da8191" defer></script>
+<script src="taal.js?v=62b488bad5" data-woorden="taal-woorden.js?v=e6d71cf2cf" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
 (()=>{const h=document.documentElement;h.classList.add('m2g-start');let data=false,dom=false,weg=false;
@@ -415,12 +415,16 @@ window.M2G_WEB = (() => {
   async function flush() {
     tm = null; // per 4 wagens: de server heeft per vraag maar weinig rekentijd
     const L = [...wacht.entries()].slice(0, 4); for (const [k] of L) { wacht.delete(k); bezig.add(k); } if (wacht.size) tm = setTimeout(flush, 20);
-    // bij een koude start loopt de server soms uit zijn rekentijd: dan vragen we dit groepje nog tot twee keer
+    // bij een koude start loopt de server soms uit zijn rekentijd, of blijft hij minutenlang op de databank wachten:
+    // na 9 seconden (daarna 14) breken we af en vragen we dit groepje nog tot twee keer
     let R = null;
     for (let p = 0; p < 3 && !R; p++) {
       if (p) await new Promise(k => setTimeout(k, 800 * p));
-      try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); if (r.status < 500) R = (await r.json()).results || []; } catch (e) { }
+      const ac = new AbortController(), klok = setTimeout(() => ac.abort(), p ? 14000 : 9000);
+      try { const r = await fetch(SB + '/functions/v1/m2g-calc', { method: 'POST', signal: ac.signal, headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ items: L.map(([k, v]) => v) }) }); if (r.status < 500) R = (await r.json()).results || []; } catch (e) { }
+      clearTimeout(klok);
     }
+    if (!R) window.M2G_REKENFOUT = Date.now(); // geen antwoord: dan niet zeggen dat er gegevens van de wagen ontbreken
     L.forEach(([k], i) => { const x = R && R[i]; bezig.delete(k); cache.set(k, x || { fout: 1 }); if (!x) setTimeout(() => cache.delete(k), 30000); });
     typeof render === 'function' && render();
   }
@@ -5408,7 +5412,7 @@ function vWagen(id){
  const yrs=q&&q.years?`<div class="m-bars">${q.years.map(y=>`<div class="m-bar"><span>Jaar ${y.jaar}</span><i style="width:${Math.max(6,y.prijs/q.years[0].prijs*100)}%"></i><span>${eur(wp(y.prijs),0)}</span></div>${y.jaar>1?`<div class="m-bar"><span></span><i style="width:${Math.max(6,y.joker/q.years[0].prijs*100)}%;background:var(--y)"></i><span style="color:var(--y)">${eur(wp(y.joker),0)}</span></div>`:''}`).join('')}</div><span class="m-dk">Groen: standaardprijs. Geel: met beloning. Haal je in een contractjaar de voorwaarden (automatische betaling, minder dan 5 boetes, geen ongeval in fout), dan betaal je het volgende jaar minder: 5% in maand 13 tot 24, daarna 10%. In een nieuw contractjaar begin je opnieuw op nul.${giftsList().filter(g=>g.moment==='start').length?' Gift bij de start: '+giftsList().filter(g=>g.moment==='start').map(g=>esc(g.naam)).join(', ')+'.':''}</span>`:'';
  const fotos=fotosOf(c).length?fotosOf(c):(c.fotoWeb?[c.fotoWeb]:[]);
  const specs=m2gSpecs(c);
- const priceBox=!S.eng?`<div class="m-dark"><span class="m-dk">${S.engErr?'Rekenmodel kon niet laden: '+esc(S.engErr):'Rekenmodel laden…'}</span></div>`:!q||q.prijs==null?`<div class="m-dark"><span class="m-dk">${window.M2G_REKENT&&window.M2G_REKENT()?'Prijs wordt berekend…':'Voor deze wagen ontbreken nog gegevens om een prijs te berekenen.'}</span></div>`:
+ const priceBox=!S.eng?`<div class="m-dark"><span class="m-dk">${S.engErr?'Rekenmodel kon niet laden: '+esc(S.engErr):'Rekenmodel laden…'}</span></div>`:!q||q.prijs==null?`<div class="m-dark"><span class="m-dk">${window.M2G_REKENT&&window.M2G_REKENT()?'Prijs wordt berekend…':Date.now()-(window.M2G_REKENFOUT||0)<30000?'De prijs kan even niet berekend worden. Herlaad de pagina om het opnieuw te proberen.':'Voor deze wagen ontbreken nog gegevens om een prijs te berekenen.'}</span></div>`:
  `<div class="m-dark"><span class="m-dk">${g.f==='verkoop'?'Prijs':g.f==='kort'||g.f==='maand'?'Uw prijs, all-in':g.f==='rentright'?'Uw maandprijs in jaar 1':g.f==='huurkoop'?'Uw maandprijs':'Uw maandprijs, all-in'}</span>
  <div class="m-sb" style="justify-content:flex-start;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="m-big">${g.f==='verkoop'?eur(vk(+c.verkoopprijsIncl),0):eur(wp(q.prijs))}</span><span class="m-dk">${g.f==='verkoop'?btwT():'/ '+esc(q.eenheid.replace(' (jaar 1)',''))+' '+btwT()}</span></div>
  ${g.f!=='verkoop'?`<span class="m-dk">${W_BTW.in?eur(q.prijs)+' excl. btw':eur(inc(q.prijs))+' incl. btw'}</span>`:`<span class="m-dk">${W_BTW.in?eur(+c.verkoopprijsIncl/1.21,0)+' excl. btw':eur(+c.verkoopprijsIncl,0)+' incl. btw'}</span>`}${yrs}
@@ -36783,7 +36787,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="2f8a043cacfb";
+<script>window.M2G_VERSIE="7c33f9fe4ce8";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
