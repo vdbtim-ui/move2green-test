@@ -59,6 +59,11 @@ STATUS = [(r'^Direct beschikbaar$', 'Disponible immédiatement', 'Available now'
 esc = lambda s: html.escape(str(s if s is not None else ''), quote=True)
 
 
+def site(diep, taal):
+    """Link naar het boekingsplatform, in de taal van de pagina."""
+    return diep + 'index.html' + ('' if taal == 'nl' else '?taal=' + taal)
+
+
 def status_in(s, taal):
     if taal == 'nl':
         return s
@@ -157,13 +162,13 @@ def pagina(taal, titel, beschrijving, pad, basis, live, binnen, extra_kop=''):
 <link rel="stylesheet" href="{css}stijl.css">
 </head>
 <body>
-<header class="kop"><a href="{diep}index.html" aria-label="Move2Green"><img class="logo licht" src="{css}logo-licht.svg" alt="Move2Green"><img class="logo donker" src="{css}logo-donker.svg" alt="Move2Green"></a>
+<header class="kop"><a href="{site(diep, taal)}" aria-label="Move2Green"><img class="logo licht" src="{css}logo-licht.svg" alt="Move2Green"><img class="logo donker" src="{css}logo-donker.svg" alt="Move2Green"></a>
 <nav class="talen" aria-label="Taal">{keuze}</nav></header>
 <main>
 {binnen}
 </main>
 <footer class="voet"><p><b>Move2Green</b> · T-electro BV · Hooistraat 128, 9070 Destelbergen · BTW BE 0738.830.390<br><a href="mailto:info@move2green.be">info@move2green.be</a> · <a href="tel:+32498546506">0498 54 65 06</a></p>
-<p><a href="index.html">{esc(T[taal]["alle"])}</a> · <a href="{diep}index.html">{esc(T[taal]["website"])}</a></p>{bindend}</footer>
+<p><a href="index.html">{esc(T[taal]["alle"])}</a> · <a href="{site(diep, taal)}">{esc(T[taal]["website"])}</a></p>{bindend}</footer>
 </body>
 </html>
 '''
@@ -197,14 +202,14 @@ def wagenpagina(w, taal, basis, live, av, avv):
 {('<div class="klein-rij">' + ''.join(f'<a href="{esc(a)}"><img src="{esc(a)}" alt="{esc(naam)} – {t["foto"]} {i + 2}" loading="lazy"></a>' for i, (a, _) in enumerate(fotos[1:7])) + '</div>') if len(fotos) > 1 else ''}</div>
 <div class="info"><p class="merk">{esc(w.get("merk"))}</p><h1>{esc(naam)}</h1>{f'<p class="status">{esc(status)}</p>' if status else ''}
 {blok}
-<a class="knop" href="{diep}index.html#wagen-{esc(w["id"])}">{esc(knop)}</a>
+<a class="knop" href="{site(diep, taal)}#wagen-{esc(w["id"])}">{esc(knop)}</a>
 <a class="knop twee" href="tel:+32498546506">{esc(t["bel"])}: 0498 54 65 06</a>
 {f'<p class="inbegrepen">{esc(t["in"])}</p>' if huur else ''}
 </div></div>
 <section><h2>{esc(t["gegevens"])}</h2><dl>{''.join(f'<div><dt>{esc(koppen(k))}</dt><dd>{esc(waarde_in(str(v), taal))}</dd></div>' for k, v in specs)}</dl></section>
 {f'<section><h2>{esc(t["over"])}</h2><p class="tekst">{esc(w["tekst"])}</p></section>' if taal == 'nl' and w.get('tekst') else ''}
 <section><h2>{esc(t["formules"])}</h2><ul>{''.join(f'<li>{esc(t["f"].get(x, x))}</li>' for x in f)}</ul>
-{f'<p class="klein">{esc(t["voet"])} <a href="{diep}index.html#bescherming">{esc(t["voet_link"])}</a></p>' if huur else ''}
+{f'<p class="klein">{esc(t["voet"])} <a href="{site(diep, taal)}#bescherming">{esc(t["voet_link"])}</a></p>' if huur else ''}
 {f'<p class="klein links">{voorw}</p>' if voorw else ''}</section>'''
     km = next((re.sub(r'\D', '', v) for k, v in specs if k == 'Kilometerstand (indicatief)'), '')
     eerste = next((v for k, v in specs if k == 'Eerste inschrijving' and re.match(r'^\d\d/\d\d/\d{4}$', v)), '')

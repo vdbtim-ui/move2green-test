@@ -20,6 +20,7 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="bezetting.js?v=5c24ed6816" defer></script>
 <script src="tweestap.js?v=12a299c6da" defer></script>
 <script src="inname_km.js?v=8029abfa25" defer></script>
+<script src="taal.js?v=62b488bad5" data-woorden="taal-woorden.js?v=aeb0da8191" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
 (()=>{const h=document.documentElement;h.classList.add('m2g-start');let data=false,dom=false,weg=false;
@@ -423,6 +424,7 @@ window.M2G_WEB = (() => {
     L.forEach(([k], i) => { const x = R && R[i]; bezig.delete(k); cache.set(k, x || { fout: 1 }); if (!x) setTimeout(() => cache.delete(k), 30000); });
     typeof render === 'function' && render();
   }
+  window.M2G_REKENT = () => wacht.size + bezig.size > 0;
   function calcOpServer(car, opt) {
     if (!car || !car.id) return null; const k = sleutel(car, opt);
     if (cache.has(k)) { const v = cache.get(k); return v && v.fout ? null : v; }
@@ -5406,7 +5408,7 @@ function vWagen(id){
  const yrs=q&&q.years?`<div class="m-bars">${q.years.map(y=>`<div class="m-bar"><span>Jaar ${y.jaar}</span><i style="width:${Math.max(6,y.prijs/q.years[0].prijs*100)}%"></i><span>${eur(wp(y.prijs),0)}</span></div>${y.jaar>1?`<div class="m-bar"><span></span><i style="width:${Math.max(6,y.joker/q.years[0].prijs*100)}%;background:var(--y)"></i><span style="color:var(--y)">${eur(wp(y.joker),0)}</span></div>`:''}`).join('')}</div><span class="m-dk">Groen: standaardprijs. Geel: met beloning. Haal je in een contractjaar de voorwaarden (automatische betaling, minder dan 5 boetes, geen ongeval in fout), dan betaal je het volgende jaar minder: 5% in maand 13 tot 24, daarna 10%. In een nieuw contractjaar begin je opnieuw op nul.${giftsList().filter(g=>g.moment==='start').length?' Gift bij de start: '+giftsList().filter(g=>g.moment==='start').map(g=>esc(g.naam)).join(', ')+'.':''}</span>`:'';
  const fotos=fotosOf(c).length?fotosOf(c):(c.fotoWeb?[c.fotoWeb]:[]);
  const specs=m2gSpecs(c);
- const priceBox=!S.eng?`<div class="m-dark"><span class="m-dk">${S.engErr?'Rekenmodel kon niet laden: '+esc(S.engErr):'Rekenmodel laden…'}</span></div>`:!q||q.prijs==null?`<div class="m-dark"><span class="m-dk">Voor deze wagen ontbreken nog gegevens om een prijs te berekenen.</span></div>`:
+ const priceBox=!S.eng?`<div class="m-dark"><span class="m-dk">${S.engErr?'Rekenmodel kon niet laden: '+esc(S.engErr):'Rekenmodel laden…'}</span></div>`:!q||q.prijs==null?`<div class="m-dark"><span class="m-dk">${window.M2G_REKENT&&window.M2G_REKENT()?'Prijs wordt berekend…':'Voor deze wagen ontbreken nog gegevens om een prijs te berekenen.'}</span></div>`:
  `<div class="m-dark"><span class="m-dk">${g.f==='verkoop'?'Prijs':g.f==='kort'||g.f==='maand'?'Uw prijs, all-in':g.f==='rentright'?'Uw maandprijs in jaar 1':g.f==='huurkoop'?'Uw maandprijs':'Uw maandprijs, all-in'}</span>
  <div class="m-sb" style="justify-content:flex-start;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="m-big">${g.f==='verkoop'?eur(vk(+c.verkoopprijsIncl),0):eur(wp(q.prijs))}</span><span class="m-dk">${g.f==='verkoop'?btwT():'/ '+esc(q.eenheid.replace(' (jaar 1)',''))+' '+btwT()}</span></div>
  ${g.f!=='verkoop'?`<span class="m-dk">${W_BTW.in?eur(q.prijs)+' excl. btw':eur(inc(q.prijs))+' incl. btw'}</span>`:`<span class="m-dk">${W_BTW.in?eur(+c.verkoopprijsIncl/1.21,0)+' excl. btw':eur(+c.verkoopprijsIncl,0)+' incl. btw'}</span>`}${yrs}
@@ -5611,6 +5613,8 @@ function camHulp(reden){const {os,br}=camOS();
  if(reden==='beleid')return `<p class="msg w" style="margin-top:10px">Deze weergave laat het gebruik van de camera niet toe.</p><p class="note">Dat ligt niet aan je toestel. Kies hieronder een foto of bestand: op een gsm opent dat meteen de camera, en we lezen je document daarna ook automatisch uit.</p>`;
  if(reden==='geencamera')return `<p class="msg w" style="margin-top:10px">We vinden geen camera op dit toestel.</p><p class="note">Sluit een webcam aan, of neem een foto met je gsm en kies die hieronder.</p>`;
  if(reden==='bezet')return `<p class="msg w" style="margin-top:10px">De camera wordt al gebruikt door een ander programma.</p><p class="note">Sluit Teams, Zoom, FaceTime of een andere app die de camera gebruikt, en probeer opnieuw.</p>`;
+ // in het Frans en Engels een korte uitleg: de stappen per toestel bestaan enkel in het Nederlands
+ if(window.M2G_TAAL&&window.M2G_TAAL.taal!=='nl')return `<p class="msg w" style="margin-top:10px">De camera is geblokkeerd. Sta de camera toe in de instellingen van je browser en herlaad de pagina.</p><p class="note">Lukt het niet? Kies dan een foto of bestand: we lezen je document daarna ook automatisch uit.</p>`;
  const brs={chrome:['Klik links in de adresbalk op het slotje of het instellingen-icoon','Zet <b>Camera</b> op <b>Toestaan</b>','Herlaad de pagina en klik op "Opnieuw proberen"'],edge:['Klik links in de adresbalk op het slotje','Zet <b>Camera</b> op <b>Toestaan</b>','Herlaad de pagina en klik op "Opnieuw proberen"'],firefox:['Klik links in de adresbalk op het camera-icoon met de streep','Kies <b>Tijdelijk geblokkeerd verwijderen</b> of <b>Toestaan</b>','Klik op "Opnieuw proberen"'],safari:['Kies in de menubalk <b>Safari → Instellingen → Websites → Camera</b>','Zet claude.ai op <b>Toestaan</b>','Herlaad de pagina en klik op "Opnieuw proberen"'],ander:['Open de instellingen van je browser bij deze website','Zet <b>Camera</b> op <b>Toestaan</b>','Herlaad de pagina en klik op "Opnieuw proberen"']};
  const sys=os==='mac'?{t:'Mac',s:['Open <b>Systeeminstellingen → Privacy en beveiliging → Camera</b>','Zet je browser'+(br==='ander'?'':' ('+({chrome:'Google Chrome',edge:'Microsoft Edge',firefox:'Firefox',safari:'Safari'}[br])+')')+' of de Claude-app <b>aan</b>','Sluit de browser volledig af en open hem opnieuw']}
   :os==='win'?{t:'Windows',s:['Open <b>Start → Instellingen → Privacy en beveiliging → Camera</b>','Zet <b>Cameratoegang</b> en <b>Apps toegang geven tot je camera</b> aan','Zet ook <b>Desktop-apps toegang geven tot je camera</b> aan en herstart de browser']}
@@ -11351,8 +11355,8 @@ render();
     const M = document.getElementById('m2gMsgs'); if (!M) return;
     const B = STAND.berichten || [];
     M.innerHTML = `<div class="m b"><div class="wie">Digitale assistent Move2Green</div>Hallo! Ik help je graag verder met huren, kopen, RentRight, je documenten of hulp onderweg. Waarmee kan ik je helpen?</div>` + timKaart() +
-      B.map(x => x.rol === 'klant' ? `<div class="m k">${esc(x.tekst)}<div class="tm">${tijd(x.op)}</div></div>`
-        : `<div class="m ${x.rol === 'team' ? 't' : 'b'}"><div class="wie">${x.rol !== 'team' ? 'Assistent' : vanTim(x.door) ? `<img src="${TIM_FOTO}" alt="">Tim Van den Bussche · Move2Green` : esc(x.door || 'Move2Green') + ' · Move2Green'}</div>${bubbelHTML(x.tekst, x.rol)}<div class="tm">${tijd(x.op)}</div></div>`).join('') +
+      B.map(x => x.rol === 'klant' ? `<div class="m k"${x.tekst === 'Ik wil graag iemand van Move2Green spreken.' ? '' : ' data-eigen'}>${esc(x.tekst)}<div class="tm">${tijd(x.op)}</div></div>`
+        : `<div class="m ${x.rol === 'team' ? 't' : 'b'}"${x.rol === 'team' ? ' data-eigen' : ''}><div class="wie">${x.rol !== 'team' ? 'Assistent' : vanTim(x.door) ? `<img src="${TIM_FOTO}" alt="">Tim Van den Bussche · Move2Green` : esc(x.door || 'Move2Green') + ' · Move2Green'}</div>${bubbelHTML(x.tekst, x.rol)}<div class="tm">${tijd(x.op)}</div></div>`).join('') +
       (STAND.status === 'wacht' ? '<div class="m sys">Een medewerker van Move2Green antwoordt hier zo snel mogelijk.</div>' : STAND.hulp && STAND.status === 'bot' ? '<div class="m sys">Move2Green is verwittigd en leest mee.</div>' : '');
     const Q = document.getElementById('m2gQ'); if (Q) Q.style.display = B.length ? 'none' : 'flex';
     M.querySelectorAll('[data-ga]').forEach(k => k.onclick = () => gaNaar(k.dataset.ga));
@@ -11375,7 +11379,7 @@ render();
     document.getElementById('m2gUitn')?.remove(); try { sessionStorage.setItem('m2gUitnGezien', '1'); } catch (e) { }
     document.body.appendChild(p); badge();
     p.querySelector('[data-pc="x"]').onclick = () => { p.remove(); clearInterval(POLL); badge(); };
-    p.querySelectorAll('[data-q]').forEach(q => q.onclick = () => q.dataset.qa ? stuur(null, q.dataset.qa) : stuur(q.dataset.q));
+    p.querySelectorAll('[data-q]').forEach(q => q.onclick = () => q.dataset.qa ? stuur(null, q.dataset.qa) : stuur(q.textContent.trim() || q.dataset.q));
     p.querySelector('#m2gChatF').onsubmit = e => { e.preventDefault(); const I = p.querySelector('#m2gChatI'), v = I.value.trim(); if (!v) return; I.value = ''; stuur(v); };
     toonChat(); if (GESPREK) poll();
     clearInterval(POLL); POLL = setInterval(() => { if (document.getElementById('m2gPanel')) poll(); else clearInterval(POLL); }, 6000);
@@ -21233,7 +21237,7 @@ table.m-vrd2 td.num{font:600 15px 'Space Grotesk',Inter,sans-serif;white-space:n
     document.querySelectorAll('nav[aria-label="Hoofdmenu"] a:not([data-ic]), .tabs.veel button:not([data-ic]), button:not([data-ic])').forEach(el => {
       if (el.closest('.m-dlg')) return;
       // tekstknoppen: alleen de eigen tekst, zonder emoji
-      const ruw = el.textContent.trim(), t = ruw.replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, '').trim();
+      const ruw = (window.M2G_NL ? window.M2G_NL(el) : el.textContent).trim(), t = ruw.replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, '').trim();
       const n = MENU[t]; if (!n) { if (el.tagName === 'BUTTON' && !el.closest('.tabs.veel')) el.setAttribute('data-ic', '0'); return; }
       if (el.tagName === 'BUTTON' && !el.closest('.tabs.veel') && t !== 'Werkoverzicht') { el.setAttribute('data-ic', '0'); return; }
       el.setAttribute('data-ic', '1');
@@ -25881,7 +25885,7 @@ a.kz-knop{text-decoration:none;justify-content:center}
   function deel(sec) {
     let k = 'overig';
     for (const c of sec.children) {
-      if (c.tagName === 'H2' || c.tagName === 'H1') { const t = c.textContent.trim().toLowerCase(); k = t.startsWith('betaling') || t.includes('factur') ? 'betalingen facturen boetes' : t.includes('ticket') ? 'contact' : t.startsWith('aflever') ? 'documenten' : t.startsWith('voorwaarden') ? 'voorwaarden' : t.startsWith('hulp') ? 'hulp' : 'overig'; }
+      if (c.tagName === 'H2' || c.tagName === 'H1') { const t = (window.M2G_NL ? window.M2G_NL(c) : c.textContent).trim().toLowerCase(); k = t.startsWith('betaling') || t.includes('factur') ? 'betalingen facturen boetes' : t.includes('ticket') ? 'contact' : t.startsWith('aflever') ? 'documenten' : t.startsWith('voorwaarden') ? 'voorwaarden' : t.startsWith('hulp') ? 'hulp' : 'overig'; }
       if (c.dataset.kzp !== k) c.dataset.kzp = k;
     }
   }
@@ -33283,7 +33287,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
   /* een knop of link op het scherm met deze tekst; de laatste in de pagina is die van het bovenste venster */
   function knopMet(tekst) {
     const t = tekst.toLowerCase();
-    const hit = $$('button, a, label, [role="button"]').filter(b => !b.closest('.m2gw-laag, .m2gw-paneel, #m2gNav') && zichtbaar(b) && (b.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(t));
+    const hit = $$('button, a, label, [role="button"]').filter(b => !b.closest('.m2gw-laag, .m2gw-paneel, #m2gNav') && zichtbaar(b) && ((window.M2G_NL ? window.M2G_NL(b) : b.textContent) || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(t));
     return hit.length ? hit[hit.length - 1] : null;
   }
 
@@ -34196,8 +34200,8 @@ html:not(.m2g-shell) .slot{min-height:44px}
     const h = (location.hash || '#aanbod').split('/')[0];
     tab.querySelectorAll('a[href^="#"]').forEach(a => h === a.getAttribute('href') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     const st = document.getElementById('st'); if (st) st.classList.toggle('o-weg', /Testversie/.test(st.textContent));
-    const t = (document.getElementById('m2gAuth') || {}).textContent || 'Aanmelden';
-    if (ik.textContent !== t) { ik.textContent = t; blad.querySelector('[data-auth] span').textContent = t; }
+    const au = document.getElementById('m2gAuth'), t = (au && (window.M2G_NL ? window.M2G_NL(au) : au.textContent)) || 'Aanmelden';
+    if ((window.M2G_NL ? window.M2G_NL(ik) : ik.textContent) !== t) { ik.textContent = t; blad.querySelector('[data-auth] span').textContent = t; }
   }
 
   // In optie / Verkocht op de foto (uit de bestelbon; medewerkers zien het uit de contracten zelf)
@@ -34218,7 +34222,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
     document.querySelectorAll('a.nu-k[href^="#wagen-"]').forEach(a => zet(a.querySelector('.nu-im'), a.getAttribute('href').slice(7)));
     if (location.hash.startsWith('#wagen-')) {
       const k = document.getElementById('goAanvraag');
-      if (k && vkStand(location.hash.slice(7)) === 'verkocht' && k.textContent !== 'Verkocht') { k.disabled = true; k.textContent = 'Verkocht'; }
+      if (k && vkStand(location.hash.slice(7)) === 'verkocht' && (window.M2G_NL ? window.M2G_NL(k) : k.textContent) !== 'Verkocht') { k.disabled = true; k.textContent = 'Verkocht'; }
     }
     if (location.hash.startsWith('#wagen-')) zet(document.querySelector('.m-detail .m-gal') || document.querySelector('.m-detail .m-left'), location.hash.slice(7));
   }
@@ -34266,9 +34270,9 @@ html:not(.m2g-shell) .slot{min-height:44px}
     // dubbele titel in het portaal: een kop die de paginatitel (h1.kz-h1) herhaalt verbergen
     const t1 = [...document.querySelectorAll('#m2gApp h1.kz-h1')].find(h => h.offsetParent);
     if (t1) {
-      const t = [...t1.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim().toLowerCase();
+      const t = [...t1.childNodes].filter(n => n.nodeType === 3).map(n => (window.M2G_NL ? window.M2G_NL(n) : n.textContent)).join('').trim().toLowerCase();
       document.querySelectorAll('#m2gApp h2, #m2gApp h3').forEach(h => {
-        const x = h.textContent.trim().toLowerCase();
+        const x = (window.M2G_NL ? window.M2G_NL(h) : h.textContent).trim().toLowerCase();
         if (h.offsetParent && x && (x === t || t.endsWith(' en ' + x))) h.style.display = 'none';
       });
     }
@@ -36779,7 +36783,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="9e1e093aa303";
+<script>window.M2G_VERSIE="2f8a043cacfb";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
