@@ -1071,6 +1071,9 @@ async function deelPdf(welke, aan, brief) {
   }
 }
 function download(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); meld('PDF gedownload. Voeg ze toe aan je e-mail of WhatsApp-bericht.', 5000); }
+// het contract bij deze nummerplaat, zodat de melding meteen bij de juiste boeking binnenkomt
+const contractPad = plaat => { const k = t => String(t || '').replace(/[^a-z0-9]/gi, '').toUpperCase(), p = k(plaat), L = p ? (S.contracten || []).filter(c => k(c.plaat) === p && !['afgesloten', 'geannuleerd', 'geweigerd'].includes(c.status)) : [];
+  return (L.find(c => ['actief', 'lopend'].includes(c.status)) || L[0] || {}).path || null; };
 function samenvatting(R) {
   const P = R.politie || {}, b = R.A.best || {}, B = R.B || {};
   return [`Aanrijding op ${nl(R.datum)} om ${R.uur || '?'}`, `Plaats: ${[R.plaats.straat, R.plaats.postcode, R.plaats.gemeente].filter(Boolean).join(' ')}`, ...(R.plaats.lat ? [`Kaart: ${kaartUrl(R.plaats)}`] : []),
@@ -1098,7 +1101,7 @@ async function verstuur() {
     const bijlagen = [{ pad, naam: S.pdf.vol.name }];
     let nummer = R.verstuurd && R.verstuurd.nummer, ticket = R.verstuurd && R.verstuurd.ticket;
     if (ticket) { const { error } = await sb.rpc('m2g_ticket_bericht', { p_id: ticket, p_tekst: 'De aangifte werd aangepast. De nieuwe versie zit in bijlage.\n\n' + samenvatting(R), p_bijlagen: bijlagen }); if (error) throw error; }
-    else { const { data, error } = await sb.rpc('m2g_ticket_nieuw', { p_onderwerp: ('Schade: Aanrijding · ' + (R.A.voertuig.plaat || 'wagen') + ' · ' + nl(R.datum)).slice(0, 140), p_tekst: samenvatting(R), p_categorie: 'Boete of schade', p_post: null, p_bijlagen: bijlagen }); if (error) throw error; ticket = data && data.id; nummer = data && data.nummer; }
+    else { const { data, error } = await sb.rpc('m2g_ticket_nieuw', { p_onderwerp: ('Schade: Aanrijding · ' + (R.A.voertuig.plaat || 'wagen') + ' · ' + nl(R.datum)).slice(0, 140), p_tekst: samenvatting(R), p_categorie: 'Boete of schade', p_post: null, p_bijlagen: bijlagen, p_aanvraag: contractPad(R.A.voertuig.plaat) }); if (error) throw error; ticket = data && data.id; nummer = data && data.nummer; }
     let gemaild = false, mail = null;
     if (AUTOMAIL) try {
       const { data: { session } } = await sb.auth.getSession();
