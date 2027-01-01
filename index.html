@@ -6934,11 +6934,12 @@ function bTaken(){
  if(window.M2G_TEKEN_TAKEN)for(const t of window.M2G_TEKEN_TAKEN(A,btn,per))T.push(t);
  if(window.M2G_BST_TAKEN)for(const t of window.M2G_BST_TAKEN(A,btn,per))T.push(t);
  if(window.M2G_PROEF)for(const t of window.M2G_PROEF.taken())T.push(t);
+ if(window.M2G_CHAT_TAKEN)for(const t of window.M2G_CHAT_TAKEN(btn))T.push(t);
  T.sort((x,y)=>x[0]-y[0]);
  return vdPagina(T);
 }
 /* Vandaag in kaarten: per dringendheid, met gelijke taken samen in één openklapbare kaart */
-const VD_SOORT=[[/nog te ondertekenen|^Ondertekenlink/,'Contract'],[/^RentRight/,'RentRight'],[/klaarzetten:/,'Klaarzetten'],[/^Offerte /,'Offerte'],[/te versturen$/,'Mail'],[/^Contract loopt af/,'Contract'],[/^Factureren/,'Factuur'],[/^(Inkoopdossier|Wagen staat niet|Onze prijs|In onderhoud)/,'Wagen'],[/^(Wacht op ID|Documenten|ID en rijbewijs)/,'Documenten'],[/terugstorten|wacht op betaling|nog niet ontvangen/,'Betaling'],[/^(Levering|Betaald:|Koper)/,'Levering'],[/^(Ingeleverde|Terugbrengdatum|Wagen wordt|Klant brengt)/,'Inname'],[/^(Wagen terug|Afgerekend)/,'Eindafrekening']];
+const VD_SOORT=[[/^Bezoeker wacht/,'Chat'],[/nog te ondertekenen|^Ondertekenlink/,'Contract'],[/^RentRight/,'RentRight'],[/klaarzetten:/,'Klaarzetten'],[/^Offerte /,'Offerte'],[/te versturen$/,'Mail'],[/^Contract loopt af/,'Contract'],[/^Factureren/,'Factuur'],[/^(Inkoopdossier|Wagen staat niet|Onze prijs|In onderhoud)/,'Wagen'],[/^(Wacht op ID|Documenten|ID en rijbewijs)/,'Documenten'],[/terugstorten|wacht op betaling|nog niet ontvangen/,'Betaling'],[/^(Levering|Betaald:|Koper)/,'Levering'],[/^(Ingeleverde|Terugbrengdatum|Wagen wordt|Klant brengt)/,'Inname'],[/^(Wagen terug|Afgerekend)/,'Eindafrekening']];
 const VD_GROEP=[[1,'Dringend','#E5534B'],[2,'Vandaag te doen','#E8A13B'],[3,'Opvolgen','#8a847e']];
 const vdSoort=t=>(VD_SOORT.find(([r])=>r.test(t))||[0,'Aanvraag'])[1];
 const vdHuur=a=>a.formule==='kort'||a.formule==='maand';
@@ -6983,6 +6984,7 @@ function vdPagina(T){
  const n=p=>[...klanten.values()].filter(g=>g.p===p).length+los.filter(t=>t[0]===p).length;
  return `${VD_CSS}<div class="vd"><div class="vd-tellers">${VD_GROEP.map(([p,l,k])=>`<button type="button" class="vd-t" style="--k:${k}" data-vdspring="${p}"${n(p)?'':' disabled'}><b>${n(p)}</b><span>${l}</span></button>`).join('')}</div>
  <div class="vd-acties"><button class="btn q sm" data-bt="melden">Boete of melding</button><a class="btn q sm" href="aflever.html">Aflever &amp; inname</a><button class="btn q sm" id="newCar">Nieuwe wagen</button><button class="btn q sm" data-bt="vervalt">Vervalt binnenkort</button></div>
+ ${window.M2G_POSTIT?window.M2G_POSTIT.bord():''}
  ${T.length?VD_GROEP.map(([p,l,k])=>groep(p,l,k)).join(''):'<div class="empty">Niets te doen. Alles is bij.</div>'}</div>`;
 }
 /* Move2Green bepaalt zelf het ophaaluur (Tim 30/12): weekdagen, niet in het verleden; binnen 3 uur met bevestiging. */
@@ -11396,16 +11398,135 @@ render();
   }
 
   /* ---------- Berichten voor Move2Green (beheer): alle chats, zelf antwoorden ---------- */
-  let INBOX = [];
-  async function inboxLaad() { try { INBOX = (await rpc('m2g_gesprekken', {})) || []; } catch (e) { INBOX = []; } const n = INBOX.filter(g => g.status === 'wacht' || (g.hulp && g.status !== 'gesloten') || (g.status === 'team' && g.ongelezen)).length; const k = document.getElementById('m2gInboxBtn'); if (k) k.innerHTML = 'Berichten' + (n ? ` <span class="n">${n}</span>` : ''); return INBOX; }
+  let INBOX = [], IB_WACHT = '';
+  const ibSvg = (p, s) => `<svg width="${s || 16}" height="${s || 16}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const IB_IC = {
+    chat: '<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2.5v-10A7.5 7.5 0 0 1 10.5 4h2a7.5 7.5 0 0 1 7.5 7.5z"/>',
+    klok: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    vink: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    hulp: '<path d="M12 4 3 19.5h18L12 4z"/><path d="M12 10v4.5M12 17h.01"/>',
+    bot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5M9 13h.01M15 13h.01M9.5 16h5"/>',
+    jij: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+    slot: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    bel: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9zM10 20a2.2 2.2 0 0 0 4 0"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>'
+  };
+  const ibRol = g => ((g.berichten || []).slice(-1)[0] || {}).rol;
+  // iemand wacht op ons: vroeg een medewerker, de assistent kon niet helpen, of de klant schreef na jou
+  const ibWacht = g => g.status !== 'gesloten' && (g.status === 'wacht' || !!g.hulp || (g.status === 'team' && ibRol(g) === 'klant'));
+  const ibStaat = g => g.status === 'gesloten' ? ['dicht', 'slot', 'Gesloten']
+    : g.status === 'wacht' ? ['rood', 'klok', 'Wacht op jou']
+    : g.hulp ? ['rood', 'hulp', 'Hulp nodig']
+    : g.status === 'team' ? (ibRol(g) === 'klant' ? ['oranje', 'klok', 'Wacht op je antwoord'] : ['groen', 'jij', 'Jij antwoordt'])
+    : g.uitkomst === 'opgelost' ? ['groen', 'vink', 'Opgelost door assistent']
+    : g.uitkomst === 'niet gelukt' ? ['oranje', 'hulp', 'Niet gelukt']
+    : ['grijs', 'bot', 'Assistent'];
+  const ibChip = g => { const [k, ic, t] = ibStaat(g); return `<span class="ib-chip ib-${k}">${ibSvg(IB_IC[ic], 13)}${t}</span>`; };
+  const ibNaam = g => g.naam || g.email || ((/(?:^|[;,\n])\s*naam\s*:\s*([^;,\n]{2,40})/i.exec(g.samenvatting || '') || [])[1] || '').trim() || 'Websitebezoeker ' + String(g.id).slice(-4).toUpperCase();
+  const ibSchoon = t => String(t || '').replace(/\[\[([^|\]]*)\|[^\]]*\]\]/g, '$1').replace(/\[\[[A-Z_]+\]\]/g, '').replace(/\s+/g, ' ').trim();
+  const ibVoorbeeld = g => { const B = g.berichten || [], l = B.slice(-1)[0] || {}; if (l.rol === 'team') return 'Jij: ' + ibSchoon(l.tekst); const k = [...B].reverse().find(x => x.rol === 'klant'); return ibSchoon((k || l).tekst); };
+  const ibWanneer = op => { const d = new Date(op); if (!op || isNaN(d)) return ''; const s = (Date.now() - d) / 1000; if (s < 60) return 'nu'; if (s < 3600) return Math.floor(s / 60) + ' min'; if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }); if (d.toDateString() === new Date(Date.now() - 864e5).toDateString()) return 'gisteren'; return d.toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit' }); };
+  const ibRang = g => g.status === 'gesloten' ? 3 : ibWacht(g) ? 0 : g.ongelezen ? 1 : 2;
+  const ibSorteer = L => [...L].sort((a, b) => ibRang(a) - ibRang(b) || String(b.laatste || '').localeCompare(String(a.laatste || '')));
+  const ibLetter = n => /^Websitebezoeker/.test(n) ? ibSvg(IB_IC.jij, 18) : esc((n.replace(/^DEMO\s+/, '').trim()[0] || '?').toUpperCase());
+  const ibRij = (g, aan) => { const n = ibNaam(g); return `<button type="button" data-ib="${esc(g.id)}" class="ib-i${ibWacht(g) ? ' wacht' : ''}${g.ongelezen && g.status !== 'gesloten' ? ' nieuw' : ''}${g.status === 'gesloten' ? ' dicht' : ''}${g.id === aan ? ' on' : ''}"><span class="ib-av">${ibLetter(n)}</span><span style="min-width:0"><span class="ib-r1"><b>${g.ongelezen && g.status !== 'gesloten' ? '<i class="ib-stip" title="Ongelezen"></i>' : ''}${esc(n)}</b><time>${esc(ibWanneer(g.laatste))}</time></span><span class="ib-r2">${esc(ibVoorbeeld(g))}</span>${ibChip(g)}</span></button>`; };
+  const IB_CSS = `#m2gInboxBtn{position:fixed;right:16px;bottom:16px;z-index:70;display:inline-flex;align-items:center;gap:8px;min-height:46px;border:0;border-radius:999px;background:#37B63F;color:#110F0D;padding:0 18px;font:700 14px Inter,Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.22);cursor:pointer}
+#m2gInboxBtn .n{position:absolute;top:-7px;right:-4px;min-width:23px;height:23px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:#110F0D;color:#fff;border:2px solid #fff;font:700 12px/19px Inter,Arial,sans-serif;text-align:center}
+#m2gInboxBtn.wacht .n{background:#D93A31}#m2gInboxBtn.wacht{animation:ibPuls 2s ease-out infinite}
+@keyframes ibPuls{0%{box-shadow:0 0 0 0 rgba(217,58,49,.6),0 8px 24px rgba(0,0,0,.22)}70%{box-shadow:0 0 0 13px rgba(217,58,49,0),0 8px 24px rgba(0,0,0,.22)}100%{box-shadow:0 0 0 0 rgba(217,58,49,0),0 8px 24px rgba(0,0,0,.22)}}
+@media(prefers-reduced-motion:reduce){#m2gInboxBtn.wacht{animation:none;box-shadow:0 0 0 3px rgba(217,58,49,.5)}}
+#m2gMeld{position:fixed;right:16px;bottom:76px;z-index:71;width:min(340px,calc(100vw - 32px));box-sizing:border-box;background:var(--card,#fff);color:var(--ink,#110F0D);border:1px solid var(--line,#E4E1DC);border-left:4px solid #D93A31;border-radius:14px;box-shadow:0 16px 44px rgba(0,0,0,.25);padding:12px 14px;font:14px/1.45 Inter,Arial,sans-serif}
+#m2gMeld .ibm-h{display:flex;align-items:center;gap:8px;color:#C0322A}#m2gMeld .ibm-h b{flex:1;color:var(--ink,#110F0D)}#m2gMeld .ibm-h button{border:0;background:none;color:inherit;cursor:pointer;padding:4px;display:flex;opacity:.7}
+#m2gMeld p{margin:8px 0 10px;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}#m2gMeld .ibm-k{display:flex;gap:8px}#m2gMeld .ibm-k .btn{flex:1;min-height:40px}
+body:has(.om-dlg) #m2gMeld,body:has(#m2gXdlg) #m2gMeld{display:none}
+.ib-chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font:600 12px/1.6 Inter,Arial,sans-serif;white-space:nowrap}
+.ib-rood{background:rgba(217,58,49,.13);color:#B42D26}.ib-oranje{background:rgba(232,150,40,.17);color:#8A5200}.ib-groen{background:rgba(55,182,63,.16);color:#1C6F25}.ib-grijs,.ib-dicht{background:rgba(128,124,118,.16);color:inherit}
+:root[data-theme=dark] .ib-rood{color:#FF958C}:root[data-theme=dark] .ib-oranje{color:#F3B95F}:root[data-theme=dark] .ib-groen{color:#86DD8D}
+.ib-i{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-left:3px solid transparent;background:none;color:inherit;font:inherit;padding:10px 8px;cursor:pointer}
+.ib-i:hover{background:var(--soft)}.ib-i.on{background:var(--soft)}.ib-i.wacht{border-left-color:#D93A31}.ib-i.dicht{opacity:.6}
+.ib-av{width:38px;height:38px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--soft);border:1px solid var(--line);font-weight:700;box-sizing:border-box}
+.ib-i.wacht .ib-av{background:rgba(217,58,49,.13);border-color:transparent;color:#B42D26}
+.ib-r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.ib-r1 b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.ib-r1 time{flex:none;font-size:12px;opacity:.65}
+.ib-r2{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;opacity:.7;margin:1px 0 5px}
+.ib-i.nieuw .ib-r1 b{font-weight:800}.ib-i.nieuw .ib-r2{opacity:1;font-weight:600}
+.ib-stip{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--g,#37B63F);margin-right:6px;vertical-align:1px}
+.ib-kop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px}.ib-kop .wie{flex:1;min-width:0}.ib-kop .wie b{display:block;overflow-wrap:anywhere}.ib-kop .wie span{display:block;font-size:13px;opacity:.7;overflow-wrap:anywhere}
+.ib-geg{border:1px solid var(--line);border-left:4px solid #E89628;border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:14px}
+.ib-geg dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 14px;margin:6px 0 0}.ib-geg dt{opacity:.65}.ib-geg dt::first-letter{text-transform:uppercase}.ib-geg dd{margin:0;overflow-wrap:anywhere}
+.ib-knoppen{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+@media(max-width:600px){#ibW{grid-template-columns:minmax(0,1fr)!important;min-height:0!important}#ibLW{border-right:0!important;padding-right:0!important;border-bottom:1px solid var(--line)}#ibL{max-height:34vh!important}#ibM{height:240px!important}}`;
+  const ibCss = () => { if (!document.getElementById('m2gIbCss')) { const st = document.createElement('style'); st.id = 'm2gIbCss'; st.textContent = IB_CSS; document.head.appendChild(st); } };
+  function ibLijst() {
+    const R = document.getElementById('ibRijen'); if (!R) return;
+    const L = document.getElementById('ibL'), K = document.getElementById('ibKop');
+    const html = ibSorteer(INBOX).map(g => ibRij(g, L.dataset.aan || '')).join('') || '<p class="note">Nog geen berichten.</p>';
+    if (R.__h !== html) {
+      R.__h = html; R.innerHTML = html;
+      const q = ibNorm((document.getElementById('ibZ') || {}).value || '').trim();
+      if (q) R.querySelectorAll('[data-ib]').forEach(b => { const g = INBOX.find(x => x.id === b.dataset.ib) || {}; b.style.display = ibPast(ibNaam(g) + ' ' + (g.email || ''), q) ? '' : 'none'; });
+    }
+    if (K) {
+      const w = INBOX.filter(ibWacht).length, u = INBOX.filter(g => g.ongelezen && g.status !== 'gesloten').length, o = INBOX.filter(g => g.uitkomst === 'opgelost').length, n = INBOX.filter(g => g.uitkomst === 'niet gelukt').length;
+      K.innerHTML = (w ? `<span class="ib-chip ib-rood">${ibSvg(IB_IC.klok, 13)}${w} ${w === 1 ? 'wacht' : 'wachten'} op antwoord</span>` : `<span class="ib-chip ib-groen">${ibSvg(IB_IC.vink, 13)}Niemand wacht</span>`) + (u ? `<span class="ib-chip ib-grijs">${u} ongelezen</span>` : '') + `<span class="note" style="margin:0">Afgelopen 7 dagen: ${INBOX.length} gesprekken, ${o} zelf opgelost, ${n} niet gelukt</span>`;
+    }
+  }
+  // meldingen: knop, tabtitel, kaartje, toestelmelding en de Vandaag-pagina
+  function ibMeld() {
+    const wachtend = ibSorteer(INBOX.filter(ibWacht)), n = wachtend.length, u = INBOX.filter(g => g.ongelezen && g.status !== 'gesloten').length;
+    const k = document.getElementById('m2gInboxBtn');
+    if (k) {
+      const tel = n || u;
+      k.innerHTML = ibSvg(IB_IC.chat, 18) + '<span>Berichten</span>' + (tel ? `<span class="n">${tel}</span>` : '');
+      k.classList.toggle('wacht', !!n);
+      k.setAttribute('aria-label', n ? `Berichten: ${n} ${n === 1 ? 'bezoeker wacht' : 'bezoekers wachten'} op antwoord` : u ? `Berichten: ${u} ongelezen` : 'Berichten');
+    }
+    const titel = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\) /, ''); if (titel !== document.title) document.title = titel;
+    let oud = []; try { oud = JSON.parse(sessionStorage.getItem('m2gGemeld') || '[]'); } catch (e) { }
+    const sleutel = g => g.id + '|' + (g.berichten || []).filter(b => b.rol === 'klant').length;
+    const nieuw = wachtend.filter(g => !oud.includes(sleutel(g)));
+    if (!n) document.getElementById('m2gMeld')?.remove();
+    if (nieuw.length) { try { sessionStorage.setItem('m2gGemeld', JSON.stringify([...oud, ...nieuw.map(sleutel)].slice(-80))); } catch (e) { } if (!document.getElementById('m2gXdlg')) ibKaartje(nieuw[0], n); ibToestel(nieuw[0]); }
+    // Vandaag opnieuw tekenen als de groep wachtenden wijzigt; staat er een venster open of wordt er getypt, dan later
+    const nu = wachtend.map(g => g.id).join();
+    if (nu !== IB_WACHT) {
+      if ((window.M2G_S || {}).btab !== 'taken' || location.hash !== '#beheer' || typeof window.M2G_RENDER !== 'function') IB_WACHT = nu;
+      else if (!document.querySelector('.m-dlg:not([hidden]),.om-dlg,#m2gXdlg') && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) { IB_WACHT = nu; window.M2G_RENDER(); }
+    }
+  }
+  function ibKaartje(g, n) {
+    ibCss(); document.getElementById('m2gMeld')?.remove();
+    const el = document.createElement('div'); el.id = 'm2gMeld'; el.setAttribute('role', 'alert');
+    el.innerHTML = `<div class="ibm-h">${ibSvg(IB_IC.klok, 18)}<b>${n > 1 ? n + ' bezoekers wachten' : 'Bezoeker wacht op antwoord'}</b><button type="button" data-later aria-label="Sluiten">${ibSvg(IB_IC.x, 16)}</button></div><p><b>${esc(ibNaam(g))}</b> · ${esc(ibWanneer(g.laatste))}<br>${esc(ibVoorbeeld(g))}</p><div class="ibm-k"><button type="button" class="btn p sm" data-open>Antwoorden</button><button type="button" class="btn q sm" data-later>Later</button></div>`;
+    el.addEventListener('click', e => { if (e.target.closest('[data-open]')) { el.remove(); inboxDlg(g.id); } else if (e.target.closest('[data-later]')) el.remove(); });
+    document.body.appendChild(el);
+  }
+  function ibToestel(g) {
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+      const m = new Notification('Move2Green: bezoeker wacht', { body: ibNaam(g) + ': ' + ibVoorbeeld(g).slice(0, 120), tag: 'm2g-chat-' + g.id });
+      m.onclick = () => { window.focus(); inboxDlg(g.id); m.close(); };
+    } catch (e) { }
+  }
+  async function inboxLaad() { try { INBOX = (await rpc('m2g_gesprekken', {})) || []; } catch (e) { return INBOX; } ibMeld(); ibLijst(); return INBOX; }
   function inboxKnop() {
     if (document.getElementById('m2gInboxBtn')) return;
-    const b = document.createElement('button'); b.id = 'm2gInboxBtn'; b.type = 'button'; b.textContent = 'Berichten';
-    b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:70;border:0;border-radius:999px;background:#37B63F;color:#110F0D;padding:10px 14px;font:700 14px Inter,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer';
+    ibCss();
+    const b = document.createElement('button'); b.id = 'm2gInboxBtn'; b.type = 'button'; b.innerHTML = ibSvg(IB_IC.chat, 18) + '<span>Berichten</span>';
     b.onclick = () => inboxDlg();
     document.body.appendChild(b); inboxLaad(); let gekeken = Date.now();
     setInterval(() => { if (window.M2G_RUSTIG && window.M2G_RUSTIG(gekeken, 120000)) return; gekeken = Date.now(); inboxLaad(); }, 20000); /* stil of verborgen: om de 2 minuten */
+    // wachtende bezoekers staan ook bij Vandaag, met een knop die het gesprek opent
+    window.M2G_CHAT_TAKEN = btn => ibSorteer(INBOX.filter(ibWacht)).map(g => [1, `Bezoeker wacht in de chat: ${esc(ibNaam(g))}`, `${esc(ibWanneer(g.laatste))} · “${esc(ibVoorbeeld(g).slice(0, 90))}”`, btn('Antwoorden', `data-chatopen="${esc(g.id)}"`)]);
+    document.addEventListener('click', e => { const k = e.target.closest && e.target.closest('[data-chatopen]'); if (k) { e.preventDefault(); e.stopPropagation(); inboxDlg(k.dataset.chatopen); } }, true);
   }
+  // link uit de meldingsmail: index.html#chat=<gesprek> opent Beheer met dat gesprek
+  function ibUitHash() {
+    const m = /^#chat=([A-Za-z0-9_-]{6,60})$/.exec(location.hash || ''); if (!m) return;
+    try { sessionStorage.setItem('m2gChatOpen', m[1]); } catch (e) { }
+    location.replace(location.pathname + location.search + '#beheer');
+    if (document.getElementById('m2gInboxBtn')) setTimeout(ibOpenWachtend, 300);
+  }
+  function ibOpenWachtend() { let id = ''; try { id = sessionStorage.getItem('m2gChatOpen') || ''; sessionStorage.removeItem('m2gChatOpen'); } catch (e) { } if (id) inboxDlg(id); }
   // offerte in de chat zetten: enkel offertes van deze klant (zelfde e-mailadres) of zonder klantgegevens
   function offerteKies(g, box, klaar) {
     const O = window.M2G_OFFERTE_CHAT;
@@ -11464,7 +11585,8 @@ render();
     box.querySelector('[data-ckcode]').addEventListener('click', () => kopieer(code, 'Code'));
     return { link, code, gesprek: r.gesprek };
   };
-  const ibBubbels = g => (g.berichten || []).map(x => `<div style="max-width:84%;padding:6px 10px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;${x.rol === 'klant' ? 'align-self:flex-start;background:#fff' : 'align-self:flex-end;background:' + (x.rol === 'team' ? '#D9FDD3' : '#F1F1F1')}"><div class="note" style="font-weight:700">${x.rol === 'klant' ? 'Klant' : x.rol === 'team' ? esc(x.door || 'Move2Green') : 'Assistent'} · ${tijd(x.op)}</div>${esc(x.tekst).replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '[$1]')}</div>`).join('');
+  const ibUur = op => { const d = new Date(op); return isNaN(d) ? '' : d.toDateString() === new Date().toDateString() ? tijd(op) : d.toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit' }) + ' ' + tijd(op); };
+  const ibBubbels = g => (g.berichten || []).map(x => `<div style="max-width:84%;padding:7px 11px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:#110F0D;${x.rol === 'klant' ? 'align-self:flex-start;background:#fff;border-bottom-left-radius:4px' : 'align-self:flex-end;border-bottom-right-radius:4px;background:' + (x.rol === 'team' ? '#D9FDD3' : '#ECEAE6')}"><div style="font-size:11.5px;font-weight:700;color:#5E5A55">${x.rol === 'klant' ? 'Klant' : x.rol === 'team' ? esc(x.door || 'Move2Green') : 'Assistent'} · ${ibUur(x.op)}</div>${esc(String(x.tekst || '').replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '[$1]').replace(/\[\[[A-Z_]+\]\]/g, '').trim())}</div>`).join('');
   // nieuwe berichten in het open gesprek tonen zonder je getypte tekst te wissen
   let IBPOLL = null;
   function ibVolg(G, id) {
@@ -11519,7 +11641,7 @@ render();
     const Z = c.querySelector('#ibZ'), R = c.querySelector('#ibK'), G = c.querySelector('#ibG'); if (!Z || !R) return;
     Z.oninput = async () => {
       const q = ibNorm(Z.value.trim());
-      c.querySelectorAll('#ibL [data-ib]').forEach(b => { const g = INBOX.find(x => x.id === b.dataset.ib) || {}; b.style.display = !q || ibPast(naam(g) + ' ' + (g.email || ''), q) ? 'block' : 'none'; });
+      c.querySelectorAll('#ibL [data-ib]').forEach(b => { const g = INBOX.find(x => x.id === b.dataset.ib) || {}; b.style.display = !q || ibPast(naam(g) + ' ' + (g.email || ''), q) ? '' : 'none'; });
       if (q.length < 2) { R.innerHTML = ''; return; }
       if (!IBK) R.innerHTML = '<p class="note">Klanten laden…</p>';
       const K = await ibKlanten(); if (ibNorm(Z.value.trim()) !== q) return;
@@ -11530,26 +11652,37 @@ render();
   }
   async function inboxDlg(openId) {
     await inboxLaad();
-    const lbl = { bot: 'Assistent', wacht: 'Wacht op jou', team: 'Jij antwoordt', gesloten: 'Gesloten' };
-    const naam = g => g.naam || g.email || 'Bezoeker ' + String(g.id).slice(-4);
-    const c = dlg(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 40px 10px 0;flex-wrap:wrap"><div><h2 style="margin:0">Berichten</h2><p class="note" style="margin:2px 0 0">${(() => { const o = INBOX.filter(g => g.uitkomst === 'opgelost').length, n = INBOX.filter(g => g.uitkomst === 'niet gelukt').length; return `Afgelopen 7 dagen: ${INBOX.length} gesprekken · ✓ ${o} zelf opgelost · ✗ ${n} niet gelukt`; })()}</p></div><button type="button" class="btn q sm" id="ibTest">Chat testen als klant</button></div><div id="ibW" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;min-height:420px"><div id="ibLW" style="min-width:0;display:flex;flex-direction:column;gap:8px;border-right:1px solid var(--line);padding-right:8px"><input id="ibZ" type="search" autocomplete="off" placeholder="Zoek klant" aria-label="Zoek klant" style="width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:999px;padding:0 14px;background:transparent;color:inherit"><div id="ibL" style="overflow:auto;max-height:54vh">${INBOX.length ? INBOX.map(g => { const l = (g.berichten || []).slice(-1)[0] || {}; return `<button type="button" data-ib="${esc(g.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:${g.status === 'wacht' || g.hulp ? '#FFF5C4' : 'none'};padding:10px;cursor:pointer"><b>${esc(naam(g))}</b> <span class="note">${tijd(g.laatste)}</span><br><span class="note">${g.uitkomst === 'opgelost' ? '✓ Opgelost' : g.uitkomst === 'niet gelukt' ? '✗ Niet gelukt' : g.hulp && g.status === 'bot' ? '⚠ Hulp gevraagd' : esc(lbl[g.status] || '')} · ${esc(String(l.tekst || '').slice(0, 60))}</span></button>`; }).join('') : '<p class="note">Nog geen berichten.</p>'}<div id="ibK"></div></div></div><div id="ibG"><p class="note">Kies een gesprek of zoek een klant.</p></div></div>`, 900);
+    const naam = ibNaam;
+    const pm = 'Notification' in window && Notification.permission === 'default';
+    ibCss(); document.getElementById('m2gMeld')?.remove();
+    const c = dlg(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin:0 44px 12px 0;flex-wrap:wrap"><div style="min-width:0"><h2 style="margin:0 0 6px">Berichten</h2><div id="ibKop" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${pm ? `<button type="button" class="btn q sm" id="ibBel" style="display:inline-flex;align-items:center;gap:6px">${ibSvg(IB_IC.bel, 15)}Meldingen op dit toestel</button>` : ''}<button type="button" class="btn q sm" id="ibTest">Chat testen als klant</button></div></div><div id="ibW" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:12px;min-height:440px"><div id="ibLW" style="min-width:0;display:flex;flex-direction:column;gap:8px;border-right:1px solid var(--line);padding-right:8px"><input id="ibZ" type="search" autocomplete="off" placeholder="Zoek klant" aria-label="Zoek klant" style="width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:999px;padding:0 14px;background:transparent;color:inherit"><div id="ibL" style="overflow:auto;max-height:56vh"><div id="ibRijen"></div><div id="ibK"></div></div></div><div id="ibG" style="min-width:0"><p class="note">Kies een gesprek of zoek een klant.</p></div></div>`, 960);
     const open = async id => {
       const g = INBOX.find(x => x.id === id); if (!g) return; const G = c.querySelector('#ibG');
-      G.innerHTML = `<p style="margin:0 0 6px"><b>${esc(naam(g))}</b>${g.email ? ' · ' + esc(g.email) : ''} <span class="note">${g.uid ? '(aangemeld)' : '(niet aangemeld)'} · ${esc(lbl[g.status] || '')}</span></p>
-        ${g.samenvatting ? `<div style="background:#FFF5C4;border-radius:10px;padding:10px;margin:0 0 8px;font-size:14px"><b>Niet gelukt, gegevens voor jou:</b><br>${esc(g.samenvatting).split(/;\s*|,\s*(?=[A-Za-zÀ-ÿ ]{2,30}:)/).join('<br>')}</div>` : g.uitkomst === 'opgelost' ? '<div style="background:#D9FDD3;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:14px">✓ De klant heeft het zelf opgelost.</div>' : ''}<div style="background:#EFEAE2;border-radius:12px;padding:10px;height:320px;overflow:auto;display:flex;flex-direction:column;gap:6px" id="ibM">${ibBubbels(g)}</div>
-        <form id="ibF" style="display:flex;gap:8px;margin-top:8px"><input id="ibI" placeholder="Typ je antwoord…" style="flex:1;min-height:44px;border:1px solid var(--line);border-radius:999px;padding:0 14px"><button class="btn p" type="submit">Stuur</button></form>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${g.status !== 'team' ? '<button type="button" class="btn q sm" data-ia="overnemen">Ik neem over</button>' : ''}${g.status !== 'bot' ? '<button type="button" class="btn q sm" data-ia="bot">Terug naar de assistent</button>' : ''}<button type="button" class="btn q sm" data-ia="sluit">${g.uitgenodigd ? 'Sluiten (link vervalt)' : 'Gesprek sluiten'}</button><button type="button" class="btn q sm" id="ibOff">Offerte meesturen</button><button type="button" class="btn q sm" id="ibLink">${g.uitgenodigd ? 'Nieuwe link' : 'Uitnodigen'}</button></div><div id="ibOffP"></div><div id="ibLinkP">${g.geopend_op ? `<p class="note" style="margin:8px 0 0">Klant opende de chat met de link op ${esc(new Date(g.geopend_op).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}.</p>` : ''}</div>`;
+      c.querySelector('#ibL').dataset.aan = id; ibLijst();
+      const n = naam(g);
+      const tel = ((/(?:gsm|tel(?:efoon)?|telefoonnummer)\s*:\s*(\+?[0-9 ()\/.\-]{8,20})/i.exec(g.samenvatting || '') || [])[1] || g.tel || '').trim();
+      const mail = g.email || (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(g.samenvatting || '') || [])[0] || '';
+      const geg = String(g.samenvatting || '').split(/;\s*|\n+|,\s*(?=[A-Za-zÀ-ÿ -]{2,30}:)/).filter(x => x.trim()).map(x => { const i = x.indexOf(':'); return i > 0 ? [x.slice(0, i).trim(), x.slice(i + 1).trim()] : ['', x.trim()]; });
+      const bel = tel ? tel.replace(/[^\d+]/g, '') : '';
+      G.innerHTML = `<div class="ib-kop"><span class="ib-av">${ibLetter(n)}</span><div class="wie"><b>${esc(n)}</b><span>${mail && mail !== n ? esc(mail) + ' · ' : ''}${g.uid ? 'aangemeld' : 'niet aangemeld'}</span></div>${ibChip(g)}</div>
+        ${bel || mail ? `<div class="ib-knoppen" style="margin:0 0 8px">${bel ? `<a class="btn q sm" href="tel:${esc(bel)}">Bellen</a>` : ''}${waNummer(tel) ? `<a class="btn q sm" href="https://wa.me/${waNummer(tel)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${mail ? `<a class="btn q sm" href="mailto:${encodeURI(mail)}">Mailen</a>` : ''}</div>` : ''}
+        ${geg.length ? `<div class="ib-geg"><b>Niet gelukt: gegevens voor jou</b><dl>${geg.map(([k, v]) => `<dt>${esc(k || 'info')}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>` : g.uitkomst === 'opgelost' ? `<p style="margin:0 0 8px"><span class="ib-chip ib-groen">${ibSvg(IB_IC.vink, 13)}De klant heeft het zelf opgelost</span></p>` : ''}<div style="background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:10px;height:300px;overflow:auto;display:flex;flex-direction:column;gap:6px" id="ibM">${ibBubbels(g)}</div>
+        <form id="ibF" style="display:flex;gap:8px;margin-top:8px"><input id="ibI" placeholder="Typ je antwoord…" aria-label="Je antwoord" autocomplete="off" style="flex:1;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:999px;padding:0 14px;background:transparent;color:inherit"><button class="btn p" type="submit">Stuur</button></form>
+        <div class="ib-knoppen">${g.status !== 'team' ? '<button type="button" class="btn q sm" data-ia="overnemen">Ik neem over</button>' : ''}${g.status !== 'bot' ? '<button type="button" class="btn q sm" data-ia="bot">Terug naar de assistent</button>' : ''}<button type="button" class="btn q sm" data-ia="sluit">${g.uitgenodigd ? 'Sluiten (link vervalt)' : 'Gesprek sluiten'}</button><button type="button" class="btn q sm" id="ibOff">Offerte meesturen</button><button type="button" class="btn q sm" id="ibLink">${g.uitgenodigd ? 'Nieuwe link' : 'Uitnodigen'}</button></div><div id="ibOffP"></div><div id="ibLinkP">${g.geopend_op ? `<p class="note" style="margin:8px 0 0">Klant opende de chat met de link op ${esc(new Date(g.geopend_op).toLocaleString('nl-BE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}.</p>` : ''}</div>`;
       const M = G.querySelector('#ibM'); M.scrollTop = M.scrollHeight;
-      if (g.ongelezen) rpc('m2g_gesprek_team', { p_id: id, p_actie: 'gelezen', p_tekst: null, p_naam: null }).catch(() => { });
+      if (g.ongelezen) { g.ongelezen = false; ibLijst(); ibMeld(); rpc('m2g_gesprek_team', { p_id: id, p_actie: 'gelezen', p_tekst: null, p_naam: null }).catch(() => { }); }
       G.querySelector('#ibF').onsubmit = async e => { e.preventDefault(); const v = G.querySelector('#ibI').value.trim(); if (!v) return; try { await rpc('m2g_gesprek_team', { p_id: id, p_actie: 'antwoord', p_tekst: v, p_naam: 'Tim' }); } catch (x) { M2G_UI.melding('Versturen mislukt.'); return; } await inboxLaad(); open(id); };
       G.querySelectorAll('[data-ia]').forEach(k => k.onclick = async () => { await rpc('m2g_gesprek_team', { p_id: id, p_actie: k.dataset.ia, p_tekst: null, p_naam: null }); inboxDlg(id); });
       G.querySelector('#ibOff').onclick = () => offerteKies(g, G.querySelector('#ibOffP'), () => inboxDlg(id));
       G.querySelector('#ibLink').onclick = () => window.M2G_CHATLINK(G.querySelector('#ibLinkP'), { gesprek: g.id, naam: g.naam || '', email: g.email || '', uid: g.uid || null, tel: g.tel || '' });
       ibVolg(G, id);
-      setTimeout(() => G.querySelector('#ibI').focus(), 30);
+      if (!matchMedia('(max-width:600px)').matches) setTimeout(() => G.querySelector('#ibI')?.focus(), 30);
+      else G.scrollIntoView({ block: 'start' });
     };
-    if (!document.getElementById('m2gIbCss')) { const st = document.createElement('style'); st.id = 'm2gIbCss'; st.textContent = '@media(max-width:600px){#ibW{grid-template-columns:minmax(0,1fr)!important;min-height:0!important}#ibLW{border-right:0!important;padding-right:0!important;border-bottom:1px solid var(--line)}#ibL{max-height:28vh!important}#ibM{height:240px!important}}'; document.head.appendChild(st); }
-    c.querySelectorAll('[data-ib]').forEach(b => b.onclick = () => open(b.dataset.ib));
+    ibLijst();
+    c.parentElement.addEventListener('click', e => { if (e.target === c.parentElement || e.target.closest('[data-x]')) setTimeout(ibMeld, 60); });
+    c.querySelector('#ibRijen').addEventListener('click', e => { const b = e.target.closest('[data-ib]'); if (b) open(b.dataset.ib); });
+    c.querySelector('#ibBel')?.addEventListener('click', async e => { const k = e.currentTarget; try { const r = await Notification.requestPermission(); window.toast && window.toast(r === 'granted' ? 'Meldingen staan aan op dit toestel.' : 'Meldingen zijn niet toegestaan.'); if (r !== 'default') k.remove(); } catch (x) { } });
     c.querySelector('#ibTest').onclick = () => { sluit(); if (!document.getElementById('m2gChatCss')) { const st = document.createElement('style'); st.id = 'm2gChatCss'; st.textContent = CHAT_CSS; document.head.appendChild(st); } if (!document.getElementById('m2gPanel')) paneel(); };
     ibZoekKoppel(c, naam, open);
     if (openId) open(openId);
@@ -11782,9 +11915,10 @@ render();
     try { await metTijd(W().ready, 4000, null); } catch (e) { }
     beheerKnoppen();
     if (!document.getElementById('m2gChatCss')) { const st = document.createElement('style'); st.id = 'm2gChatCss'; st.textContent = CHAT_CSS; document.head.appendChild(st); }
-    if (W().st.admin) inboxKnop(); else if (!W().st.personeel) navKnop(); // beheerder: één knop (Berichten); klant: Vragen?
+    if (W().st.admin) { inboxKnop(); setTimeout(ibOpenWachtend, 1200); } else if (!W().st.personeel) navKnop(); // beheerder: één knop (Berichten); klant: Vragen?
     W().ready.then(st => { if (st.admin || st.personeel) return; portaalGesprek(); W().sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_IN') setTimeout(portaalGesprek, 800); }); });
   }
+  ibUitHash(); addEventListener('hashchange', ibUitHash);
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
 
@@ -25096,7 +25230,8 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     oog: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
     werkplaats: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2l-6 6a1.6 1.6 0 0 0 2.3 2.3l6-6a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.3-.4-.4-2.3z"/>',
     producten: '<path d="M3 12V4h8l10 10-7 7z"/><circle cx="7.6" cy="8.6" r="1.4"/>',
-    uit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'
+    uit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
+    postit: '<path d="M5 4h14a1 1 0 0 1 1 1v9l-6 6H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M14 20v-5a1 1 0 0 1 1-1h5"/>'
   };
   const ic = k => svg(IC[k] || IC.werk);
 
@@ -25258,11 +25393,13 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
     top = document.createElement('div'); top.id = 'm2gTop';
     top.innerHTML = `<button type="button" class="m2g-tknop m2g-burger" data-ic="1" aria-label="Menu openen">${ic('menu')}</button>
       <div class="m2g-zoek">${ic('zoek')}<input type="search" id="m2gZoek" autocomplete="off" placeholder="${innerWidth < 700 ? '' : 'Zoek klant, wagen, nummerplaat of ordernummer'}" aria-label="Zoeken in het platform"><kbd>/</kbd><div class="m2g-zr" id="m2gZr" hidden></div></div>
+      <button type="button" class="m2g-tknop" data-ic="1" data-pi="nieuw" title="Nieuwe post-it" aria-label="Nieuwe post-it">${ic('postit')}<span class="m2g-tb" data-n-pi style="display:none;background:#B26A00"></span></button>
       <button type="button" class="m2g-tknop" data-ic="1" data-xwerk="1" data-topwerk title="Werkoverzicht" aria-label="Werkoverzicht">${ic('melden')}<span class="m2g-tb" data-n style="display:none"></span></button>
       <button type="button" class="m2g-ik" id="m2gIk" data-ic="1" aria-haspopup="true" aria-expanded="false" title="Je account"></button>`;
     main.insertBefore(top, main.firstChild);
     top.querySelector('.m2g-burger').onclick = () => document.body.classList.toggle('m2g-nav-open');
     top.querySelector('[data-topwerk]').onclick = fn('M2G_WERK_DLG');
+    setTimeout(() => window.M2G_POSTIT && window.M2G_POSTIT.cijfer(), 300);
     zoekKoppel(top.querySelector('#m2gZoek'), top.querySelector('#m2gZr'));
     return top;
   }
@@ -36793,7 +36930,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="88b9bbec7416";
+<script>window.M2G_VERSIE="6ebc27cf4cff";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
@@ -37163,6 +37300,289 @@ let gepland=0;const plan=()=>{if(!gepland)gepland=requestAnimationFrame(scan)};
 new MutationObserver(plan).observe(document.body,{subtree:true,childList:true});
 addEventListener('hashchange',plan);plan();
 window.M2G_BTW={scan,kant};
+})();
+</script>
+<script>
+/* Post-its in Beheer (Tim 01/01): snel een notitie of to-do noteren, met datum en uur als herinnering.
+   Bord op Vandaag, knop bovenaan op elk Beheerscherm, melding op het scherm en per mail (server). */
+(function () {
+  'use strict';
+  const W = () => window.M2G_WEB;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rpc = (f, a) => W().rpc(f, a);
+  const zeg = t => { if (typeof window.toast === 'function') window.toast(t, 3200); else if (window.M2G_UI) window.M2G_UI.melding(t); };
+  const KLEUREN = [['geel', 'Geel'], ['roze', 'Roze'], ['groen', 'Groen'], ['blauw', 'Blauw']];
+  const svg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    brief: svg('<path d="M5 4h14a1 1 0 0 1 1 1v9l-6 6H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M14 20v-5a1 1 0 0 1 1-1h5"/>'),
+    ok: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    terug: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
+    x: svg('<path d="M6 6l12 12M18 6L6 18"/>')
+  };
+  let L = [], geladen = false, geladenOp = 0, allesOpen = false, fout = '', gestart = false;
+
+  const mag = () => { const st = W() && W().st; return !!(st && (st.admin || st.rol === 'administratie' || st.rol === 'werkplaats')) && !window.M2G_ALS_KLANT; };
+  const baas = () => !!(W() && W().st && W().st.admin);
+
+  /* ---------- datum en uur ---------- */
+  const p2 = n => String(n).padStart(2, '0');
+  const dagVan = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const uurVan = d => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  const dagen = d => Math.round((new Date(dagVan(d) + 'T12:00:00') - new Date(dagVan(new Date()) + 'T12:00:00')) / 864e5);
+  const WD = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+  function wanneer(n) {
+    if (!n.wanneer) return '';
+    const d = new Date(n.wanneer), v = dagen(d);
+    const dag = v === 0 ? 'vandaag' : v === 1 ? 'morgen' : v === -1 ? 'gisteren' :
+      (v > 1 && v < 7 ? WD[d.getDay()] + ' ' : '') + d.getDate() + '/' + (d.getMonth() + 1) + (d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : '');
+    return dag + (n.met_uur ? ' ' + uurVan(d) : '');
+  }
+  const moment = t => t ? new Date(t).toLocaleString('nl-BE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  // met een uur is het te laat zodra dat voorbij is, zonder uur pas de dag nadien
+  const teLaat = n => !n.klaar_op && !!n.wanneer && (n.met_uur ? new Date(n.wanneer) < new Date() : dagen(new Date(n.wanneer)) < 0);
+  const vandaag = n => !n.klaar_op && !!n.wanneer && dagen(new Date(n.wanneer)) === 0;
+  const nu = n => !n.klaar_op && !n.weg_op && !!n.wanneer && new Date(n.wanneer) <= new Date();
+  const rang = n => n.klaar_op ? 4 : teLaat(n) ? 0 : vandaag(n) ? 1 : n.wanneer ? 2 : 3;
+  const sorteer = A => A.slice().sort((a, b) => rang(a) - rang(b) || (a.wanneer && b.wanneer ? new Date(a.wanneer) - new Date(b.wanneer) : 0) || new Date(b.gemaakt) - new Date(a.gemaakt));
+
+  /* ---------- opmaak ---------- */
+  const STIJL = `.pi{margin:14px 0 4px;scroll-margin-top:90px}
+.pi-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.pi-h h2{display:flex;align-items:center;gap:8px;font-size:15px;margin:0}.pi-h h2 span{color:var(--mut);font-weight:500;font-size:13px}
+.pi-hk{display:flex;gap:6px}.pi-hk .btn{margin:0}
+.pi-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px;align-items:stretch}
+.pi-n,.pi-bol{--pb:#FFF1A6;--pr:#E6CB45}.pi-roze{--pb:#FFD9E2;--pr:#EC9DB1}.pi-groen{--pb:#DCF3CB;--pr:#9FD07F}.pi-blauw{--pb:#D9EAFF;--pr:#93BCEB}
+.pi-n{display:flex;flex-direction:column;gap:8px;min-height:116px;box-sizing:border-box;background:var(--pb);color:#1F1B12;border:1px solid var(--pr);border-radius:4px 4px 16px 4px;box-shadow:0 5px 12px rgba(0,0,0,.10);padding:11px 11px 9px}
+:root[data-theme=dark] .pi-n{filter:brightness(.9)}
+.pi-n button.pi-t{all:unset;cursor:pointer;flex:1;display:block;color:#1F1B12;font:500 14.5px/1.42 Inter,Arial,sans-serif;text-align:left}
+.pi-n button.pi-t span{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.pi-n button.pi-t:focus-visible{outline:2px solid #1F1B12;outline-offset:2px;border-radius:4px}
+.pi-v{display:flex;align-items:flex-end;justify-content:space-between;gap:6px}
+.pi-m{display:flex;flex-direction:column;gap:1px;min-width:0;font:500 12px/1.4 Inter,Arial,sans-serif;color:#5B5238;overflow-wrap:anywhere}
+.pi-m b{font-weight:700;color:#3A3322}.pi-laat .pi-m b{color:#B3261E}.pi-vandaag .pi-m b{color:#8A4B00}
+.pi-n.pi-laat{box-shadow:0 0 0 2px #D93A31,0 5px 12px rgba(0,0,0,.10)}
+.pi-n button.pi-ok{flex:none;width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;border:1.5px solid rgba(31,27,18,.35);background:rgba(255,255,255,.7);color:#1F1B12;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.pi-n button.pi-ok:hover{background:#37B63F;border-color:#37B63F;color:#fff}
+.pi-n.pi-af{opacity:.55}.pi-n.pi-af button.pi-t span{text-decoration:line-through}
+.pi-leeg{border:1.5px dashed var(--line);border-radius:14px;padding:12px 14px;color:var(--mut);font-size:14px}
+.pi-meer{margin-top:8px}
+#piDlg .card{position:relative}#piDlg h2{margin:0 44px 12px 0;font-size:20px}
+#piDlg .pi-x{position:absolute;top:14px;right:14px;min-height:36px;width:36px;padding:0;display:flex;align-items:center;justify-content:center}
+#piDlg textarea{width:100%;box-sizing:border-box;min-height:104px;font:500 16px/1.45 Inter,Arial,sans-serif;resize:vertical}
+.pi-rij{display:grid;grid-template-columns:1.3fr 1fr;gap:8px;margin-top:10px}.pi-rij label{display:block;font-size:13px;color:var(--mut);margin:0}.pi-rij input{width:100%;box-sizing:border-box;min-width:0}
+.pi-snel{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.pi-snel .btn{margin:0;min-height:34px;padding:0 11px}
+.pi-kop{font-size:13px;color:var(--mut);margin:14px 0 5px}
+.pi-seg{display:flex;gap:0;border:1px solid var(--line);border-radius:999px;padding:3px;width:max-content;max-width:100%}
+.pi-seg label{margin:0;cursor:pointer}.pi-seg input{position:absolute;opacity:0;width:1px;height:1px}
+.pi-seg span{display:block;border-radius:999px;padding:7px 18px;font-weight:600;font-size:14px}
+.pi-seg input:checked+span{background:#37B63F;color:#110F0D}.pi-seg input:focus-visible+span{outline:2px solid var(--g);outline-offset:2px}
+.pi-seg input:disabled+span{cursor:default;opacity:.6}
+.pi-chk{display:flex;gap:9px;align-items:center;margin:12px 0 0;font-size:14.5px;cursor:pointer}.pi-chk input{width:20px;height:20px;min-height:20px;margin:0;flex:none}.pi-chk.uit{opacity:.5;cursor:default}
+.pi-kl{display:flex;gap:10px}.pi-kl label{margin:0;cursor:pointer}.pi-kl input{position:absolute;opacity:0;width:1px;height:1px}
+.pi-bol{display:block;width:32px;height:32px;border-radius:50%;background:var(--pb);border:1.5px solid var(--pr);box-sizing:border-box}
+.pi-kl input:checked+.pi-bol{box-shadow:0 0 0 2px var(--card,#fff),0 0 0 4px var(--ink,#110F0D)}.pi-kl input:focus-visible+.pi-bol{box-shadow:0 0 0 3px var(--g,#37B63F)}
+.pi-k{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px}.pi-k .btn{margin:0;min-height:42px}.pi-k .pi-rechts{margin-left:auto;display:flex;gap:8px}
+.pi-fout{color:#C0322A;font-size:13.5px;margin:10px 0 0}
+.pi-hr{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.pi-hr .pi-bol{width:14px;height:14px;margin-top:4px}.pi-hr p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.pi-hr small{color:var(--mut)}.pi-hr .btn{margin:0}
+#piMeld{position:fixed;right:16px;top:74px;z-index:72;width:min(340px,calc(100vw - 32px));box-sizing:border-box;background:#FFF1A6;color:#1F1B12;border:1px solid #E6CB45;border-radius:6px 6px 18px 6px;box-shadow:0 18px 44px rgba(0,0,0,.28);padding:12px 14px;font-size:14.5px}
+#piMeld .pi-mh{display:flex;align-items:center;gap:8px}#piMeld .pi-mh b{flex:1}#piMeld .pi-mh button{border:0;background:none;color:inherit;cursor:pointer;padding:4px;min-height:0;display:flex}
+#piMeld p{margin:8px 0 2px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+#piMeld small{display:block;color:#5B5238;font-weight:600}
+#piMeld .pi-mk{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}#piMeld .pi-mk .btn{flex:1;margin:0;min-height:40px;padding:0 10px}
+#piMeld .pi-mk .btn.q{background:rgba(255,255,255,.75);color:#1F1B12;border-color:rgba(31,27,18,.25)}
+body:has(.m-dlg) #piMeld,body:has(.om-dlg) #piMeld{display:none}
+@media(max-width:600px){#piMeld{top:66px;left:12px;right:12px;width:auto}}
+@media(max-width:420px){html.m2g-shell body #m2gTop{gap:6px}html.m2g-shell body #m2gTop .m2g-tknop{width:36px;min-width:36px;height:36px}}
+@media(max-width:340px){html.m2g-shell body #m2gTop [data-pi]{display:none}}`;
+  const stijl = () => { if (!document.getElementById('m2gPiCss')) { const s = document.createElement('style'); s.id = 'm2gPiCss'; s.textContent = STIJL; document.head.appendChild(s); } };
+
+  /* ---------- het bord op Vandaag ---------- */
+  const kaart = n => `<article class="pi-n pi-${esc(n.kleur)}${n.klaar_op ? ' pi-af' : teLaat(n) ? ' pi-laat' : vandaag(n) ? ' pi-vandaag' : ''}">
+<button type="button" class="pi-t" data-pi="open" data-id="${esc(n.id)}"><span>${esc(n.tekst)}</span></button>
+<div class="pi-v"><div class="pi-m">${n.klaar_op ? '<b>klaar</b>' : n.wanneer ? `<b>${teLaat(n) ? 'te laat · ' : ''}${esc(wanneer(n))}</b>` : ''}<span>${n.team ? 'team' + (n.van_mij ? '' : ' · ' + esc(n.door_naam)) : 'voor mij'}</span></div>
+<button type="button" class="pi-ok" data-pi="${n.klaar_op ? 'heropen' : 'klaar'}" data-id="${esc(n.id)}" aria-label="${n.klaar_op ? 'Terug openzetten' : 'Klaar'}" title="${n.klaar_op ? 'Terug openzetten' : 'Klaar'}">${n.klaar_op ? IC.terug : IC.ok}</button></div></article>`;
+
+  function bordHtml() {
+    if (!mag()) return '';
+    stijl();
+    const A = sorteer(L.filter(n => !n.weg_op)), open = A.filter(n => !n.klaar_op).length;
+    const max = innerWidth < 700 ? 4 : 8, toon = allesOpen ? A : A.slice(0, max);
+    const binnen = !geladen ? '<div class="pi-leeg">Post-its laden…</div>' : fout ? `<div class="pi-leeg">${esc(fout)}</div>` :
+      toon.length ? `<div class="pi-g">${toon.map(kaart).join('')}</div>${A.length > max ? `<button type="button" class="btn sm q pi-meer" data-pi="meer">${allesOpen ? 'Minder tonen' : 'Toon alle ' + A.length}</button>` : ''}` :
+        '<div class="pi-leeg">Nog niets genoteerd. Tik op “+ Post-it” voor een to-do of herinnering.</div>';
+    return `<section class="pi" id="piBord" aria-label="Post-its"><div class="pi-h"><h2>${IC.brief}Post-its<span>${open || ''}</span></h2><div class="pi-hk"><button type="button" class="btn sm q" data-pi="hist">Historiek</button><button type="button" class="btn sm p" data-pi="nieuw">+ Post-it</button></div></div>${binnen}</section>`;
+  }
+  function bordVers() {
+    const b = document.getElementById('piBord'); if (!b) return;
+    const h = bordHtml(); if (b.__h === h) return;
+    const t = document.createElement('div'); t.innerHTML = h;
+    const nieuw = t.firstElementChild; if (!nieuw) { b.remove(); return; }
+    nieuw.__h = h; b.replaceWith(nieuw);
+  }
+
+  /* ---------- venster: nieuwe post-it of aanpassen ---------- */
+  const sluit = () => { document.getElementById('piDlg')?.remove(); meldKaart(); };
+  function venster(html, breed) {
+    stijl();
+    document.getElementById('piDlg')?.remove();
+    const d = document.createElement('div'); d.className = 'm-dlg'; d.id = 'piDlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="card" style="max-width:${breed || 460}px;width:100%;align-self:flex-start"><button type="button" class="btn sm q pi-x" data-pi="sluit" aria-label="Sluiten">${IC.x}</button>${html}</div>`;
+    let neer = null; d.addEventListener('mousedown', e => { neer = e.target; }); d.addEventListener('click', e => { if (e.target === d && neer === d && !d.querySelector('textarea')?.value.trim()) sluit(); });
+    d.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); sluit(); } });
+    document.body.appendChild(d); document.getElementById('piMeld')?.remove();
+    return d.firstElementChild;
+  }
+
+  function editor(id) {
+    if (!mag()) return;
+    const n = id ? L.find(x => x.id === id) : null;
+    const v = n || { tekst: '', wanneer: null, met_uur: false, team: false, mail: true, kleur: 'geel', van_mij: true };
+    const d = v.wanneer ? new Date(v.wanneer) : null;
+    const c = venster(`<h2>${n ? 'Post-it' : 'Nieuwe post-it'}</h2>
+<textarea id="piTekst" maxlength="1000" placeholder="Wat moet er gebeuren?" aria-label="Tekst">${esc(v.tekst)}</textarea>
+<div class="pi-rij"><label>Datum<input type="date" id="piDag" value="${d ? dagVan(d) : ''}"></label><label>Uur<input type="time" id="piUur" value="${d && v.met_uur ? uurVan(d) : ''}"></label></div>
+<div class="pi-snel"><button type="button" class="btn sm q" data-snel="uur">Over 1 uur</button><button type="button" class="btn sm q" data-snel="0">Vandaag</button><button type="button" class="btn sm q" data-snel="1">Morgen</button><button type="button" class="btn sm q" data-snel="7">Volgende week</button><button type="button" class="btn sm q" data-snel="">Geen</button></div>
+<label class="pi-chk" id="piMailL"><input type="checkbox" id="piMail" ${v.mail ? 'checked' : ''}><span>Ook per mail herinneren</span></label>
+<div class="pi-kop">Voor wie</div><div class="pi-seg" role="radiogroup" aria-label="Voor wie"><label><input type="radio" name="piVoor" value="ik" ${v.team ? '' : 'checked'} ${v.van_mij ? '' : 'disabled'}><span>Mij</span></label><label><input type="radio" name="piVoor" value="team" ${v.team ? 'checked' : ''} ${v.van_mij ? '' : 'disabled'}><span>Team</span></label></div>
+<div class="pi-kop">Kleur</div><div class="pi-kl" role="radiogroup" aria-label="Kleur">${KLEUREN.map(([k, naam]) => `<label title="${naam}"><input type="radio" name="piKleur" value="${k}" ${v.kleur === k ? 'checked' : ''} aria-label="${naam}"><span class="pi-bol pi-${k}"></span></label>`).join('')}</div>
+<p class="pi-fout" role="alert" hidden></p>
+<div class="pi-k">${n && baas() ? '<button type="button" class="btn q" data-doe="weg">Wissen</button>' : ''}<span class="pi-rechts">${n ? `<button type="button" class="btn q" data-doe="${n.klaar_op ? 'open' : 'klaar'}">${n.klaar_op ? 'Terug open' : 'Klaar'}</button>` : ''}<button type="button" class="btn p" data-doe="bewaar">Opslaan</button></span></div>
+${n ? `<p class="note" style="margin:10px 0 0">Van ${esc(n.door_naam)} · ${esc(moment(n.gemaakt))}</p>` : ''}`);
+    const $ = s => c.querySelector(s), fouttekst = t => { const p = $('.pi-fout'); p.textContent = t; p.hidden = !t; };
+    const mailStand = () => { const kan = !!($('#piDag').value || $('#piUur').value); $('#piMail').disabled = !kan; $('#piMailL').classList.toggle('uit', !kan); };
+    $('#piDag').addEventListener('input', mailStand); $('#piUur').addEventListener('input', mailStand); mailStand();
+    c.querySelectorAll('[data-snel]').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.snel, t = new Date();
+      if (k === '') { $('#piDag').value = ''; $('#piUur').value = ''; }
+      else if (k === 'uur') { t.setHours(t.getHours() + 1); $('#piDag').value = dagVan(t); $('#piUur').value = uurVan(t); }
+      else { t.setDate(t.getDate() + +k); $('#piDag').value = dagVan(t); }
+      mailStand();
+    }));
+    let bezig = false;
+    const bewaar = async () => {
+      if (bezig) return;
+      const tekst = $('#piTekst').value.trim();
+      if (!tekst) { fouttekst('Schrijf eerst iets op de post-it.'); $('#piTekst').focus(); return; }
+      let dag = $('#piDag').value; const uur = $('#piUur').value;
+      if (uur && !dag) dag = dagVan(new Date());
+      const wan = dag ? new Date(`${dag}T${uur || '08:00'}:00`) : null;
+      bezig = true; fouttekst('');
+      try {
+        await rpc('m2g_postit_bewaar', { p_id: n ? n.id : null, p_tekst: tekst, p_wanneer: wan ? wan.toISOString() : null, p_met_uur: !!uur, p_team: c.querySelector('[name=piVoor]:checked')?.value === 'team', p_mail: $('#piMail').checked, p_kleur: c.querySelector('[name=piKleur]:checked')?.value || 'geel' });
+      } catch (e) { bezig = false; fouttekst('Bewaren lukte niet: ' + ((e && e.message) || e)); return; }
+      sluit();
+      const voorbij = wan && wan <= new Date() && (!n || +new Date(n.wanneer || 0) !== +wan);
+      zeg(voorbij && $('#piMail').checked ? 'Bewaard. Dat moment is al voorbij, dus er komt geen mail.' : 'Post-it bewaard.');
+      laad();
+    };
+    $('[data-doe="bewaar"]').addEventListener('click', bewaar);
+    $('#piTekst').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); bewaar(); } });
+    ['klaar', 'open', 'weg'].forEach(a => $(`[data-doe="${a}"]`)?.addEventListener('click', async () => {
+      if (a === 'weg' && !await window.M2G_UI.bevestig('Deze post-it wissen? Je vindt hem nog 30 dagen terug in de historiek.', { ok: 'Wissen', gevaar: true })) return;
+      sluit(); await zet(n.id, a);
+    }));
+    if (!n) setTimeout(() => $('#piTekst').focus(), 30);
+  }
+
+  async function zet(id, actie) {
+    try { await rpc('m2g_postit_zet', { p_id: id, p_actie: actie }); }
+    catch (e) { zeg('Dat lukte niet: ' + ((e && e.message) || e)); }
+    if (actie === 'klaar') zeg('Klaar. Je vindt hem terug in de historiek.');
+    if (actie === 'uur') zeg('Je krijgt de herinnering over een uur opnieuw.');
+    await laad();
+  }
+
+  /* ---------- historiek en Excel ---------- */
+  async function historiek() {
+    let H = [];
+    try { H = (await rpc('m2g_postits', { p_alles: true })) || []; } catch (e) { zeg('Historiek laden lukte niet.'); return; }
+    const R = H.filter(n => n.klaar_op || n.weg_op).sort((a, b) => new Date(b.weg_op || b.klaar_op) - new Date(a.weg_op || a.klaar_op));
+    venster(`<h2>Historiek</h2><p class="note" style="margin:0 0 6px">Afgewerkte post-its en wat de laatste 30 dagen gewist werd.</p>
+${R.map(n => `<div class="pi-hr"><span class="pi-bol pi-${esc(n.kleur)}"></span><div><p>${esc(n.tekst)}</p><small>${n.weg_op ? 'Gewist door ' + esc(n.weg_door) + ' · ' + esc(moment(n.weg_op)) : 'Klaar door ' + esc(n.klaar_door) + ' · ' + esc(moment(n.klaar_op))}</small></div><button type="button" class="btn sm q" data-pi="${n.weg_op ? 'terugzet' : 'heropen'}" data-id="${esc(n.id)}">Terug</button></div>`).join('') || '<p class="note">Nog niets.</p>'}
+<div class="pi-k"><span class="pi-rechts"><button type="button" class="btn q" data-pi="excel">Excel-lijst</button></span></div>`, 560);
+  }
+  async function excel() {
+    let H = [];
+    try { H = (await rpc('m2g_postits', { p_alles: true })) || []; } catch (e) { zeg('De lijst laden lukte niet.'); return; }
+    const dt = n => n.wanneer ? new Date(n.wanneer).toLocaleString('nl-BE', n.met_uur ? { dateStyle: 'short', timeStyle: 'short' } : { dateStyle: 'short' }) : '';
+    await window.M2G_EXCEL('Move2Green post-its', [{ k: 'tekst', t: 'Post-it' }, { k: 'wanneer', t: 'Herinnering', x: dt }, { k: 'team', t: 'Voor', x: n => n.team ? 'Team' : 'Mij' }, { k: 'door_naam', t: 'Door' }, { k: 'gemaakt', t: 'Gemaakt', x: n => moment(n.gemaakt) }, { k: 'status', t: 'Status', x: n => n.weg_op ? 'Gewist' : n.klaar_op ? 'Klaar' : 'Open' }, { k: 'klaar_op', t: 'Klaar op', x: n => moment(n.klaar_op) }, { k: 'klaar_door', t: 'Klaar door', x: n => n.klaar_door || '' }], sorteer(H));
+  }
+
+  /* ---------- herinnering op het scherm, en het cijfer op de knop ---------- */
+  const gezien = () => { try { return JSON.parse(sessionStorage.getItem('m2gPiGezien') || '[]'); } catch (e) { return []; } };
+  function meldKaart() {
+    const oud = document.getElementById('piMeld');
+    const G = gezien();
+    const n = mag() && !document.getElementById('piDlg') ? sorteer(L.filter(nu)).find(x => !G.includes(x.id + '|' + x.wanneer)) : null;
+    if (!n) { oud && oud.remove(); return; }
+    const sl = n.id + '|' + n.wanneer;
+    if (oud && oud.dataset.sl === sl) return;
+    oud && oud.remove();
+    stijl();
+    const el = document.createElement('div'); el.id = 'piMeld'; el.dataset.sl = sl; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', 'Herinnering');
+    el.innerHTML = `<div class="pi-mh">${IC.brief}<b>Herinnering</b><button type="button" data-pi="straks" aria-label="Sluiten">${IC.x}</button></div><p>${esc(n.tekst)}</p><small>${esc(wanneer(n))}${n.team ? ' · team' : ''}</small>
+<div class="pi-mk"><button type="button" class="btn sm p" data-pi="klaar" data-id="${esc(n.id)}">Klaar</button><button type="button" class="btn sm q" data-pi="uur" data-id="${esc(n.id)}">Over 1 uur</button><button type="button" class="btn sm q" data-pi="open" data-id="${esc(n.id)}">Openen</button></div>`;
+    document.body.appendChild(el);
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Herinnering', { body: n.tekst.slice(0, 140), tag: 'pi-' + n.id }); } catch (e) { } }
+  }
+  function cijfer() {
+    const n = mag() ? L.filter(nu).length : 0;
+    document.querySelectorAll('[data-n-pi]').forEach(x => { x.textContent = n || ''; x.style.display = n ? 'inline-block' : 'none'; });
+  }
+
+  async function laad() {
+    if (!mag()) return;
+    geladenOp = Date.now();
+    try { L = (await rpc('m2g_postits', {})) || []; fout = ''; } catch (e) { if (!geladen) fout = 'Post-its laden lukt even niet.'; }
+    geladen = true; bordVers(); cijfer(); meldKaart();
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest ? e.target.closest('[data-pi]') : null; if (!b) return;
+    const a = b.dataset.pi, id = b.dataset.id;
+    if (a === 'nieuw') editor(null);
+    else if (a === 'open') editor(id);
+    else if (a === 'klaar') zet(id, 'klaar');
+    else if (a === 'uur') zet(id, 'uur');
+    else if (a === 'heropen') { const inVenster = !!b.closest('#piDlg'); zet(id, 'open').then(() => { if (inVenster) historiek(); }); }
+    else if (a === 'terugzet') zet(id, 'terug').then(historiek);
+    else if (a === 'meer') { allesOpen = !allesOpen; bordVers(); }
+    else if (a === 'hist') historiek();
+    else if (a === 'excel') excel();
+    else if (a === 'sluit') sluit();
+    else if (a === 'straks') { const el = document.getElementById('piMeld'); if (el) { try { sessionStorage.setItem('m2gPiGezien', JSON.stringify(gezien().concat(el.dataset.sl).slice(-60))); } catch (err) { } } meldKaart(); }
+  });
+
+  /* link uit de herinneringsmail: index.html#postit=<id> */
+  function uitHash() {
+    const m = /^#postit=([0-9a-f-]{36})$/.exec(location.hash || ''); if (!m) return;
+    try { sessionStorage.setItem('m2gPiOpen', m[1]); } catch (e) { }
+    location.replace(location.pathname + location.search + '#beheer');
+    if (gestart) setTimeout(openWachtend, 300);
+  }
+  function openWachtend() {
+    let id = ''; try { id = sessionStorage.getItem('m2gPiOpen') || ''; sessionStorage.removeItem('m2gPiOpen'); } catch (e) { }
+    if (!id || !mag()) return;
+    if (L.some(n => n.id === id)) editor(id); else historiek();
+  }
+
+  window.M2G_POSTIT = { bord: bordHtml, nieuw: () => editor(null), cijfer, laad };
+
+  async function start() {
+    try { await W().ready; } catch (e) { }
+    if (!mag()) return;
+    stijl(); await laad(); gestart = true; setTimeout(openWachtend, 900);
+    let tel = 0;
+    setInterval(() => {
+      if (++tel % 4 === 0 && !document.hidden && !(window.M2G_RUSTIG && window.M2G_RUSTIG(geladenOp, 110000))) { laad(); return; }
+      bordVers(); cijfer(); meldKaart();
+    }, 30000);
+    addEventListener('m2gwakker', () => { if (Date.now() - geladenOp > 60000) laad(); });
+    if (document.getElementById('piBord')) bordVers(); else if (window.M2G_RENDER && window.M2G_S && window.M2G_S.btab === 'taken') window.M2G_RENDER();
+  }
+  uitHash(); addEventListener('hashchange', uitHash);
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();
 </script>
 </body>
