@@ -18,6 +18,7 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="nieuwsbrief.js?v=278d27c6a2" defer></script>
 <script src="onderhoud.js?v=201b27116e" defer></script>
 <script src="bezetting.js?v=5c24ed6816" defer></script>
+<script src="tweestap.js?v=12a299c6da" defer></script>
 <script src="inname_km.js?v=8029abfa25" defer></script>
 <script src="bezig.js?v=e99dc2cc55"></script><script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script>/* Eerst alles klaarzetten, dan pas tonen: anders verschijnt kort de oude bovenbalk en verspringt de pagina (melding Tim 25/12). */
@@ -773,6 +774,7 @@ window.M2G_WEB = (() => {
           zeg('Als er een account met dit adres bestaat, kreeg je nu een mail.', true);
         } else {
           const { error } = await sb.auth.signInWithPassword({ email: em, password: pw }); if (error) throw error;
+          if (window.M2G_TWEESTAP_CHECK && !(await window.M2G_TWEESTAP_CHECK())) return;
           let tg = null; try { tg = sessionStorage.getItem('m2gTerug'); sessionStorage.removeItem('m2gTerug'); } catch (e) { }
           window.M2G_GA(tg && tg.startsWith(location.origin + '/') ? tg : null);
         }
@@ -14410,9 +14412,14 @@ render();
     d.innerHTML = '<div class="card" style="max-width:860px;width:100%;max-height:92vh;overflow:auto"></div>'; document.body.appendChild(d);
     const C = d.firstElementChild;
     const inp = (k, i, f, v, ph = '', t = 'text', w = '') => `<input data-k="${k}" data-i="${i}" data-f="${f}" type="${t}" value="${esc(v ?? '')}" placeholder="${esc(ph)}" style="${w}">`;
+    let RV = null; // vraag om een review na de huur (enkel beheerder)
+    const rvKaart = () => !RV ? '' : `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b>Review vragen na de huur: ${RV.aan ? 'aan' : 'uit'}</b><button class="btn sm ${RV.aan ? 'q' : 'p'}" type="button" data-rv="1">${RV.aan ? 'Uitzetten' : 'Aanzetten'}</button></div>
+      <p class="note" style="margin:6px 0 0">${RV.na_dagen} dagen na de inname krijgt de huurder één bericht met de vraag om een Google-review. Enkel bij een afgesloten dossier zonder openstaand bedrag, hoogstens om de 3 maanden per klant. Je BBT-mails vragen al om een review; dit komt er bovenop.</p>${RV.wachtend ? `<p class="note" style="margin:4px 0 0">${RV.wachtend === 1 ? '1 huurder krijgt' : RV.wachtend + ' huurders krijgen'} ${RV.aan ? 'morgenvroeg' : 'dan morgenvroeg'} de vraag.</p>` : ''}</div>`;
     const teken = () => {
       C.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">Reviews op de website</h3><button class="btn q sm" type="button" data-x="1">Sluiten</button></div>
       <p class="note" style="margin:6px 0 12px">Enkel echte reviews, letterlijk overgenomen met naam en bron. Ze verschijnen op de homepage onder "Dit zeggen klanten over Move2Green".</p>
+      ${rvKaart()}
       <h4 style="margin:10px 0 6px">Kanalen (score en aantal zoals op het kanaal zelf)</h4>
       ${D.bronnen.map((b, i) => `<div class="m-revk" style="display:grid;grid-template-columns:1.1fr 2.4fr .7fr .7fr 1.3fr auto;gap:6px;margin-bottom:6px">${inp('b', i, 'naam', b.naam, 'Kanaal')}${inp('b', i, 'url', b.url, 'https://… link naar de reviews')}${inp('b', i, 'score', b.score, 'Score', 'number', '')}${inp('b', i, 'aantal', b.aantal, 'Aantal', 'number')}${inp('b', i, 'label', b.label, 'bv. 100% erg tevreden')}<button class="btn q sm" type="button" data-wegb="${i}" aria-label="Kanaal verwijderen">✕</button></div>`).join('')}
       <button class="btn q sm" type="button" data-plusb="1">+ Kanaal</button>
@@ -14425,11 +14432,18 @@ render();
       <button class="btn p" type="button" data-bew="1">Bewaren en tonen op de website</button>`;
     };
     teken();
+    W().rpc('m2g_review_instel').then(x => { RV = x; teken(); }).catch(() => {});
     C.addEventListener('input', e => { const t = e.target; if (!t.dataset.k) return; const L = t.dataset.k === 'b' ? D.bronnen : D.items; L[+t.dataset.i][t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value; });
     C.addEventListener('change', e => { const t = e.target; if (t.type === 'checkbox' && t.dataset.k) D.items[+t.dataset.i].toon = t.checked; });
     C.addEventListener('click', async e => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.x) return d.remove();
+      if (t.dataset.rv) {
+        if (!RV.aan && !await M2G_UI.bevestig('Vanaf nu krijgen huurders na de inname automatisch de vraag om een Google-review. Zolang de mail in testmodus staat, komt alles op rent@ toe.', { titel: 'Review vragen aanzetten', ok: 'Aanzetten' })) return;
+        t.disabled = true;
+        try { RV = await W().rpc('m2g_review_zet', { p_aan: !RV.aan }); teken(); } catch (err) { t.disabled = false; M2G_UI.melding(err.message || String(err), { soort: 'fout' }); }
+        return;
+      }
       if (t.dataset.plusb) { D.bronnen.push({ naam: '', url: '', score: '', aantal: '', label: '' }); return teken(); }
       if (t.dataset.plusr) { D.items.unshift({ naam: '', bron: 'Google', sterren: 5, datum: '', tekst: '', url: '', toon: true }); return teken(); }
       if (t.dataset.wegb) { D.bronnen.splice(+t.dataset.wegb, 1); return teken(); }
@@ -25151,6 +25165,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       ['womail', 'Werkorders per mail', fn('M2G_WO_MAIL_DLG'), { sec: 'Bedrijf', admin: 1 }],
       ['personeel', 'Personeel', fn('M2G_PERSONEEL_DLG'), { sec: 'Bedrijf', admin: 1 }],
       ['accounts', 'Alle accounts', fn('M2G_ACCOUNTS_DLG'), { sec: 'Bedrijf', admin: 1 }],
+      ['tweestap', 'Tweestapsverificatie', fn('M2G_TWEESTAP_DLG'), { sec: 'Bedrijf', iedereen: 1 }],
       ['moeder', 'Moeder-Excel', tab('moeder'), { sec: 'Prijzen', tab: 'moeder' }],
       ['rekencontrole', 'Rekencontrole', tab('controle'), { sec: 'Prijzen', tab: 'controle' }],
       ['sim', 'Advertentie simuleren', tab('sim'), { sec: 'Prijzen', tab: 'sim' }],
@@ -25289,7 +25304,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
   /* ---------- zoeken in alles ---------- */
   /* waar sta je nu? daar staan de treffers eerst; de rest wordt vermeld met een knop om erheen te gaan */
   const HIER = { voorraad: ['wagens'], fotos: ['wagens'], vervalt: ['contracten', 'bbt'], aanvragen: ['contracten'], boekingen: ['contracten'], contracten: ['contracten', 'bbt'], rentright: ['contracten'], melden: ['contracten'], mails: ['klanten', 'prospecten'] };
-  const SYNONIEM = { keuringen: 'keuring schouwing', innamekm: 'extra kilometers km inname meerkm te veel gereden kilometerstand', bezetting: 'bezettingsgraad opbrengst omzet rendement verhuurd per wagen stilstand', onderhoud: 'onderhoud beurt banden winterbanden zomerbanden eurotyre garage', boetes: 'boete verkeersboete gas pv', betalingen: 'factuur facturen betaling', bbtpark: 'bbt wagens', voorraad: 'stock wagens auto', contracten: 'huurcontract contract', aanvragen: 'boeking reservatie', melden: 'schade ongeval melding', vervalt: 'verloopt vervallen einde verlenging keuring', instellingen: 'settings waarborg handtekening gifts', klanten: 'klant', tekenbak: 'tekenen handtekening documenten ondertekenen', onlinebetalen: 'ccv paypal betaallink qr kaart bancontact', voertuigen: 'voertuigen chassis fiche historiek', vaa: 'voordeel alle aard', verzdocs: 'attest verzekering groene kaart', uitnodigen: 'uitnodiging account', scan: 'krediet solvabiliteit', nieuwwagen: 'wagen toevoegen', online: 'publiceren', zonderchassis: 'nieuwe wagen', inmotiv: 'vin inschrijving', tijden: 'openingsuren', bbtimp: 'csv import', hoe: 'uitleg help' };
+  const SYNONIEM = { tweestap: '2fa tweefactor mfa beveiliging code authenticator aanmelden inloggen', keuringen: 'keuring schouwing', innamekm: 'extra kilometers km inname meerkm te veel gereden kilometerstand', bezetting: 'bezettingsgraad opbrengst omzet rendement verhuurd per wagen stilstand', onderhoud: 'onderhoud beurt banden winterbanden zomerbanden eurotyre garage', boetes: 'boete verkeersboete gas pv', betalingen: 'factuur facturen betaling', bbtpark: 'bbt wagens', voorraad: 'stock wagens auto', contracten: 'huurcontract contract', aanvragen: 'boeking reservatie', melden: 'schade ongeval melding', vervalt: 'verloopt vervallen einde verlenging keuring', instellingen: 'settings waarborg handtekening gifts', klanten: 'klant', tekenbak: 'tekenen handtekening documenten ondertekenen', onlinebetalen: 'ccv paypal betaallink qr kaart bancontact', voertuigen: 'voertuigen chassis fiche historiek', vaa: 'voordeel alle aard', verzdocs: 'attest verzekering groene kaart', uitnodigen: 'uitnodiging account', scan: 'krediet solvabiliteit', nieuwwagen: 'wagen toevoegen', online: 'publiceren', zonderchassis: 'nieuwe wagen', inmotiv: 'vin inschrijving', tijden: 'openingsuren', bbtimp: 'csv import', hoe: 'uitleg help' };
   function plek() {
     const h = location.hash, s = S();
     if (/^#(offertes|offerte|nieuw|klanten)/.test(h)) return { naam: 'Offertes', groepen: ['prospecten', 'klanten'] };
@@ -31734,7 +31749,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
     controle: 'Elk uur vergeleken met BBT: wat klopt niet en moet je nakijken.', innames: 'Teruggebrachte wagens nakijken en vrijgeven voor verhuur.',
     bestek: 'Schadebestek na een inname, binnen 14 werkdagen naar de klant.', vaa: 'Gegevens voor het voordeel alle aard, voor HR van de klant.',
     zonderchassis: 'Een wagen aanmaken die nog niet binnen is.', aflever: 'Een wagen afleveren of innemen met foto’s en handtekening.',
-    werkorders: 'Werk voor de werkplaats, met checklist en uren.', keuringen: 'Keuringsdata opvolgen en huurders uitnodigen.', onderhoud: 'Beurten en bandenwissels plannen en opvolgen.', bezetting: 'Per wagen hoeveel dagen verhuurd en wat hij opbracht.', innamekm: 'Bij elke inname de gereden en te veel gereden kilometers.',
+    werkorders: 'Werk voor de werkplaats, met checklist en uren.', keuringen: 'Keuringsdata opvolgen en huurders uitnodigen.', onderhoud: 'Beurten en bandenwissels plannen en opvolgen.', tweestap: 'Extra code uit je telefoon bij het aanmelden.', bezetting: 'Per wagen hoeveel dagen verhuurd en wat hij opbracht.', innamekm: 'Bij elke inname de gereden en te veel gereden kilometers.',
     procedures: 'De checklists per soort werk aanpassen.',
     betalingen: 'Posten, domiciliëringen en betaalverzoeken opvolgen.', facturen: 'Elke bestelling tot en met de factuur, met de bestelbon in BBT.', coda: 'Bankuittreksel (CODA) inladen; betalingen worden gekoppeld.',
     afrekening: 'Extra kilometers en schade na een inname afrekenen.', boetes: 'Een boete koppelen aan wie de wagen toen had.',
@@ -33416,6 +33431,7 @@ body:has(.m-dlg:not([hidden])) :is(#m2gPlug,#o-tab,#m2gWie,#m2gUitn){display:non
       { t: 'Verzekeringsdocumenten opladen', nk: 'verzdocs', z: 'verzekering verzekeringen verzekeringsdocument groene kaart polis pdf opladen', s: ['Ga naar Wagens › Verzekeringsdocumenten.', 'Laad het document per nummerplaat op.'] },
       { t: 'Een werkorder maken', nk: 'werkorders', knop: 'Nieuw werkorder', z: 'werkorder werkorders werkplaats herstelling onderhoud banden technieker taak', s: ['Ga naar Werkplaats › Werkorders.', 'Tik op “Nieuw werkorder” en kies de wagen en het werk.'] },
       { t: 'Keuringen opvolgen', nk: 'keuringen', z: 'keuring keuringen autokeuring schouwing uitnodigen afspraak', s: ['Ga naar Werkplaats › Keuringen.', 'Je ziet wie wanneer naar de keuring moet, met uitnodigingen, antwoorden en afspraken.'] },
+      { t: 'Tweestapsverificatie aanzetten', nk: 'tweestap', z: '2fa tweefactor beveiliging code authenticator app aanmelden', s: ['Ga naar Instellingen › Tweestapsverificatie en duw op Aanzetten.', 'Scan de QR met een authenticator-app en typ de 6 cijfers.', 'Bij een volgende aanmelding vraagt de site de code uit je app.'] },
       { t: 'Extra kilometers bij inname berekenen', nk: 'innamekm', z: 'extra kilometers km inname te veel gereden kilometerstand meerkm', s: ['Ga naar Geld › Kilometers bij inname.', 'Vul bij een BBT-contract de toegelaten km en de prijs per km uit het contract in: het platform rekent het verschil uit.', 'Zet op “Te factureren” en maak de factuur zelf in BBT.'] },
       { t: 'Bezetting en opbrengst bekijken', nk: 'bezetting', z: 'bezetting bezettingsgraad opbrengst omzet rendement wagen stilstand verhuurd', s: ['Ga naar Geld › Bezetting en opbrengst.', 'Kies 30 dagen, 90 dagen of 12 maanden. Bovenaan staan de wagens die het minst verhuurd waren.'] },
       { t: 'Onderhoud en banden opvolgen', nk: 'onderhoud', z: 'onderhoud beurt banden winterbanden zomerbanden wissel profiel eurotyre garage herinnering', s: ['Ga naar Werkplaats › Onderhoud en banden.', 'Tik op een wagen. Plan de volgende beurt op datum of kilometerstand en vul het soort banden in.', 'Op Vandaag verschijnt vanzelf wat te laat is, wat binnen 30 dagen komt en welke wagens van banden moeten wisselen.'] },
@@ -36761,7 +36777,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="09eb7284a31f";
+<script>window.M2G_VERSIE="cd6939457cbc";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
