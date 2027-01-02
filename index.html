@@ -26226,6 +26226,7 @@ Geef 5 concrete acties om sneller te antwoorden, meer klanten te winnen en beter
       ['proefrit', 'Proefritten', fn('M2G_PROEFRIT_DLG'), { admin: 1 }],
       ['opvolg', 'Opvolging', fn('M2G_OPVOLG_DLG'), { zoals: 'contracten', opv: 1 }],
       ['werk', 'Werkoverzicht', fn('M2G_WERK_DLG'), { werk: 1 }],
+      ['werkorders', 'Werkorders', fn('M2G_WERKORDERS_DLG'), { werkplaats: 1 }],
       ['boekingen', 'Stappen per klant', tab('boekingen'), { tab: 'boekingen', zoals: 'aanvragen' }],
       ['assistent', 'Assistent', fn('M2G_ASSISTENT_DLG'), { verborgen: 1, iedereen: 1 }]]],
     ['Verhuur', 'aanvragen', [
@@ -28802,20 +28803,38 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     : R.map((a, i) => `<div class="wp-lijn"><span><b>${esc(a.sku)}</b> ${esc(a.naam || '')}${a.actief === false ? ' <span class="note">(niet actief)</span>' : ''}</span><span>${a.voorraad > 0 ? esc(a.voorraad) + ' op voorraad' : '<span class="wp-laat">niet op voorraad</span>'}${a.besteld ? ' · ' + esc(a.besteld) + ' besteld' : ''}</span><button type="button" class="btn q sm" data-neem="${i}">${esc(knop)}</button></div>`).join('');
 
   /* ===================== lijst ===================== */
+  /* per dossier: waar staat de wagen? (Tim 2/1: in één oogopslag zien of hij klaar staat voor huurder of koper) */
+  const dossierVan = o => { const m = /^dossiers\/([^/]+)\/aanvragen\/([^/]+)$/.exec(o.bron_pad || ''); return m ? (window.M2G_ALLE ? window.M2G_ALLE() : []).find(a => a.uid === m[1] && a.id === m[2]) || null : null; };
+  const klantVan = o => { const a = dossierVan(o), k = (a && a.klant) || {}; return k.bedrijf || [k.voornaam, k.naam].filter(Boolean).join(' ') || (o.context || {}).klant || ''; };
+  let KZ_ALLE = {}; // klaarzet-vinkjes, vers opgehaald bij elke keer dat de lijst laadt
+  // [tekst, kleur, groep]
+  const stand = o => {
+    if (o.status === 'geannuleerd') return ['Geannuleerd', 'grijs', 'geannuleerd'];
+    const a = dossierVan(o), m = /^dossiers\/([^/]+)\/aanvragen\/([^/]+)$/.exec(o.bron_pad || ''), kzId = m ? 'a_' + m[1] + '_' + m[2] : '', k = kzId ? KZ_ALLE[kzId] || ((window.M2G_S || {}).kz || {})[kzId] || {} : {}, af = String(o.procedure || '').startsWith('aflever'), af_ok = ['klaar', 'gefactureerd'].includes(o.status);
+    if (af && a && (a.geleverdOp || a.status === 'actief' || a.status === 'afgesloten')) return ['Afgeleverd', 'grijs', 'weg'];
+    if (k.klaar || af_ok) return [af ? 'Klaar voor de ' + (o.procedure === 'aflever_verkoop' ? 'koper' : 'huurder') : 'Afgewerkt', 'groen', af ? 'klaar' : 'weg'];
+    const v = o.voertuig || {};
+    if (o.status === 'wacht_wagen' || !(v.plaat || v.vin)) return ['Wacht op een wagen', 'oranje', 'doen'];
+    if (o.status === 'bezig' || k.bezig) return ['Wordt klaargezet' + (k.bezig && k.bezig.door ? ' · ' + k.bezig.door : ''), 'paars', 'doen'];
+    return [af ? 'Nog klaar te zetten' : 'Te doen', 'blauw', 'doen'];
+  };
+  const standPil = o => { const [t, k] = stand(o), c = KLEUR[k]; return `<span class="wp-pil" style="color:${c[0]};background:${c[1]}">${esc(t)}</span>`; };
   async function lijstDlg() {
     const [d, C] = venster('m2gWerkorders', 1320); C.classList.add('wp-groot');
     C.innerHTML = '<p class="note">Werkorders laden…</p>';
-    const S = { tab: 'open', zoek: '', proc: '', alles: false };
+    const S = { tab: 'doen', zoek: '', proc: '', alles: false };
     let R = { instellingen: {}, orders: [] };
-    const TABS = [['open', 'Open', o => OPEN.includes(o.status)], ['klaar', 'Klaar', o => ['klaar', 'gefactureerd'].includes(o.status)],
+    const TABS = [['doen', 'Te doen', o => stand(o)[2] === 'doen'], ['klaar', 'Klaar voor de klant', o => stand(o)[2] === 'klaar'], ['weg', 'Afgeleverd of afgewerkt', o => stand(o)[2] === 'weg'],
       ['geannuleerd', 'Geannuleerd', o => o.status === 'geannuleerd'], ['alles', 'Alles', () => true]];
     const KOL = [
       { t: 'Nummer', f: o => `<b>${esc(o.nummer)}</b>`, x: o => o.nummer },
+      { t: 'Stand', f: o => standPil(o), x: o => stand(o)[0] },
+      { t: 'Klant', f: o => esc(klantVan(o)), x: o => klantVan(o) },
       { t: 'Werk', f: o => esc(o.titel), x: o => o.titel },
       { t: 'Wagen', f: o => esc(wagen(o)) || '<span class="wp-laat">nog geen wagen</span>', x: o => wagen(o) },
       { t: 'Chassisnummer', x: o => (o.voertuig || {}).vin || '' },
       { t: 'Klaar tegen', f: o => o.deadline ? `<span${teLaat(o) ? ' class="wp-laat"' : ''}>${dnl(o.deadline)}</span>` : '', x: o => dnl(o.deadline) },
-      { t: 'Status', f: o => pil(o, testmodus()), x: o => status(o, testmodus())[0] },
+      { t: 'Werkorder', f: o => pil(o, testmodus()), x: o => status(o, testmodus())[0] },
       { t: 'BBT-order', f: o => esc((o.bbt || {}).orderNumber || ''), x: o => (o.bbt || {}).orderNumber || '' },
       { t: 'Gewerkt', xt: 'Gewerkt (uren)', f: o => esc(uren((o.bbt || {}).minuten)), x: o => (o.bbt || {}).minuten ? Math.round(o.bbt.minuten / 60 * 100) / 100 : '' },
       { t: 'Aanleiding', f: o => esc(aanleiding(o)), x: o => aanleiding(o) },
@@ -28824,11 +28843,11 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
     const rijen = () => {
       const w = S.zoek.toLowerCase().split(/\s+/).filter(Boolean), f = (TABS.find(t => t[0] === S.tab) || TABS[0])[2];
       return (R.orders || []).filter(o => f(o) && (!S.proc || o.procedure === S.proc)
-        && w.every(x => [o.nummer, o.titel, wagen(o), (o.voertuig || {}).plaatN, (o.voertuig || {}).vin, aanleiding(o), (o.bbt || {}).orderNumber, o.nota].join(' ').toLowerCase().includes(x)));
+        && w.every(x => [o.nummer, o.titel, klantVan(o), stand(o)[0], wagen(o), (o.voertuig || {}).plaatN, (o.voertuig || {}).vin, aanleiding(o), (o.bbt || {}).orderNumber, o.nota].join(' ').toLowerCase().includes(x)));
     };
     const teken = () => {
       const L = rijen(), P = (R.instellingen || {}).procedures || {}, T = testmodus(), K = KOL.filter(k => k.f);
-      C.innerHTML = `<div class="wp-kop"><div><h3>Werkorders</h3><p class="note">Het platform maakt werkorders vanzelf aan bij een aanvraag voor verhuur, een verkochte wagen en een afgerond innamedocument. De technieker werkt ze af in BBT; status en gewerkte uren komen hier elk kwartier terug.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
+      C.innerHTML = `<div class="wp-kop"><div><h3>Werkorders</h3><p class="note">Komt vanzelf bij een huurboeking, een verkochte wagen of een inname. Stand toont of de wagen klaar staat; open een werkorder om af te vinken.</p></div><button class="btn q sm" type="button" data-x>Sluiten</button></div>
         ${T ? `<div class="wp-band"><b>Testmodus.</b> Werkorders worden hier aangemaakt, maar nog niet naar BBT gestuurd.${isBeheerder() ? ' <button type="button" class="wp-link" data-procdlg>Naar Procedures</button>' : ''}</div>` : ''}
         <div class="wp-tabs" role="tablist">${TABS.map(t => `<button type="button" role="tab" aria-selected="${S.tab === t[0]}" class="wp-tab${S.tab === t[0] ? ' on' : ''}" data-tab="${t[0]}">${t[1]} <span>${(R.orders || []).filter(t[2]).length}</span></button>`).join('')}</div>
         <div class="wp-bar"><button class="btn p sm" type="button" data-nieuw>Nieuw werkorder</button>${isBeheerder() ? '<button class="btn q sm" type="button" data-ontv>Per mail: ontvangers</button>' : ''}<button class="btn q sm" type="button" data-xl>Exporteren naar Excel</button>
@@ -28840,6 +28859,7 @@ ${rij('Winst als de wagen 20% minder opbrengt', 'winst20', 'Zelfde winst, min 20
           : `<p class="note wp-leeg">${(R.orders || []).length ? 'Geen werkorders met deze filter.' : 'Nog geen werkorders. Ze verschijnen hier vanzelf bij een nieuwe aanvraag voor verhuur, een verkochte wagen of een afgeronde inname. Je kan er ook zelf een maken met Nieuw werkorder.'}</p>`}</div>`;
     };
     const laad = async () => {
+      try { const q = await (await gdb()).collection('klaarzet').get(), m = {}; for (const x of q.docs) m[x.id] = x.data(); KZ_ALLE = m; } catch (e) { }
       try { R = await lijstLaden(S.alles); if (document.body.contains(d)) teken(); }
       catch (e) { C.innerHTML = `<p>Kon de werkorders niet laden: ${esc(e.message || e)}</p><button class="btn q" type="button" data-x>Sluiten</button>`; }
     };
@@ -38285,7 +38305,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="03fae15cbcda";
+<script>window.M2G_VERSIE="e868aec760bb";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
