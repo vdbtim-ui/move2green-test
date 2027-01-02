@@ -61,6 +61,9 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
 .tc-groot{font:700 28px Inter,sans-serif;letter-spacing:-.02em;margin:0}
 .tc-t em,.tc-prijs em{font-style:normal}
 .tc-groot em{font:600 15px Inter,system-ui,sans-serif;font-style:normal;color:var(--mut)}
+s.tc-was{color:var(--mut);font-weight:500;font-size:.72em}
+.tc-cadeau{margin:6px 0 0;color:var(--gd);font-weight:700;font-size:14.5px}
+@media (max-width:520px){.tc-prijs b s.tc-was{display:block;font-size:12.5px;line-height:1.2}}
 .tc-onderaan{max-width:640px;margin:8px auto 0}
 .rij2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .rij3{display:grid;grid-template-columns:110px 1fr;gap:0 12px}
@@ -275,12 +278,14 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
   const termijnen = () => (R && R.prijzen && R.prijzen.buy2rent && R.prijzen.buy2rent.termijnen) || [];
   const gekozenTermijn = () => termijnen().find(t => t.n === termijn) || termijnen()[termijnen().length - 1] || null;
 
+  // prijs zonder ons cadeau (all-season banden), doorgestreept vóór de echte prijs
+  const doorgestreept = (v, p) => (v > p ? `<s class="tc-was">${prijs(v)}</s> ` : '');
   function hoofdPrijs() {
     if (!R) return null;
     const p = R.prijzen, f = K.formule;
     if (f === 'kopen') return p.kopen ? [prijs(p.kopen.excl), 'koopprijs ' + btwT()] : null;
-    if (f === 'renting' || f === 'huurkoop') return p[f] != null ? [prijs(p[f]) + ' <em>/maand</em>', `${btwT()} · ${K.looptijd} mnd · ${nf(K.km, 0)} km/jaar`] : null;
-    if (f === 'rentright') return p.rentright && p.rentright[0] ? [prijs(p.rentright[0].prijs) + ' <em>/maand</em>', `${btwT()} · jaar 1, daarna goedkoper`] : null;
+    if (f === 'renting' || f === 'huurkoop') return p[f] != null ? [doorgestreept(p.vol, p[f]) + prijs(p[f]) + ' <em>/maand</em>', `${btwT()} · ${K.looptijd} mnd · ${nf(K.km, 0)} km/jaar`] : null;
+    if (f === 'rentright') return p.rentright && p.rentright[0] ? [doorgestreept(p.vol, p.rentright[0].prijs) + prijs(p.rentright[0].prijs) + ' <em>/maand</em>', `${btwT()} · jaar 1, daarna goedkoper`] : null;
     const t = gekozenTermijn();
     if (!t) return null;
     return wens === 'huren' ? [prijs(t.huur) + ' <em>/maand</em>', `huur ${t.n} maanden · ${btwT()}`] : [prijs(t.koper), `koopprijs na ${t.n} mnd verhuur · ${btwT()}`];
@@ -297,10 +302,10 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
     else if (!H) h = '<div class="kaart let"><p>Voor deze keuze tonen we niet meteen een prijs. Kies een andere looptijd of versie, of bel ons op <a href="tel:+32498546506">0498 54 65 06</a>.</p></div>';
     else {
       let extra = '';
-      if (f === 'rentright') extra = `<table class="tc-t">${p.rentright.map(x => `<tr><td>Contractjaar ${x.jaar}</td><td>${prijs(x.prijs)} /maand</td></tr>`).join('')}</table><p class="zacht">Rijd je zorgvuldig, dan krijg je daarbovenop de RentRight-beloning.</p>`;
+      if (f === 'rentright') extra = `<table class="tc-t">${p.rentright.map(x => `<tr><td>Contractjaar ${x.jaar}</td><td>${doorgestreept(x.vol, x.prijs)}${prijs(x.prijs)} /maand</td></tr>`).join('')}</table><p class="zacht">Rijd je zorgvuldig, dan krijg je daarbovenop de RentRight-beloning.</p>`;
       if (f === 'huurkoop' && p.restwaarde) extra = `<table class="tc-t"><tr><td>Aankoopoptie op het einde</td><td>${prijs(p.restwaarde)}</td></tr></table>`;
       if (f === 'kopen') extra = `<table class="tc-t"><tr><td>Excl. btw</td><td>€ ${nf(p.kopen.excl, 2)}</td></tr><tr><td>Incl. 21% btw</td><td>€ ${nf(p.kopen.incl, 2)}</td></tr></table>`;
-      h = `<div class="kaart"><p class="zacht">${esc(FORM[f][0])}</p><p class="tc-groot">${H[0]}</p><p class="zacht">${H[1]}</p>${korting}${extra}${f !== 'kopen' ? '<p class="zacht" style="margin-top:10px">* Afhankelijk van je formule betaal je een eigen bijdrage of eigen risico, bijvoorbeeld bij glasbreuk. <a href="https://move2green.be/algemene-voorwaarden-verhuur/" target="_blank" rel="noopener">Zie de voorwaarden</a>.</p>' : ''}</div>`;
+      h = `<div class="kaart"><p class="zacht">${esc(FORM[f][0])}</p><p class="tc-groot">${H[0]}</p><p class="zacht">${H[1]}</p>${p.vol && ['renting', 'rentright', 'huurkoop'].includes(f) ? '<p class="tc-cadeau">All-season banden krijg je van ons cadeau.</p>' : ''}${korting}${extra}${f !== 'kopen' ? '<p class="zacht" style="margin-top:10px">* Afhankelijk van je formule betaal je een eigen bijdrage of eigen risico, bijvoorbeeld bij glasbreuk. <a href="https://move2green.be/algemene-voorwaarden-verhuur/" target="_blank" rel="noopener">Zie de voorwaarden</a>.</p>' : ''}</div>`;
     }
     el.innerHTML = h;
   }
@@ -467,7 +472,7 @@ table.tc-t{width:100%;border-collapse:collapse;font-size:14.5px}
     if (v == null) return '';
     if (f === 'kopen') return prijs(v) + ' ' + btwT();
     if (f === 'buy2rent') return k.wens === 'huren' ? prijs(v) + ' /maand ' + btwT() : prijs(v) + ' ' + btwT() + (k.termijn ? ' · na ' + k.termijn + ' mnd' : '');
-    return prijs(v) + ' /maand ' + btwT();
+    return doorgestreept(k.vol, v) + prijs(v) + ' /maand ' + btwT() + (k.vol > v ? ' · all-season banden cadeau' : '');
   };
   function tekenEerder() {
     const el = $('eerder'); if (!el) return;
