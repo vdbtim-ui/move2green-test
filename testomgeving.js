@@ -79,16 +79,20 @@
 
   /* ---------- gegevens ---------- */
   let INFO = null;
+  // Er hoeft geen testaccount aan te staan (dat van Sara staat sinds 26/12 uit: zij is een echte klant). Dan vult de
+  // beheerder met een verzonnen testpersoon; wie geen beheerder is, krijgt niets.
+  const TESTPERSOON = { voornaam: 'Test', naam: 'Testklant', tel: '0400 00 00 00', straat: 'Teststraat 1', postcode: '9000', gemeente: 'Gent', land: 'België', bedrijf: 'TEST Testklant BV', btw: 'BE0000000097' };
   async function info(vers) {
     if (INFO && !vers) return INFO;
-    INFO = await rpc(klant ? testk() : beheer(), 'm2g_test_info');
+    try { INFO = await rpc(klant ? testk() : beheer(), 'm2g_test_info'); }
+    catch (e) { if (!klant || !(await sessie(beheer()))) throw e; INFO = await rpc(beheer(), 'm2g_test_info'); }
     return INFO;
   }
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const plus = (dagen, werkdag) => { const d = new Date(); d.setDate(d.getDate() + dagen); if (werkdag) while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return iso(d); };
   const volgende = dag => { const d = new Date(); d.setDate(d.getDate() + 1); while (d.getDay() !== dag) d.setDate(d.getDate() + 1); return iso(d); };
   function profiel(soort) {
-    const a = INFO && INFO.accounts && INFO.accounts[0];
+    const a = (INFO && INFO.accounts && INFO.accounts[0]) || (INFO && INFO.beheerder ? { email: 'test@move2green.be', profiel: TESTPERSOON } : null);
     if (!a) return null;
     const p = a.profiel || {}, straat = p.straat || '', m = straat.match(/^(.*?)\s+(\d+\s*[A-Za-z]?)$/);
     return Object.assign({}, p, { email: a.email, straatnaam: m ? m[1] : straat, huisnr: m ? m[2] : '', soort });
@@ -162,14 +166,15 @@
   // gemerkte testbeelden van identiteitskaart en rijbewijs; een testklant kan zelf niet opladen, dus doet de beheerder dat
   let fotoProbleem = '';
   async function testFotos(k, meld) {
-    const bs = await sessie(beheer());
-    if (!bs) { fotoProbleem = 'Testbeelden van ID en rijbewijs niet ingeladen: meld je op dit toestel aan als beheerder.'; return 0; }
+    let op = beheer();
+    if (!(await sessie(op))) op = klant && INFO && INFO.beheerder ? testk() : null;
+    if (!op) { fotoProbleem = 'Testbeelden van ID en rijbewijs niet ingeladen: meld je op dit toestel aan als beheerder.'; return 0; }
     let n = 0;
     for (const [sleutel, titel] of [['idvoor', 'identiteitskaart voorkant'], ['idachter', 'identiteitskaart achterkant'], ['rbvoor', 'rijbewijs voorkant'], ['rbachter', 'rijbewijs achterkant']]) {
       if (k[sleutel]) continue;
       meld('Testbeeld opladen: ' + titel + '…');
       const pad = 'klantdocs/aanvraag/' + new Date().toISOString().slice(0, 7) + '/' + sleutel + '-7e57' + hex(14) + '.jpg';
-      const { error } = await beheer().storage.from('m2g-intern').upload(pad, await testFoto(titel), { contentType: 'image/jpeg', upsert: false });
+      const { error } = await op.storage.from('m2g-intern').upload(pad, await testFoto(titel), { contentType: 'image/jpeg', upsert: false });
       if (error) { noteer('testfoto: ' + error.message); fotoProbleem = 'Testbeeld niet opgeladen: ' + error.message; break; }
       k[sleutel] = 'intern:' + pad; n++;
     }
@@ -210,8 +215,8 @@
       if (bezig) return;
       const nd = S.naDoc, doc = klant && nd && nd.klant && !nd.bezig && document.querySelector('[data-documentenpagina]');
       if (!wiz && !doc) return;
-      if (!klant) {
-        if (d.geenTest) return;
+      if (wiz) { // eerst de gegevens uit het account, daarna pas de lege velden met testwaarden
+        if (!klant && d.geenTest) return;
         if (!d.accKlaar) { if (wachtOp !== d) { wachtOp = d; sinds = Date.now(); } if (Date.now() - sinds < 6000) return; }
       }
       const wat = { velden: staatAan(AUTO_VELD), id: staatAan(AUTO_ID) };
@@ -302,7 +307,8 @@
     const p = profiel(soort);
     if (!p) { meld('Er is nog geen testaccount ingesteld.'); return; }
     let n = 0; fotoProbleem = '';
-    const a = await vulAanvraag(p, meld, { velden: true, id: staatAan(AUTO_ID) });
+    const S = window.M2G_S, doc = S && S.naDoc && S.naDoc.klant && document.querySelector('[data-documentenpagina]');
+    const a = doc ? await vulDocumenten(p, meld, { velden: true, id: staatAan(AUTO_ID) }) : await vulAanvraag(p, meld, { velden: true, id: staatAan(AUTO_ID) });
     if (a != null) n += a;
     if (klant && /inname\.html$/.test(location.pathname)) { const i = await vulInname(meld); if (i != null) n += i; }
     if (a == null) { n += vulZichtbaar(p); await new Promise(r => setTimeout(r, 300)); n += vulZichtbaar(p); }
@@ -334,7 +340,9 @@
       pagina: location.pathname.split('/').pop() + location.hash.replace(/[0-9a-f]{16,}/gi, '…').replace(/t=[^&]+/, 't=…').slice(0, 60),
       titels: t('h1,h2,h3').slice(0, 6).map(x => x.slice(0, 80)),
       meldingen: t('[role=alert],#m2gToast,div.msg,.m-errtxt,.m-tag.bad').slice(0, 6).map(x => x.slice(0, 160)),
-      knoppen: t('button.btn.p,button.btn').slice(0, 14).map(x => x.slice(0, 40))
+      knoppen: t('button.btn.p,button.btn').slice(0, 14).map(x => x.slice(0, 40)),
+      legeVelden: [...document.querySelectorAll('input,select,textarea')].filter(e => zichtbaar(e) && !e.value && e.labels && e.labels[0] && /\*\s*$/.test(e.labels[0].textContent.trim()))
+        .slice(0, 12).map(e => e.labels[0].textContent.replace(/\s+/g, ' ').trim().slice(0, 50))
     };
   }
 
@@ -458,7 +466,7 @@
     b.replaceChildren();
     const status = el('p', { class: 'status', role: 'status' });
     b.append(el('h4', { tekst: 'Kijken als' }), el('div', { class: 'rij' }, [
-      el('button', { class: klant ? 'aan' : '', tekst: 'Testaccount Sara', on: { click: () => { if (!klant) naarKlant('#klantzone'); } } }),
+      el('button', { class: klant ? 'aan' : '', tekst: 'Klant', on: { click: () => { if (!klant) naarKlant('#klantzone'); } } }),
       el('button', { class: klant ? '' : 'aan', tekst: 'Beheerder', on: { click: () => { if (klant) naarBeheer(); } } }),
       el('button', { tekst: 'Website', on: { click: () => { if (/(\/|index\.html)$/.test(location.pathname)) { location.hash = 'aanbod'; sluit(); } else location.href = 'index.html#aanbod'; } } })
     ]));
@@ -535,15 +543,23 @@
           const s = scherm();
           const prompt = 'Je bent de testbegeleider van het platform van Move2Green (elektrische wagens huren, leasen en kopen). De eigenaar test nu de processen in de testomgeving.\n'
             + 'Zo werkt het: ' + PROCES.join(' ') + ' Testmails komen op info@move2green.be met [TEST]. Testgegevens gaan niet naar de boekhouding (BBT) en veranderen geen echte wagens.\n'
+            + 'Vanzelf invullen: in de testomgeving vult het platform identiteitskaart, rijbewijs (met testbeelden) en gegevens zelf in. In dit testpaneel staan daarvoor de vinkjes “ID en rijbewijs inladen” en “Gegevens invullen” en de knoppen “Invullen als particulier” en “Invullen als bedrijf” (enkel lege velden op dit scherm). Voorwaarden en handtekening klikt hij zelf aan.\n'
             + 'Hij kijkt nu als: ' + (klant ? 'klant (testaccount)' : 'beheerder') + '.\nScherm: ' + JSON.stringify(s) + '\nTechnische fouten: ' + JSON.stringify(fouten.slice(-5))
             + '\nLaatste testcontract: ' + JSON.stringify(a ? { formule: a.formule, status: a.status, geleverd: a.geleverd, betaald: a.betaald } : null)
             + '\nRecent gebeurd: ' + JSON.stringify((I && I.gebeurd || []).slice(0, 8).map(g => g.soort + ': ' + g.x + ' (' + (g.door || '') + ')'))
             + '\nVraag: ' + q.slice(0, 1500)
             + '\nAntwoord in het Nederlands, kort en concreet, als korte stappen. Verzin geen knoppen of functies. Lijkt het een fout in het platform, zeg dat dan eerlijk en raad “Meld probleem” aan. Geef JSON {"antwoord": "..."}.';
-          const r = await functie('m2g-ai', bs, { prompt: prompt.slice(0, 11500), tier: 'default', max_tokens: 700 });
-          meldIn(antwoord, (r.json && r.json.antwoord) || 'Geen antwoord gekregen. Probeer opnieuw.');
+          let r = await functie('m2g-ai', bs, { prompt: prompt.slice(0, 11500), tier: 'default', max_tokens: 1600 });
+          if (!(r.json && r.json.antwoord)) r = await functie('m2g-ai', bs, { prompt: prompt.slice(0, 11400) + '\nAntwoord in hoogstens vier korte zinnen.', tier: 'default', max_tokens: 2400 });
+          meldIn(antwoord, (r.json && r.json.antwoord) || 'De hulp gaf geen bruikbaar antwoord. Tik op “Meld probleem”, dan wordt je vraag met dit scherm bewaard.');
         } catch (e) { meldIn(antwoord, 'De hulp is even niet bereikbaar: ' + e.message, true); }
         ev.target.disabled = false;
+        // bij een vraag over ID, rijbewijs of lege velden: meteen zelf laten invullen
+        if (/\bid\b|identiteit|rijbewijs|paspoort|invul|ingevuld|gegevens/i.test(q)) {
+          const oud = antwoord.parentNode.querySelector('.nuinvullen'); if (oud) oud.remove();
+          const soort = (window.M2G_S && window.M2G_S.draft && window.M2G_S.draft.klant && window.M2G_S.draft.klant.type) === 'bedrijf' ? 'bedrijf' : 'particulier';
+          antwoord.after(el('div', { class: 'rij nuinvullen', style: 'margin-top:8px' }, el('button', { class: 'p', tekst: 'Vul dit scherm nu in', on: { click: e2 => invullen(soort, antwoord, e2.target) } })));
+        }
       } } }),
       el('button', { tekst: 'Meld probleem', on: { click: async ev => {
         const q = vraag.value.trim(); if (!q) { meldIn(antwoord, 'Schrijf eerst wat er misliep.', true); return; }
@@ -621,7 +637,11 @@
         let al = false; try { al = sessionStorage.getItem('m2gTestHerladen') === '1'; sessionStorage.setItem('m2gTestHerladen', r === 'nieuw' ? '1' : ''); } catch (e) { }
         if (r === 'nieuw' && !al) { location.reload(); return; }
         if (r === 'geen-beheer') toonLade(); else zelfInvullen();
-      } catch (e) { noteer(e.message || e); toonLade(); }
+      } catch (e) {
+        if (/geen testaccount/i.test(e.message || '')) flits('Meld je hier aan met je eigen account om als klant te testen. Lege velden worden vanzelf ingevuld.');
+        else { noteer(e.message || e); toonLade(); }
+        zelfInvullen();
+      }
       return;
     }
     const bs = await sessie(beheer());
