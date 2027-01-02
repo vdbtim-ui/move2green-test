@@ -137,7 +137,7 @@
   const tel = () => items().filter(i => i.staat === 'nieuw').length;
 
   /* ---------- Buy2Rent: pas goed als koper en huurder er allebei zijn, en geen van beide wil lang wachten ---------- */
-  const b2rRegels = () => { const s = (X().hkSet && X().hkSet()) || {}; return { voorschot: +s.voorschotKoper || 10, zoek: +s.zoekDagen || 14 }; };
+  const b2rRegels = () => { const s = (X().hkSet && X().hkSet()) || {}; return { voorschot: +s.voorschotKoper || 10, zoek: +s.zoekDagen || 60 }; };
   const model = i => (i.k && i.k.omschrijving && i.k.omschrijving.model) || '';
   const andereKant = (it, A) => A.filter(i => i.soort === 'c' && i.cat === 'buy2rent' && i.key !== it.key && i.staat !== 'dicht' && i.huurt !== it.huurt && model(i) === model(it));
   const dagen = iso => { const d = new Date(iso || ''); return isNaN(d) ? 0 : Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5)); };
