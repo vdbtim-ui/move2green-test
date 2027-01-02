@@ -188,19 +188,36 @@
     window.M2G_RENDER && window.M2G_RENDER();
     return n;
   }
-  // testklant: elk scherm dat gegevens vraagt vult zichzelf, eenmaal per stap
+  // Is de boeking met testgegevens ingevuld? Dan wordt ze als TEST bewaard (index.html, aanvraagDoc).
+  const TESTVELDEN = ['voornaam', 'naam', 'email', 'tel', 'geboorte', 'straat', 'postcode', 'bedrijf', 'btw'];
+  window.M2G_TEST_DRAFT = d => {
+    const k = d && d.klant; if (!k) return false;
+    if (k.idnr === 'TEST-ID-000001' || k.rbnr === 'TEST-RB-000001') return true;
+    if (['idvoor', 'idachter', 'rbvoor', 'rbachter'].some(v => TESTFOTO.test(k[v] || ''))) return true;
+    const tv = d.testVelden || {};
+    return TESTVELDEN.some(f => tv[f] && k[f] === tv[f]);
+  };
+  // testklant: elk scherm dat gegevens vraagt vult zichzelf, eenmaal per stap.
+  // beheerder: enkel een boeking, en pas na de gegevens uit je eigen account; die aanvraag is dan een TEST.
   const gedaan = new Set();
   function zelfInvullen() {
-    let bezig = false;
+    let bezig = false, wachtOp = null, sinds = 0;
     setInterval(async () => {
       const S = window.M2G_S;
-      if (bezig || !S) return;
+      if (!S) return;
       const d = S.draft, wiz = d && d.klant && !d.sending && document.querySelector('#dNext,#dSend');
-      const nd = S.naDoc, doc = nd && nd.klant && !nd.bezig && document.querySelector('[data-documentenpagina]');
+      if (!klant) testBalk(!!(wiz && window.M2G_TEST_DRAFT(d)));
+      if (bezig) return;
+      const nd = S.naDoc, doc = klant && nd && nd.klant && !nd.bezig && document.querySelector('[data-documentenpagina]');
       if (!wiz && !doc) return;
-      const sleutel = doc ? 'doc|' + nd.id : ['w', d.car || d.cid || '', d.formule, d.periode || '', d.step, d.klant.type || ''].join('|');
+      if (!klant) {
+        if (d.geenTest) return;
+        if (!d.accKlaar) { if (wachtOp !== d) { wachtOp = d; sinds = Date.now(); } if (Date.now() - sinds < 6000) return; }
+      }
       const wat = { velden: staatAan(AUTO_VELD), id: staatAan(AUTO_ID) };
-      if ((!wat.velden && !wat.id) || gedaan.has(sleutel)) return;
+      if (!wat.velden && !wat.id) return;
+      const sleutel = doc ? 'doc|' + nd.id : ['w', d.testSleutel || (d.testSleutel = hex(4)), d.formule, d.periode || '', d.step, d.klant.type || ''].join('|');
+      if (gedaan.has(sleutel)) return;
       bezig = true; gedaan.add(sleutel); fotoProbleem = '';
       try {
         await info();
@@ -209,17 +226,36 @@
         const n = doc ? await vulDocumenten(p, flits, wat) : await vulAanvraag(p, flits, wat);
         const beeld = ['idvoor', 'rbvoor'].some(v => TESTFOTO.test(((doc ? nd : d).klant || {})[v] || ''));
         if (fotoProbleem) flits(fotoProbleem, true);
-        else if (n) flits(!wat.velden ? 'Testbeelden van identiteitskaart en rijbewijs ingeladen.' : beeld ? 'Testgegevens ingevuld, met testbeelden van identiteitskaart en rijbewijs.' : 'Testgegevens ingevuld.');
+        else if (n) flits((!wat.velden ? 'Testbeelden van identiteitskaart en rijbewijs ingeladen.' : beeld ? 'Testgegevens ingevuld, met testbeelden van identiteitskaart en rijbewijs.' : 'Testgegevens ingevuld.')
+          + (!klant && window.M2G_TEST_DRAFT(d) ? ' Deze aanvraag wordt als TEST bewaard.' : ''));
       } catch (e) { noteer(e.message || e); }
       finally { bezig = false; }
     }, 900);
+  }
+  // beheerder: zichtbare melding zolang de boeking testgegevens bevat, met een knop om ze weg te halen
+  let BALK = null;
+  function testBalk(aan) {
+    if (!ROOT) return;
+    if (!aan) { if (BALK) { BALK.remove(); BALK = null; } return; }
+    if (BALK) return;
+    BALK = el('div', { class: 'balk', role: 'status' }, [el('span', { tekst: 'TEST-aanvraag' }), el('button', { tekst: 'Toch echt', on: { click: tochEcht } })]);
+    ROOT.append(BALK);
+  }
+  function tochEcht() {
+    const S = window.M2G_S, d = S && S.draft; if (!d || !d.klant) return;
+    const k = d.klant, tv = d.testVelden || {};
+    for (const [f, v] of Object.entries(tv)) if (k[f] === v) delete k[f];
+    delete d.testVelden; d.geenTest = true;
+    testBalk(false);
+    haalTestIdWeg();
+    flits('Testgegevens verwijderd. Dit is nu een echte aanvraag.');
   }
   // de aanvraag van de klant: alle stappen in één keer, enkel wat nog leeg is (voorwaarden aanvinken blijft jouw klik)
   async function vulAanvraag(p, meld, wat) {
     const S = window.M2G_S, d = S && S.draft;
     if (!d || !d.klant || !document.querySelector('#dNext,#dSend')) return null;
-    const k = d.klant; let n = 0;
-    const z = (sleutel, v) => { if (!k[sleutel] && v) { k[sleutel] = v; n++; } };
+    const k = d.klant, tv = d.testVelden || (d.testVelden = {}); let n = 0;
+    const z = (sleutel, v) => { if (!k[sleutel] && v) { k[sleutel] = v; tv[sleutel] = v; n++; } };
     if (wat.velden) {
       k.type = p.soort;
       z('voornaam', p.voornaam); z('naam', p.naam); z('email', p.email); z('tel', p.tel); z('geboorte', '1990-01-01');
@@ -239,7 +275,8 @@
     const uur = document.getElementById('k_uur');
     if (wat.velden && uur && !uur.value) { // een vrij uur, geen dat al geboekt is
       const o = [...uur.options].find(o => o.value && !o.disabled && !(window.uurBezet && window.uurBezet(k.start, o.value)));
-      if (o) { zet(uur, o.value); n++; } }
+      if (o) { zet(uur, o.value); tv.uur = o.value; n++; } }
+    window.boekBewaar && window.boekBewaar();
     return n;
   }
   // inname door de klant: testfoto's in elk leeg vak
@@ -286,7 +323,7 @@
   }
   function vinkGewijzigd(sleutel, aan) {
     zetAan(sleutel, aan);
-    if (aan) gedaan.clear();
+    if (aan) { gedaan.clear(); const d = window.M2G_S && window.M2G_S.draft; if (d) delete d.geenTest; }
     else if (sleutel === AUTO_ID) haalTestIdWeg();
   }
 
@@ -342,6 +379,8 @@
   .status{font-size:12.5px;color:#cfe8d2;margin:8px 0 0;min-height:1em;white-space:pre-wrap}
   .flits{position:fixed;left:10px;right:10px;bottom:calc(130px + env(safe-area-inset-bottom));max-width:420px;z-index:2147483002;background:#161616;color:#e9f5ea;border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4;box-shadow:0 8px 30px rgba(0,0,0,.35)}
   .flits.fout{color:#ff9d94}
+  .balk{position:fixed;left:98px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:2147482999;display:flex;align-items:center;gap:9px;height:38px;padding:0 4px 0 12px;border-radius:999px;border:1px solid #FBC719;background:#161616;color:#FBC719;font-size:13px;font-weight:700;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+  .balk button{min-height:30px;height:30px;border-radius:999px;font-size:12px;padding:0 11px}
   .fout{color:#ff9d94}
   `;
   let ROOT = null, LADE = null, PIL = null;
@@ -388,6 +427,14 @@
 
   function meldIn(box, t, fout) { box.textContent = t || ''; box.classList.toggle('fout', !!fout); }
   let BT = 0;
+  async function kopieer(t, knop) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch (e) {
+      const a = el('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0';
+      document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch (x) { } a.remove();
+    }
+    knop.textContent = ok ? 'Gekopieerd' : 'Niet gelukt'; setTimeout(() => { knop.textContent = 'Kopieer'; }, 1500);
+  }
   function flits(t, fout) {
     let f = ROOT.querySelector('.flits');
     if (!f) { f = el('div', { class: 'flits', role: 'status' }); ROOT.append(f); }
@@ -421,7 +468,12 @@
       return el('label', { class: 'vink' }, [c, el('span', { tekst: tekst })]);
     };
     b.append(el('h4', { tekst: 'Vanzelf invullen' }), vink(AUTO_ID, 'ID en rijbewijs inladen (testbeelden)'), vink(AUTO_VELD, 'Gegevens invullen (naam, adres, datum)'),
-      el('p', { class: 'stil', tekst: (klant ? 'Gebeurt vanzelf tijdens het boeken.' : 'Werkt wanneer je boekt als Testaccount Sara (knop hierboven).') + ' Voorwaarden en handtekening blijven jouw klik.' }));
+      el('p', { class: 'stil', tekst: (klant ? 'Gebeurt vanzelf tijdens het boeken.' : 'Werkt ook als je zelf boekt; die aanvraag wordt dan als TEST bewaard.') + ' Voorwaarden en handtekening blijven jouw klik.' }));
+    // een vast voorbeeldnummer (het bekende Belgische voorbeeld-IBAN) om formulieren te testen
+    const pr = I ? profiel('particulier') : null, houder = (pr && [pr.voornaam, pr.naam].filter(Boolean).join(' ')) || 'Jan Testklant', IBAN = 'BE68 5390 0754 7034';
+    const regel = (kop, toon, waard) => el('div', { class: 'lijn' }, [el('div', {}, [el('div', { class: 'tijd', tekst: kop }), el('div', { tekst: toon })]), el('button', { tekst: 'Kopieer', on: { click: ev => kopieer(waard || toon, ev.target) } })]);
+    b.append(el('h4', { tekst: 'Testrekening' }), el('div', { class: 'vak' }, [regel('Naam rekeninghouder', houder), regel('Rekeningnummer (IBAN)', IBAN, IBAN.replace(/ /g, '')),
+      el('div', { class: 'stil', style: 'margin-top:6px', tekst: 'Voorbeeldnummer om formulieren te testen, niet om geld op te storten.' })]));
     const keuze = el('select', { 'aria-label': 'Rol van het testaccount' }, ROLLEN.map(([k, n]) => el('option', { value: k, tekst: n })));
     try { const v = sessionStorage.getItem('m2gTestRol'); if (v) keuze.value = v; } catch (e) { }
     let nu = '';
@@ -574,7 +626,7 @@
     }
     const bs = await sessie(beheer());
     if (!bs) return;
-    try { const I = await info(); if (I && I.beheerder) { paneel(); gaNaarTab(); } } catch (e) { }
+    try { const I = await info(); if (I && I.beheerder) { paneel(); gaNaarTab(); zelfInvullen(); } } catch (e) { }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0));
   else setTimeout(start, 0);
