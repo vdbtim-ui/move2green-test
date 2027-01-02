@@ -251,7 +251,7 @@
         ${mag() ? '<button type="button" class="btn q sm" data-avbeheer="1">Tesla-configurator sturen of beheren</button>' : ''}</div>
       <div class="av-cats">${[''].concat(cats).map(c => `<button type="button" class="av-chip${cat === c ? ' aan' : ''}" data-avcat="${c}" style="--c:${c ? CAT[c][1] : '#888888'}">${c ? '<i></i>' : ''}${c ? CAT[c][0] : 'Alle'} (${c ? lijst.filter(i => i.cat === c).length : lijst.length})</button>`).join('')}</div>
       ${toon.length ? `<div class="av-lijst">${toon.map(kaart).join('')}</div>` : `<p class="av-leeg">${tab === 'nieuw' ? 'Niets meer te behandelen.' : tab === 'opv' ? 'Niets in opvolging.' : 'Nog niets afgesloten.'}</p>`}
-      <p class="note">Getekende contracten staan in <button type="button" class="btn q sm" data-bt="contracten">Boekingen (${nc})</button></p>
+      <p class="note">Bevestigde contracten staan in <button type="button" class="btn q sm" data-bt="contracten">Boekingen (${nc})</button></p>
     </div>`;
   }
 

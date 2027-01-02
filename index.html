@@ -14,7 +14,7 @@ window.M2G_AUTOMERK=m=>{const x=String(m||'').trim().toLowerCase().replace('citr
 <script src="risico.js?v=9adc208d9a" defer></script>
 <script src="netwerk.js?v=4f0621792a" defer></script>
 <script src="tesla-beheer.js?v=4f6e303802" defer></script>
-<script src="aanvragen.js?v=908a5d6eff" defer></script>
+<script src="aanvragen.js?v=870ca32dc5" defer></script>
 <script src="ophalen-beheer.js?v=13ea701ac3" defer></script>
 <script src="nieuwsbrief-mail.js?v=177e34bb82" defer></script>
 <script src="nieuwsbrief.js?v=278d27c6a2" defer></script>
@@ -33,6 +33,7 @@ window.M2G_KLAAR=()=>{if(!data){data=true;kijk()}};addEventListener('DOMContentL
 @media(prefers-color-scheme:dark){html.m2g-start:not([data-theme=light]){background:#1a1c1a}}
 #m2gStartLogo{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}#m2gStartLogo .logo{height:auto;width:180px}</style>
 <script>/* kale link opent meteen de website; op een toestel van een medewerker start hij bij de offertes */try{if(!location.hash&&localStorage.getItem('m2gMw')!=='1')history.replaceState(history.state,'',location.pathname+location.search+'#aanbod')}catch(e){}</script>
+<script>/* rechtstreekse link uit een interne mail (#beheer=dossiers/…): onthouden en gewoon Beheer openen; het dossier volgt zodra de gegevens er zijn */try{var m2gD=/^#beheer=(.+)$/.exec(location.hash);if(m2gD){window.M2G_DOEL=1;sessionStorage.setItem('m2gDoel',JSON.stringify({d:decodeURIComponent(m2gD[1]),t:Date.now()}));history.replaceState(history.state,'',location.pathname+location.search+'#beheer')}}catch(e){}</script>
 <title>Move2Green · elektrische wagens huren, leasen en kopen</title>
 <meta name="description" content="Elektrische wagens huren per dag, weekend, week of maand, RentRight, renting en Buy2Rent bij Move2Green in Destelbergen.">
 <meta property="og:type" content="website">
@@ -7377,6 +7378,18 @@ window.M2G_POORT={kan:a=>vdKanUur(a),bevestigd:a=>vdBevestigd(a),uur:(u,i)=>{con
 /* vanuit Aflever & inname: index.html#uur=<uid|id> opent meteen 'Dag en uur bevestigen' */
 const vdUitHash=()=>{const m=/^#uur=([^|]+)\|(.+)$/.exec(decodeURIComponent(location.hash||''));if(!m)return;location.replace(location.pathname+location.search+'#beheer');let n=0;const t=setInterval(()=>{let a=null;try{a=allAanvragen().find(x=>x.uid===m[1]&&x.id===m[2])}catch(e){}if(a){clearInterval(t);vdUur(a)}else if(++n>60)clearInterval(t)},500)};
 setTimeout(vdUitHash,0);window.addEventListener('hashchange',vdUitHash);
+/* Knop in een interne mail: index.html#beheer=dossiers/<uid>/aanvragen/<id> opent meteen dat dossier, ook als je eerst nog moet aanmelden (Tim 2/1) */
+let doelTimer=0;
+const doelOpen=()=>{
+ try{const h=/^#beheer=(.+)$/.exec(location.hash||'');if(h){sessionStorage.setItem('m2gDoel',JSON.stringify({d:decodeURIComponent(h[1]),t:Date.now()}));history.replaceState(history.state,'',location.pathname+location.search+'#beheer');render()}}catch(e){}
+ let x=null;try{x=JSON.parse(sessionStorage.getItem('m2gDoel')||'null')}catch(e){}
+ const weg=()=>{try{sessionStorage.removeItem('m2gDoel')}catch(e){}};
+ const m=x&&Date.now()-x.t<9e5&&/^dossiers\/([^\/]+)\/aanvragen\/([^\/]+)$/.exec(x.d||'');
+ if(!m){if(x)weg();return}
+ let n=0;clearInterval(doelTimer);doelTimer=setInterval(()=>{let a=null;try{a=S.owner&&allAanvragen().find(y=>y.uid===m[1]&&y.id===m[2])}catch(e){}
+  if(a){clearInterval(doelTimer);weg();S.btab=['getekend','goedgekeurd','actief','afgesloten','overgenomen'].includes(a.status)?'contracten':'aanvragen';S.adm=[a.uid,a.id];if(location.hash!=='#beheer')location.hash='#beheer';else render()}
+  else if(++n>120){clearInterval(doelTimer);weg()}},500)};
+setTimeout(doelOpen,0);window.addEventListener('hashchange',doelOpen);
 function vdPagina(T){
  const kaart=(t,k)=>`<article class="vd-k" style="--k:${k}"><div class="vd-tx"><p class="vd-c">${vdSoort(t[1])}</p><b>${t[1]}</b>${t[2]?`<p class="vd-o">${t[2]}</p>`:''}</div><div class="vd-kn">${t[3]}</div></article>`;
  const bundel=(L,k)=>`<details class="vd-k vd-b" style="--k:${k}" data-vdb="${esc(L[0][1])}"${(S.vdOpen||{})[L[0][1]]?' open':''}><summary><div class="vd-tx"><p class="vd-c">${vdSoort(L[0][1])}</p><b>${L[0][1]}</b><p class="vd-o">${L.length} keer · tik om te tonen</p></div><span class="vd-n">${L.length}</span></summary>${L.map(t=>`<div class="vd-r"><span>${t[2]}</span><span class="vd-kn">${t[3]}</span></div>`).join('')}</details>`;
@@ -9824,7 +9837,7 @@ document.head.appendChild(Object.assign(document.createElement('style'),{textCon
 .bk-leg i.ok{background:#37B63F}.bk-leg i.jij{background:#F97316}.bk-leg i.klant{background:#3B82F6}.bk-leg i.plan{background:#FBC719}.bk-leg i.x{background:#E5483B}
 `}));
 function bAanvragen(){return window.M2G_AANV?window.M2G_AANV.html():'<p class="note">Aanvragen laden…</p>'}
-/* Lopende aanvragen: offerte of contract gekregen, nog niet getekend en nog niet aan het rijden (vraag Tim 1/1) */
+/* Lopende aanvragen: offerte of voorstel verstuurd, nog niet bevestigd. Bevestigde huurcontracten staan in Boekingen (Tim 1/1 en 2/1) */
 function bLopendeAanvragen(){if(!window.M2G_IS_BOEKING)return '<p class="note">Laden…</p>';
  const A=allAanvragen().filter(a=>!window.M2G_IS_BOEKING(a)&&!['geweigerd','geannuleerd','afgesloten'].includes(a.status)),nodig=window.M2G_TEKEN_NODIG||(()=>false);
  const rest=A.filter(a=>['voorstel','goedgekeurd'].includes(a.status)&&!nodig(a)),O=((window.M2G_offertes&&window.M2G_offertes())||[]).filter(o=>o.status==='verzonden'&&!(o.omgezet||[]).length).sort((x,y)=>String(y.verzonden||'').localeCompare(String(x.verzonden||'')));
@@ -17030,7 +17043,7 @@ Gebruik null als iets niet leesbaar is. Verzin niets.`;
   /* De knop ‘Werkoverzicht openen’ in de ochtendmail gaat naar index.html#beheer: van buitenaf geopend tonen we het meteen (ook na aanmelden). */
   try {
     const nav = (performance.getEntriesByType('navigation') || [])[0];
-    if (location.hash === '#beheer' && (!nav || nav.type === 'navigate') && !String(document.referrer).startsWith(location.origin + '/')) sessionStorage.setItem('m2gWerkStart', '1');
+    if (location.hash === '#beheer' && !window.M2G_DOEL && (!nav || nav.type === 'navigate') && !String(document.referrer).startsWith(location.origin + '/')) sessionStorage.setItem('m2gWerkStart', '1');
   } catch (e) { }
   addEventListener('load', async () => {
     try {
@@ -36147,6 +36160,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   }
   function stBetaling(a) {
     if (a.status === 'voorstel') return { t: '–', s: '', k: '' };
+    if (a.formule !== 'verkoop' && a.betaald && !a.geleverdOp && ['getekend', 'goedgekeurd'].includes(a.status)) return { t: 'Betaald', s: a.betaaldOp ? uur(a.betaaldOp) : '', k: 'ok' };
     if (a.formule === 'verkoop' && a.prijsOntvangen) return { t: 'Volledig ontvangen', s: dm(String(a.prijsOntvangen.op || '').slice(0, 10)), k: 'ok' };
     if (a.formule === 'verkoop' && ['getekend', 'goedgekeurd'].includes(a.status) && (a.betaald || !(X.betaalPlan(a).totaal > 0))) return { t: 'Vóór de levering', s: 'volledige prijs', k: 'let' };
     if (a.status !== 'actief' && !a.betaald && X.betaalPlan(a).totaal > 0) return { t: 'Wacht op betaling', s: '', k: 'let' };
@@ -36260,8 +36274,8 @@ html:not(.m2g-shell) .slot{min-height:44px}
 .lc-t b{font-size:15px}.lc-n{font-size:12px;color:var(--mut)}.lc-s{font-size:12px;color:var(--mut);min-height:1em}.lc-t.lc-ok{border-left-color:#37B63F}.lc-t.lc-let{border-left-color:#E8A13B}.lc-uit{cursor:default}
 .lc-rij[hidden],.lc-grp[hidden],.lc-geen[hidden]{display:none}</style>`;
 
-  // een boeking = getekend, of de wagen rijdt al (ook zonder handtekening, bv. nog te tekenen na levering)
-  window.M2G_IS_BOEKING = a => !['geweigerd', 'geannuleerd', 'afgesloten'].includes(a.status) && (!!a.handtekening || !!a.geleverdOp || !!a.zonderHandtekening || ['getekend', 'actief', 'lopend'].includes(a.status));
+  // een boeking = bevestigd (goedgekeurde huur, ook als de handtekening nog moet komen), getekend, of de wagen rijdt al (Tim 2/1)
+  window.M2G_IS_BOEKING = a => !['geweigerd', 'geannuleerd', 'afgesloten'].includes(a.status) && (!!a.handtekening || !!a.geleverdOp || !!a.zonderHandtekening || ['getekend', 'actief', 'lopend'].includes(a.status) || (a.status === 'goedgekeurd' && a.formule !== 'verkoop'));
   window.M2G_LOPENDE = (alle, ctx) => {
     X = ctx;
     const e = X.esc, S = X.S;
@@ -38271,7 +38285,7 @@ html:not(.m2g-shell) .slot{min-height:44px}
   window.M2G_SORTEER = { alles, waarde };
 })();
 </script>
-<script>window.M2G_VERSIE="99372546118a";
+<script>window.M2G_VERSIE="03fae15cbcda";
 /* Vernieuwen zonder je plek te verliezen, en melden wanneer er een nieuwe versie online staat. */
 (function () {
   'use strict';
