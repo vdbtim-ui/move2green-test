@@ -2831,10 +2831,11 @@ function idHTML(f,L){
   const docs=f.idDocs||{},di=f.driverId||{};const w=idWarnings(f.driverId);
   const line=(k,v)=>v?`<span><span class="muted">${k}:</span> <b>${esc(v)}</b></span>`:'';
   const info=[line('Naam',di.idNaam||di.rbNaam),line('Geboren',fmtD(di.geboortedatum)),line('Nationaliteit',di.nationaliteit),line('ID-kaart nr',di.idNr),line('ID geldig tot',fmtD(di.idGeldig)),line('Rijbewijs nr',di.rbNr),line('Rijbewijs geldig tot',fmtD(di.rbGeldig)),line('Categorieën',(di.categorieen||[]).join(', ')),line('Cat. B geldig tot',fmtD(di.catBGeldig))].filter(Boolean).join(' · ');
-  const bs=BST[f.id];
+  const bs=BST[f.id],meer=idExtra(di).map(([k,v])=>line(k,v)).join(' · ');
   return `<div class="sub" style="margin-top:0">🪪 Identiteitskaart & rijbewijs bestuurder</div>${bstInfo(f,L)}${biBlok(f)}
   <div class="agrid">${IDSLOTS.map(([k,l])=>{const p=docs[k];const eigen=!p&&bs&&bs.b&&!bstAnders(f,bs.b)&&bs.urls[k];if(eigen)return `<div class="aslot"><a class="aimg" href="${esc(eigen)}" target="_blank" rel="noopener"><img src="${esc(eigen)}" alt=""></a><span>${l}<br><span class="muted">van de bestuurder</span></span>${L?'':`<label style="text-decoration:underline;cursor:pointer">Nieuwe foto<input type="file" accept="image/*" data-idin="${k}" hidden></label>`}</div>`;return `<div class="aslot">${p?`<button type="button" class="aimg" data-idslot="${k}"><img data-psrc="${esc(JSON.stringify(p))}" alt=""></button>`:(L?'<div class="aempty">–</div>':`<label class="aempty">🪪<input type="file" accept="image/*" data-idin="${k}"></label>`)}<span>${l}</span></div>`}).join('')}</div>
   ${L?(info?`<div style="font-size:13px;margin-top:8px;line-height:1.7">${info}</div>`:''):idVelden(f)}
+  ${meer?`<div style="font-size:13px;margin-top:6px;line-height:1.7">${meer}</div>`:''}
   ${w.length?`<div style="background:#fdecea;color:#8a2b20;border-radius:8px;padding:8px 10px;font-size:13px;margin-top:8px"><b>⚠︎ Let op:</b> ${w.map(esc).join(' · ')}</div>`:''}
   <div style="margin-top:6px">${bx('idConsent','Klant gaf uitdrukkelijk toestemming om een kopie van de identiteitskaart te bewaren',f)}</div>
   <div class="muted" style="font-size:12px">Deze foto's komen niet op de PDF en niet in de mail naar de klant. Het rijksregisternummer wordt nooit overgenomen.</div>`
@@ -2875,6 +2876,11 @@ async function vulBestuurder(f,vers){
       if(zet(di,'rbNr',d.rb_nr))kd.rbnr=di.rbNr;
       if(zet(di,'rbGeldig',dag(d.rb_geldig)))kd.rbgeldig=di.rbGeldig;
       if(d.rb_cat&&!(di.categorieen||[]).length){di.categorieen=String(d.rb_cat).split(/[,;]\s*/).filter(Boolean);n++}
+      const G=d.gelezen||{},vG=(k,...s)=>{for(const x of s){const w=G[x]&&G[x][k];if(w)return w}return ''};
+      if(Object.keys(G).length){const voor=JSON.stringify(di.lees||{});
+        idLees(di,'id',{geslacht:vG('geslacht','idvoor'),nationaliteit:vG('nationaliteit','idvoor'),geboorteplaats:vG('geboorteplaats','idachter','idvoor'),idafgifte:vG('afgifte','idachter','idvoor'),idplaats:vG('plaats','idachter','idvoor'),adres:vG('adres','idachter','idvoor')});
+        idLees(di,'rb',{geboorteplaats:vG('geboorteplaats','rbvoor'),rbvan:vG('afgifte','rbvoor'),rbinstantie:vG('instantie','rbvoor'),rbtabel:vG('tabel','rbachter'),rbcodes:vG('codes','rbachter'),adres:vG('adres','rbvoor')});
+        if(JSON.stringify(di.lees||{})!==voor)n++}
       for(const veld of Object.values(IDFOTO))if(paden[veld]&&!kd[veld]){kd[veld]=true;n++}
     }
     if(!n)return false;
@@ -2899,10 +2905,21 @@ function idVelden(f){const di=f.driverId||{},kd=f.klantDocs,dl=f.aanvraag&&f.kin
   ${[di.geboortedatum?'Geboren '+fmtD(di.geboortedatum):'',di.nationaliteit||'',(di.categorieen||[]).length?'Categorieën '+di.categorieen.join(', '):''].filter(Boolean).length?`<div class="muted" style="font-size:12.5px;margin-top:6px">${esc([di.geboortedatum?'Geboren '+fmtD(di.geboortedatum):'',di.nationaliteit||'',(di.categorieen||[]).length?'Categorieën '+di.categorieen.join(', '):''].filter(Boolean).join(' · '))}</div>`:''}</div>`}
 function refreshId(){const el=$('#iddocs');if(el&&cur.form){el.innerHTML=idHTML(cur.form,cur.form.status==='afgerond');hydrateImgs(el)}}
 const ID_CHECK=' This should be the side asked for, but it may be something else: first report what is really shown under "document" ("identiteitskaart"|"paspoort"|"verblijfskaart"|"rijbewijs"|"iets anders"|"onduidelijk") and "zijde" ("voorkant"|"achterkant"|"onduidelijk"; a passport photo page is "voorkant"; the back of an identity card has the machine-readable lines; the back of a driving licence has the table of categories). If it is another document or side, use null for the other keys.';
-const ID_PROMPT_ID=`This is a photo of the FRONT of an identity card (most likely a Belgian eID, possibly another EU ID card or a passport page). Read: surname, given names, date of birth, nationality, card/document number, and the expiry date ("geldig tot" / "valid until"). Dates are printed dd mm yyyy: return YYYY-MM-DD. NEVER return the national register number (rijksregisternummer) or any other personal number. Reply with only JSON: {"document":string,"zijde":string,"achternaam":string|null,"voornamen":string|null,"geboortedatum":string|null,"nationaliteit":string|null,"kaartnummer":string|null,"geldigTot":string|null}`+ID_CHECK;
-const ID_PROMPT_RB=`This is a photo of the FRONT of a driving licence (most likely a Belgian/EU card licence). Fields: 1 surname, 2 given names, 3 date and place of birth, 4b expiry date of the document, 5 licence number, 9 categories. Dates are printed dd.mm.yyyy: return YYYY-MM-DD. NEVER return a national register number. Reply with only JSON: {"document":string,"zijde":string,"achternaam":string|null,"voornamen":string|null,"geboortedatum":string|null,"rijbewijsnummer":string|null,"geldigTot":string|null,"categorieen":[strings]}`+ID_CHECK;
-const ID_PROMPT_RBA=`This is a photo of the BACK of a driving licence (EU card licence): a table with categories (column 9), issue dates (column 10) and expiry dates (column 11). Return only the categories that have a date filled in, with their expiry. Dates dd.mm.yyyy: return YYYY-MM-DD. Reply with only JSON: {"document":string,"zijde":string,"categorieen":[{"cat":string,"geldigTot":string|null}]}`+ID_CHECK;
-const ID_PROMPT_IDA=`This is a photo of the BACK of an identity card. Do not read or return any number. Reply with only JSON: {"document":string,"zijde":string}`+ID_CHECK;
+const ID_PROMPT_ID=`This is a photo of the FRONT of an identity card (most likely a Belgian eID, possibly another EU ID card or a passport page). Read everything printed on this side: surname, all given names, sex, date of birth, place of birth, nationality, card/document number, expiry date ("geldig tot" / "valid until"), date of issue, place or authority of issue, and the address only if it is printed. Dates are printed dd mm yyyy: return YYYY-MM-DD. NEVER return the national register number (rijksregisternummer) or any other personal number, and never the machine readable lines. Reply with only JSON: {"document":string,"zijde":string,"achternaam":string|null,"voornamen":string|null,"geslacht":"M"|"V"|"X"|null,"geboortedatum":string|null,"geboorteplaats":string|null,"nationaliteit":string|null,"kaartnummer":string|null,"geldigTot":string|null,"afgifteDatum":string|null,"afgiftePlaats":string|null,"adres":string|null}`+ID_CHECK;
+const ID_PROMPT_RB=`This is a photo of the FRONT of a driving licence (most likely a Belgian/EU card licence). Fields: 1 surname, 2 given names, 3 date and place of birth, 4a date of issue, 4b expiry date of the document, 4c issuing authority, 5 licence number, 8 address (only if printed), 9 categories. Read everything printed. Dates are printed dd.mm.yyyy: return YYYY-MM-DD. NEVER return field 4d or any national register number. Reply with only JSON: {"document":string,"zijde":string,"achternaam":string|null,"voornamen":string|null,"geboortedatum":string|null,"geboorteplaats":string|null,"afgifteDatum":string|null,"instantie":string|null,"rijbewijsnummer":string|null,"geldigTot":string|null,"adres":string|null,"categorieen":[strings]}`+ID_CHECK;
+const ID_PROMPT_RBA=`This is a photo of the BACK of a driving licence (EU card licence): a table with categories (column 9), issue dates (column 10), expiry dates (column 11) and restriction codes (column 12). Return only the categories that have a date filled in, and every code or remark that is printed. Dates dd.mm.yyyy: return YYYY-MM-DD. Never return a national register number. Reply with only JSON: {"document":string,"zijde":string,"categorieen":[{"cat":string,"sinds":string|null,"geldigTot":string|null,"codes":string|null}],"codes":string|null}`+ID_CHECK;
+const ID_PROMPT_IDA=`This is a photo of the BACK of an identity card. Read only the place of birth, the date and place of issue, and the address if it is printed. Dates: return YYYY-MM-DD. NEVER read or return any number (above all not the national register number) and never the machine readable lines. Reply with only JSON: {"document":string,"zijde":string,"geboorteplaats":string|null,"afgifteDatum":string|null,"afgiftePlaats":string|null,"adres":string|null}`+ID_CHECK;
+/* nooit een rijksregisternummer of de machineleesbare regels bewaren */
+const idVeilig=v=>{v=String(v??'').trim().slice(0,400);return !v||v==='null'||/(^|\D)\d{2}[.\- ]?\d{2}[.\- ]?\d{2}[.\- ]?\d{3}[.\- ]?\d{2}(\D|$)/.test(v)||v.includes('<<')||/[A-Z0-9<]{28,}/.test(v)?'':v};
+const ID_MEER={id:['geslacht','nationaliteit','geboorteplaats','idafgifte','idplaats','adres'],rb:['geboorteplaats','rbvan','rbinstantie','rbtabel','rbcodes','adres']};
+const ID_DATUM=['idafgifte','rbvan'];
+function idLees(di,kant,o){const L=di.lees||{},x={...(L[kant]||{})};for(const [k,v] of Object.entries(o)){const t=idVeilig(v);if(t&&(!ID_DATUM.includes(k)||/^\d{4}-\d{2}-\d{2}$/.test(t)))x[k]=t}if(Object.keys(x).length)di.lees={...L,[kant]:x}}
+/* wat al eerder gelezen werd (boeken of bestuurderslink) meenemen in het formulier */
+function idUitKlant(k){const di={};for(const w of ['id','rb']){const a={...((k.lees||{})[w]||{}),...((k.gelezen||{})[w]||{})};idLees(di,w,Object.fromEntries(ID_MEER[w].filter(f=>a[f]).map(f=>[f,a[f]])))}return di.lees}
+const idDag=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.slice(8)+'/'+v.slice(5,7)+'/'+v.slice(0,4):(v||'');
+function idExtra(di){const a=(di.lees||{}).id||{},b=(di.lees||{}).rb||{};
+  return [['Geslacht',({M:'Man',V:'Vrouw',F:'Vrouw'})[String(a.geslacht||'').toUpperCase()]||a.geslacht],['Geboorteplaats',a.geboorteplaats||b.geboorteplaats],['ID afgegeven',[idDag(a.idafgifte),a.idplaats].filter(Boolean).join(' · ')],
+    ['Rijbewijs afgegeven',[idDag(b.rbvan),b.rbinstantie].filter(Boolean).join(' · ')],['Rijbewijs B behaald op',idDag(di.rbSinds)],['Categorieën met datums',b.rbtabel],['Codes',b.rbcodes],['Adres op de kaart',a.adres||b.adres]].filter(x=>x[1])}
 async function readIdDoc(slot,file){
   if(!(await Store.initSample()))return null;
   const prompt=slot==='idv'?ID_PROMPT_ID:slot==='ida'?ID_PROMPT_IDA:slot==='rbv'?ID_PROMPT_RB:slot==='rba'?ID_PROMPT_RBA:null;if(!prompt)return null;
@@ -2929,6 +2946,12 @@ async function idFlow(slot,file){
   if(r&&slot==='idv'){if(nm)di.idNaam=nm;Object.assign(di,{geboortedatum:r.geboortedatum||di.geboortedatum||'',nationaliteit:r.nationaliteit||di.nationaliteit||'',idNr:r.kaartnummer||di.idNr||'',idGeldig:r.geldigTot||di.idGeldig||''})}
   if(r&&slot==='rbv'){if(nm)di.rbNaam=nm;Object.assign(di,{geboortedatum:di.geboortedatum||r.geboortedatum||'',rbNr:r.rijbewijsnummer||di.rbNr||'',rbGeldig:r.geldigTot||di.rbGeldig||''});if(Array.isArray(r.categorieen)&&r.categorieen.length)di.categorieen=r.categorieen.map(String)}
   if(r&&slot==='rba'&&Array.isArray(r.categorieen)){di.categorieen=r.categorieen.map(c=>String(c.cat||c).trim()).filter(Boolean);const b=r.categorieen.find(c=>/^B$/i.test(String(c.cat||'').trim()));if(b&&b.geldigTot)di.catBGeldig=b.geldigTot}
+  if(r&&slot==='idv')idLees(di,'id',{geslacht:r.geslacht,nationaliteit:r.nationaliteit,geboorteplaats:r.geboorteplaats,idafgifte:r.afgifteDatum,idplaats:r.afgiftePlaats,adres:r.adres});
+  if(r&&slot==='ida'){idLees(di,'id',{geboorteplaats:r.geboorteplaats,idafgifte:r.afgifteDatum,idplaats:r.afgiftePlaats,adres:r.adres})}
+  if(r&&slot==='rbv')idLees(di,'rb',{geboorteplaats:r.geboorteplaats,rbvan:r.afgifteDatum,rbinstantie:r.instantie,adres:r.adres});
+  if(r&&slot==='rba'&&Array.isArray(r.categorieen)){const C=r.categorieen.filter(c=>c&&typeof c==='object'&&c.cat);
+    idLees(di,'rb',{rbtabel:C.filter(c=>c.sinds||c.geldigTot).map(c=>String(c.cat).trim()+(c.sinds?' '+idDag(c.sinds):'')+(c.geldigTot?' tot '+idDag(c.geldigTot):'')).join('; '),rbcodes:[...new Set([...C.map(c=>c.codes),r.codes].map(x=>String(x||'').trim()).filter(x=>x&&x!=='null'))].join(', ')});
+    const b=C.find(c=>/^B$/i.test(String(c.cat).trim()));if(b&&/^\d{4}-\d{2}-\d{2}$/.test(b.sinds||''))di.rbSinds=b.sinds}
   di.at=Date.now();
   if(nm&&f.bestuurder.naam&&normName(nm)!==normName(f.bestuurder.naam)){
     if(await ask(`Naam op het document: “${nm}”. Op het formulier staat “${f.bestuurder.naam}”. Naam op het formulier vervangen?`,'Vervangen'))f.bestuurder.naam=nm}
@@ -3356,7 +3379,7 @@ async function vulKlant(f){
     if(!(a.bedrijf||k.bedrijf)&&naam&&leeg(f.bestuurder)){
       f.bestuurder=bstVan(k)||{naam,adres,postcode:pc,contact:'',tel:k.tel||'',email:k.email||''};gevuld=true;
       if(a.formule!=='verkoop'&&leeg(f.driverId)){f.klantDocs={idnr:k.idnr||'',idgeldig:k.idgeldig||'',rbnr:k.rbnr||'',rbgeldig:k.rbgeldig||'',idvoor:!!k.idvoor,idachter:!!k.idachter,rbvoor:!!k.rbvoor,rbachter:!!k.rbachter};
-        f.driverId={idNr:k.idnr||'',idGeldig:k.idgeldig||'',rbNr:k.rbnr||'',rbGeldig:k.rbgeldig||'',geboortedatum:k.geboorte||'',nationaliteit:k.nationaliteit||''}}}
+        f.driverId={idNr:k.idnr||'',idGeldig:k.idgeldig||'',rbNr:k.rbnr||'',rbGeldig:k.rbgeldig||'',geboortedatum:k.geboorte||'',nationaliteit:k.nationaliteit||'',lees:idUitKlant(k)}}}
     klantNagekeken.add(sleutel);
     if(!gevuld)return;
     if(!f.contract)f.contract=a.nummer||'';
@@ -4326,7 +4349,7 @@ async function startVanAanvraag(uidK,aid){
   if(k.bedrijf)Object.assign(f.werkgever,{bedrijf:k.bedrijf,adres,postcode:pc,contact:naam,tel:k.tel||''});
   f.aanvraag=ref;f.contract=a.nummer||'';f.datum=window.M2G_KLAARM&&a.levering&&a.levering.d>todayISO()?a.levering.d:todayISO();leverVanContract(f,a);if(isTest(a)){f.demo=true;f.testaccount=!!a.testaccount}
   if(a.formule!=='verkoop'){f.klantDocs={idnr:k.idnr||'',idgeldig:k.idgeldig||'',rbnr:k.rbnr||'',rbgeldig:k.rbgeldig||'',idvoor:!!k.idvoor,idachter:!!k.idachter,rbvoor:!!k.rbvoor,rbachter:!!k.rbachter};
-  f.driverId={idNr:k.idnr||'',idGeldig:k.idgeldig||'',rbNr:k.rbnr||'',rbGeldig:k.rbgeldig||'',geboortedatum:k.geboorte||'',nationaliteit:k.nationaliteit||''}}
+  f.driverId={idNr:k.idnr||'',idGeldig:k.idgeldig||'',rbNr:k.rbnr||'',rbGeldig:k.rbgeldig||'',geboortedatum:k.geboorte||'',nationaliteit:k.nationaliteit||'',lees:idUitKlant(k)}}
   const forms2=(await Store.list('forms',['vid',v.id])).filter(x=>x.status==='afgerond').sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
   if(forms2[0])for(const kk of ['sleutels','hoofdsteunen','brandstofpas','rolhoes','alarm','bandenpomp','trekhaak','onderhoud','codes'])f.staat[kk]=forms2[0].staat?.[kk]??f.staat[kk];
   claimNew(f);logEntry(f,'aangemaakt vanuit aanvraag '+(a.nummer||''));await saveDoc('forms/'+f.id,f);

@@ -8,15 +8,15 @@
 <title>Je betaling · Move2Green</title>
 <script>try{var t=localStorage.getItem('m2g_thema');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="look.css?v=8b1e6bd7d5">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="look.css?v=303491afe0">
 <style>
 main{max-width:600px}
 .proef{margin:0 0 14px;padding:10px 14px;border-radius:16px;border:1px dashed color-mix(in srgb,var(--y) 85%,transparent);background:color-mix(in srgb,var(--y) 12%,transparent);color:var(--amber);font-size:14px;font-weight:600}
 .lijn{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
 .lijn:first-child{border-top:0;padding-top:0}
 .lijn span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
-.totaal{align-items:baseline;padding-top:14px;font:700 19px/1.3 "Space Grotesk",Inter,sans-serif}
+.totaal{align-items:baseline;padding-top:14px;font:700 19px/1.3 Inter,sans-serif}
 .totaal span:last-child{font-size:26px;letter-spacing:-.02em}
 .keuze .wat{flex:1;min-width:0}
 .keuze .prijs{white-space:nowrap;font-weight:700}
@@ -41,6 +41,11 @@ main button,main a.knop{display:flex;align-items:center;justify-content:center;g
 main button.tweede,main a.knop.tweede{background:transparent;color:var(--gd);border-color:color-mix(in srgb,var(--g) 75%,transparent);box-shadow:none}
 @media (hover:hover){main button:not(:disabled):hover,main a.knop:hover{transform:translateY(-1px)}}
 main button+button,main a.knop+button{margin-top:10px}
+main button .blogo{flex:none;width:32px;height:24px;border-radius:4px;background:#fff}
+.spreid{margin-top:18px;padding-top:14px;border-top:1px solid rgba(127,127,127,.25)}
+.spreid>p:first-child{margin:0}
+.spreid button+.zacht{margin-top:12px}
+.spreid .warn{margin-bottom:0;font-size:14px}
 main button:disabled{opacity:.5;box-shadow:none;cursor:default}
 </style>
 <script src="look.js?v=ee23b21dac" defer></script>
@@ -57,7 +62,7 @@ main button:disabled{opacity:.5;box-shadow:none;cursor:default}
   'use strict';
   const SB = 'https://yxqpvbtqcjikaqytugty.supabase.co', KEY = 'sb_publishable_8_k9ht3izXl8HrbF52LTqA_LwxwNGRj';
   const app = document.getElementById('app');
-  // PayPal kan bij het terugsturen iets achter de link plakken of het stuk na # weglaten: daarom bewaren we de link ook even in de browser.
+  // PayPal of Mollie kunnen bij het terugsturen iets achter de link plakken of het stuk na # weglaten: daarom bewaren we de link ook even in de browser.
   const retour = new URLSearchParams(location.search).get('r'), terug = retour === '1', geannuleerdPP = retour === '2';
   let token = (new URLSearchParams((location.hash || '').replace(/^#/, '')).get('t') || '').split(/[?&]/)[0];
   if (!token && retour) { try { token = localStorage.getItem('m2g_pp_betaal') || ''; if (token) history.replaceState(null, '', location.pathname + location.search + '#t=' + token); } catch (e) {} }
@@ -77,7 +82,7 @@ main button:disabled{opacity:.5;box-shadow:none;cursor:default}
 
   const proefBalk = x => x.proef ? '<div class="proef">Proefbetaling: dit is de testomgeving, er gaat geen echt geld van je rekening.</div>' : '';
   const domi = x => x.domiNodig && !x.domiActief ? `<div class="kaart let"><h2>Domiciliëring nodig</h2><p>Voor dit contract is ook domiciliëring verplicht. Je tekent ze online in je klantzone.</p><a class="knop tweede" href="index.html#klantzone">Naar mijn klantzone</a></div>` : '';
-  const titel = x => x.soort === 'periode' ? 'Je maandhuur' : x.soort === 'start' ? (x.boeking ? 'Je boeking' : 'Je huur bevestigen') : x.soort === 'hk_voorschot' ? 'Je voorschot' : x.soort === 'hk_start' ? 'Waarborg en eerste maand' : 'Je betaling';
+  const titel = x => x.soort === 'periode' ? 'Je maandhuur' : x.soort === 'start' ? (x.boeking ? 'Je boeking' : 'Je huur bevestigen') : x.soort === 'voorschot' || x.soort === 'hk_voorschot' ? 'Je voorschot' : x.soort === 'hk_start' ? 'Waarborg en eerste maand' : 'Je betaling';
   const hk = x => String(x.soort || '').startsWith('hk_');
 
   const feest = () => `<img class="feest" alt="" src="feest/feest_getekend_vinkje${matchMedia('(prefers-reduced-motion: reduce)').matches ? '_stil.png' : '.gif'}" onerror="this.remove()">`;
@@ -87,10 +92,10 @@ main button:disabled{opacity:.5;box-shadow:none;cursor:default}
 
   function teken(x, bezig, nogEens) {
     document.querySelector('h1').textContent = titel(x);
-    const kop = `<div class="kaart"><h2>${esc(x.wagen || x.omschrijving || 'Je huur')}</h2><div class="zacht">${x.nummer ? (hk(x) ? 'Referentie ' : 'Contract ') + esc(x.nummer) : ''}${x.van && x.soort !== 'hk_voorschot' ? ' · start ' + dnl(x.van) : ''}${x.tot ? ' tot ' + dnl(x.tot) : ''}</div></div>`;
+    const kop = `<div class="kaart"><h2>${esc(x.wagen || x.omschrijving || 'Je huur')}</h2><div class="zacht">${x.nummer ? (hk(x) ? 'Referentie ' : 'Contract ') + esc(x.nummer) : ''}${x.van && x.soort !== 'hk_voorschot' && x.soort !== 'voorschot' ? ' · start ' + dnl(x.van) : ''}${x.tot ? ' tot ' + dnl(x.tot) : ''}</div></div>`;
     if (x.betaald && !x.geannuleerd && (x.boeking || x.soort === 'start')) { klaar(x); return; }
     if (x.betaald) {
-      app.innerHTML = `<div class="kaart ok"><h2>Betaling ontvangen ✓</h2><p>Dank je${x.voornaam ? ', ' + esc(x.voornaam) : ''}. ${x.boeking ? (x.boeking.bevestigNodig ? 'Je boeking is binnen. We bevestigen je startmoment zo snel mogelijk, je krijgt bericht. Kunnen we niet leveren, dan bellen we je voor een ander moment of krijg je je geld terug.' : 'Je boeking is bevestigd. We maken je wagen klaar.') : x.soort === 'start' ? 'We maken je wagen nu klaar en laten je weten wanneer je hem kan ophalen.' : x.soort === 'hk_voorschot' ? 'Je voorschot is ontvangen. Je volgt de volgende stappen in je klantzone.' : x.soort === 'hk_start' ? 'We maken je wagen klaar en laten je weten wanneer je kan starten.' : 'Je betaling is verwerkt.'}</p></div>${kop}${domi(x)}`;
+      app.innerHTML = `<div class="kaart ok"><h2>Betaling ontvangen ✓</h2><p>Dank je${x.voornaam ? ', ' + esc(x.voornaam) : ''}. ${x.boeking ? (x.boeking.bevestigNodig ? 'Je boeking is binnen. We bevestigen je startmoment zo snel mogelijk, je krijgt bericht. Kunnen we niet leveren, dan bellen we je voor een ander moment of krijg je je geld terug.' : 'Je boeking is bevestigd. We maken je wagen klaar.') : x.soort === 'start' ? 'We maken je wagen nu klaar en laten je weten wanneer je hem kan ophalen.' : x.soort === 'hk_voorschot' ? 'Je voorschot is ontvangen. Je volgt de volgende stappen in je klantzone.' : x.soort === 'voorschot' ? 'Je voorschot is ontvangen. We keuren je aanvraag nu definitief goed; de volgende stappen zie je in je klantzone.' : x.soort === 'hk_start' ? 'We maken je wagen klaar en laten je weten wanneer je kan starten.' : 'Je betaling is verwerkt.'}</p></div>${kop}${domi(x)}`;
       return;
     }
     if (x.geannuleerd) { mislukt('Niet meer te betalen', hk(x) ? 'Deze betaallink is niet meer geldig. Open je klantzone om te zien wat er openstaat.' : 'Dit contract loopt niet meer, dus je hoeft niets te betalen.'); return; }
@@ -100,6 +105,14 @@ main button:disabled{opacity:.5;box-shadow:none;cursor:default}
       return;
     }
     if (!x.teBetalen) { app.innerHTML = `${kop}<div class="kaart"><p>Voor deze betaling hoef je hier nu niets te doen.</p><p class="zacht">${HELP}</p></div>`; return; }
+    // officiële betaallogo's, rechtstreeks van Mollie; de knoptekst noemt de naam al (alt leeg), lukt het laden niet dan valt het logo weg
+    const logo = m => `<img class="blogo" src="https://www.mollie.com/external/icons/payment-methods/${m}.svg" alt="" width="32" height="24" referrerpolicy="no-referrer" onerror="this.remove()">`;
+    // spreiden kan enkel als de server het aanbiedt; Alma en Klarna beslissen zelf over de klant
+    const SPREID = { alma: ['Alma', 'Gespreid betalen met Alma'], klarna: ['Klarna', 'Later of gespreid betalen met Klarna'] };
+    const sch = (Array.isArray(x.schijven) ? x.schijven : []).filter(m => SPREID[m]);
+    const spreid = sch.length ? `<div class="spreid"><p class="zacht">Liever spreiden?</p>${sch.map(m => `<button type="button" class="tweede" data-via="${m}"${bezig ? ' disabled' : ''}>${logo(m)}<span>${SPREID[m][1]}</span></button>`).join('')}
+      <p class="zacht">Enkel voor particulieren. ${sch.map(m => SPREID[m][0]).join(' of ')} beslist of je in aanmerking komt; hun voorwaarden gelden. Daarvoor krijgen ze je naam, adres en e-mailadres.</p>
+      <p class="warn"><b>Let op, geld lenen kost ook geld.</b></p></div>` : '';
     const lijnen = Array.isArray(x.lijnen) ? x.lijnen.map(l => `<div class="lijn"><span>${esc(l.name)}${Number(l.vat) === 21 ? ' <span class="zacht">incl. btw</span>' : ''}</span><span>${eur((Number(l.amount) || 0) * (Number(l.price) || 0))}</span></div>`).join('') : '';
     const vorige = terug && x.laatste === 'mislukt' ? '<div class="kaart let"><p>De betaling is niet gelukt. Je kan het meteen opnieuw proberen.</p></div>'
       : bezig ? '<div class="kaart"><p>We controleren je betaling…</p></div>'
@@ -107,21 +120,21 @@ main button:disabled{opacity:.5;box-shadow:none;cursor:default}
       : terug && x.laatste === 'open' ? '<div class="kaart let"><p>We hebben nog geen bevestiging van je betaling. Heb je betaald? Wacht dan even en vernieuw deze pagina; betaal niet twee keer.</p></div>' : '';
     app.innerHTML = `${proefBalk(x)}${vorige}${kop}
       <div class="kaart">${lijnen}<div class="lijn totaal"><span>Te betalen</span><span>${eur(x.bedrag)}</span></div>
-      ${x.paypal ? `<button type="button" id="betaal"${bezig ? ' disabled' : ''}>Betaal ${eur(x.bedrag)} met Bancontact of kaart</button>
-      <button type="button" class="tweede" id="betaalPP"${bezig ? ' disabled' : ''}>Betaal ${eur(x.bedrag)} met PayPal</button>`
-      : `<button type="button" id="betaal"${bezig ? ' disabled' : ''}>Betaal ${eur(x.bedrag)} online</button>`}
+      ${x.paypal ? `<button type="button" id="betaal"${bezig ? ' disabled' : ''}>${logo('bancontact')}<span>Betaal ${eur(x.bedrag)} met Bancontact of kaart</span></button>
+      <button type="button" class="tweede" id="betaalPP"${bezig ? ' disabled' : ''}>${logo('paypal')}<span>Betaal ${eur(x.bedrag)} met PayPal</span></button>`
+      : `<button type="button" id="betaal"${bezig ? ' disabled' : ''}>${logo('bancontact')}<span>Betaal ${eur(x.bedrag)} online</span></button>`}
       <p class="fout" id="fout" role="alert"></p>
-      <p class="zacht">${x.paypal ? 'Met Bancontact of kaart betaal je op de beveiligde pagina van onze betaalpartner CCV en bevestig je bij je eigen bank. Met PayPal meld je je aan bij PayPal. Is je daglimiet te laag, verhoog die dan in je bank-app of schrijf het bedrag over.' : 'Je betaalt op de beveiligde pagina van onze betaalpartner CCV. Je vult je kaartnummer in en bevestigt bij je eigen bank, of je gebruikt de Bancontact-app. Is je daglimiet te laag, verhoog die dan in je bank-app of schrijf het bedrag over.'}${x.boeking ? ' Je boeking is pas definitief na betaling.' : x.soort === 'start' ? ' Zodra je betaling binnen is, maken we je wagen klaar.' : ''}</p></div>${domi(x)}`;
-    const knoppen = [...app.querySelectorAll('#betaal, #betaalPP')];
+      <p class="zacht">${x.paypal ? 'Met Bancontact of kaart betaal je op de beveiligde pagina van onze betaalpartner en bevestig je bij je eigen bank. Met PayPal meld je je aan bij PayPal. Is je daglimiet te laag, verhoog die dan in je bank-app of schrijf het bedrag over.' : 'Je betaalt op de beveiligde pagina van onze betaalpartner. Je vult je kaartnummer in en bevestigt bij je eigen bank, of je gebruikt de Bancontact-app. Is je daglimiet te laag, verhoog die dan in je bank-app of schrijf het bedrag over.'}${x.boeking ? ' Je boeking is pas definitief na betaling.' : x.soort === 'start' ? ' Zodra je betaling binnen is, maken we je wagen klaar.' : x.soort === 'voorschot' ? ' Zodra je voorschot binnen is, keuren we je aanvraag goed.' : ''}</p>${spreid}</div>${domi(x)}`;
+    const knoppen = [...app.querySelectorAll('#betaal, #betaalPP, [data-via]')];
     for (const knop of knoppen) knop.onclick = async () => {
-      const oud = knop.textContent, via = knop.id === 'betaalPP' ? 'paypal' : 'ccv';
+      const oud = knop.innerHTML, via = knop.dataset.via || (knop.id === 'betaalPP' ? 'paypal' : 'ccv');
       knoppen.forEach(k => k.disabled = true); knop.textContent = 'Even geduld…'; fout('');
       try {
-        const r = await vraag('betaal', via === 'paypal' ? { via } : {});
-        if (r.ok && r.url) { if (via === 'paypal') { try { localStorage.setItem('m2g_pp_betaal', token); } catch (e) {} } window.M2G_BEZIG && M2G_BEZIG.vast(); location.href = r.url; return; }
+        const r = await vraag('betaal', via === 'ccv' ? {} : { via });
+        if (r.ok && r.url) { try { localStorage.setItem('m2g_pp_betaal', token); } catch (e) {} window.M2G_BEZIG && M2G_BEZIG.vast(); location.href = r.url; return; }
         fout(r.fout || 'Dat lukte niet.');
       } catch (err) { fout(err.message); }
-      knoppen.forEach(k => k.disabled = false); knop.textContent = oud;
+      knoppen.forEach(k => k.disabled = false); knop.innerHTML = oud;
     };
   }
 

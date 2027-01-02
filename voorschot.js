@@ -13,7 +13,7 @@
     if (document.getElementById('vsbStijl')) return;
     const s = document.createElement('style'); s.id = 'vsbStijl';
     s.textContent = `.vsb{container-type:inline-size;width:100%;box-sizing:border-box;margin:10px 0 4px;border:1px solid var(--line,#d9d6d0);border-radius:14px;padding:10px 12px;text-align:left;font-size:13px}
-.vsb-kop{display:flex;justify-content:space-between;gap:4px 10px;align-items:baseline;flex-wrap:wrap}.vsb-kop span{color:var(--mut,#777)}.vsb-kop b{font:600 18px/1.2 "Space Grotesk",Inter,sans-serif}
+.vsb-kop{display:flex;justify-content:space-between;gap:4px 10px;align-items:baseline;flex-wrap:wrap}.vsb-kop span{color:var(--mut,#777)}.vsb-kop b{font:600 18px/1.2 Inter,sans-serif}
 .vsb input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:10px;min-height:0;margin:14px 0 6px;padding:0;border:0;border-radius:99px;background-color:#37B63F;box-shadow:none;cursor:pointer}
 .vsb input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #111;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 .vsb input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid #111}
