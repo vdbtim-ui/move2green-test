@@ -47,22 +47,22 @@
   }
 
   function teken(el) {
-    const S = el._vsb, cfg = S.cfg, d = cfg.drempel || {}, v = S.v, p = niveau(v, d), [risico, naam, kleur] = N[p], M = op100(d.middel || 0), L = op100(d.laag || 0);
+    const S = el._vsb, cfg = S.cfg, d = cfg.drempel || {}, v = S.v, p = N[cfg.vast] ? cfg.vast : niveau(v, d), [risico, naam, kleur] = N[p], M = op100(d.middel || 0), L = op100(d.laag || 0);
     const J = cfg.jaren(v) || [], J0 = v > 0 ? (cfg.jaren(0) || []) : [];
     el.firstElementChild.style.setProperty('--k', kleur);
     el.querySelector('.vsb-kop b').textContent = rond(v) + (cfg.prijs > 0 ? ' · ' + (v / cfg.prijs * 100).toLocaleString('nl-BE', { maximumFractionDigits: 1 }) + '%' : '');
-    el.querySelector('input').style.backgroundImage = strook(d, S.mx);
-    el.querySelector('.vsb-zone').innerHTML = d.laag > 0
+    const rg = el.querySelector('input'); rg.style.backgroundImage = N[cfg.vast] ? 'none' : strook(d, S.mx); rg.style.backgroundColor = N[cfg.vast] ? kleur : '';
+    el.querySelector('.vsb-zone').innerHTML = d.laag > 0 && !N[cfg.vast]
       ? [['Hoog<i> risico</i>', M], ['Middel', L - M], ['Laag<i> risico</i>', S.mx - L]].map(([t, w]) => `<span style="flex:${Math.max(0, w)} 1 0;min-width:0">${t}</span>`).join('') : '';
-    const zin = !(d.laag > 0) ? '' : p === 'laag' ? 'De prijs is zo gelijk mogelijk over de jaren verdeeld.'
+    const zin = N[cfg.vast] ? 'Door jou gekozen. Een voorschot verlaagt de prijs, niet het risico.' : !(d.laag > 0) ? '' : p === 'laag' ? 'De prijs is zo gelijk mogelijk over de jaren verdeeld.'
       : p === 'middel' ? `Nog <b>${rond(L - v)}</b> erbij voor laag risico.` : `Nog <b>${rond(M - v)}</b> erbij voor middel risico.`;
     const mxP = Math.max(1, ...J.map(j => j.prijs), ...J0.map(j => j.prijs));
     const rijen = J.map((j, i) => `<div class="vsb-rij"><span>Jaar ${j.jaar}</span><div class="vsb-bk"><i style="width:${(j.prijs / mxP * 100).toFixed(1)}%"></i>${J0[i] ? `<em style="left:${(J0[i].prijs / mxP * 100).toFixed(1)}%"></em>` : ''}</div><b>${eur(j.prijs)}</b></div>`).join('');
     const sub = J.length > 1 ? `Van jaar 1 naar jaar ${J.length} daalt de prijs <b>${eur(daling(J))}</b>.` + (J0.length ? ` Zonder voorschot is dat ${eur(daling(J0))} (de streepjes) en start je ${eur(J0[0].prijs - J[0].prijs)} hoger.` : '') : '';
     const min = +cfg.waarborgMin || 0, wb = cfg.waarborgNu ? +cfg.waarborgNu() : null;
     const let_ = p === 'hoog' && min > 0 && wb !== null && wb < min ? `<p class="vsb-let">Let op: bij hoog risico vraagt de website minstens ${rond(min)} waarborg. In deze offerte staat ${rond(wb)}.</p>` : '';
-    el.querySelector('.vsb-st').innerHTML = `<strong>${risico}</strong> · prijsniveau ${naam}<br>${zin}`;
-    const kn = el.querySelector('.vsb-knop'); kn.hidden = !(d.laag > 0);
+    el.querySelector('.vsb-st').innerHTML = `<strong>${risico}</strong>${N[cfg.vast] ? '' : ' · prijsniveau ' + naam}<br>${zin}`;
+    const kn = el.querySelector('.vsb-knop'); kn.hidden = !(d.laag > 0) || !!N[cfg.vast];
     [['hoog', 0], ['middel', M], ['laag', L]].forEach(([k, bedrag], i) => {
       const b = kn.children[i];
       b.dataset.vsk = bedrag; b.classList.toggle('on', p === k); b.setAttribute('aria-pressed', p === k); b.style.setProperty('--k', N[k][2]);
