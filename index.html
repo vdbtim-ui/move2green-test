@@ -2296,7 +2296,7 @@ function klantBlok(){const box=$('#klR');if(!box)return;
   box.querySelectorAll('[data-klr]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.klr===k);b.disabled=!kan});
   const wb=box.querySelector('#klWb');if(document.activeElement!==wb)wb.value=D.waarborgHand===undefined||D.waarborgHand===null?'':D.waarborgHand;
   box.querySelector('[data-klu]').textContent=!kan?'RentRight kan niet voor deze wagen.':k?'Hoe lager het risico, hoe vlakker de trapjes. Het totaal zonder beloning blijft gelijk.':'Automatisch: het risico volgt het voorschot. Waarborg leeg = de standaard van de formule.';
-  box.querySelector('[data-kls]').innerHTML=kan?klStop():''}
+  box.querySelector('[data-kls]').innerHTML=kan?klStop():'';klZicht()}
 /* ---- het keuzescherm in "Nieuwe offerte" ---- */
 function ovKaart(f){const p=D.prod[f],v=OV[f],open=D._ovOpen&&f in D._ovOpen?!!D._ovOpen[f]:f==='rentright';
  return `<div class="ov-k" data-ov="${f}">
@@ -3088,12 +3088,16 @@ $('#nfGroot').onclick=nfGroot;$('#nfPrev').onclick=nfGroot;
 $('#vk').addEventListener('click',e=>{const b=e.target.closest('[data-nfstub]');if(b&&D)nfStub(b.dataset.nfstub)});
 
 /* ---------- samenvatting rechts ---------- */
+// eigen risico, RentRight-risico en waarborg horen bij huren: bij enkel kopen of Buy2Rent blijven ze weg (Tim 02/01)
+function klZicht(L){if(!D||D.v!==2)return;L=L||(D.excel?nfKeuzes(nfMetPk(D)):[]);
+  const huur=L.some(x=>x.soort==='huur'),rr=L.some(x=>x.f==='rentright'||x.f==='rrkoop'),toon=(q,aan)=>{const el=$(q);if(el)el.style.display=aan?'':'none'};
+  toon('#pkW',huur);toon('#klR',huur);toon('#klR .kl-vw-r',rr);toon('#klR [data-klu]',rr);toon('#klR [data-kls]',rr)}
 function nfSide(){const e=D.excel;nfFotoTeken();$('#mK').textContent=ovKN(D.klant)?'Offerte voor '+ovKN(D.klant):'Offerte zonder klantgegevens';
   $('#mW').textContent=e?(String(e.model||'').toLowerCase().startsWith(String(e.merk||'').toLowerCase())?String(e.model||''):(e.merk||'')+' '+(e.model||'')).trim()||'—':'—';
   const L=e?nfKeuzes(nfMetPk(D)):[];
   $('#mR').innerHTML=e?(L.length?L.map(x=>`<div class="r"><span>${esc(x.naam)}${x.looptijd?`<small class="ov-sm">${x.f==='rentright'||x.f==='rrkoop'?'jaar 1':esc(x.looptijd)+' mnd'}</small>`:''}</span><b>${nfPrijs(x)}</b></div>`).join(''):'<div class="r"><span>Nog geen formule aangevinkt</span></div>'):'';
   if(L.length)$('#mR').insertAdjacentHTML('beforeend','<div class="nf-btw">Alle bedragen excl. btw</div>');
-  const cp=L.length&&window.M2G_PK?window.M2G_PK.vanOfferte(D):null;if(cp&&cp.cadeau)$('#mR').insertAdjacentHTML('beforeend',`<div class="nf-btw nf-cad">Cadeau van ons: ${esc(cp.naam)}${cp.gift?`, <s class="gs">${eur(cp.gift)}</s> per maand`:''} zonder meerprijs</div>`);
+  klZicht(L);const cp=L.some(x=>x.soort==='huur')&&window.M2G_PK?window.M2G_PK.vanOfferte(D):null;if(cp&&cp.cadeau)$('#mR').insertAdjacentHTML('beforeend',`<div class="nf-btw nf-cad">Cadeau van ons: ${esc(cp.naam)}${cp.gift?`, <s class="gs">${eur(cp.gift)}</s> per maand`:''} zonder meerprijs</div>`);
   const m=missing();$('#miss').innerHTML=m.length?`<div class="msg w">Nog nodig: ${esc(m.join(', '))}</div>`:'<div class="msg o">'+(ovHeeft(D.klant)?'Alles ingevuld':'Klaar, zonder klantgegevens')+'</div>';$('#bSave').disabled=m.length>0;vkSlot();nfVoorbeeld()}
 
 /* ---------- opties bij een offerte: wat zit erin, eigen risico en betalende opties ---------- */
